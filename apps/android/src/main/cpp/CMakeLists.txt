@@ -191,8 +191,28 @@ endif()
 enable_16kb_page_alignment(streamnative)
 if(ANDROID)
     add_library(kiyori_fileops SHARED fileops/native_no_replace_commit.cpp)
+    add_library(
+            kiyori_vfi
+            SHARED
+            vfi/vfi_engine.cpp
+            vfi/vfi_jni.cpp
+    )
+    target_include_directories(
+            kiyori_vfi
+            PRIVATE
+            ${CMAKE_CURRENT_SOURCE_DIR}/vfi
+    )
+    target_link_libraries(
+            kiyori_vfi
+            EGL
+            GLESv3
+            android
+            ${log-lib}
+    )
+    force_release_flags_for_debug(kiyori_vfi)
     add_subdirectory(office)
     enable_16kb_page_alignment(kiyori_office_bridge)
     enable_16kb_page_alignment(kiyori_fileops)
+    enable_16kb_page_alignment(kiyori_vfi)
     enable_16kb_page_alignment(toolpkgwasm)
 endif()

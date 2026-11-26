@@ -334,10 +334,14 @@ private val PLAYER_SURFACE_RENDER_KEYWORDS =
         "gpu",
         "vulkan",
         "anime4k",
+        "vfi",
+        "memc",
         "wid",
         "画面",
         "渲染",
         "超分",
+        "插帧",
+        "光流",
     )
 private val PLAYER_TRACK_KEYWORDS =
     listOf(

@@ -71,10 +71,46 @@ private fun PlayerPrimaryActions(onPanel: (PlayerPanel) -> Unit, onInteraction: 
         if (onFloating != null) PlayerChromeButton(Icons.Outlined.PictureInPictureAlt, "小窗播放", background = false) { onInteraction(); onFloating() }
         if (onListen != null) PlayerChromeButton(Icons.Outlined.Headphones, "听视频", background = false,
             enabled = canListenToVideo(state)) { onInteraction(); onListen() }
+        PlayerFrameInterpolationTopButton(state.frameInterpolation) { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }
         listOf(Triple(Icons.Outlined.Subtitles, "字幕", PlayerPanel.SUBTITLE), Triple(Icons.Outlined.Bookmarks, "章节", PlayerPanel.CHAPTERS),
             Triple(Icons.Outlined.Audiotrack, "音轨", PlayerPanel.AUDIO), Triple(Icons.Outlined.MoreVert, "更多", PlayerPanel.MORE)).forEach { (icon, label, page) ->
             PlayerChromeButton(icon, label, background = false) { onInteraction(); onPanel(page) }
         }
+    }
+}
+
+@Composable
+private fun PlayerFrameInterpolationTopButton(
+    interpolation: PlayerFrameInterpolationSettings,
+    onClick: () -> Unit,
+) {
+    val active = interpolation.enabled
+    Column(
+        modifier =
+            Modifier
+                .size(48.dp)
+                .clip(KiyoriUiShapes.control)
+                .clickable(role = Role.Button, onClick = onClick),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = "插帧",
+            color = if (active) PlayerAccent else Color.White,
+            fontSize = 11.sp,
+            lineHeight = 14.sp,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
+            text = if (active) "2×${interpolation.mode.shortLabel}" else "关",
+            color = if (active) PlayerAccent else Color.White.copy(alpha = 0.72f),
+            fontSize = 9.sp,
+            lineHeight = 11.sp,
+            maxLines = 1,
+            softWrap = false,
+        )
     }
 }
 

@@ -9,6 +9,9 @@ import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.core.player.MusicPlaybackService
 import com.ai.assistance.operit.core.player.PlayerAudioOptions
 import com.ai.assistance.operit.core.player.PlayerFloatingService
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.ai.assistance.operit.core.player.runtime.PlayerRuntimeCommandType
 import com.ai.assistance.operit.core.player.runtime.PlayerRuntimeConfig
 import com.ai.assistance.operit.core.player.runtime.PlayerRuntimeConnection
@@ -388,6 +391,7 @@ internal class PlayerSession private constructor(context: Context) {
                             snapshot.fullVideoCacheStateEvidence,
                         fullVideoCacheFileBytes = snapshot.fullVideoCacheFileBytes,
                         fullVideoCacheExpectedBytes = snapshot.fullVideoCacheExpectedBytes,
+                        frameInterpolationTelemetry = snapshot.frameInterpolationTelemetry,
                     )
                 applyIntroOutro()
             }
@@ -721,8 +725,14 @@ internal class PlayerSession private constructor(context: Context) {
                         } else {
                             snapshot.anime4KMode
                         }
+                    val frameInterpolation =
+                        if (settings.rememberFrameInterpolation) {
+                            settings.frameInterpolation
+                        } else {
+                            settings.frameInterpolation.copy(mode = snapshot.frameInterpolation.mode)
+                        }
                     val shaderFiles = shaderManager.resolveShaderFiles(anime4KMode)
-                    val config = settings.toRuntimeConfig(shaderFiles)
+                    val config = settings.toRuntimeConfig(shaderFiles, frameInterpolation)
                     if (runtimeConnection.applySettings(config) == null) {
                         setError(
                             "播放器设置命令无法发送",
@@ -736,6 +746,13 @@ internal class PlayerSession private constructor(context: Context) {
                             renderingProfile = settings.renderingProfile,
                             anime4KMode = anime4KMode,
                             activeShaderFiles = shaderFiles,
+                            frameInterpolation = frameInterpolation,
+                            frameInterpolationTelemetry =
+                                if (frameInterpolation.enabled) {
+                                    _state.value.frameInterpolationTelemetry
+                                } else {
+                                    PlayerFrameInterpolationTelemetry()
+                                },
                             error = null,
                         )
                 } catch (error: Exception) {
@@ -1103,7 +1120,11 @@ internal class PlayerSession private constructor(context: Context) {
                 endLongPressSpeedBoost()
                 current = _state.value
                 // 解析期间旧视频继续播放；仅提交时取最新位置，保留暂停、倍速、队列、弹幕和 Surface。
-                val config = settingsStore.current.toRuntimeConfig(shaderManager.resolveShaderFiles(current.anime4KMode))
+                val config =
+                    settingsStore.current.toRuntimeConfig(
+                        shaderFiles = shaderManager.resolveShaderFiles(current.anime4KMode),
+                        frameInterpolationOverride = current.frameInterpolation,
+                    )
                 val previous = mediaTransportResolver
                 mediaTransportResolver = resolver
                 prepared = null
@@ -1250,7 +1271,7 @@ internal class PlayerSession private constructor(context: Context) {
         pendingThumbnailCommandId = null
         try {
             val shaderFiles = shaderManager.resolveShaderFiles(transition.state.anime4KMode)
-            val config = settings.toRuntimeConfig(shaderFiles)
+            val config = settings.toRuntimeConfig(shaderFiles, transition.state.frameInterpolation)
             _state.value = _state.value.copy(activeShaderFiles = shaderFiles)
             pendingMediaLoad =
                 PendingMediaLoad(
@@ -1927,7 +1948,11 @@ internal class PlayerSession private constructor(context: Context) {
         if (!_state.value.runtimeState.acceptsCommands()) return
         try {
             val shaderFiles = shaderManager.resolveShaderFiles(mode)
-            val config = settingsStore.current.toRuntimeConfig(shaderFiles)
+            val config =
+                settingsStore.current.toRuntimeConfig(
+                    shaderFiles = shaderFiles,
+                    frameInterpolationOverride = _state.value.frameInterpolation,
+                )
             if (runtimeConnection.applySettings(config) != null) {
                 PlayerDebugLogBuffer.append(
                     PlayerDebugLogLevel.DEBUG,
@@ -1946,6 +1971,69 @@ internal class PlayerSession private constructor(context: Context) {
                 error,
             )
         }
+    }
+
+    fun setFrameInterpolation(next: PlayerFrameInterpolationSettings) {
+        requireMainThread()
+        val stored = settingsStore.current
+        if (stored.rememberFrameInterpolation) {
+            settingsStore.setFrameInterpolation(next)
+            return
+        }
+        // 即便未开启“记忆插帧开关”，细调选项（伪影抑制、切镜、字幕保护、帧率上限、FPS浮标）也保持用户偏好。
+        val storedOptionsUpdated = stored.frameInterpolation.copy(
+            artifactMasking = next.artifactMasking,
+            sceneChangeMode = next.sceneChangeMode,
+            maxOutputFps = next.maxOutputFps,
+            subtitleGuard = next.subtitleGuard,
+            showFpsHud = next.showFpsHud,
+        )
+        if (!_state.value.runtimeState.acceptsCommands()) {
+            _state.value = _state.value.copy(frameInterpolation = next)
+            if (storedOptionsUpdated != stored.frameInterpolation) {
+                settingsStore.setFrameInterpolation(storedOptionsUpdated)
+            }
+            return
+        }
+        try {
+            val shaderFiles = shaderManager.resolveShaderFiles(_state.value.anime4KMode)
+            val config =
+                stored.copy(frameInterpolation = storedOptionsUpdated).toRuntimeConfig(
+                    shaderFiles = shaderFiles,
+                    frameInterpolationOverride = next,
+                )
+            if (runtimeConnection.applySettings(config) != null) {
+                PlayerDebugLogBuffer.append(
+                    PlayerDebugLogLevel.INFO,
+                    TAG,
+                    "发送 GPU 光流二倍插帧设置 mode=${next.mode.persistedId} " +
+                        "masking=${next.artifactMasking.persistedId} maxFps=${next.maxOutputFps} " +
+                        "anime4k=${_state.value.anime4KMode.persistedId}",
+                )
+                _state.value =
+                    _state.value.copy(
+                        frameInterpolation = next,
+                        frameInterpolationTelemetry =
+                            if (next.enabled) {
+                                _state.value.frameInterpolationTelemetry
+                            } else {
+                                PlayerFrameInterpolationTelemetry()
+                            },
+                    )
+                if (storedOptionsUpdated != stored.frameInterpolation) {
+                    settingsStore.setFrameInterpolation(storedOptionsUpdated)
+                }
+            }
+        } catch (error: Exception) {
+            setError(
+                "无法切换二倍插帧：${error.message ?: error.javaClass.simpleName}",
+                error,
+            )
+        }
+    }
+
+    fun setFrameInterpolationMode(mode: PlayerFrameInterpolationMode) {
+        setFrameInterpolation(_state.value.frameInterpolation.copy(mode = mode))
     }
 
     fun replaceQueueForCurrent(

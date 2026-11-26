@@ -27,6 +27,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import com.ai.assistance.operit.core.player.PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
 import com.ai.assistance.operit.ui.features.player.*
 import com.kiyori.feature.player.*
 import com.kiyori.feature.player.PlayerAudioSettings
@@ -60,6 +63,7 @@ internal enum class KiyoriPlayerSettingsDependency {
     ALWAYS,
     DOUBLE_TAP_SEEK,
     REMEMBER_ANIME4K,
+    REMEMBER_FRAME_INTERPOLATION,
 }
 
 internal enum class KiyoriPlayerSettingsAction {
@@ -77,6 +81,12 @@ internal enum class KiyoriPlayerSettingsAction {
     TOGGLE_SEEKBAR_THUMBNAIL,
     TOGGLE_REMEMBER_ANIME4K,
     SELECT_DEFAULT_ANIME4K,
+    TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+    SELECT_DEFAULT_FRAME_INTERPOLATION,
+    SELECT_FRAME_INTERPOLATION_MASKING,
+    SELECT_FRAME_INTERPOLATION_MAX_FPS,
+    TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD,
+    TOGGLE_FRAME_INTERPOLATION_FPS_HUD,
     SELECT_DECODER_BACKEND,
     SELECT_RENDERING_PROFILE,
     TOGGLE_GPU_NEXT,
@@ -206,7 +216,7 @@ internal val kiyoriPlayerSettingsGroups =
         ),
         KiyoriPlayerSettingsGroupSpec(
             title = "画面与超分",
-            description = "Anime4K 可实时切换；渲染内核选项在下次创建播放器时完整生效",
+            description = "Anime4K 超分与 GPU 光流二倍插帧均可实时热切换并同时开启；渲染内核选项下次生效",
             entries =
                 listOf(
                     playerToggleSpec(
@@ -219,6 +229,37 @@ internal val kiyoriPlayerSettingsGroups =
                         "选择关、A、B、C、A+、B+ 或 C+ Anime4K 着色器组合",
                         KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
                         KiyoriPlayerSettingsDependency.REMEMBER_ANIME4K,
+                    ),
+                    playerToggleSpec(
+                        "记忆二倍插帧",
+                        "新视频自动保持 GPU 光流二倍插帧模式，可与超分并行开启",
+                        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+                    ),
+                    playerNavigationSpec(
+                        "默认插帧模式",
+                        "选择关闭、极致光流、均衡光流、动画专精或电影自然 2× 模式",
+                        KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
+                        KiyoriPlayerSettingsDependency.REMEMBER_FRAME_INTERPOLATION,
+                    ),
+                    playerNavigationSpec(
+                        "插帧伪影抑制",
+                        "SVP 风格遮挡与伪影抑制强度，减少复杂高速画面拉扯",
+                        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING,
+                    ),
+                    playerNavigationSpec(
+                        "插帧最高输出帧率",
+                        "60 / 90 / 120 fps；超限或高倍速时自动无感直通",
+                        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS,
+                    ),
+                    playerToggleSpec(
+                        "插帧字幕保护",
+                        "识别高对比度 ASS/SRT 字幕与静态台标，防止边缘变形",
+                        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD,
+                    ),
+                    playerToggleSpec(
+                        "显示插帧帧率浮标",
+                        "开启二倍插帧时在画面左上角显示实时帧率与 GPU 耗时",
+                        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD,
                     ),
                     playerNavigationSpec(
                         "解码方式",
@@ -454,6 +495,8 @@ private fun isPlayerSettingEnabled(
         KiyoriPlayerSettingsDependency.DOUBLE_TAP_SEEK ->
             settings.doubleTapAction == PlayerDoubleTapAction.SEEK
         KiyoriPlayerSettingsDependency.REMEMBER_ANIME4K -> settings.rememberAnime4KMode
+        KiyoriPlayerSettingsDependency.REMEMBER_FRAME_INTERPOLATION ->
+            settings.rememberFrameInterpolation
     }
 
 private fun togglePlayerSetting(
@@ -476,6 +519,20 @@ private fun togglePlayerSetting(
             store.setSeekbarThumbnailEnabled(!settings.seekbarThumbnailEnabled)
         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K ->
             store.setRememberAnime4KMode(!settings.rememberAnime4KMode)
+        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION ->
+            store.setRememberFrameInterpolation(!settings.rememberFrameInterpolation)
+        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD ->
+            store.setFrameInterpolation(
+                settings.frameInterpolation.copy(
+                    subtitleGuard = !settings.frameInterpolation.subtitleGuard,
+                ),
+            )
+        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD ->
+            store.setFrameInterpolation(
+                settings.frameInterpolation.copy(
+                    showFpsHud = !settings.frameInterpolation.showFpsHud,
+                ),
+            )
         KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT ->
             store.setGpuNextEnabled(!settings.gpuNextEnabled)
         KiyoriPlayerSettingsAction.TOGGLE_VULKAN ->
@@ -504,6 +561,12 @@ private fun playerSettingValue(
         KiyoriPlayerSettingsAction.SELECT_SEEK_STEP -> "${settings.seekStepSeconds}s"
         KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K ->
             formatAnime4KMode(settings.anime4KMode)
+        KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION ->
+            settings.frameInterpolation.mode.displayName
+        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING ->
+            settings.frameInterpolation.artifactMasking.displayName
+        KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS ->
+            "${settings.frameInterpolation.maxOutputFps} fps"
         KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND ->
             settings.decoderBackend.displayName
         KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE ->
@@ -542,6 +605,12 @@ private fun playerSettingToggleValue(
         KiyoriPlayerSettingsAction.TOGGLE_SEEKBAR_THUMBNAIL ->
             settings.seekbarThumbnailEnabled
         KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K -> settings.rememberAnime4KMode
+        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION ->
+            settings.rememberFrameInterpolation
+        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD ->
+            settings.frameInterpolation.subtitleGuard
+        KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD ->
+            settings.frameInterpolation.showFpsHud
         KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT -> settings.gpuNextEnabled
         KiyoriPlayerSettingsAction.TOGGLE_VULKAN -> settings.vulkanEnabled
         KiyoriPlayerSettingsAction.TOGGLE_FOLLOW_GRAVITY_ROTATION ->
@@ -621,6 +690,45 @@ private fun playerSettingSelection(
                         description = anime4KModeDescription(value),
                         selected = value == settings.anime4KMode,
                     ) { store.setAnime4KMode(value) }
+                }
+            KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION ->
+                PlayerFrameInterpolationMode.entries.map { value ->
+                    KiyoriSettingsSelectionOption(
+                        label = value.displayName,
+                        description = value.description,
+                        selected = value == settings.frameInterpolation.mode,
+                    ) {
+                        store.setFrameInterpolation(settings.frameInterpolation.copy(mode = value))
+                    }
+                }
+            KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING ->
+                PlayerFrameInterpolationArtifactMasking.entries.map { value ->
+                    KiyoriSettingsSelectionOption(
+                        label = value.displayName,
+                        description = value.description,
+                        selected = value == settings.frameInterpolation.artifactMasking,
+                    ) {
+                        store.setFrameInterpolation(
+                            settings.frameInterpolation.copy(artifactMasking = value),
+                        )
+                    }
+                }
+            KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS ->
+                PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS.map { value ->
+                    KiyoriSettingsSelectionOption(
+                        label = "$value fps",
+                        description =
+                            when (value) {
+                                60 -> "24/30 fps 片源插帧至 48/60 fps，兼顾省电与温控"
+                                90 -> "适配 90Hz 屏幕，片源超限时自动无感直通"
+                                else -> "旗舰高刷推荐，支持 24→48、30→60、60→120 fps 完整二倍插帧"
+                            },
+                        selected = value == settings.frameInterpolation.maxOutputFps,
+                    ) {
+                        store.setFrameInterpolation(
+                            settings.frameInterpolation.copy(maxOutputFps = value),
+                        )
+                    }
                 }
             KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND ->
                 PlayerDecoderBackend.entries.map { value ->

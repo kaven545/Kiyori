@@ -5,6 +5,9 @@ import androidx.compose.runtime.Immutable
 import com.ai.assistance.operit.core.player.PlayerAudioOptions
 import com.ai.assistance.operit.core.player.PlayerControlSettings
 import com.ai.assistance.operit.core.player.PlayerDanmakuSettings
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -380,6 +383,8 @@ internal data class PlayerSettings(
     val followGravityRotation: Boolean = false,
     val anime4KMode: Anime4KMode = Anime4KMode.OFF,
     val rememberAnime4KMode: Boolean = false,
+    val frameInterpolation: PlayerFrameInterpolationSettings = PlayerFrameInterpolationSettings(),
+    val rememberFrameInterpolation: Boolean = false,
     val volumeBoostEnabled: Boolean = false,
     val preciseSeeking: Boolean = true,
     val seekStepSeconds: Int = 10,
@@ -536,6 +541,9 @@ internal data class PlayerSessionState(
     val videoAspectRatio: Double = 0.0,
     val anime4KMode: Anime4KMode = Anime4KMode.OFF,
     val activeShaderFiles: List<String> = emptyList(),
+    val frameInterpolation: PlayerFrameInterpolationSettings = PlayerFrameInterpolationSettings(),
+    val frameInterpolationTelemetry: PlayerFrameInterpolationTelemetry =
+        PlayerFrameInterpolationTelemetry(),
     val networkSpeedBytesPerSecond: Long = 0L,
     val videoFitMode: PlayerVideoFitMode = PlayerVideoFitMode.FIT,
     val loadGeneration: Long = 0L,
@@ -649,6 +657,12 @@ internal fun resolvePlayerOpenTransition(
                 decoderBackend = settings.decoderBackend,
                 renderingProfile = settings.renderingProfile,
                 anime4KMode = if (presentation == PlayerPresentation.AUDIO_ONLY) Anime4KMode.OFF else resolveInitialAnime4KMode(settings),
+                frameInterpolation =
+                    if (presentation == PlayerPresentation.AUDIO_ONLY) {
+                        settings.frameInterpolation.copy(mode = PlayerFrameInterpolationMode.OFF)
+                    } else {
+                        resolveInitialFrameInterpolation(settings)
+                    },
                 videoFitMode = PlayerVideoFitMode.FIT,
                 surfaceLease = current.surfaceLease,
                 queueIndex = current.queueIndex,
@@ -669,6 +683,15 @@ internal fun resolveInitialPlayerSpeed(settings: PlayerSettings): Double =
 
 internal fun resolveInitialAnime4KMode(settings: PlayerSettings): Anime4KMode =
     if (settings.rememberAnime4KMode) settings.anime4KMode else Anime4KMode.OFF
+
+internal fun resolveInitialFrameInterpolation(
+    settings: PlayerSettings,
+): PlayerFrameInterpolationSettings =
+    if (settings.rememberFrameInterpolation) {
+        settings.frameInterpolation
+    } else {
+        settings.frameInterpolation.copy(mode = PlayerFrameInterpolationMode.OFF)
+    }
 
 internal fun shouldReturnFullscreenPlayerToFloating(
     state: PlayerSessionState,

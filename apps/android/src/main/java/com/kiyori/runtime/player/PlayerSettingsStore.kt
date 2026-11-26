@@ -5,10 +5,12 @@ import androidx.core.content.edit
 import com.ai.assistance.operit.core.player.PlayerAudioOptions
 import com.ai.assistance.operit.core.player.PlayerControlSettings
 import com.ai.assistance.operit.core.player.PlayerDanmakuSettings
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
 import com.ai.assistance.operit.core.player.readPlayerAudioOptions
 import com.ai.assistance.operit.core.player.readPlayerControlSettings
 import com.ai.assistance.operit.core.player.readPlayerDanmakuSettings
+import com.ai.assistance.operit.core.player.readPlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.readPlayerSubtitleStyle
 import com.ai.assistance.operit.core.player.toJson
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
@@ -118,6 +120,16 @@ internal class PlayerSettingsStore private constructor(context: Context) {
     fun setRememberAnime4KMode(enabled: Boolean) {
         preferences.edit { putBoolean(KEY_REMEMBER_ANIME4K_MODE, enabled) }
         _state.value = _state.value.copy(rememberAnime4KMode = enabled)
+    }
+
+    fun setFrameInterpolation(value: PlayerFrameInterpolationSettings) {
+        preferences.edit { putString(KEY_FRAME_INTERPOLATION, value.toJson()) }
+        _state.value = _state.value.copy(frameInterpolation = value)
+    }
+
+    fun setRememberFrameInterpolation(enabled: Boolean) {
+        preferences.edit { putBoolean(KEY_REMEMBER_FRAME_INTERPOLATION, enabled) }
+        _state.value = _state.value.copy(rememberFrameInterpolation = enabled)
     }
 
     fun setVolumeBoostEnabled(enabled: Boolean) {
@@ -387,6 +399,15 @@ internal class PlayerSettingsStore private constructor(context: Context) {
                     KEY_REMEMBER_ANIME4K_MODE,
                     FRESH_INSTALL_PLAYER_SETTINGS.rememberAnime4KMode,
                 ),
+            frameInterpolation =
+                readPlayerFrameInterpolationSettings(
+                    requireNotNull(preferences.getString(KEY_FRAME_INTERPOLATION, "{}")),
+                ),
+            rememberFrameInterpolation =
+                preferences.getBoolean(
+                    KEY_REMEMBER_FRAME_INTERPOLATION,
+                    FRESH_INSTALL_PLAYER_SETTINGS.rememberFrameInterpolation,
+                ),
             volumeBoostEnabled = preferences.getBoolean(KEY_VOLUME_BOOST_ENABLED, false),
             preciseSeeking =
                 preferences.getBoolean(
@@ -497,6 +518,8 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         private const val KEY_FOLLOW_GRAVITY_ROTATION = "follow_gravity_rotation"
         private const val KEY_ANIME4K_MODE = "anime4k_mode"
         private const val KEY_REMEMBER_ANIME4K_MODE = "remember_anime4k_mode"
+        private const val KEY_FRAME_INTERPOLATION = "frame_interpolation"
+        private const val KEY_REMEMBER_FRAME_INTERPOLATION = "remember_frame_interpolation"
         private const val KEY_VOLUME_BOOST_ENABLED = "volume_boost_enabled"
         private const val KEY_PRECISE_SEEKING = "precise_seeking"
         private const val KEY_SEEK_STEP_SECONDS = "seek_step_seconds"

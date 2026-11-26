@@ -75,6 +75,8 @@ internal fun ColumnScope.PlayerDiagnosticsContent(state: PlayerSessionState) {
                     if (details) {
                         DiagnosticValue("内核", "${state.runtimeState} · PID ${state.runtimeProcessId ?: "未连接"}")
                         DiagnosticValue("解码", listOfNotNull(state.videoCodec, state.activeHardwareDecoder ?: "软件解码").joinToString(" · "))
+                        DiagnosticValue("超分", formatAnime4KMode(state.anime4KMode).first)
+                        DiagnosticValue("二倍插帧", formatInterpolationDiagnosticSummary(state))
                         DiagnosticValue("容器 / 音频", "${state.mediaContainer ?: "未知"} / ${state.audioCodec ?: "未知"}")
                         DiagnosticValue("缓冲末端", state.bufferedPositionSeconds?.let(::formatPlayerTime) ?: "暂无数据")
                         DiagnosticValue("完整缓存", state.fullVideoCachePhase)

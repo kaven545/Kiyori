@@ -1,5 +1,11 @@
 package com.kiyori.runtime.player
 
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.readPlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.toJson
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -947,6 +953,63 @@ class PlayerPolicyTest {
         assertFalse(isPlayerMediaLoadReady(hasPendingLoad = true, hasAttachedSurface = false))
         assertFalse(isPlayerMediaLoadReady(hasPendingLoad = false, hasAttachedSurface = true))
         assertTrue(isPlayerMediaLoadReady(hasPendingLoad = true, hasAttachedSurface = true))
+    }
+
+    @Test
+    fun frameInterpolationSettingsRoundTripAndCoexistWithAnime4K() {
+        val original =
+            PlayerFrameInterpolationSettings(
+                mode = PlayerFrameInterpolationMode.ULTRA,
+                artifactMasking = PlayerFrameInterpolationArtifactMasking.STRONG,
+                sceneChangeMode = PlayerFrameInterpolationSceneChange.SOFT_BLEND,
+                maxOutputFps = 120,
+                subtitleGuard = true,
+                showFpsHud = true,
+            )
+        val restored = readPlayerFrameInterpolationSettings(original.toJson())
+        assertEquals(original, restored)
+        assertTrue(restored.enabled)
+
+        val settings =
+            PlayerSettings(
+                anime4KMode = Anime4KMode.A_PLUS,
+                rememberAnime4KMode = true,
+                frameInterpolation = original,
+                rememberFrameInterpolation = true,
+            )
+        assertEquals(Anime4KMode.A_PLUS, resolveInitialAnime4KMode(settings))
+        assertEquals(original, resolveInitialFrameInterpolation(settings))
+
+        val nonRemembered = settings.copy(rememberFrameInterpolation = false)
+        assertEquals(
+            PlayerFrameInterpolationMode.OFF,
+            resolveInitialFrameInterpolation(nonRemembered).mode,
+        )
+        assertEquals(
+            original.artifactMasking,
+            resolveInitialFrameInterpolation(nonRemembered).artifactMasking,
+        )
+        assertEquals(
+            original.maxOutputFps,
+            resolveInitialFrameInterpolation(nonRemembered).maxOutputFps,
+        )
+
+        val transition =
+            resolvePlayerOpenTransition(
+                current = PlayerSessionState(),
+                request = externalRequest("coexist-1"),
+                presentation = PlayerPresentation.FULLSCREEN_PLAYER,
+                settings = settings,
+            )
+        assertEquals(Anime4KMode.A_PLUS, transition.state.anime4KMode)
+        assertEquals(original, transition.state.frameInterpolation)
+    }
+
+    @Test
+    fun frameInterpolationRejectsUnsupportedMaxOutputFps() {
+        assertThrows(IllegalArgumentException::class.java) {
+            PlayerFrameInterpolationSettings(maxOutputFps = 144)
+        }
     }
 
     private fun externalRequest(id: String): PlayerMediaRequest =

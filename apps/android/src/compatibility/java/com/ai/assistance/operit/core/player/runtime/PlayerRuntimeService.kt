@@ -10,6 +10,8 @@ import android.os.Process
 import android.util.Log
 import android.util.LruCache
 import android.view.Surface
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.kiyori.runtime.player.PlayerDebugLogLevel
 import com.kiyori.runtime.player.describePlayerMediaUriForDiagnostics
 import com.kiyori.runtime.player.isSupportedPlayerSpeed
@@ -36,6 +38,14 @@ internal class PlayerRuntimeService : Service() {
     private var networkSnapshotObserver: PlayerNetworkSnapshotObserver? = null
     private var remoteSurface: Surface? = null
     private var remoteSurfaceGeneration: Long? = null
+    private var remoteSurfaceWidth: Int = 0
+    private var remoteSurfaceHeight: Int = 0
+    private var activeInterpolationSettings = PlayerFrameInterpolationSettings()
+    private var interpolationPipeline: PlayerFrameInterpolationPipeline? = null
+    private var interpolationFallbackReason: String? = null
+    private var currentSpeed: Double = 1.0
+    private var currentPaused: Boolean = false
+    private var currentAudioOnly: Boolean = false
     @Volatile private var currentLoadCommandId: Long = 0L
     private var currentMediaSource: String? = null
     private var lastMediaIdentitySnapshot: PlayerRuntimeMediaIdentitySnapshot? = null
@@ -179,6 +189,7 @@ internal class PlayerRuntimeService : Service() {
             override fun onSeek() {
                 val seekLoadCommandId = currentLoadCommandId
                 runtimeHandler.post {
+                    interpolationPipeline?.resetTemporalState()
                     emit { currentCallback, generation, sequence ->
                         currentCallback.onSeek(
                             generation,
@@ -192,6 +203,7 @@ internal class PlayerRuntimeService : Service() {
             override fun onPlaybackRestart() {
                 val restartLoadCommandId = currentLoadCommandId
                 runtimeHandler.post {
+                    interpolationPipeline?.resetTemporalState()
                     emit { currentCallback, generation, sequence ->
                         currentCallback.onPlaybackRestart(
                             generation,
@@ -226,6 +238,7 @@ internal class PlayerRuntimeService : Service() {
                 }
                 runCatching { activeEngine.readProgress() }
                     .onSuccess { progress ->
+                        val vfiTelemetry = readInterpolationTelemetry()
                         val snapshot =
                             PlayerRuntimePlaybackSnapshot(
                                 loadCommandId = currentLoadCommandId,
@@ -248,6 +261,7 @@ internal class PlayerRuntimeService : Service() {
                                     progress.fullVideoCacheStateEvidence,
                                 fullVideoCacheFileBytes = progress.fullVideoCacheFileBytes,
                                 fullVideoCacheExpectedBytes = progress.fullVideoCacheExpectedBytes,
+                                frameInterpolationTelemetry = vfiTelemetry,
                             )
                         // 暂停/缓冲稳定时不重复跨进程传输同一快照；仍定期读取缓存和网络变化。
                         if (snapshot == lastPlaybackSnapshot) return@onSuccess
@@ -312,6 +326,8 @@ internal class PlayerRuntimeService : Service() {
                             )
                             val created = MpvPlayerEngine(applicationContext, engineListener)
                             engine = created
+                            activeInterpolationSettings = config.frameInterpolation
+                            interpolationFallbackReason = null
                             created.initialize(config.toPlayerSettings())
                             mediaResolver = PlayerMediaResolver(applicationContext)
                             networkSnapshotObserver =
@@ -392,6 +408,12 @@ internal class PlayerRuntimeService : Service() {
                     )
                     retiredTrackResolvers += externalTrackResolvers
                     externalTrackResolvers.clear()
+                    currentSpeed = request.initialSpeed
+                    currentPaused = request.initialPaused
+                    currentAudioOnly = request.audioOnly
+                    syncInterpolationSettings(activeEngine, request.config.frameInterpolation)
+                    interpolationPipeline?.setPaused(request.initialPaused)
+                    interpolationPipeline?.resetTemporalState()
                     activeEngine.load(
                         requestId = request.requestId,
                         target = target,
@@ -447,10 +469,12 @@ internal class PlayerRuntimeService : Service() {
                                     "size=${width}x$height",
                             )
                             check(remoteSurface == null) { "播放器仍持有旧 Surface" }
-                            requireNotNull(engine) { "播放器运行时尚未初始化" }
-                                .attachSurface(surface, width, height)
+                            val activeEngine = requireNotNull(engine) { "播放器运行时尚未初始化" }
                             remoteSurface = surface
                             remoteSurfaceGeneration = surfaceGeneration
+                            remoteSurfaceWidth = width
+                            remoteSurfaceHeight = height
+                            attachEngineWithInterpolation(activeEngine, surface, width, height)
                             PlayerRuntimeProcessState.update(
                                 applicationContext,
                                 phase = "ATTACHED",
@@ -489,6 +513,9 @@ internal class PlayerRuntimeService : Service() {
                     check(remoteSurfaceGeneration == surfaceGeneration) {
                         "Surface generation 已过期"
                     }
+                    remoteSurfaceWidth = width
+                    remoteSurfaceHeight = height
+                    interpolationPipeline?.updateSize(width, height)
                     requireNotNull(engine) { "播放器运行时尚未初始化" }
                         .updateSurfaceSize(width, height)
                     emitCommandCompleted(commandId)
@@ -510,7 +537,7 @@ internal class PlayerRuntimeService : Service() {
                     check(remoteSurfaceGeneration == surfaceGeneration) {
                         "Surface generation 已过期"
                     }
-                    requireNotNull(engine) { "播放器运行时尚未初始化" }.detachSurface()
+                    detachEngineAndInterpolation(requireNotNull(engine) { "播放器运行时尚未初始化" })
                     releaseRemoteSurface()
                     PlayerRuntimeProcessState.update(
                         applicationContext,
@@ -535,6 +562,8 @@ internal class PlayerRuntimeService : Service() {
                 paused: Boolean,
             ) {
                 postSimpleCommand(runtimeGeneration, commandId, "设置暂停状态") {
+                    currentPaused = paused
+                    interpolationPipeline?.setPaused(paused)
                     setPaused(paused)
                 }
             }
@@ -547,6 +576,7 @@ internal class PlayerRuntimeService : Service() {
             ) {
                 if (!positionSeconds.isFinite() || positionSeconds < 0.0) return
                 postSimpleCommand(runtimeGeneration, commandId, "跳转播放位置") {
+                    interpolationPipeline?.resetTemporalState()
                     seekTo(positionSeconds, precise)
                 }
             }
@@ -571,6 +601,8 @@ internal class PlayerRuntimeService : Service() {
             ) {
                 if (!isSupportedPlayerSpeed(speed)) return
                 postSimpleCommand(runtimeGeneration, commandId, "设置播放速度") {
+                    currentSpeed = speed
+                    interpolationPipeline?.updateConfig(activeInterpolationSettings, speed)
                     setSpeed(speed)
                 }
             }
@@ -612,6 +644,7 @@ internal class PlayerRuntimeService : Service() {
                     activeEngine.applyExperienceSettings(settings)
                     activeEngine.applyVolumeBoost(settings.volumeBoostEnabled)
                     activeEngine.applyShaders(config.shaderFiles)
+                    syncInterpolationSettings(activeEngine, config.frameInterpolation)
                     emitCommandCompleted(commandId)
                 }
             }
@@ -956,11 +989,16 @@ internal class PlayerRuntimeService : Service() {
         val activeEngine = engine
         if (activeEngine != null) {
             if (remoteSurface != null) {
-                activeEngine.detachSurface()
+                detachEngineAndInterpolation(activeEngine)
+            } else {
+                interpolationPipeline?.close()
+                interpolationPipeline = null
             }
             releaseRemoteSurface()
             activeEngine.destroy()
         } else {
+            interpolationPipeline?.close()
+            interpolationPipeline = null
             releaseRemoteSurface()
         }
         engine = null
@@ -1046,10 +1084,108 @@ internal class PlayerRuntimeService : Service() {
         }
     }
 
+    private fun attachEngineWithInterpolation(
+        activeEngine: MpvPlayerEngine,
+        outputSurface: Surface,
+        width: Int,
+        height: Int,
+    ) {
+        if (activeInterpolationSettings.enabled && !currentAudioOnly) {
+            val started =
+                runCatching {
+                    PlayerFrameInterpolationPipeline.start(
+                        outputSurface = outputSurface,
+                        width = width,
+                        height = height,
+                        settings = activeInterpolationSettings,
+                        playbackSpeed = currentSpeed,
+                    )
+                }.onFailure { error ->
+                    interpolationFallbackReason = "unsupported"
+                    emitDiagnostic(
+                        PlayerDebugLogLevel.WARN,
+                        TAG,
+                        "GPU 光流二倍插帧启动失败，已回退直通画面：" +
+                            (error.message ?: error.javaClass.simpleName),
+                    )
+                }.getOrNull()
+            if (started != null) {
+                interpolationPipeline = started
+                interpolationFallbackReason = null
+                started.setPaused(currentPaused)
+                emitDiagnostic(
+                    PlayerDebugLogLevel.INFO,
+                    TAG,
+                    "GPU 光流二倍插帧已启动 mode=${activeInterpolationSettings.mode.persistedId} " +
+                        "masking=${activeInterpolationSettings.artifactMasking.persistedId} " +
+                        "scene=${activeInterpolationSettings.sceneChangeMode.persistedId} " +
+                        "maxFps=${activeInterpolationSettings.maxOutputFps} " +
+                        "subtitleGuard=${activeInterpolationSettings.subtitleGuard}",
+                )
+                activeEngine.attachSurface(started.producerSurface, width, height)
+                return
+            }
+        } else {
+            interpolationFallbackReason = null
+        }
+        activeEngine.attachSurface(outputSurface, width, height)
+    }
+
+    private fun detachEngineAndInterpolation(activeEngine: MpvPlayerEngine) {
+        activeEngine.detachSurface()
+        interpolationPipeline?.close()
+        interpolationPipeline = null
+    }
+
+    private fun syncInterpolationSettings(
+        activeEngine: MpvPlayerEngine,
+        nextSettings: PlayerFrameInterpolationSettings,
+    ) {
+        activeInterpolationSettings = nextSettings
+        val shouldRun = nextSettings.enabled && !currentAudioOnly
+        val activeSurface = remoteSurface
+        if (activeSurface == null) {
+            if (!shouldRun) interpolationFallbackReason = null
+            return
+        }
+        val running = interpolationPipeline
+        if (shouldRun && running != null) {
+            running.updateConfig(nextSettings, currentSpeed)
+            emitDiagnostic(
+                PlayerDebugLogLevel.INFO,
+                TAG,
+                "GPU 光流二倍插帧参数已热更新 mode=${nextSettings.mode.persistedId} " +
+                    "masking=${nextSettings.artifactMasking.persistedId} " +
+                    "maxFps=${nextSettings.maxOutputFps}",
+            )
+            return
+        }
+        if (shouldRun != (running != null)) {
+            detachEngineAndInterpolation(activeEngine)
+            attachEngineWithInterpolation(
+                activeEngine = activeEngine,
+                outputSurface = activeSurface,
+                width = remoteSurfaceWidth,
+                height = remoteSurfaceHeight,
+            )
+        }
+    }
+
+    private fun readInterpolationTelemetry(): PlayerFrameInterpolationTelemetry {
+        interpolationPipeline?.let { return it.readTelemetry() }
+        val fallback = interpolationFallbackReason
+        if (activeInterpolationSettings.enabled && fallback != null) {
+            return PlayerFrameInterpolationTelemetry(bypassReasonId = fallback)
+        }
+        return PlayerFrameInterpolationTelemetry()
+    }
+
     private fun releaseRemoteSurface() {
         remoteSurface?.release()
         remoteSurface = null
         remoteSurfaceGeneration = null
+        remoteSurfaceWidth = 0
+        remoteSurfaceHeight = 0
     }
 
     private fun isValidCommand(runtimeGeneration: Long, commandId: Long): Boolean =

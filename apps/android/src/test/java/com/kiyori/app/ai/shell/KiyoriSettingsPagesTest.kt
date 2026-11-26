@@ -1016,7 +1016,7 @@ class KiyoriSettingsPagesTest {
     @Test
     fun `player settings expose only capabilities owned by PlayerSettingsStore`() {
         assertEquals(
-            listOf(5, 7, 6, 1, 2, 3),
+            listOf(5, 7, 12, 1, 2, 3),
             kiyoriPlayerSettingsGroups.map { group -> group.entries.size },
         )
         assertEquals(
@@ -1035,6 +1035,12 @@ class KiyoriSettingsPagesTest {
                 "进度条缩略图预览",
                 "记忆超分模式",
                 "默认超分模式",
+                "记忆二倍插帧",
+                "默认插帧模式",
+                "插帧伪影抑制",
+                "插帧最高输出帧率",
+                "插帧字幕保护",
+                "显示插帧帧率浮标",
                 "解码方式",
                 "渲染预设",
                 "GPU Next 渲染",
@@ -1070,6 +1076,18 @@ class KiyoriSettingsPagesTest {
                     KiyoriPlayerSettingsAction.TOGGLE_SEEKBAR_THUMBNAIL,
                 "记忆超分模式" to KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K,
                 "默认超分模式" to KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K,
+                "记忆二倍插帧" to
+                    KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION,
+                "默认插帧模式" to
+                    KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION,
+                "插帧伪影抑制" to
+                    KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MASKING,
+                "插帧最高输出帧率" to
+                    KiyoriPlayerSettingsAction.SELECT_FRAME_INTERPOLATION_MAX_FPS,
+                "插帧字幕保护" to
+                    KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_SUBTITLE_GUARD,
+                "显示插帧帧率浮标" to
+                    KiyoriPlayerSettingsAction.TOGGLE_FRAME_INTERPOLATION_FPS_HUD,
                 "解码方式" to KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND,
                 "渲染预设" to KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE,
                 "GPU Next 渲染" to KiyoriPlayerSettingsAction.TOGGLE_GPU_NEXT,

@@ -2,6 +2,8 @@ package com.ai.assistance.operit.core.player.runtime
 
 import android.os.Parcelable
 import com.ai.assistance.operit.core.player.PlayerAudioOptions
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
 import com.kiyori.runtime.player.PlayerChapter
 import com.kiyori.runtime.player.PlayerDecoderBackend
@@ -27,6 +29,7 @@ internal data class PlayerRuntimeConfig(
     val shaderFiles: List<String>,
     val subtitleStyle: PlayerSubtitleStyle = PlayerSubtitleStyle(),
     val audioOptions: PlayerAudioOptions = PlayerAudioOptions(),
+    val frameInterpolation: PlayerFrameInterpolationSettings = PlayerFrameInterpolationSettings(),
 ) : Parcelable {
     init {
         PlayerDecoderBackend.fromPersistedId(decoderBackendId)
@@ -116,6 +119,8 @@ internal data class PlayerRuntimePlaybackSnapshot(
     val fullVideoCacheExpectedBytes: Long? = null,
     val loadCommandId: Long = 0L,
     val subtitleText: String = "",
+    val frameInterpolationTelemetry: PlayerFrameInterpolationTelemetry =
+        PlayerFrameInterpolationTelemetry(),
 ) : Parcelable
 
 @Parcelize
@@ -168,7 +173,10 @@ internal data class PlayerRuntimeChapter(
     }
 }
 
-internal fun PlayerSettings.toRuntimeConfig(shaderFiles: List<String>): PlayerRuntimeConfig =
+internal fun PlayerSettings.toRuntimeConfig(
+    shaderFiles: List<String>,
+    frameInterpolationOverride: PlayerFrameInterpolationSettings = frameInterpolation,
+): PlayerRuntimeConfig =
     PlayerRuntimeConfig(
         decoderBackendId = decoderBackend.persistedId,
         renderingProfileId = renderingProfile.persistedId,
@@ -181,6 +189,7 @@ internal fun PlayerSettings.toRuntimeConfig(shaderFiles: List<String>): PlayerRu
         shaderFiles = shaderFiles.toList(),
         subtitleStyle = subtitleStyle,
         audioOptions = audioOptions,
+        frameInterpolation = frameInterpolationOverride,
     )
 
 internal fun PlayerRuntimeConfig.toPlayerSettings(): PlayerSettings =
@@ -195,6 +204,7 @@ internal fun PlayerRuntimeConfig.toPlayerSettings(): PlayerSettings =
         volumeBoostEnabled = volumeBoostEnabled,
         subtitleStyle = subtitleStyle,
         audioOptions = audioOptions,
+        frameInterpolation = frameInterpolation,
     )
 
 internal fun PlayerTrack.toRuntimeTrack(): PlayerRuntimeTrack =

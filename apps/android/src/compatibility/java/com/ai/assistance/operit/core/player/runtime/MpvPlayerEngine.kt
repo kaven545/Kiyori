@@ -259,6 +259,8 @@ internal class MpvPlayerEngine(
         setRequiredOption("config", "no")
         setRequiredOption("msg-level", "all=warn,ffmpeg=info,demux=info")
         setRequiredOption("profile", settings.renderingProfile.persistedId)
+        // 明确关闭 mpv 自带的伪插帧（时间混叠 tscale），真实二倍插帧由外部 GPU 光流引擎独立完成。
+        setRequiredOption("interpolation", "no")
         videoOutput =
             if (settings.gpuNextEnabled) VIDEO_OUTPUT_GPU_NEXT else VIDEO_OUTPUT_GPU
         setRequiredOption("vo", videoOutput)
@@ -536,6 +538,7 @@ internal class MpvPlayerEngine(
     fun applyRenderingProfile(profile: PlayerRenderingProfile) = callMpv("应用渲染预设") {
         if (appliedRenderingProfile == profile) return@callMpv
         MPVLib.command("apply-profile", profile.persistedId)
+        MPVLib.setPropertyString("interpolation", "no")
         appliedRenderingProfile = profile
         // mpv profile 可以同时重写多个属性；后续显式设置必须重新成为最终 owner。
         appliedDecoderBackend = null

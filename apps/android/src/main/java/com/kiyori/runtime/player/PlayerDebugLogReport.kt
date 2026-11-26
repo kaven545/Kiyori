@@ -40,6 +40,10 @@ internal fun buildPlayerDebugLogReport(
             "decoderBackend=${state.decoderBackend.persistedId} " +
                 "renderingProfile=${state.renderingProfile.persistedId} " +
                 "anime4k=${state.anime4KMode.persistedId} " +
+                "frameInterpolation=${state.frameInterpolation.mode.persistedId} " +
+                "vfiActive=${state.frameInterpolationTelemetry.active} " +
+                "vfiFps=${state.frameInterpolationTelemetry.sourceFps}->${state.frameInterpolationTelemetry.outputFps} " +
+                "vfiGpuMs=${state.frameInterpolationTelemetry.gpuTimeMs} " +
                 "videoFit=${state.videoFitMode} networkBytesPerSecond=${state.networkSpeedBytesPerSecond}",
         )
         appendLine(

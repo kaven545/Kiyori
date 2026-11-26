@@ -158,9 +158,35 @@ class PlayerChromeLayoutTest {
         com.kiyori.runtime.player.PlayerDebugLogBuffer.append(
             com.kiyori.runtime.player.PlayerDebugLogLevel.INFO, "PlayerRender", "布局回归样本：缓冲状态已更新")
         for ((width, height) in listOf(800 to 360, 640 to 280, 320 to 640)) {
-            for (page in listOf(PlayerPanel.ANIME4K, PlayerPanel.SPEED)) {
+            for (page in listOf(PlayerPanel.ANIME4K, PlayerPanel.FRAME_INTERPOLATION, PlayerPanel.SPEED)) {
                 renderPolish("${page.name.lowercase()}-$width", width, height) {
-                    PlayerPanelHost(page, session, PlayerSessionState(speed = 1.25), PlayerSettings(), store, {}, {})
+                    PlayerPanelHost(
+                        page,
+                        session,
+                        PlayerSessionState(
+                            speed = 1.25,
+                            anime4KMode = Anime4KMode.A_PLUS,
+                            frameInterpolation =
+                                com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
+                                    mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ULTRA,
+                                    showFpsHud = true,
+                                ),
+                            frameInterpolationTelemetry =
+                                com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry(
+                                    active = true,
+                                    sourceFps = 24.0f,
+                                    outputFps = 48.0f,
+                                    gpuTimeMs = 3.2f,
+                                    interpolatedFrames = 120L,
+                                    sceneCuts = 3L,
+                                    duplicateSkips = 14L,
+                                ),
+                        ),
+                        PlayerSettings(),
+                        store,
+                        {},
+                        {},
+                    )
                 }
             }
             renderPolish("diagnostics-$width", width, height) {

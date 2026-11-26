@@ -13,12 +13,17 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -208,6 +213,23 @@ internal fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
         PlayerDanmakuLayer(state, companions, settings.danmaku)
+        if (!state.loading && state.frameInterpolation.enabled && state.frameInterpolation.showFpsHud) {
+            PlayerInterpolationFpsHud(
+                state = state,
+                modifier =
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                            ),
+                        )
+                        .padding(
+                            start = 12.dp,
+                            top = if (controlsVisible && !controlsLocked) 56.dp else 10.dp,
+                        ),
+            )
+        }
         if (settings.controls.persistentProgress && !hideAllChromeAfterSeek && !controlsVisible && state.durationSeconds > 0) {
             androidx.compose.material3.LinearProgressIndicator(
                 progress = { (state.positionSeconds / state.durationSeconds).toFloat().coerceIn(0f, 1f) },

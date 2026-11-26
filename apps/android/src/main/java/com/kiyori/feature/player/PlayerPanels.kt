@@ -51,7 +51,7 @@ import kotlinx.coroutines.CancellationException
 internal enum class PlayerPanel(val title: String) {
     SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"), QUALITY("画质"),
     QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
-    ANIME4K("Anime4K 超分"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
+    ANIME4K("Anime4K 超分"), FRAME_INTERPOLATION("二倍插帧"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
 }
 
 /** 一次只有一个面板；子页复用同一容器，Back 先回面板首页。 */
@@ -103,12 +103,34 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                 }
                 PlayerPanel.SYNCPLAY -> com.kiyori.integration.ai.AnimeSyncplayPanel()
                 PlayerPanel.ANIME_CAST -> com.kiyori.integration.ai.AnimeCastPanel()
-                PlayerPanel.ANIME4K -> Anime4KMode.entries.forEach { mode ->
-                    val description = formatAnime4KMode(mode)
-                    PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == state.anime4KMode) {
-                        session.setAnime4KMode(mode); onDismiss()
+                PlayerPanel.ANIME4K -> {
+                    Anime4KMode.entries.forEach { mode ->
+                        val description = formatAnime4KMode(mode)
+                        PlayerPanelAction(description.first, description.second, Icons.Outlined.AutoAwesome, selected = mode == state.anime4KMode) {
+                            session.setAnime4KMode(mode); onDismiss()
+                        }
                     }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    PlayerPanelAction(
+                        title = "二倍插帧 · GPU 光流（可同时开启）",
+                        description =
+                            if (state.frameInterpolation.enabled) {
+                                "已并行开启：${state.frameInterpolation.mode.displayName} · 点击调整光流参数"
+                            } else {
+                                "多尺度双向光流 2× 插帧，可与 Anime4K 超分协同运行"
+                            },
+                        icon = Icons.Outlined.Speed,
+                        selected = state.frameInterpolation.enabled,
+                    ) { page = PlayerPanel.FRAME_INTERPOLATION }
                 }
+                PlayerPanel.FRAME_INTERPOLATION ->
+                    PlayerFrameInterpolationPanelContent(
+                        session = session,
+                        state = state,
+                        settings = settings,
+                        store = store,
+                        onOpenAnime4K = { page = PlayerPanel.ANIME4K },
+                    )
                 PlayerPanel.SPEED -> PlayerSpeedChoices(state.speed, { session.setSpeed(it); onDismiss() }, { page = PlayerPanel.CUSTOM_SPEED })
                 PlayerPanel.CUSTOM_SPEED -> PlayerCustomSpeedContent(state.speed) { speed ->
                     if (speed == 0.0) session.setPaused(true) else session.setSpeed(speed)
@@ -210,8 +232,14 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                     PlayerChoiceRow(PlayerVideoFitMode.entries.map { when (it) { PlayerVideoFitMode.FIT -> "适应"; PlayerVideoFitMode.CROP -> "填充"; PlayerVideoFitMode.STRETCH -> "拉伸" } to it }, state.videoFitMode, session::setVideoFitMode)
                     PlayerSectionLabel("解码方式", "选择后应用于当前播放")
                     PlayerChoiceRow(PlayerDecoderBackend.entries.map { (when (it) { PlayerDecoderBackend.SOFTWARE -> "软解"; PlayerDecoderBackend.MEDIACODEC -> "硬解"; else -> "硬解复制" }) to it }, settings.decoderBackend, store::setDecoderBackend)
-                    PlayerSectionLabel("Anime4K", "根据设备性能和片源选择")
+                    PlayerSectionLabel("Anime4K", "根据设备性能和片源选择，可与二倍插帧同时开启")
                     PlayerChoiceRow(Anime4KMode.entries.map { it.name.replace("_PLUS", "+") to it }, state.anime4KMode, session::setAnime4KMode)
+                    PlayerPanelAction(
+                        title = "二倍插帧 · GPU 光流",
+                        description = formatInterpolationDiagnosticSummary(state),
+                        icon = Icons.Outlined.Speed,
+                        selected = state.frameInterpolation.enabled,
+                    ) { page = PlayerPanel.FRAME_INTERPOLATION }
                     PlayerPanelToggle("自动连播", "自然结束后播放下一集", settings.autoPlayNext, store::setAutoPlayNext)
                     PlayerPanelToggle("重力旋转", "根据设备方向切换横竖屏", settings.followGravityRotation, store::setFollowGravityRotation)
                     PlayerPanelAction("界面与播放", "控制栏、隐藏时间、片头片尾", Icons.Outlined.Tune) { page = PlayerPanel.CONTROLS }

@@ -130,6 +130,31 @@ class PlayerRuntimeProtocolPolicyTest {
     }
 
     @Test
+    fun runtimeConfigCarriesFrameInterpolationAlongsideAnime4KShaders() {
+        val vfi =
+            com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings(
+                mode = com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode.ANIME,
+                artifactMasking =
+                    com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking.MEDIUM,
+                sceneChangeMode =
+                    com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
+                maxOutputFps = 120,
+                subtitleGuard = true,
+                showFpsHud = true,
+            )
+        val shaders = listOf(java.io.File("Anime4K_Upscale_CNN_x2_M.glsl").absolutePath)
+        val config =
+            PlayerSettings(
+                decoderBackend = PlayerDecoderBackend.MEDIACODEC,
+                frameInterpolation = vfi,
+            ).toRuntimeConfig(shaderFiles = shaders)
+
+        assertEquals(shaders, config.shaderFiles)
+        assertEquals(vfi, config.frameInterpolation)
+        assertEquals(vfi, config.toPlayerSettings().frameInterpolation)
+    }
+
+    @Test
     fun runtimeCapabilitySnapshotIsBoundedStableAndSeparatesRuntimeEvidence() {
         val first =
             buildPlayerRuntimeCapabilitySnapshot(
