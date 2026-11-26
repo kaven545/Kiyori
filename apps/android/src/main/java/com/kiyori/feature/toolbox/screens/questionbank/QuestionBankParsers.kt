@@ -67,11 +67,14 @@ object QuestionBankParsers {
         displayName: String = file.name,
         customMapping: Map<String, String>? = null,
         sqliteInspector: ((File) -> Pair<Int, Int>)? = null,
+        sqliteDetailedInspector: ((File) -> ExternalSqliteInspectResult)? = null,
     ): ImportPreviewReport {
         val ext = displayName.substringAfterLast('.', "").lowercase().let { if (it.isEmpty()) "" else ".$it" }
         val size = file.length()
         if (ext in setOf(".sqlite3", ".sqlite", ".db")) {
-            val (qCount, cCount) = sqliteInspector?.invoke(file) ?: (0 to 0)
+            val detail = sqliteDetailedInspector?.invoke(file)
+            val qCount = detail?.questionCount ?: sqliteInspector?.invoke(file)?.first ?: 0
+            val cCount = detail?.collectionCount ?: sqliteInspector?.invoke(file)?.second ?: 0
             return ImportPreviewReport(
                 fileName = displayName,
                 extension = ext,
@@ -86,6 +89,8 @@ object QuestionBankParsers {
                 isSqliteCatalog = true,
                 sqliteQuestionCount = qCount,
                 sqliteCollectionCount = cCount,
+                sqliteOccurrenceCount = detail?.occurrenceCount ?: 0,
+                sqliteImageCount = detail?.imageCount ?: 0,
             )
         }
         if (ext == ".zip") {
@@ -138,7 +143,7 @@ object QuestionBankParsers {
             totalRows = parsed.totalRows,
             validRows = parsed.questions.size,
             errorRows = parsed.errors.size,
-            errors = parsed.errors.take(20),
+            errors = parsed.errors.take(100),
             samples = samples,
         )
     }

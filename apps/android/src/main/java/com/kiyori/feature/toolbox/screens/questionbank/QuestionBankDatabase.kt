@@ -1,6 +1,10 @@
 package com.kiyori.feature.toolbox.screens.questionbank
 
+import java.io.BufferedInputStream
+import java.io.BufferedOutputStream
 import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -31,6 +35,12 @@ class QuestionBankDatabase(
     private var stateConn: QbConnection? = null
     @Volatile
     private var cachedCollections: List<CollectionSummary>? = null
+    @Volatile
+    private var cachedCollectionsById: Map<String, CollectionSummary>? = null
+    @Volatile
+    private var fts5Probed: Boolean = false
+    @Volatile
+    private var fts5Usable: Boolean = false
 
     private val studyZone: ZoneId = ZoneId.of("Asia/Shanghai")
     private val dateFormatter: DateTimeFormatter = DateTimeFormatter.ISO_LOCAL_DATE
@@ -47,6 +57,9 @@ class QuestionBankDatabase(
         catalogConn = null
         stateConn = null
         cachedCollections = null
+        cachedCollectionsById = null
+        fts5Probed = false
+        fts5Usable = false
     }
 
     private fun ensureCatalogOpen(): QbConnection {
@@ -55,9 +68,48 @@ class QuestionBankDatabase(
         conn.execSQL("PRAGMA foreign_keys = ON")
         runCatching { conn.execSQL("PRAGMA journal_mode = WAL") }
         runCatching { conn.execSQL("PRAGMA synchronous = NORMAL") }
+        runCatching { conn.execSQL("PRAGMA temp_store = MEMORY") }
+        runCatching { conn.execSQL("PRAGMA cache_size = -16000") }
         initCatalogSchema(conn)
+        probeFts5SupportLocked(conn)
         catalogConn = conn
         return conn
+    }
+
+    /** 探测当前设备 SQLite 是否原生支持并可直接复用 medical-web-server 自带的 FTS5 trigram 虚表 `question_fts`。 */
+    private fun probeFts5SupportLocked(conn: QbConnection): Boolean {
+        val dirty = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts5_dirty'") == "1"
+        if (dirty) {
+            fts5Probed = true
+            fts5Usable = false
+            return false
+        }
+        val hasFts5Table = conn.queryLong(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'question_fts'",
+        ) > 0L
+        if (!hasFts5Table) {
+            fts5Probed = true
+            fts5Usable = false
+            return false
+        }
+        val usable = runCatching {
+            val qCount = conn.queryLong("SELECT COUNT(*) FROM questions")
+            if (qCount <= 0L) return@runCatching false
+            // 安全探针：验证设备 SQLite 编译了 fts5 与 trigram 分词器且虚表可读
+            conn.rawQuery("SELECT question_id FROM question_fts WHERE question_fts MATCH '\"test\"' LIMIT 1").use { it.moveToNext() }
+            val ftsCount = conn.queryLong("SELECT COUNT(*) FROM question_fts")
+            ftsCount >= qCount
+        }.getOrDefault(false)
+        fts5Probed = true
+        fts5Usable = usable
+        return usable
+    }
+
+    private fun markCatalogMutatedForSearchLocked(conn: QbConnection) {
+        if (fts5Usable) {
+            fts5Usable = false
+        }
+        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts5_dirty', '1')")
     }
 
     private fun ensureStateOpen(): QbConnection {
@@ -472,11 +524,85 @@ class QuestionBankDatabase(
             }
         }
         cachedCollections = list
+        cachedCollectionsById = list.associateBy { it.collectionId }
         list
     }
 
     fun invalidateCollectionCache() = lock.withLock {
         cachedCollections = null
+        cachedCollectionsById = null
+    }
+
+    /** 按原题库目录层级浏览错题本或收藏夹（完整兼容 medical-web-server `/api/study/{wrong,favorites}/library`）。 */
+    fun browseSavedLibrary(kind: String, parentPath: String = ""): List<LibraryEntry> = lock.withLock {
+        val state = ensureStateOpen()
+        val countsByCollection = hashMapOf<String, Int>()
+        state.rawQuery(
+            """SELECT collection_id, COUNT(*)
+               FROM study_items
+               WHERE profile_id = ? AND kind = ? AND collection_id != ''
+               GROUP BY collection_id""",
+            arrayOf(PROFILE_ID, kind),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val cid = c.getString(0).orEmpty()
+                if (cid.isNotEmpty()) countsByCollection[cid] = c.getInt(1)
+            }
+        }
+        if (countsByCollection.isEmpty()) return@withLock emptyList()
+
+        val normalizedParent = QuestionBankOrdering.normalizeLibraryParent(parentPath)
+        val collections = listAllCollections().filter { it.collectionId in countsByCollection }
+        val folders = linkedMapOf<String, MutableList<Pair<CollectionSummary, Int>>>()
+        val files = mutableListOf<LibraryEntry>()
+
+        for (col in collections) {
+            val savedCount = countsByCollection[col.collectionId] ?: continue
+            val dp = col.displayPath.trim('/')
+            val rel = if (normalizedParent.isEmpty()) {
+                dp
+            } else {
+                val prefix = "$normalizedParent/"
+                if (!dp.startsWith(prefix)) continue
+                dp.removePrefix(prefix)
+            }
+            if (rel.isEmpty()) continue
+            val slash = rel.indexOf('/')
+            if (slash >= 0) {
+                val childName = rel.substring(0, slash)
+                folders.getOrPut(childName) { mutableListOf() }.add(col to savedCount)
+            } else {
+                files += LibraryEntry(
+                    name = QuestionBankOrdering.displayCollectionName(rel),
+                    path = dp,
+                    isFolder = false,
+                    collectionId = col.collectionId,
+                    questionCount = savedCount,
+                    answeredCount = col.answeredCount,
+                    wrongCount = if (kind == "wrong") savedCount else col.wrongCount,
+                    collectionCount = 1,
+                    extension = col.extension,
+                    rawRelativePath = col.relativePath,
+                    year = col.year,
+                )
+            }
+        }
+
+        val folderEntries = folders.map { (name, items) ->
+            val path = if (normalizedParent.isEmpty()) name else "$normalizedParent/$name"
+            val totalSaved = items.sumOf { it.second }
+            LibraryEntry(
+                name = name,
+                path = path,
+                isFolder = true,
+                questionCount = totalSaved,
+                answeredCount = items.sumOf { it.first.answeredCount },
+                wrongCount = if (kind == "wrong") totalSaved else items.sumOf { it.first.wrongCount },
+                collectionCount = items.size,
+            )
+        }
+        QuestionBankOrdering.sortLibraryEntries(folderEntries, normalizedParent) +
+            QuestionBankOrdering.sortLibraryEntries(files, normalizedParent)
     }
 
     fun browseLibrary(parentPath: String = ""): List<LibraryEntry> {
@@ -559,7 +685,8 @@ class QuestionBankDatabase(
     ): CollectionOutline? = lock.withLock {
         val conn = ensureCatalogOpen()
         val state = ensureStateOpen()
-        val col = listAllCollections().firstOrNull { it.collectionId == collectionId } ?: return@withLock null
+        listAllCollections()
+        val col = cachedCollectionsById?.get(collectionId) ?: return@withLock null
 
         val savedOccurrences: Set<Long>? = if (savedKind == "favorite" || savedKind == "wrong") {
             val set = linkedSetOf<Long>()
@@ -773,9 +900,11 @@ class QuestionBankDatabase(
 
             val groupMap = loadGroupsForQuestions(conn, qIds)
             val imageMap = loadImagesForVersions(conn, versionIds)
+            val versionMetaMap = loadVersionMetaForQuestions(conn, qIds)
 
             for (row in rows) {
                 val options = parseOptionsJson(row.optionsJson)
+                val vMeta = versionMetaMap[row.questionId]
                 val source = QuestionSourceRef(
                     collectionId = row.collectionId,
                     relativePath = row.relativePath,
@@ -810,6 +939,8 @@ class QuestionBankDatabase(
                     groups = groupMap[row.questionId].orEmpty(),
                     sources = listOf(source),
                     sourceCount = row.sourceCount,
+                    versionCount = vMeta?.first ?: 1,
+                    hasConflict = vMeta?.second ?: false,
                     collectionId = row.collectionId,
                     collectionPosition = row.collectionPosition,
                     matchScore = 1.0,
@@ -918,11 +1049,13 @@ class QuestionBankDatabase(
                 }
             }
             val imageMap = loadImagesForVersions(conn, canonicalVersions)
+            val versionMetaMap = loadVersionMetaForQuestions(conn, chunk.toSet())
 
             for (r in qRows) {
                 val sources = sourcesMap[r.questionId].orEmpty()
                 val firstSource = sources.firstOrNull()
                 val scorePair = scores[r.questionId]
+                val vMeta = versionMetaMap[r.questionId]
                 byId[r.questionId] = QuestionItem(
                     questionId = r.questionId,
                     occurrenceId = firstSource?.occurrenceId ?: 0L,
@@ -943,6 +1076,8 @@ class QuestionBankDatabase(
                     groups = groupMap[r.questionId].orEmpty(),
                     sources = sources.take(8),
                     sourceCount = sources.size,
+                    versionCount = vMeta?.first ?: 1,
+                    hasConflict = vMeta?.second ?: false,
                     collectionId = firstSource?.collectionId.orEmpty(),
                     collectionPosition = firstSource?.collectionPosition ?: 0,
                     matchScore = scorePair?.first ?: 1.0,
@@ -1004,44 +1139,90 @@ class QuestionBankDatabase(
             ).use { c -> while (c.moveToNext()) addCandidate(c.getString(0).orEmpty(), 0.98, "source_code") }
         }
 
-        // 3. FTS4 CJK-bigram search across selected fields
+        // 3. 优先原生 FTS5 (trigram) 零重建检索；否则走本地 FTS4 中文双字索引
         val ftsTokens = QuestionBankNormalizer.buildFtsQueryTokens(queryBody)
-        val ftsColumns = buildList {
-            if (SearchField.STEM in activeFields) {
-                add("stem_tokens")
-                add("options_tokens")
+        var usedFts = false
+        if (fts5Usable && normalizedQuery.length >= 3 && candidates.size < safeLimit * 3) {
+            val fts5Cols = buildList {
+                if (SearchField.STEM in activeFields) {
+                    add("stem")
+                    add("options")
+                }
+                if (SearchField.POINT in activeFields) add("point")
+                if (SearchField.EXPLANATION in activeFields) add("explanation")
             }
-            if (SearchField.POINT in activeFields) add("point_tokens")
-            if (SearchField.EXPLANATION in activeFields) add("explanation_tokens")
-        }
-        if (ftsTokens.isNotEmpty() && ftsColumns.isNotEmpty() && candidates.size < safeLimit * 3) {
-            val escapedTokens = ftsTokens.map { tok -> "\"${tok.replace("\"", "")}\"" }
-            val joined = escapedTokens.joinToString(" ")
-            val matchExpr = if (ftsColumns.size == 4) {
-                joined
-            } else {
-                ftsColumns.joinToString(" OR ") { col ->
-                    escapedTokens.joinToString(" ") { "$col:$it" }
+            if (fts5Cols.isNotEmpty()) {
+                val safePhrase = queryBody.replace("\"", " ").trim()
+                val rawTerms = safePhrase.split(Regex("\\s+")).filter { it.length >= 3 }.take(8)
+                val baseExpr = if (rawTerms.isEmpty()) {
+                    "\"$safePhrase\""
+                } else {
+                    rawTerms.joinToString(" AND ") { "\"$it\"" }
+                }
+                val matchExpr = if (fts5Cols.size == 4) {
+                    baseExpr
+                } else {
+                    "{${fts5Cols.joinToString(" ")}} : ($baseExpr)"
+                }
+                runCatching {
+                    conn.rawQuery(
+                        """SELECT q.question_id, bm25(question_fts, 0.0, 8.0, 4.0, 2.0, 1.0) AS rank
+                           FROM question_fts
+                           JOIN questions q ON q.question_id = question_fts.question_id
+                           WHERE question_fts MATCH ? $filterSql
+                           ORDER BY rank, q.question_id
+                           LIMIT ?""",
+                        arrayOf(matchExpr, *filterArgs.toTypedArray(), (safeLimit * 5).coerceAtLeast(80).toString()),
+                    ).use { c ->
+                        var rank = 0
+                        while (c.moveToNext()) {
+                            rank++
+                            addCandidate(c.getString(0).orEmpty(), 0.90 / (1.0 + rank * 0.03), "fts5")
+                        }
+                    }
+                    usedFts = true
                 }
             }
-            runCatching {
-                conn.rawQuery(
-                    """SELECT q.question_id FROM question_fts4 f
-                       JOIN questions q ON q.question_id = f.question_id
-                       WHERE question_fts4 MATCH ? $filterSql
-                       LIMIT ?""",
-                    arrayOf(matchExpr, *filterArgs.toTypedArray(), (safeLimit * 5).coerceAtLeast(80).toString()),
-                ).use { c ->
-                    var rank = 0
-                    while (c.moveToNext()) {
-                        rank++
-                        addCandidate(c.getString(0).orEmpty(), 0.85 / (1.0 + rank * 0.04), "fts")
+        }
+
+        if (!usedFts) {
+            val ftsColumns = buildList {
+                if (SearchField.STEM in activeFields) {
+                    add("stem_tokens")
+                    add("options_tokens")
+                }
+                if (SearchField.POINT in activeFields) add("point_tokens")
+                if (SearchField.EXPLANATION in activeFields) add("explanation_tokens")
+            }
+            if (ftsTokens.isNotEmpty() && ftsColumns.isNotEmpty() && candidates.size < safeLimit * 3) {
+                val escapedTokens = ftsTokens.map { tok -> "\"${tok.replace("\"", "")}\"" }
+                val joined = escapedTokens.joinToString(" ")
+                val matchExpr = if (ftsColumns.size == 4) {
+                    joined
+                } else {
+                    ftsColumns.joinToString(" OR ") { col ->
+                        escapedTokens.joinToString(" ") { "$col:$it" }
+                    }
+                }
+                runCatching {
+                    conn.rawQuery(
+                        """SELECT q.question_id FROM question_fts4 f
+                           JOIN questions q ON q.question_id = f.question_id
+                           WHERE question_fts4 MATCH ? $filterSql
+                           LIMIT ?""",
+                        arrayOf(matchExpr, *filterArgs.toTypedArray(), (safeLimit * 5).coerceAtLeast(80).toString()),
+                    ).use { c ->
+                        var rank = 0
+                        while (c.moveToNext()) {
+                            rank++
+                            addCandidate(c.getString(0).orEmpty(), 0.85 / (1.0 + rank * 0.04), "fts4")
+                        }
                     }
                 }
             }
         }
 
-        // 4. Answer field / short-query LIKE fallback
+        // 4. Answer 字段 / 短查询 / 后台建索引期间的无缝 LIKE 回退
         val needLikeFallback = SearchField.ANSWER in activeFields || ftsTokens.isEmpty() || candidates.size < safeLimit
         if (needLikeFallback) {
             val likePattern = "%$queryBody%"
@@ -1635,7 +1816,7 @@ class QuestionBankDatabase(
             )
         }
 
-        // Auto-record wrong answer into wrong book
+        // Auto-record wrong answer into wrong book; or auto-remove after N consecutive correct answers if configured
         if (isCorrect == 0) {
             val itemKey = "occ:${question.occurrenceId}"
             val relPath = question.sources.firstOrNull()?.relativePath.orEmpty()
@@ -1652,6 +1833,15 @@ class QuestionBankDatabase(
                     updated_at = excluded.updated_at""",
                 arrayOf(PROFILE_ID, itemKey, question.occurrenceId, question.questionId, effectiveColId, relPath, prevWrong + 1, now, now),
             )
+        } else if (isCorrect == 1) {
+            val autoRemoveThreshold = state.queryString("SELECT value FROM bank_settings WHERE key = 'wrong_auto_remove_streak'")
+                ?.toIntOrNull()?.coerceIn(0, 10) ?: 0
+            if (autoRemoveThreshold > 0 && qStreak >= autoRemoveThreshold) {
+                state.execSQL(
+                    "DELETE FROM study_items WHERE profile_id = ? AND kind = 'wrong' AND occurrence_id = ?",
+                    arrayOf(PROFILE_ID, question.occurrenceId),
+                )
+            }
         }
     }
 
@@ -1795,6 +1985,23 @@ class QuestionBankDatabase(
                 arrayOf(PROFILE_ID, kind, occurrenceId),
             )
         }
+    }
+
+    fun clearAllStudyItems(kind: String): Int = lock.withLock {
+        val state = ensureStateOpen()
+        val count = state.queryLong(
+            "SELECT COUNT(*) FROM study_items WHERE profile_id = ? AND kind = ?",
+            PROFILE_ID, kind,
+        ).toInt()
+        if (count > 0) {
+            state.inTransaction {
+                state.execSQL(
+                    "DELETE FROM study_items WHERE profile_id = ? AND kind = ?",
+                    arrayOf(PROFILE_ID, kind),
+                )
+            }
+        }
+        count
     }
 
     fun listStudyItems(kind: String, limit: Int = 200, offset: Int = 0): List<StudyItemRecord> = lock.withLock {
@@ -2230,7 +2437,7 @@ class QuestionBankDatabase(
         listAllCollections().first { it.collectionId == collectionId }
     }
 
-    /** 批量写入题目到指定题集（含去重、多版本冲突检测、A3/A4 病例题组推断与 FTS4 增量索引）。 */
+    /** 批量写入题目到指定题集（使用预编译语句 + 分块事务，含去重、多版本冲突检测、A3/A4 病例题组推断与 FTS4 增量索引）。 */
     fun addQuestionsToCollection(
         collectionId: String,
         rawQuestions: List<RawQuestionInput>,
@@ -2243,7 +2450,7 @@ class QuestionBankDatabase(
         val sfId = conn.queryLong("SELECT source_file_id FROM collections WHERE collection_id = ?", collectionId)
         require(sfId > 0L) { "题集不存在：$collectionId" }
 
-        val normalizedList = mutableListOf<Pair<RawQuestionInput, NormalizedQuestionData>>()
+        val normalizedList = ArrayList<Pair<RawQuestionInput, NormalizedQuestionData>>(rawQuestions.size)
         var skipped = 0
         for (raw in rawQuestions) {
             val cleanedStem = QuestionBankNormalizer.displayText(raw.stem)
@@ -2253,6 +2460,9 @@ class QuestionBankDatabase(
             }
             normalizedList += raw to QuestionBankNormalizer.normalizeQuestion(raw)
         }
+        if (normalizedList.isEmpty()) {
+            return@withLock ImportCommitResult(0, 0, 0, 0, 0, skipped, "没有可导入的有效题目")
+        }
         val groupMemberships = QuestionBankNormalizer.inferQuestionGroups(normalizedList.map { it.second })
 
         var questionsAdded = 0
@@ -2260,129 +2470,227 @@ class QuestionBankDatabase(
         var imagesAdded = 0
         var conflictsRecorded = 0
 
-        conn.inTransaction {
-            imagesById.forEach { (imgId, bytes) ->
-                if (conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = ?", imgId) == 0L) {
-                    conn.execSQL("INSERT OR IGNORE INTO catalog_images(image_id, content) VALUES (?, ?)", arrayOf(imgId, bytes))
-                    imagesAdded++
-                }
-            }
-
-            var nextPos = conn.queryLong(
-                "SELECT COALESCE(MAX(position), 0) FROM collection_questions WHERE collection_id = ?",
-                collectionId,
-            ).toInt()
-            var nextRow = conn.queryLong(
-                "SELECT COALESCE(MAX(row_number), 0) FROM question_occurrences WHERE source_file_id = ?",
-                sfId.toString(),
-            ).toInt()
-
-            normalizedList.forEachIndexed { idx, (raw, nq) ->
-                nextPos++
-                nextRow++
-                val existingQuality = conn.rawQuery(
-                    "SELECT canonical_version_id, quality_score, normalized_answer FROM questions WHERE question_id = ?",
-                    arrayOf(nq.questionId),
-                ).use { c ->
-                    if (c.moveToNext()) Triple(c.getString(0).orEmpty(), c.getInt(1), c.getString(2).orEmpty()) else null
-                }
-
-                val isNewQuestion = existingQuality == null
-                if (isNewQuestion) {
-                    conn.execSQL(
-                        """INSERT INTO questions(
-                            question_id, fingerprint, canonical_type, raw_type, source_code,
-                            stem, normalized_stem, answer, normalized_answer, point, explanation,
-                            canonical_version_id, quality_score
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                        arrayOf(
-                            nq.questionId, nq.fingerprint, nq.canonicalType, nq.rawType, nq.sourceCode,
-                            nq.stem, nq.normalizedStem, nq.answer, nq.normalizedAnswer, nq.point, nq.explanation,
-                            nq.versionId, nq.qualityScore,
-                        ),
-                    )
-                    nq.options.forEachIndexed { optIdx, text ->
-                        conn.execSQL(
-                            "INSERT OR REPLACE INTO question_options(question_id, position, label, text, normalized_text) VALUES (?, ?, ?, ?, ?)",
-                            arrayOf(nq.questionId, optIdx + 1, ('A'.code + optIdx).toChar().toString(), text, nq.normalizedOptions[optIdx]),
-                        )
-                    }
-                    upsertFtsRow(conn, nq.questionId, nq.stem, nq.options, nq.point, nq.explanation)
-                    questionsAdded++
-                } else if (nq.qualityScore > existingQuality!!.second) {
-                    conn.execSQL(
-                        """UPDATE questions SET answer = ?, normalized_answer = ?, point = ?, explanation = ?,
-                           canonical_version_id = ?, quality_score = ? WHERE question_id = ?""",
-                        arrayOf(nq.answer, nq.normalizedAnswer, nq.point, nq.explanation, nq.versionId, nq.qualityScore, nq.questionId),
-                    )
-                    upsertFtsRow(conn, nq.questionId, nq.stem, nq.options, nq.point, nq.explanation)
-                }
-
-                // Content version
-                conn.execSQL(
-                    """INSERT OR IGNORE INTO question_versions(
-                        version_id, question_id, raw_type, source_code, stem, options_json,
-                        answer, normalized_answer, point, explanation, quality_score
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    arrayOf(
-                        nq.versionId, nq.questionId, nq.rawType, nq.sourceCode, nq.displayStem,
-                        JSONArray(nq.options).toString(), nq.answer, nq.normalizedAnswer, nq.point, nq.explanation, nq.qualityScore,
-                    ),
-                )
-
-                // Version images
-                nq.imageIds.forEachIndexed { imgIdx, imgId ->
-                    if (conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = ?", imgId) > 0L) {
-                        conn.execSQL(
-                            "INSERT OR IGNORE INTO question_version_images(version_id, position, image_id) VALUES (?, ?, ?)",
-                            arrayOf(nq.versionId, imgIdx + 1, imgId),
-                        )
+        if (imagesById.isNotEmpty()) {
+            conn.inTransaction {
+                conn.compileStatement("INSERT OR IGNORE INTO catalog_images(image_id, content) VALUES (?, ?)").use { imgStmt ->
+                    imagesById.forEach { (imgId, bytes) ->
+                        if (conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = ?", imgId) == 0L) {
+                            imgStmt.clearBindings()
+                            imgStmt.bindString(1, imgId)
+                            imgStmt.bindBlob(2, bytes)
+                            imgStmt.execute()
+                            imagesAdded++
+                        }
                     }
                 }
-
-                // Conflict recording if answer differs across sources
-                if (existingQuality != null && existingQuality.third.isNotEmpty() &&
-                    nq.normalizedAnswer.isNotEmpty() && existingQuality.third != nq.normalizedAnswer
-                ) {
-                    val conflictId = QuestionBankNormalizer.digest("cnf", "${nq.questionId}:${existingQuality.first}:${nq.versionId}", 24)
-                    conn.execSQL(
-                        "INSERT OR IGNORE INTO data_conflicts(conflict_id, question_id, canonical_version_id, observed_version_id, conflict_type, details_json) VALUES (?, ?, ?, ?, 'answer_mismatch', ?)",
-                        arrayOf(
-                            conflictId, nq.questionId, existingQuality.first, nq.versionId,
-                            JSONObject().put("canonical", existingQuality.third).put("observed", nq.normalizedAnswer).toString(),
-                        ),
-                    )
-                    conflictsRecorded++
-                }
-
-                // A3/A4 group membership
-                groupMemberships[idx]?.let { gm ->
-                    conn.execSQL(
-                        "INSERT OR IGNORE INTO question_groups(group_id, shared_stem, normalized_shared_stem) VALUES (?, ?, ?)",
-                        arrayOf(gm.groupId, gm.sharedStem, gm.normalizedSharedStem),
-                    )
-                    conn.execSQL(
-                        "INSERT OR IGNORE INTO question_group_members(group_id, question_id, position, sub_stem, normalized_sub_stem) VALUES (?, ?, ?, ?, ?)",
-                        arrayOf(gm.groupId, gm.questionId, gm.position, gm.subStem, gm.normalizedSubStem),
-                    )
-                }
-
-                // Occurrence & collection placement
-                val sheetName = raw.sheetName.ifBlank { "题目" }
-                conn.execSQL(
-                    """INSERT INTO question_occurrences(question_id, version_id, source_file_id, sheet_name, row_number, position)
-                       VALUES (?, ?, ?, ?, ?, ?)""",
-                    arrayOf(nq.questionId, nq.versionId, sfId, sheetName, nextRow, nextPos),
-                )
-                val occId = conn.queryLong("SELECT last_insert_rowid()")
-                conn.execSQL(
-                    "INSERT INTO collection_questions(collection_id, occurrence_id, question_id, position) VALUES (?, ?, ?, ?)",
-                    arrayOf(collectionId, occId, nq.questionId, nextPos),
-                )
-                occurrencesAdded++
             }
         }
+
+        var nextPos = conn.queryLong(
+            "SELECT COALESCE(MAX(position), 0) FROM collection_questions WHERE collection_id = ?",
+            collectionId,
+        ).toInt()
+        var nextRow = conn.queryLong(
+            "SELECT COALESCE(MAX(row_number), 0) FROM question_occurrences WHERE source_file_id = ?",
+            sfId.toString(),
+        ).toInt()
+
+        val insertQuestionStmt = conn.compileStatement(
+            """INSERT INTO questions(
+                question_id, fingerprint, canonical_type, raw_type, source_code,
+                stem, normalized_stem, answer, normalized_answer, point, explanation,
+                canonical_version_id, quality_score
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        )
+        val updateQuestionStmt = conn.compileStatement(
+            """UPDATE questions SET answer = ?, normalized_answer = ?, point = ?, explanation = ?,
+               canonical_version_id = ?, quality_score = ? WHERE question_id = ?""",
+        )
+        val insertOptionStmt = conn.compileStatement(
+            "INSERT OR REPLACE INTO question_options(question_id, position, label, text, normalized_text) VALUES (?, ?, ?, ?, ?)",
+        )
+        val insertVersionStmt = conn.compileStatement(
+            """INSERT OR IGNORE INTO question_versions(
+                version_id, question_id, raw_type, source_code, stem, options_json,
+                answer, normalized_answer, point, explanation, quality_score
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+        )
+        val insertVersionImgStmt = conn.compileStatement(
+            "INSERT OR IGNORE INTO question_version_images(version_id, position, image_id) VALUES (?, ?, ?)",
+        )
+        val insertConflictStmt = conn.compileStatement(
+            "INSERT OR IGNORE INTO data_conflicts(conflict_id, question_id, canonical_version_id, observed_version_id, conflict_type, details_json) VALUES (?, ?, ?, ?, 'answer_mismatch', ?)",
+        )
+        val insertGroupStmt = conn.compileStatement(
+            "INSERT OR IGNORE INTO question_groups(group_id, shared_stem, normalized_shared_stem) VALUES (?, ?, ?)",
+        )
+        val insertGroupMemberStmt = conn.compileStatement(
+            "INSERT OR IGNORE INTO question_group_members(group_id, question_id, position, sub_stem, normalized_sub_stem) VALUES (?, ?, ?, ?, ?)",
+        )
+        val insertOccStmt = conn.compileStatement(
+            "INSERT INTO question_occurrences(question_id, version_id, source_file_id, sheet_name, row_number, position) VALUES (?, ?, ?, ?, ?, ?)",
+        )
+        val insertColQStmt = conn.compileStatement(
+            "INSERT INTO collection_questions(collection_id, occurrence_id, question_id, position) VALUES (?, ?, ?, ?)",
+        )
+        val delFtsStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE question_id = ?")
+        val insFtsStmt = conn.compileStatement(
+            "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+        )
+
+        try {
+            val chunkSize = 1500
+            var offset = 0
+            while (offset < normalizedList.size) {
+                val end = minOf(offset + chunkSize, normalizedList.size)
+                conn.inTransaction {
+                    markCatalogMutatedForSearchLocked(conn)
+                    for (idx in offset until end) {
+                        val (raw, nq) = normalizedList[idx]
+                        nextPos++
+                        nextRow++
+                        val existingQuality = conn.rawQuery(
+                            "SELECT canonical_version_id, quality_score, normalized_answer FROM questions WHERE question_id = ?",
+                            arrayOf(nq.questionId),
+                        ).use { c ->
+                            if (c.moveToNext()) Triple(c.getString(0).orEmpty(), c.getInt(1), c.getString(2).orEmpty()) else null
+                        }
+
+                        if (existingQuality == null) {
+                            insertQuestionStmt.clearBindings()
+                            insertQuestionStmt.bindString(1, nq.questionId)
+                            insertQuestionStmt.bindString(2, nq.fingerprint)
+                            insertQuestionStmt.bindString(3, nq.canonicalType)
+                            insertQuestionStmt.bindString(4, nq.rawType)
+                            insertQuestionStmt.bindString(5, nq.sourceCode)
+                            insertQuestionStmt.bindString(6, nq.stem)
+                            insertQuestionStmt.bindString(7, nq.normalizedStem)
+                            insertQuestionStmt.bindString(8, nq.answer)
+                            insertQuestionStmt.bindString(9, nq.normalizedAnswer)
+                            insertQuestionStmt.bindString(10, nq.point)
+                            insertQuestionStmt.bindString(11, nq.explanation)
+                            insertQuestionStmt.bindString(12, nq.versionId)
+                            insertQuestionStmt.bindLong(13, nq.qualityScore.toLong())
+                            insertQuestionStmt.execute()
+
+                            nq.options.forEachIndexed { optIdx, text ->
+                                insertOptionStmt.clearBindings()
+                                insertOptionStmt.bindString(1, nq.questionId)
+                                insertOptionStmt.bindLong(2, (optIdx + 1).toLong())
+                                insertOptionStmt.bindString(3, ('A'.code + optIdx).toChar().toString())
+                                insertOptionStmt.bindString(4, text)
+                                insertOptionStmt.bindString(5, nq.normalizedOptions[optIdx])
+                                insertOptionStmt.execute()
+                            }
+                            upsertFtsRowPrepared(delFtsStmt, insFtsStmt, nq.questionId, nq.stem, nq.options.joinToString("\n"), nq.point, nq.explanation)
+                            questionsAdded++
+                        } else if (nq.qualityScore > existingQuality.second) {
+                            updateQuestionStmt.clearBindings()
+                            updateQuestionStmt.bindString(1, nq.answer)
+                            updateQuestionStmt.bindString(2, nq.normalizedAnswer)
+                            updateQuestionStmt.bindString(3, nq.point)
+                            updateQuestionStmt.bindString(4, nq.explanation)
+                            updateQuestionStmt.bindString(5, nq.versionId)
+                            updateQuestionStmt.bindLong(6, nq.qualityScore.toLong())
+                            updateQuestionStmt.bindString(7, nq.questionId)
+                            updateQuestionStmt.execute()
+                            upsertFtsRowPrepared(delFtsStmt, insFtsStmt, nq.questionId, nq.stem, nq.options.joinToString("\n"), nq.point, nq.explanation)
+                        }
+
+                        insertVersionStmt.clearBindings()
+                        insertVersionStmt.bindString(1, nq.versionId)
+                        insertVersionStmt.bindString(2, nq.questionId)
+                        insertVersionStmt.bindString(3, nq.rawType)
+                        insertVersionStmt.bindString(4, nq.sourceCode)
+                        insertVersionStmt.bindString(5, nq.displayStem)
+                        insertVersionStmt.bindString(6, JSONArray(nq.options).toString())
+                        insertVersionStmt.bindString(7, nq.answer)
+                        insertVersionStmt.bindString(8, nq.normalizedAnswer)
+                        insertVersionStmt.bindString(9, nq.point)
+                        insertVersionStmt.bindString(10, nq.explanation)
+                        insertVersionStmt.bindLong(11, nq.qualityScore.toLong())
+                        insertVersionStmt.execute()
+
+                        nq.imageIds.forEachIndexed { imgIdx, imgId ->
+                            if (conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = ?", imgId) > 0L) {
+                                insertVersionImgStmt.clearBindings()
+                                insertVersionImgStmt.bindString(1, nq.versionId)
+                                insertVersionImgStmt.bindLong(2, (imgIdx + 1).toLong())
+                                insertVersionImgStmt.bindString(3, imgId)
+                                insertVersionImgStmt.execute()
+                            }
+                        }
+
+                        if (existingQuality != null && existingQuality.third.isNotEmpty() &&
+                            nq.normalizedAnswer.isNotEmpty() && existingQuality.third != nq.normalizedAnswer
+                        ) {
+                            val conflictId = QuestionBankNormalizer.digest("cnf", "${nq.questionId}:${existingQuality.first}:${nq.versionId}", 24)
+                            insertConflictStmt.clearBindings()
+                            insertConflictStmt.bindString(1, conflictId)
+                            insertConflictStmt.bindString(2, nq.questionId)
+                            insertConflictStmt.bindString(3, existingQuality.first)
+                            insertConflictStmt.bindString(4, nq.versionId)
+                            insertConflictStmt.bindString(
+                                5,
+                                JSONObject().put("canonical", existingQuality.third).put("observed", nq.normalizedAnswer).toString(),
+                            )
+                            insertConflictStmt.execute()
+                            conflictsRecorded++
+                        }
+
+                        groupMemberships[idx]?.let { gm ->
+                            insertGroupStmt.clearBindings()
+                            insertGroupStmt.bindString(1, gm.groupId)
+                            insertGroupStmt.bindString(2, gm.sharedStem)
+                            insertGroupStmt.bindString(3, gm.normalizedSharedStem)
+                            insertGroupStmt.execute()
+
+                            insertGroupMemberStmt.clearBindings()
+                            insertGroupMemberStmt.bindString(1, gm.groupId)
+                            insertGroupMemberStmt.bindString(2, gm.questionId)
+                            insertGroupMemberStmt.bindLong(3, gm.position.toLong())
+                            insertGroupMemberStmt.bindString(4, gm.subStem)
+                            insertGroupMemberStmt.bindString(5, gm.normalizedSubStem)
+                            insertGroupMemberStmt.execute()
+                        }
+
+                        val sheetName = raw.sheetName.ifBlank { "题目" }
+                        insertOccStmt.clearBindings()
+                        insertOccStmt.bindString(1, nq.questionId)
+                        insertOccStmt.bindString(2, nq.versionId)
+                        insertOccStmt.bindLong(3, sfId)
+                        insertOccStmt.bindString(4, sheetName)
+                        insertOccStmt.bindLong(5, nextRow.toLong())
+                        insertOccStmt.bindLong(6, nextPos.toLong())
+                        val occId = insertOccStmt.executeInsert()
+
+                        insertColQStmt.clearBindings()
+                        insertColQStmt.bindString(1, collectionId)
+                        insertColQStmt.bindLong(2, occId)
+                        insertColQStmt.bindString(3, nq.questionId)
+                        insertColQStmt.bindLong(4, nextPos.toLong())
+                        insertColQStmt.execute()
+                        occurrencesAdded++
+                    }
+                }
+                offset = end
+            }
+        } finally {
+            runCatching { insertQuestionStmt.close() }
+            runCatching { updateQuestionStmt.close() }
+            runCatching { insertOptionStmt.close() }
+            runCatching { insertVersionStmt.close() }
+            runCatching { insertVersionImgStmt.close() }
+            runCatching { insertConflictStmt.close() }
+            runCatching { insertGroupStmt.close() }
+            runCatching { insertGroupMemberStmt.close() }
+            runCatching { insertOccStmt.close() }
+            runCatching { insertColQStmt.close() }
+            runCatching { delFtsStmt.close() }
+            runCatching { insFtsStmt.close() }
+        }
         cachedCollections = null
+        cachedCollectionsById = null
         ImportCommitResult(
             collectionsAdded = 0,
             questionsAdded = questionsAdded,
@@ -2403,10 +2711,12 @@ class QuestionBankDatabase(
         point: String,
         explanation: String,
         sourceCode: String = "",
+        imageIds: List<String>? = null,
     ): QuestionItem = lock.withLock {
         val conn = ensureCatalogOpen()
         val existing = getOccurrenceQuestions(listOf(occurrenceId), includeSolution = true).firstOrNull()
             ?: error("原题记录不存在：$occurrenceId")
+        val targetImageIds = imageIds ?: existing.imageIds
         val nq = QuestionBankNormalizer.normalizeQuestion(
             RawQuestionInput(
                 rawType = rawType,
@@ -2416,10 +2726,11 @@ class QuestionBankDatabase(
                 point = point,
                 explanation = explanation,
                 sourceCode = sourceCode,
-                imageIds = existing.imageIds,
+                imageIds = targetImageIds,
             ),
         )
         conn.inTransaction {
+            markCatalogMutatedForSearchLocked(conn)
             conn.execSQL(
                 """UPDATE question_versions
                    SET raw_type = ?, source_code = ?, stem = ?, options_json = ?,
@@ -2430,6 +2741,17 @@ class QuestionBankDatabase(
                     nq.answer, nq.normalizedAnswer, nq.point, nq.explanation, nq.qualityScore, existing.versionId,
                 ),
             )
+            if (imageIds != null) {
+                conn.execSQL("DELETE FROM question_version_images WHERE version_id = ?", arrayOf(existing.versionId))
+                targetImageIds.forEachIndexed { idx, imgId ->
+                    if (conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = ?", imgId) > 0L) {
+                        conn.execSQL(
+                            "INSERT OR IGNORE INTO question_version_images(version_id, position, image_id) VALUES (?, ?, ?)",
+                            arrayOf(existing.versionId, idx + 1, imgId),
+                        )
+                    }
+                }
+            }
             conn.execSQL(
                 """UPDATE questions
                    SET canonical_type = ?, raw_type = ?, source_code = ?, stem = ?, normalized_stem = ?,
@@ -2460,6 +2782,7 @@ class QuestionBankDatabase(
         ).use { c -> if (c.moveToNext()) c.getString(0).orEmpty() to c.getString(1).orEmpty() else null }
             ?: return@withLock false
         conn.inTransaction {
+            markCatalogMutatedForSearchLocked(conn)
             conn.execSQL("DELETE FROM collection_questions WHERE occurrence_id = ?", arrayOf(occurrenceId))
             conn.execSQL("DELETE FROM question_occurrences WHERE occurrence_id = ?", arrayOf(occurrenceId))
             val remaining = conn.queryLong("SELECT COUNT(*) FROM question_occurrences WHERE question_id = ?", info.first)
@@ -2469,6 +2792,7 @@ class QuestionBankDatabase(
             }
         }
         cachedCollections = null
+        cachedCollectionsById = null
         true
     }
 
@@ -2477,6 +2801,7 @@ class QuestionBankDatabase(
         val sfId = conn.queryLong("SELECT source_file_id FROM collections WHERE collection_id = ?", collectionId)
         if (sfId <= 0L) return@withLock false
         conn.inTransaction {
+            markCatalogMutatedForSearchLocked(conn)
             conn.execSQL("DELETE FROM collections WHERE collection_id = ?", arrayOf(collectionId))
             conn.execSQL("DELETE FROM source_files WHERE source_file_id = ?", arrayOf(sfId))
             // Clean orphan questions no longer referenced by any occurrence
@@ -2492,6 +2817,7 @@ class QuestionBankDatabase(
             }
         }
         cachedCollections = null
+        cachedCollectionsById = null
         true
     }
 
@@ -2503,301 +2829,1077 @@ class QuestionBankDatabase(
                 "collection_questions", "question_occurrences", "question_group_members", "question_groups",
                 "question_versions", "question_options", "questions", "collections", "source_files", "import_runs",
             ).forEach { conn.execSQL("DELETE FROM $it") }
+            conn.execSQL("DELETE FROM schema_meta WHERE key IN ('fts4_indexed_rowid', 'fts4_indexed_count', 'fts4_target_count', 'fts5_dirty')")
         }
+        fts5Usable = false
         cachedCollections = null
+        cachedCollectionsById = null
     }
 
+    // ==================== Collection Management, Multi-Version Conflicts, Mock Exam & Weak Points ====================
+
+    /** 查询某道规范题在全部来源文件中的多版本内容与答案冲突详情。 */
+    fun getQuestionVersions(questionId: String): QuestionConflictDetail = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val canonicalVersionId = conn.queryString(
+            "SELECT COALESCE(canonical_version_id, '') FROM questions WHERE question_id = ?",
+            questionId,
+        ).orEmpty()
+        val conflictCount = conn.queryLong(
+            "SELECT COUNT(*) FROM data_conflicts WHERE question_id = ?",
+            questionId,
+        ).toInt()
+
+        val sourcesByVersion = hashMapOf<String, MutableList<QuestionSourceRef>>()
+        conn.rawQuery(
+            """SELECT qo.version_id, qo.occurrence_id, qo.sheet_name, qo.row_number,
+                      COALESCE(cq.collection_id, ''), COALESCE(cq.position, qo.position),
+                      sf.relative_path, sf.exam, sf.collection_kind, sf.subject, sf.title, sf.year
+               FROM question_occurrences qo
+               JOIN source_files sf ON sf.source_file_id = qo.source_file_id
+               LEFT JOIN collection_questions cq ON cq.occurrence_id = qo.occurrence_id
+               WHERE qo.question_id = ?
+               ORDER BY qo.occurrence_id ASC""",
+            arrayOf(questionId),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val vId = c.getString(0).orEmpty()
+                val rel = c.getString(6).orEmpty()
+                sourcesByVersion.getOrPut(vId) { mutableListOf() }.add(
+                    QuestionSourceRef(
+                        collectionId = c.getString(4).orEmpty(),
+                        relativePath = rel,
+                        displayPath = QuestionBankOrdering.displayLibraryPath(rel),
+                        exam = c.getString(7).orEmpty(),
+                        collectionKind = c.getString(8).orEmpty(),
+                        subject = c.getString(9).orEmpty(),
+                        title = QuestionBankOrdering.displayCollectionName(c.getString(10).orEmpty()),
+                        year = if (c.isNull(11)) null else c.getInt(11),
+                        sheetName = c.getString(2).orEmpty(),
+                        rowNumber = c.getInt(3),
+                        collectionPosition = c.getInt(5),
+                        occurrenceId = c.getLong(1),
+                    ),
+                )
+            }
+        }
+
+        val versions = mutableListOf<QuestionVersionRecord>()
+        conn.rawQuery(
+            """SELECT version_id, raw_type, source_code, stem, options_json,
+                      answer, normalized_answer, point, explanation, quality_score
+               FROM question_versions
+               WHERE question_id = ?
+               ORDER BY CASE WHEN version_id = ? THEN 0 ELSE 1 END, quality_score DESC""",
+            arrayOf(questionId, canonicalVersionId),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val vId = c.getString(0).orEmpty()
+                versions += QuestionVersionRecord(
+                    versionId = vId,
+                    questionId = questionId,
+                    rawType = c.getString(1).orEmpty(),
+                    sourceCode = c.getString(2).orEmpty(),
+                    stem = c.getString(3).orEmpty(),
+                    options = parseOptionsJson(c.getString(4).orEmpty()),
+                    answer = c.getString(5).orEmpty(),
+                    normalizedAnswer = c.getString(6).orEmpty(),
+                    point = c.getString(7).orEmpty(),
+                    explanation = c.getString(8).orEmpty(),
+                    qualityScore = c.getInt(9),
+                    isCanonical = vId == canonicalVersionId,
+                    sources = sourcesByVersion[vId].orEmpty(),
+                )
+            }
+        }
+        val distinctAnswers = versions.map { it.normalizedAnswer }.filter { it.isNotBlank() }.toSet()
+        QuestionConflictDetail(
+            questionId = questionId,
+            canonicalVersionId = canonicalVersionId,
+            versions = versions,
+            conflictCount = conflictCount,
+            hasAnswerConflict = conflictCount > 0 || distinctAnswers.size > 1,
+        )
+    }
+
+    /** 重命名或移动题集目录路径，并同步维护学习状态中的路径引用。 */
+    fun renameOrMoveCollection(
+        collectionId: String,
+        newTitle: String,
+        newExam: String = "",
+        newKind: String = "",
+        newSubject: String = "",
+    ): CollectionSummary = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val state = ensureStateOpen()
+        listAllCollections()
+        val existing = cachedCollectionsById?.get(collectionId) ?: error("题集不存在：$collectionId")
+        val resolvedTitle = newTitle.trim().ifBlank { existing.title }
+        val resolvedExam = newExam.trim().ifBlank { existing.exam.ifBlank { "自建题库" } }
+        val resolvedKind = newKind.trim()
+        val resolvedSubject = newSubject.trim()
+        val ext = existing.extension.ifBlank { ".manual" }
+        val safeFileName = resolvedTitle.replace('/', '_').let {
+            if (it.endsWith(ext, ignoreCase = true)) it else "$it$ext"
+        }
+        val newRelPath = listOf(resolvedExam, resolvedKind, resolvedSubject, safeFileName)
+            .map { it.trim().trim('/') }
+            .filter { it.isNotEmpty() }
+            .joinToString("/")
+
+        val sfId = conn.queryLong("SELECT source_file_id FROM collections WHERE collection_id = ?", collectionId)
+        require(sfId > 0L) { "题集源文件记录缺失：$collectionId" }
+        val collision = conn.queryLong(
+            "SELECT COUNT(*) FROM source_files WHERE relative_path = ? AND source_file_id != ?",
+            newRelPath, sfId.toString(),
+        )
+        require(collision == 0L) { "目标路径已存在同名题集：$newRelPath" }
+
+        conn.inTransaction {
+            conn.execSQL(
+                """UPDATE source_files
+                   SET relative_path = ?, exam = ?, collection_kind = ?, subject = ?, title = ?
+                   WHERE source_file_id = ?""",
+                arrayOf(newRelPath, resolvedExam, resolvedKind, resolvedSubject, resolvedTitle, sfId),
+            )
+            conn.execSQL(
+                """UPDATE collections
+                   SET relative_path = ?, exam = ?, collection_kind = ?, subject = ?, title = ?
+                   WHERE collection_id = ?""",
+                arrayOf(newRelPath, resolvedExam, resolvedKind, resolvedSubject, resolvedTitle, collectionId),
+            )
+        }
+        state.inTransaction {
+            state.execSQL(
+                "UPDATE study_items SET relative_path = ? WHERE profile_id = ? AND collection_id = ?",
+                arrayOf(newRelPath, PROFILE_ID, collectionId),
+            )
+            state.execSQL(
+                "UPDATE practice_sessions SET display_path = ? WHERE profile_id = ? AND collection_id = ?",
+                arrayOf(QuestionBankOrdering.displayLibraryPath(newRelPath), PROFILE_ID, collectionId),
+            )
+        }
+        cachedCollections = null
+        cachedCollectionsById = null
+        listAllCollections().first { it.collectionId == collectionId }
+    }
+
+    /** 合并多个源题集到目标题集（按题干指纹去重，保留目标原题顺序，可选删除源题集）。 */
+    fun mergeCollections(
+        sourceCollectionIds: List<String>,
+        targetCollectionId: String,
+        deleteSources: Boolean = false,
+    ): Int = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val distinctSources = sourceCollectionIds.distinct().filter { it != targetCollectionId && it.isNotBlank() }
+        require(distinctSources.isNotEmpty()) { "请至少选择一个源题集" }
+        val targetSfId = conn.queryLong("SELECT source_file_id FROM collections WHERE collection_id = ?", targetCollectionId)
+        require(targetSfId > 0L) { "目标题集不存在：$targetCollectionId" }
+
+        val existingQIds = hashSetOf<String>()
+        conn.rawQuery(
+            "SELECT question_id FROM collection_questions WHERE collection_id = ?",
+            arrayOf(targetCollectionId),
+        ).use { c -> while (c.moveToNext()) existingQIds += c.getString(0).orEmpty() }
+
+        var nextPos = conn.queryLong(
+            "SELECT COALESCE(MAX(position), 0) FROM collection_questions WHERE collection_id = ?",
+            targetCollectionId,
+        ).toInt()
+        var nextRow = conn.queryLong(
+            "SELECT COALESCE(MAX(row_number), 0) FROM question_occurrences WHERE source_file_id = ?",
+            targetSfId.toString(),
+        ).toInt()
+
+        var added = 0
+        val toAdd = mutableListOf<Pair<String, String>>() // questionId to versionId
+        for (srcColId in distinctSources) {
+            conn.rawQuery(
+                """SELECT cq.question_id, qo.version_id
+                   FROM collection_questions cq
+                   JOIN question_occurrences qo ON qo.occurrence_id = cq.occurrence_id
+                   WHERE cq.collection_id = ?
+                   ORDER BY cq.position ASC""",
+                arrayOf(srcColId),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val qId = c.getString(0).orEmpty()
+                    val vId = c.getString(1).orEmpty()
+                    if (existingQIds.add(qId)) {
+                        toAdd += qId to vId
+                    }
+                }
+            }
+        }
+
+        if (toAdd.isNotEmpty()) {
+            conn.inTransaction {
+                val insOcc = conn.compileStatement(
+                    "INSERT INTO question_occurrences(question_id, version_id, source_file_id, sheet_name, row_number, position) VALUES (?, ?, ?, '合并', ?, ?)",
+                )
+                val insCq = conn.compileStatement(
+                    "INSERT INTO collection_questions(collection_id, occurrence_id, question_id, position) VALUES (?, ?, ?, ?)",
+                )
+                try {
+                    for ((qId, vId) in toAdd) {
+                        nextPos++
+                        nextRow++
+                        insOcc.clearBindings()
+                        insOcc.bindString(1, qId)
+                        insOcc.bindString(2, vId)
+                        insOcc.bindLong(3, targetSfId)
+                        insOcc.bindLong(4, nextRow.toLong())
+                        insOcc.bindLong(5, nextPos.toLong())
+                        val occId = insOcc.executeInsert()
+
+                        insCq.clearBindings()
+                        insCq.bindString(1, targetCollectionId)
+                        insCq.bindLong(2, occId)
+                        insCq.bindString(3, qId)
+                        insCq.bindLong(4, nextPos.toLong())
+                        insCq.execute()
+                        added++
+                    }
+                } finally {
+                    runCatching { insOcc.close() }
+                    runCatching { insCq.close() }
+                }
+            }
+        }
+        if (deleteSources) {
+            distinctSources.forEach { deleteCollection(it) }
+        }
+        cachedCollections = null
+        cachedCollectionsById = null
+        added
+    }
+
+    /** 智能组卷：按多题集/分类/学科、抽题范围（全部/仅未做/优先错题/仅收藏）与题型配额生成专属模拟考卷。 */
+    fun createMockExamSession(config: MockExamConfig): PracticeSessionState = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val state = ensureStateOpen()
+
+        val targetCollectionIds: List<String> = when {
+            config.collectionIds.isNotEmpty() -> config.collectionIds.distinct()
+            config.examFilter.isNotBlank() || config.subjectFilter.isNotBlank() -> {
+                listAllCollections().filter { c ->
+                    (config.examFilter.isBlank() || c.exam.contains(config.examFilter, ignoreCase = true) || c.displayPath.contains(config.examFilter, ignoreCase = true)) &&
+                        (config.subjectFilter.isBlank() || c.subject.contains(config.subjectFilter, ignoreCase = true) || c.displayPath.contains(config.subjectFilter, ignoreCase = true))
+                }.map { it.collectionId }
+            }
+            else -> emptyList()
+        }
+
+        val wrongOccIds = hashSetOf<Long>()
+        val favOccIds = hashSetOf<Long>()
+        val answeredOccIds = hashSetOf<Long>()
+        state.rawQuery(
+            "SELECT kind, occurrence_id FROM study_items WHERE profile_id = ?",
+            arrayOf(PROFILE_ID),
+        ).use { c ->
+            while (c.moveToNext()) {
+                when (c.getString(0)) {
+                    "wrong" -> wrongOccIds += c.getLong(1)
+                    "favorite" -> favOccIds += c.getLong(1)
+                }
+            }
+        }
+        if (config.scope == "unanswered") {
+            state.rawQuery(
+                "SELECT occurrence_id FROM collection_question_progress WHERE profile_id = ? AND attempts > 0",
+                arrayOf(PROFILE_ID),
+            ).use { c -> while (c.moveToNext()) answeredOccIds += c.getLong(0) }
+        }
+
+        data class CandidateSlot(
+            val occurrenceId: Long,
+            val questionId: String,
+            val collectionPosition: Int,
+            val typeLabel: String,
+            val typeOrder: Int,
+            val isWrong: Boolean,
+        )
+
+        val candidatesByQuestion = linkedMapOf<String, CandidateSlot>()
+        fun loadFromSql(sql: String, args: Array<String>) {
+            conn.rawQuery(sql, args).use { c ->
+                while (c.moveToNext()) {
+                    val occId = c.getLong(0)
+                    val qId = c.getString(1).orEmpty()
+                    if (qId in candidatesByQuestion) continue
+                    when (config.scope) {
+                        "unanswered" -> if (occId in answeredOccIds) continue
+                        "favorite" -> if (occId !in favOccIds) continue
+                    }
+                    val pos = c.getInt(2)
+                    val canonical = c.getString(3).orEmpty()
+                    val rawType = c.getString(4).orEmpty()
+                    candidatesByQuestion[qId] = CandidateSlot(
+                        occurrenceId = occId,
+                        questionId = qId,
+                        collectionPosition = pos,
+                        typeLabel = QuestionBankOrdering.questionTypeLabel(rawType, canonical),
+                        typeOrder = QuestionBankOrdering.questionTypeOrder(rawType, canonical),
+                        isWrong = occId in wrongOccIds,
+                    )
+                }
+            }
+        }
+
+        if (targetCollectionIds.isNotEmpty()) {
+            targetCollectionIds.chunked(300).forEach { chunk ->
+                val ph = chunk.joinToString(",") { "?" }
+                loadFromSql(
+                    """SELECT cq.occurrence_id, cq.question_id, cq.position, q.canonical_type, qv.raw_type
+                       FROM collection_questions cq
+                       JOIN question_occurrences qo ON qo.occurrence_id = cq.occurrence_id
+                       JOIN questions q ON q.question_id = cq.question_id
+                       JOIN question_versions qv ON qv.version_id = qo.version_id
+                       WHERE cq.collection_id IN ($ph)
+                       ORDER BY RANDOM()
+                       LIMIT 4000""",
+                    chunk.toTypedArray(),
+                )
+            }
+        } else if (config.examFilter.isBlank() && config.subjectFilter.isBlank()) {
+            loadFromSql(
+                """SELECT cq.occurrence_id, cq.question_id, cq.position, q.canonical_type, qv.raw_type
+                   FROM collection_questions cq
+                   JOIN question_occurrences qo ON qo.occurrence_id = cq.occurrence_id
+                   JOIN questions q ON q.question_id = cq.question_id
+                   JOIN question_versions qv ON qv.version_id = qo.version_id
+                   ORDER BY RANDOM()
+                   LIMIT 4000""",
+                emptyArray(),
+            )
+        }
+
+        val pool = candidatesByQuestion.values.toList()
+        require(pool.isNotEmpty()) { "所选范围内暂无符合条件的题目，请放宽筛选范围" }
+
+        fun prioritize(list: List<CandidateSlot>): List<CandidateSlot> =
+            if (config.scope == "wrong_first") {
+                list.filter { it.isWrong }.shuffled() + list.filterNot { it.isWrong }.shuffled()
+            } else {
+                list.shuffled()
+            }
+
+        val activeQuotas = config.typeQuotas.filterValues { it > 0 }
+        val selected: List<CandidateSlot> = if (activeQuotas.isNotEmpty()) {
+            val picked = mutableListOf<CandidateSlot>()
+            val usedQ = hashSetOf<String>()
+            for ((rawTypeKey, quota) in activeQuotas) {
+                val targetLabel = QuestionBankOrdering.questionTypeLabel(rawTypeKey, rawTypeKey)
+                val matching = prioritize(pool.filter { it.questionId !in usedQ && (it.typeLabel == targetLabel || it.typeLabel.contains(rawTypeKey, ignoreCase = true)) })
+                matching.take(quota).forEach { slot ->
+                    if (usedQ.add(slot.questionId)) picked += slot
+                }
+            }
+            require(picked.isNotEmpty()) { "按指定题型配额未抽到匹配题目，请检查题型设置" }
+            picked.sortedWith(compareBy<CandidateSlot> { it.typeOrder }.thenBy { it.occurrenceId })
+        } else {
+            val targetCount = config.totalCount.coerceIn(1, 300)
+            prioritize(pool).take(targetCount).sortedWith(compareBy<CandidateSlot> { it.typeOrder }.thenBy { it.occurrenceId })
+        }
+
+        val sessionId = "ps_${UUID.randomUUID().toString().replace("-", "").take(16)}"
+        val now = nowIso()
+        val finalTitle = config.title.trim().ifBlank { "智能模拟考卷 (${selected.size}题)" }
+        val displayPath = buildString {
+            append("智能组卷")
+            if (config.examFilter.isNotBlank()) append(" / ${config.examFilter}")
+            if (config.subjectFilter.isNotBlank()) append(" / ${config.subjectFilter}")
+            append(" · ${selected.size}题")
+        }
+        val filtersJson = JSONObject()
+            .put("order_mode", "type")
+            .put("scope", config.scope)
+            .put("mock_exam", true)
+            .toString()
+
+        state.inTransaction {
+            state.execSQL(
+                """INSERT INTO practice_sessions(
+                    session_id, profile_id, collection_id, title, display_path, mode, order_mode,
+                    filters_json, total_questions, status, created_at, duration_ms, saved_kind, last_position, last_visited_at
+                ) VALUES (?, ?, '', ?, ?, ?, 'type', ?, ?, 'active', ?, 0, '', 1, ?)""",
+                arrayOf(sessionId, PROFILE_ID, finalTitle, displayPath, config.mode.wire, filtersJson, selected.size, now, now),
+            )
+            state.compileStatement(
+                "INSERT INTO practice_session_questions(session_id, position, question_id, occurrence_id, collection_position) VALUES (?, ?, ?, ?, ?)",
+            ).use { stmt ->
+                selected.forEachIndexed { idx, slot ->
+                    stmt.clearBindings()
+                    stmt.bindString(1, sessionId)
+                    stmt.bindLong(2, (idx + 1).toLong())
+                    stmt.bindString(3, slot.questionId)
+                    stmt.bindLong(4, slot.occurrenceId)
+                    stmt.bindLong(5, slot.collectionPosition.toLong())
+                    stmt.execute()
+                }
+            }
+        }
+        getPracticeSession(sessionId) ?: error("创建智能模拟卷失败")
+    }
+
+    /** 聚合分析用户薄弱项：按学科、题型与高频错题考点统计错题数与正确率。 */
+    fun getWeakPointsAnalysis(limit: Int = 10): WeakPointSummary = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val state = ensureStateOpen()
+        val safeLimit = limit.coerceIn(1, 30)
+
+        var totalAnswered = 0
+        var totalCorrect = 0
+        var totalAttemptsSum = 0
+        val qStats = hashMapOf<String, Pair<Int, Int>>() // questionId -> (attempts, wrongCount)
+        state.rawQuery(
+            "SELECT question_id, attempts, correct_count, wrong_count FROM question_progress WHERE profile_id = ?",
+            arrayOf(PROFILE_ID),
+        ).use { c ->
+            while (c.moveToNext()) {
+                val qId = c.getString(0).orEmpty()
+                val att = c.getInt(1)
+                val cor = c.getInt(2)
+                val wrg = c.getInt(3)
+                if (att > 0) {
+                    totalAnswered++
+                    totalCorrect += cor
+                    totalAttemptsSum += att
+                    qStats[qId] = att to wrg
+                }
+            }
+        }
+
+        val wrongItemCount = state.queryLong(
+            "SELECT COUNT(*) FROM study_items WHERE profile_id = ? AND kind = 'wrong'",
+            PROFILE_ID,
+        ).toInt()
+        val wrongByQ = hashMapOf<String, Int>()
+        state.rawQuery(
+            "SELECT question_id, SUM(wrong_count) FROM study_items WHERE profile_id = ? AND kind = 'wrong' GROUP BY question_id",
+            arrayOf(PROFILE_ID),
+        ).use { c ->
+            while (c.moveToNext()) {
+                wrongByQ[c.getString(0).orEmpty()] = c.getInt(1).coerceAtLeast(1)
+            }
+        }
+
+        val allQIds = (qStats.keys + wrongByQ.keys).toList()
+        val subjectAgg = hashMapOf<String, IntArray>() // [wrong, attempts]
+        val typeAgg = hashMapOf<String, IntArray>()
+        val pointAgg = hashMapOf<String, IntArray>()
+
+        allQIds.chunked(400).forEach { chunk ->
+            val ph = chunk.joinToString(",") { "?" }
+            val qInfo = hashMapOf<String, Pair<String, String>>() // qId -> (typeLabel, point)
+            conn.rawQuery(
+                "SELECT question_id, raw_type, canonical_type, point FROM questions WHERE question_id IN ($ph)",
+                chunk.toTypedArray(),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val qId = c.getString(0).orEmpty()
+                    val label = QuestionBankOrdering.questionTypeLabel(c.getString(1), c.getString(2))
+                    val pt = c.getString(3).orEmpty().trim()
+                    qInfo[qId] = label to pt
+                }
+            }
+
+            val qSubject = hashMapOf<String, String>()
+            conn.rawQuery(
+                """SELECT qo.question_id, sf.subject, sf.exam
+                   FROM question_occurrences qo
+                   JOIN source_files sf ON sf.source_file_id = qo.source_file_id
+                   WHERE qo.question_id IN ($ph)
+                   GROUP BY qo.question_id""",
+                chunk.toTypedArray(),
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val qId = c.getString(0).orEmpty()
+                    val subj = c.getString(1).orEmpty().ifBlank { c.getString(2).orEmpty().ifBlank { "未分类" } }
+                    qSubject[qId] = subj
+                }
+            }
+
+            for (qId in chunk) {
+                val (att, progWrong) = qStats[qId] ?: (0 to 0)
+                val wrg = maxOf(progWrong, wrongByQ[qId] ?: 0)
+                val effAtt = maxOf(att, wrg)
+                val (typeLabel, pt) = qInfo[qId] ?: ("未知题型" to "")
+                val subj = qSubject[qId] ?: "未分类"
+
+                subjectAgg.getOrPut(subj) { IntArray(2) }.let { it[0] += wrg; it[1] += effAtt }
+                typeAgg.getOrPut(typeLabel) { IntArray(2) }.let { it[0] += wrg; it[1] += effAtt }
+                if (wrg > 0 && pt.isNotBlank()) {
+                    pointAgg.getOrPut(pt) { IntArray(2) }.let { it[0] += wrg; it[1] += effAtt }
+                }
+            }
+        }
+
+        fun toRanked(map: Map<String, IntArray>): List<WeakStatEntry> =
+            map.entries
+                .filter { it.value[0] > 0 }
+                .sortedWith(compareByDescending<Map.Entry<String, IntArray>> { it.value[0] }.thenBy { it.key })
+                .take(safeLimit)
+                .map { (name, arr) ->
+                    val wrg = arr[0]
+                    val att = arr[1].coerceAtLeast(wrg)
+                    val acc = if (att > 0) ((att - wrg).coerceAtLeast(0) * 100 / att) else 0
+                    WeakStatEntry(name = name, wrongCount = wrg, totalAttempts = att, accuracyPercent = acc)
+                }
+
+        val overallAcc = if (totalAttemptsSum > 0) (totalCorrect * 100 / totalAttemptsSum).coerceIn(0, 100) else 0
+        WeakPointSummary(
+            totalWrongItems = wrongItemCount,
+            totalAnsweredQuestions = totalAnswered,
+            overallAccuracyPercent = overallAcc,
+            bySubject = toRanked(subjectAgg),
+            byType = toRanked(typeAgg),
+            topWrongPoints = toRanked(pointAgg),
+        )
+    }
+
+    /** 检查某题是否正处于未交卷的测试模式会话中（供 AI 工具遵守答案保密边界）。 */
+    fun isQuestionInActiveTestSession(questionId: String, occurrenceId: Long): Boolean = lock.withLock {
+        val state = ensureStateOpen()
+        val count = if (occurrenceId > 0L) {
+            state.queryLong(
+                """SELECT COUNT(*)
+                   FROM practice_session_questions psq
+                   JOIN practice_sessions ps ON ps.session_id = psq.session_id
+                   WHERE ps.profile_id = ? AND ps.mode = 'test' AND ps.status = 'active' AND ps.archived_at IS NULL
+                     AND (psq.occurrence_id = ? OR psq.question_id = ?)""",
+                PROFILE_ID, occurrenceId.toString(), questionId,
+            )
+        } else {
+            state.queryLong(
+                """SELECT COUNT(*)
+                   FROM practice_session_questions psq
+                   JOIN practice_sessions ps ON ps.session_id = psq.session_id
+                   WHERE ps.profile_id = ? AND ps.mode = 'test' AND ps.status = 'active' AND ps.archived_at IS NULL
+                     AND psq.question_id = ?""",
+                PROFILE_ID, questionId,
+            )
+        }
+        count > 0L
+    }
+
+    // ==================== Ultra-Fast External SQLite Import & Zero-Blocking Resumable FTS Index ====================
+
     /**
-     * 直接导入 medical-web-server 生成的只读 `catalog.sqlite3`！
-     * 绝不触碰其 FTS5 虚拟表（规避部分 Android 固件缺少 trigram/fts5 的问题），流式读取全部结构化表、
-     * A3/A4 病例题组与 WebP 题图，并重建本地 FTS4 中文双字检索索引。
+     * 极速导入 medical-web-server 生成的 `catalog.sqlite3`（7万+ 题 < 3 秒立即可用）：
+     * - **替换模式或本地空库快速通道**：只读校验合法性后原子拷贝替换本地 `catalog.sqlite3` 并补齐扩展表/索引；
+     *   若设备原生支持 FTS5 且原库 `question_fts` 完整可用，直接零耗时启用；否则不阻塞导入，交由后台分批续建 FTS4。
+     * - **增量合并模式**：通过 SQLite 原生 `ATTACH DATABASE ? AS ext` 在 C 引擎内部完成批量 `INSERT OR IGNORE ... SELECT ...`，
+     *   彻底消除 Kotlin 逐行循环与逐行 `COUNT(*)`。
      */
     fun importExternalMedicalCatalogSqlite(
         sourceFile: File,
         replaceExisting: Boolean = false,
         onProgress: (String) -> Unit = {},
     ): ImportCommitResult = lock.withLock {
-        val src = driver.openReadOnly(sourceFile)
+        require(sourceFile.isFile && sourceFile.canRead()) { "外部题库文件不存在或不可读：${sourceFile.absolutePath}" }
+        onProgress("正在校验外部 SQLite 题库完整性…")
+        val inspected = inspectExternalCatalogSqliteDetailed(sourceFile)
+        require(inspected.valid) {
+            "该 SQLite 文件不是有效的题库 catalog（缺少 questions/collections/question_occurrences 表）"
+        }
+
+        val currentQuestions = if (catalogFile.isFile) {
+            ensureCatalogOpen().queryLong("SELECT COUNT(*) FROM questions")
+        } else 0L
+
+        val useFastAtomicReplace = replaceExisting || currentQuestions == 0L
+        if (useFastAtomicReplace) {
+            onProgress("正在极速导入题库文件（原子替换通道）…")
+            runCatching { catalogConn?.close() }
+            catalogConn = null
+            cachedCollections = null
+            cachedCollectionsById = null
+            fts5Probed = false
+            fts5Usable = false
+
+            rootDir.mkdirs()
+            val tmpFile = File(rootDir, "catalog.sqlite3.importing.tmp")
+            if (tmpFile.exists()) tmpFile.delete()
+            try {
+                BufferedInputStream(FileInputStream(sourceFile), 256 * 1024).use { input ->
+                    FileOutputStream(tmpFile).use { fos ->
+                        BufferedOutputStream(fos, 256 * 1024).use { out ->
+                            val buf = ByteArray(256 * 1024)
+                            while (true) {
+                                val read = input.read(buf)
+                                if (read < 0) break
+                                out.write(buf, 0, read)
+                            }
+                            out.flush()
+                        }
+                        runCatching { fos.fd.sync() }
+                    }
+                }
+                // 清理旧 WAL / SHM 旁车文件，避免旧日志污染新拷贝库
+                File(rootDir, "catalog.sqlite3-wal").delete()
+                File(rootDir, "catalog.sqlite3-shm").delete()
+                if (!tmpFile.renameTo(catalogFile)) {
+                    if (catalogFile.exists()) catalogFile.delete()
+                    check(tmpFile.renameTo(catalogFile)) { "原子替换 catalog.sqlite3 失败" }
+                }
+            } catch (t: Throwable) {
+                tmpFile.delete()
+                throw t
+            }
+
+            onProgress("正在初始化兼容索引与检测 FTS5 引擎…")
+            val conn = ensureCatalogOpen()
+            val ftsReady = fts5Usable
+            if (!ftsReady) {
+                // 标记后台 FTS4 待建游标，不阻塞导入完成
+                val fts4Existing = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
+                val totalQ = inspected.questionCount
+                conn.inTransaction {
+                    if (fts4Existing >= totalQ && totalQ > 0) {
+                        val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(maxRowId.toString()))
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(totalQ.toString()))
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+                    } else {
+                        conn.execSQL("DELETE FROM question_fts4")
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', '0')")
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', '0')")
+                        conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+                    }
+                }
+            }
+            cachedCollections = null
+            cachedCollectionsById = null
+            val ftsHint = if (ftsReady) "，已原生零耗时启用 FTS5 极速检索" else "，全文索引将在后台静默优化"
+            return@withLock ImportCommitResult(
+                collectionsAdded = inspected.collectionCount,
+                questionsAdded = inspected.questionCount,
+                occurrencesAdded = inspected.occurrenceCount,
+                imagesAdded = inspected.imageCount,
+                conflictsRecorded = inspected.conflictCount,
+                skippedRows = 0,
+                summary = "极速导入完成：${inspected.collectionCount} 个题集、${inspected.questionCount} 道规范题（${inspected.occurrenceCount} 条原题，${inspected.imageCount} 张题图）$ftsHint",
+            )
+        }
+
+        // 增量合并模式：SQLite 原生 ATTACH DATABASE + 纯 SQL 批量合并
         val dst = ensureCatalogOpen()
-        var colsAdded = 0
-        var qAdded = 0
-        var occAdded = 0
-        var imgAdded = 0
-        var conflictsAdded = 0
+        val beforeCols = dst.queryLong("SELECT COUNT(*) FROM collections").toInt()
+        val beforeQs = dst.queryLong("SELECT COUNT(*) FROM questions").toInt()
+        val beforeOccs = dst.queryLong("SELECT COUNT(*) FROM question_occurrences").toInt()
+        val beforeImgs = dst.queryLong("SELECT COUNT(*) FROM catalog_images").toInt()
+        val beforeConflicts = dst.queryLong("SELECT COUNT(*) FROM data_conflicts").toInt()
 
+        val sfOffset = dst.queryLong("SELECT COALESCE(MAX(source_file_id), 0) FROM source_files")
+        val occOffset = dst.queryLong("SELECT COALESCE(MAX(occurrence_id), 0) FROM question_occurrences")
+        val prevMaxQRowId = dst.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
+
+        onProgress("正在通过 SQLite 原生引擎批量合并题库…")
+        dst.execSQL("ATTACH DATABASE ? AS ext", arrayOf(sourceFile.absolutePath))
         try {
-            require(src.hasTable("questions") && src.hasTable("collections") && src.hasTable("question_occurrences")) {
-                "该 SQLite 文件不是有效的题库 catalog（缺少 questions/collections/question_occurrences 表）"
-            }
-            if (replaceExisting) {
-                onProgress("正在清理旧题库数据…")
-                clearAllCatalogData()
-            }
+            fun extHasTable(name: String): Boolean =
+                dst.queryLong("SELECT COUNT(*) FROM ext.sqlite_master WHERE type = 'table' AND name = ?", name) > 0L
 
-            val existingMaxSfId = dst.queryLong("SELECT COALESCE(MAX(source_file_id), 0) FROM source_files")
-            val existingMaxOccId = dst.queryLong("SELECT COALESCE(MAX(occurrence_id), 0) FROM question_occurrences")
-            val sfOffset = if (replaceExisting) 0L else existingMaxSfId
-            val occOffset = if (replaceExisting) 0L else existingMaxOccId
-
-            val sfIdRemap = hashMapOf<Long, Long>()
-            val newQuestionIds = hashSetOf<String>()
+            val hasGroups = extHasTable("question_groups") && extHasTable("question_group_members")
+            val hasConflicts = extHasTable("data_conflicts")
+            val hasImages = extHasTable("catalog_images")
+            val hasVersionImages = extHasTable("question_version_images")
 
             dst.inTransaction {
-                onProgress("正在导入来源文件与题集目录…")
                 val runId = "imp_sqlite_${UUID.randomUUID().toString().take(8)}"
+                val now = nowIso()
                 dst.execSQL(
                     "INSERT OR IGNORE INTO import_runs(run_id, snapshot_id, schema_revision, source_root, started_at, completed_at, status) VALUES (?, ?, 2, ?, ?, ?, 'complete')",
-                    arrayOf(runId, runId, sourceFile.name, nowIso(), nowIso()),
+                    arrayOf(runId, runId, sourceFile.name, now, now),
                 )
 
-                src.rawQuery(
-                    "SELECT source_file_id, relative_path, extension, sha256, size_bytes, exam, collection_kind, subject, title, year FROM source_files",
-                ).use { c ->
-                    while (c.moveToNext()) {
-                        val oldSfId = c.getLong(0)
-                        val relPath = c.getString(1).orEmpty()
-                        val existingSf = dst.queryLong("SELECT source_file_id FROM source_files WHERE relative_path = ?", relPath)
-                        if (existingSf > 0L) {
-                            sfIdRemap[oldSfId] = existingSf
-                        } else {
-                            val targetSfId = oldSfId + sfOffset
-                            dst.execSQL(
-                                """INSERT INTO source_files(source_file_id, run_id, relative_path, extension, sha256, size_bytes, exam, collection_kind, subject, title, year)
-                                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                                arrayOf(
-                                    targetSfId, runId, relPath, c.getString(2).orEmpty(), c.getString(3).orEmpty(),
-                                    c.getLong(4), c.getString(5).orEmpty(), c.getString(6).orEmpty(),
-                                    c.getString(7).orEmpty(), c.getString(8).orEmpty(),
-                                    if (c.isNull(9)) null else c.getInt(9),
-                                ),
-                            )
-                            sfIdRemap[oldSfId] = targetSfId
-                        }
-                    }
-                }
+                dst.execSQL("CREATE TEMP TABLE IF NOT EXISTS _ext_sf_map (old_id INTEGER PRIMARY KEY, new_id INTEGER NOT NULL)")
+                dst.execSQL("CREATE TEMP TABLE IF NOT EXISTS _ext_col_skip (col_id TEXT PRIMARY KEY)")
+                dst.execSQL("DELETE FROM _ext_sf_map")
+                dst.execSQL("DELETE FROM _ext_col_skip")
 
-                val skippedCollectionIds = hashSetOf<String>()
-                src.rawQuery(
-                    "SELECT collection_id, source_file_id, relative_path, extension, exam, collection_kind, subject, title, year FROM collections",
-                ).use { c ->
-                    while (c.moveToNext()) {
-                        val colId = c.getString(0).orEmpty()
-                        val mappedSfId = sfIdRemap[c.getLong(1)] ?: continue
-                        val relPath = c.getString(2).orEmpty()
-                        if (dst.queryLong("SELECT COUNT(*) FROM collections WHERE collection_id = ? OR relative_path = ?", colId, relPath) > 0L) {
-                            skippedCollectionIds += colId
-                            continue
-                        }
-                        dst.execSQL(
-                            """INSERT INTO collections(collection_id, source_file_id, relative_path, extension, exam, collection_kind, subject, title, year)
-                               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                            arrayOf(
-                                colId, mappedSfId, relPath, c.getString(3).orEmpty(), c.getString(4).orEmpty(),
-                                c.getString(5).orEmpty(), c.getString(6).orEmpty(), c.getString(7).orEmpty(),
-                                if (c.isNull(8)) null else c.getInt(8),
-                            ),
-                        )
-                        colsAdded++
-                    }
-                }
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO source_files(
+                           source_file_id, run_id, relative_path, extension, sha256, size_bytes,
+                           exam, collection_kind, subject, title, year
+                       )
+                       SELECT e.source_file_id + ?, ?, e.relative_path, e.extension, e.sha256, e.size_bytes,
+                              e.exam, e.collection_kind, e.subject, e.title, e.year
+                       FROM ext.source_files e
+                       WHERE NOT EXISTS (SELECT 1 FROM source_files d WHERE d.relative_path = e.relative_path)""",
+                    arrayOf(sfOffset, runId),
+                )
+                dst.execSQL(
+                    """INSERT OR REPLACE INTO _ext_sf_map(old_id, new_id)
+                       SELECT e.source_file_id, d.source_file_id
+                       FROM ext.source_files e
+                       JOIN source_files d ON d.relative_path = e.relative_path""",
+                )
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO _ext_col_skip(col_id)
+                       SELECT e.collection_id
+                       FROM ext.collections e
+                       WHERE EXISTS (
+                           SELECT 1 FROM collections d
+                           WHERE d.collection_id = e.collection_id OR d.relative_path = e.relative_path
+                       )""",
+                )
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO collections(
+                           collection_id, source_file_id, relative_path, extension,
+                           exam, collection_kind, subject, title, year
+                       )
+                       SELECT e.collection_id, m.new_id, e.relative_path, e.extension,
+                              e.exam, e.collection_kind, e.subject, e.title, e.year
+                       FROM ext.collections e
+                       JOIN _ext_sf_map m ON m.old_id = e.source_file_id
+                       WHERE e.collection_id NOT IN (SELECT col_id FROM _ext_col_skip)""",
+                )
 
-                onProgress("正在导入规范题与选项…")
-                src.rawQuery(
-                    """SELECT question_id, fingerprint, canonical_type, raw_type, source_code,
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO questions(
+                           question_id, fingerprint, canonical_type, raw_type, source_code,
+                           stem, normalized_stem, answer, normalized_answer, point, explanation,
+                           canonical_version_id, quality_score
+                       )
+                       SELECT question_id, fingerprint, canonical_type, raw_type, source_code,
                               stem, normalized_stem, answer, normalized_answer, point, explanation,
                               canonical_version_id, quality_score
-                       FROM questions""",
-                ).use { c ->
-                    while (c.moveToNext()) {
-                        val qId = c.getString(0).orEmpty()
-                        val exists = dst.queryLong("SELECT COUNT(*) FROM questions WHERE question_id = ?", qId) > 0L
-                        if (!exists) {
-                            dst.execSQL(
-                                """INSERT OR IGNORE INTO questions(
-                                    question_id, fingerprint, canonical_type, raw_type, source_code,
-                                    stem, normalized_stem, answer, normalized_answer, point, explanation,
-                                    canonical_version_id, quality_score
-                                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                                arrayOf(
-                                    qId, c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getString(3).orEmpty(),
-                                    c.getString(4).orEmpty(), c.getString(5).orEmpty(), c.getString(6).orEmpty(),
-                                    c.getString(7).orEmpty(), c.getString(8).orEmpty(), c.getString(9).orEmpty(),
-                                    c.getString(10).orEmpty(), c.getString(11), c.getInt(12),
-                                ),
-                            )
-                            newQuestionIds += qId
-                            qAdded++
-                        }
-                    }
-                }
+                       FROM ext.questions""",
+                )
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO question_options(question_id, position, label, text, normalized_text)
+                       SELECT o.question_id, o.position, o.label, o.text, o.normalized_text
+                       FROM ext.question_options o
+                       WHERE EXISTS (SELECT 1 FROM questions q WHERE q.question_id = o.question_id)""",
+                )
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO question_versions(
+                           version_id, question_id, raw_type, source_code, stem, options_json,
+                           answer, normalized_answer, point, explanation, quality_score
+                       )
+                       SELECT v.version_id, v.question_id, v.raw_type, v.source_code, v.stem, v.options_json,
+                              v.answer, v.normalized_answer, v.point, v.explanation, v.quality_score
+                       FROM ext.question_versions v
+                       WHERE EXISTS (SELECT 1 FROM questions q WHERE q.question_id = v.question_id)""",
+                )
 
-                src.rawQuery("SELECT question_id, position, label, text, normalized_text FROM question_options").use { c ->
-                    while (c.moveToNext()) {
-                        val qId = c.getString(0).orEmpty()
-                        if (qId in newQuestionIds) {
-                            dst.execSQL(
-                                "INSERT OR IGNORE INTO question_options(question_id, position, label, text, normalized_text) VALUES (?, ?, ?, ?, ?)",
-                                arrayOf(qId, c.getInt(1), c.getString(2).orEmpty(), c.getString(3).orEmpty(), c.getString(4).orEmpty()),
-                            )
-                        }
-                    }
-                }
-
-                onProgress("正在导入原题版本与病例题组…")
-                src.rawQuery(
-                    """SELECT version_id, question_id, raw_type, source_code, stem, options_json,
-                              answer, normalized_answer, point, explanation, quality_score
-                       FROM question_versions""",
-                ).use { c ->
-                    while (c.moveToNext()) {
-                        dst.execSQL(
-                            """INSERT OR IGNORE INTO question_versions(
-                                version_id, question_id, raw_type, source_code, stem, options_json,
-                                answer, normalized_answer, point, explanation, quality_score
-                            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                            arrayOf(
-                                c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getString(2).orEmpty(),
-                                c.getString(3).orEmpty(), c.getString(4).orEmpty(), c.getString(5).orEmpty(),
-                                c.getString(6).orEmpty(), c.getString(7).orEmpty(), c.getString(8).orEmpty(),
-                                c.getString(9).orEmpty(), c.getInt(10),
-                            ),
-                        )
-                    }
-                }
-
-                if (src.hasTable("question_groups")) {
-                    src.rawQuery("SELECT group_id, shared_stem, normalized_shared_stem FROM question_groups").use { c ->
-                        while (c.moveToNext()) {
-                            dst.execSQL(
-                                "INSERT OR IGNORE INTO question_groups(group_id, shared_stem, normalized_shared_stem) VALUES (?, ?, ?)",
-                                arrayOf(c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getString(2).orEmpty()),
-                            )
-                        }
-                    }
-                }
-                if (src.hasTable("question_group_members")) {
-                    src.rawQuery("SELECT group_id, question_id, position, sub_stem, normalized_sub_stem FROM question_group_members").use { c ->
-                        while (c.moveToNext()) {
-                            dst.execSQL(
-                                "INSERT OR IGNORE INTO question_group_members(group_id, question_id, position, sub_stem, normalized_sub_stem) VALUES (?, ?, ?, ?, ?)",
-                                arrayOf(c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getInt(2), c.getString(3).orEmpty(), c.getString(4).orEmpty()),
-                            )
-                        }
-                    }
-                }
-
-                onProgress("正在导入原题位置映射…")
-                val occRemap = hashMapOf<Long, Long>()
-                src.rawQuery("SELECT occurrence_id, question_id, version_id, source_file_id, sheet_name, row_number, position FROM question_occurrences").use { c ->
-                    while (c.moveToNext()) {
-                        val oldOccId = c.getLong(0)
-                        val mappedSfId = sfIdRemap[c.getLong(3)] ?: continue
-                        val newOccId = oldOccId + occOffset
-                        dst.execSQL(
-                            """INSERT OR IGNORE INTO question_occurrences(occurrence_id, question_id, version_id, source_file_id, sheet_name, row_number, position)
-                               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-                            arrayOf(newOccId, c.getString(1).orEmpty(), c.getString(2).orEmpty(), mappedSfId, c.getString(4).orEmpty(), c.getInt(5), c.getInt(6)),
-                        )
-                        occRemap[oldOccId] = newOccId
-                        occAdded++
-                    }
-                }
-
-                src.rawQuery("SELECT collection_id, occurrence_id, question_id, position FROM collection_questions").use { c ->
-                    while (c.moveToNext()) {
-                        val colId = c.getString(0).orEmpty()
-                        if (colId in skippedCollectionIds) continue
-                        val mappedOcc = occRemap[c.getLong(1)] ?: continue
-                        dst.execSQL(
-                            "INSERT OR IGNORE INTO collection_questions(collection_id, occurrence_id, question_id, position) VALUES (?, ?, ?, ?)",
-                            arrayOf(colId, mappedOcc, c.getString(2).orEmpty(), c.getInt(3)),
-                        )
-                    }
-                }
-
-                if (src.hasTable("data_conflicts")) {
-                    src.rawQuery("SELECT conflict_id, question_id, canonical_version_id, observed_version_id, conflict_type, details_json FROM data_conflicts").use { c ->
-                        while (c.moveToNext()) {
-                            dst.execSQL(
-                                "INSERT OR IGNORE INTO data_conflicts(conflict_id, question_id, canonical_version_id, observed_version_id, conflict_type, details_json) VALUES (?, ?, ?, ?, ?, ?)",
-                                arrayOf(c.getString(0).orEmpty(), c.getString(1).orEmpty(), c.getString(2).orEmpty(), c.getString(3).orEmpty(), c.getString(4).orEmpty(), c.getString(5).orEmpty()),
-                            )
-                            conflictsAdded++
-                        }
-                    }
-                }
-
-                if (src.hasTable("catalog_images")) {
-                    onProgress("正在导入题图资源…")
-                    src.rawQuery("SELECT image_id, content FROM catalog_images").use { c ->
-                        while (c.moveToNext()) {
-                            val bytes = c.getBlob(1) ?: continue
-                            dst.execSQL(
-                                "INSERT OR IGNORE INTO catalog_images(image_id, content) VALUES (?, ?)",
-                                arrayOf(c.getString(0).orEmpty(), bytes),
-                            )
-                            imgAdded++
-                        }
-                    }
-                }
-                if (src.hasTable("question_version_images")) {
-                    src.rawQuery("SELECT version_id, position, image_id FROM question_version_images").use { c ->
-                        while (c.moveToNext()) {
-                            dst.execSQL(
-                                "INSERT OR IGNORE INTO question_version_images(version_id, position, image_id) VALUES (?, ?, ?)",
-                                arrayOf(c.getString(0).orEmpty(), c.getInt(1), c.getString(2).orEmpty()),
-                            )
-                        }
-                    }
-                }
-            }
-
-            onProgress("正在构建本地极速全文索引（共 $qAdded 道新题）…")
-            rebuildFtsIndex(onlyQuestionIds = if (replaceExisting) null else newQuestionIds)
-            cachedCollections = null
-
-            ImportCommitResult(
-                collectionsAdded = colsAdded,
-                questionsAdded = qAdded,
-                occurrencesAdded = occAdded,
-                imagesAdded = imgAdded,
-                conflictsRecorded = conflictsAdded,
-                skippedRows = 0,
-                summary = "已导入 $colsAdded 个题集、$qAdded 道规范题（$occAdded 条原题，$imgAdded 张题图）",
-            )
-        } finally {
-            runCatching { src.close() }
-        }
-    }
-
-    fun rebuildFtsIndex(onlyQuestionIds: Set<String>? = null) = lock.withLock {
-        val conn = ensureCatalogOpen()
-        val optionsMap = hashMapOf<String, MutableList<String>>()
-        conn.rawQuery("SELECT question_id, text FROM question_options ORDER BY question_id, position").use { c ->
-            while (c.moveToNext()) {
-                val qId = c.getString(0).orEmpty()
-                if (onlyQuestionIds == null || qId in onlyQuestionIds) {
-                    optionsMap.getOrPut(qId) { mutableListOf() }.add(c.getString(1).orEmpty())
-                }
-            }
-        }
-        conn.inTransaction {
-            if (onlyQuestionIds == null) {
-                conn.execSQL("DELETE FROM question_fts4")
-            }
-            conn.rawQuery("SELECT question_id, stem, point, explanation FROM questions").use { c ->
-                while (c.moveToNext()) {
-                    val qId = c.getString(0).orEmpty()
-                    if (onlyQuestionIds != null && qId !in onlyQuestionIds) continue
-                    upsertFtsRow(
-                        conn = conn,
-                        questionId = qId,
-                        stem = c.getString(1).orEmpty(),
-                        options = optionsMap[qId].orEmpty(),
-                        point = c.getString(2).orEmpty(),
-                        explanation = c.getString(3).orEmpty(),
+                if (hasGroups) {
+                    dst.execSQL(
+                        """INSERT OR IGNORE INTO question_groups(group_id, shared_stem, normalized_shared_stem)
+                           SELECT group_id, shared_stem, normalized_shared_stem FROM ext.question_groups""",
+                    )
+                    dst.execSQL(
+                        """INSERT OR IGNORE INTO question_group_members(group_id, question_id, position, sub_stem, normalized_sub_stem)
+                           SELECT m.group_id, m.question_id, m.position, m.sub_stem, m.normalized_sub_stem
+                           FROM ext.question_group_members m
+                           WHERE EXISTS (SELECT 1 FROM question_groups g WHERE g.group_id = m.group_id)
+                             AND EXISTS (SELECT 1 FROM questions q WHERE q.question_id = m.question_id)""",
                     )
                 }
+
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO question_occurrences(
+                           occurrence_id, question_id, version_id, source_file_id, sheet_name, row_number, position
+                       )
+                       SELECT e.occurrence_id + ?, e.question_id, e.version_id, m.new_id, e.sheet_name, e.row_number, e.position
+                       FROM ext.question_occurrences e
+                       JOIN _ext_sf_map m ON m.old_id = e.source_file_id
+                       WHERE EXISTS (SELECT 1 FROM questions q WHERE q.question_id = e.question_id)
+                         AND EXISTS (SELECT 1 FROM question_versions v WHERE v.version_id = e.version_id)""",
+                    arrayOf(occOffset),
+                )
+                dst.execSQL(
+                    """INSERT OR IGNORE INTO collection_questions(collection_id, occurrence_id, question_id, position)
+                       SELECT e.collection_id, e.occurrence_id + ?, e.question_id, e.position
+                       FROM ext.collection_questions e
+                       WHERE e.collection_id NOT IN (SELECT col_id FROM _ext_col_skip)
+                         AND EXISTS (SELECT 1 FROM collections c WHERE c.collection_id = e.collection_id)
+                         AND EXISTS (SELECT 1 FROM question_occurrences qo WHERE qo.occurrence_id = e.occurrence_id + ?)""",
+                    arrayOf(occOffset, occOffset),
+                )
+
+                if (hasConflicts) {
+                    dst.execSQL(
+                        """INSERT OR IGNORE INTO data_conflicts(
+                               conflict_id, question_id, canonical_version_id, observed_version_id, conflict_type, details_json
+                           )
+                           SELECT c.conflict_id, c.question_id, c.canonical_version_id, c.observed_version_id, c.conflict_type, c.details_json
+                           FROM ext.data_conflicts c
+                           WHERE EXISTS (SELECT 1 FROM questions q WHERE q.question_id = c.question_id)""",
+                    )
+                }
+                if (hasImages) {
+                    dst.execSQL(
+                        """INSERT OR IGNORE INTO catalog_images(image_id, content)
+                           SELECT image_id, content FROM ext.catalog_images""",
+                    )
+                }
+                if (hasVersionImages) {
+                    dst.execSQL(
+                        """INSERT OR IGNORE INTO question_version_images(version_id, position, image_id)
+                           SELECT vi.version_id, vi.position, vi.image_id
+                           FROM ext.question_version_images vi
+                           WHERE EXISTS (SELECT 1 FROM question_versions v WHERE v.version_id = vi.version_id)
+                             AND EXISTS (SELECT 1 FROM catalog_images i WHERE i.image_id = vi.image_id)""",
+                    )
+                }
+
+                markCatalogMutatedForSearchLocked(dst)
+                val newTotalQ = dst.queryLong("SELECT COUNT(*) FROM questions")
+                val currentCursor = dst.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_rowid'")?.toLongOrNull() ?: 0L
+                val existingFts4Count = dst.queryLong("SELECT COUNT(*) FROM question_fts4")
+                if (existingFts4Count == 0L || currentCursor > prevMaxQRowId) {
+                    dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(if (existingFts4Count == 0L) "0" else prevMaxQRowId.toString()))
+                }
+                dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(existingFts4Count.toString()))
+                dst.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(newTotalQ.toString()))
+                dst.execSQL("DROP TABLE IF EXISTS _ext_sf_map")
+                dst.execSQL("DROP TABLE IF EXISTS _ext_col_skip")
+            }
+        } finally {
+            runCatching { dst.execSQL("DETACH DATABASE ext") }
+        }
+
+        val colsAdded = (dst.queryLong("SELECT COUNT(*) FROM collections").toInt() - beforeCols).coerceAtLeast(0)
+        val qAdded = (dst.queryLong("SELECT COUNT(*) FROM questions").toInt() - beforeQs).coerceAtLeast(0)
+        val occAdded = (dst.queryLong("SELECT COUNT(*) FROM question_occurrences").toInt() - beforeOccs).coerceAtLeast(0)
+        val imgAdded = (dst.queryLong("SELECT COUNT(*) FROM catalog_images").toInt() - beforeImgs).coerceAtLeast(0)
+        val conflictsAdded = (dst.queryLong("SELECT COUNT(*) FROM data_conflicts").toInt() - beforeConflicts).coerceAtLeast(0)
+
+        cachedCollections = null
+        cachedCollectionsById = null
+
+        ImportCommitResult(
+            collectionsAdded = colsAdded,
+            questionsAdded = qAdded,
+            occurrencesAdded = occAdded,
+            imagesAdded = imgAdded,
+            conflictsRecorded = conflictsAdded,
+            skippedRows = 0,
+            summary = "已快速合并 $colsAdded 个新题集、$qAdded 道新规范题（$occAdded 条原题，$imgAdded 张题图），全文索引后台优化中",
+        )
+    }
+
+    /** 查询当前全文检索索引引擎状态（零阻塞）。 */
+    fun getSearchIndexStatus(building: Boolean = false, lastError: String? = null): SearchIndexStatus = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
+        if (totalQ <= 0) {
+            return@withLock SearchIndexStatus(engine = "empty", indexedCount = 0, totalQuestions = 0, building = false)
+        }
+        if (!fts5Probed) probeFts5SupportLocked(conn)
+        if (fts5Usable) {
+            return@withLock SearchIndexStatus(
+                engine = "fts5_native",
+                indexedCount = totalQ,
+                totalQuestions = totalQ,
+                building = false,
+            )
+        }
+        val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
+        val cursorRowId = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_rowid'")?.toLongOrNull() ?: 0L
+        val fts4Count = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
+        val ready = fts4Count >= totalQ && (cursorRowId >= maxRowId || cursorRowId == 0L)
+        if (ready && cursorRowId < maxRowId) {
+            conn.inTransaction {
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(maxRowId.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(totalQ.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+            }
+        }
+        val engine = when {
+            ready -> "fts4_ready"
+            building -> "fts4_building"
+            else -> "fts4_pending"
+        }
+        SearchIndexStatus(
+            engine = engine,
+            indexedCount = fts4Count.coerceAtMost(totalQ),
+            totalQuestions = totalQ,
+            building = building && !ready,
+            lastError = lastError,
+        )
+    }
+
+    /** 重置 FTS4 游标以便从头重建全文索引（不清空业务表）。 */
+    fun resetFts4IndexProgress(): SearchIndexStatus = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
+        conn.inTransaction {
+            markCatalogMutatedForSearchLocked(conn)
+            conn.execSQL("DELETE FROM question_fts4")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', '0')")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', '0')")
+            conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+        }
+        getSearchIndexStatus(building = false)
+    }
+
+    /**
+     * 断点续建式分批构建 FTS4 索引（每次仅处理 [batchSize] 道题，使用 SQL `GROUP_CONCAT` 聚合选项与预编译语句写入，
+     * 绝不把全库几十万选项载入内存，批间释放锁不阻塞前台刷题与目录浏览）。
+     *
+     * @return Pair(最新索引状态, 是否还有剩余批次待处理)
+     */
+    fun stepBuildFts4IndexBatch(batchSize: Int = 1500): Pair<SearchIndexStatus, Boolean> = lock.withLock {
+        val conn = ensureCatalogOpen()
+        val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
+        if (totalQ <= 0) {
+            return@withLock SearchIndexStatus(engine = "empty", indexedCount = 0, totalQuestions = 0, building = false) to false
+        }
+        if (fts5Usable) {
+            return@withLock SearchIndexStatus(engine = "fts5_native", indexedCount = totalQ, totalQuestions = totalQ, building = false) to false
+        }
+
+        val cursorRowId = conn.queryString("SELECT value FROM schema_meta WHERE key = 'fts4_indexed_rowid'")?.toLongOrNull() ?: 0L
+        val safeBatch = batchSize.coerceIn(100, 3000)
+
+        data class FtsRowBatchItem(
+            val rowId: Long,
+            val questionId: String,
+            val stem: String,
+            val optionsJoined: String,
+            val point: String,
+            val explanation: String,
+        )
+
+        val batch = ArrayList<FtsRowBatchItem>(safeBatch)
+        conn.rawQuery(
+            """SELECT q.rowid, q.question_id, q.stem, q.point, q.explanation,
+                      COALESCE(GROUP_CONCAT(o.text, char(10)), '')
+               FROM (
+                   SELECT rowid, question_id, stem, point, explanation
+                   FROM questions
+                   WHERE rowid > ?
+                   ORDER BY rowid ASC
+                   LIMIT ?
+               ) q
+               LEFT JOIN question_options o ON o.question_id = q.question_id
+               GROUP BY q.rowid
+               ORDER BY q.rowid ASC""",
+            arrayOf(cursorRowId.toString(), safeBatch.toString()),
+        ).use { c ->
+            while (c.moveToNext()) {
+                batch += FtsRowBatchItem(
+                    rowId = c.getLong(0),
+                    questionId = c.getString(1).orEmpty(),
+                    stem = c.getString(2).orEmpty(),
+                    point = c.getString(3).orEmpty(),
+                    explanation = c.getString(4).orEmpty(),
+                    optionsJoined = c.getString(5).orEmpty(),
+                )
+            }
+        }
+
+        if (batch.isEmpty()) {
+            val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
+            conn.inTransaction {
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(maxRowId.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(totalQ.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+            }
+            return@withLock SearchIndexStatus(
+                engine = "fts4_ready",
+                indexedCount = totalQ,
+                totalQuestions = totalQ,
+                building = false,
+            ) to false
+        }
+
+        val skipDelete = cursorRowId == 0L && conn.queryLong("SELECT COUNT(*) FROM question_fts4") == 0L
+        val delStmt = if (skipDelete) null else conn.compileStatement("DELETE FROM question_fts4 WHERE question_id = ?")
+        val insStmt = conn.compileStatement(
+            "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+        )
+        val lastRowId = batch.last().rowId
+        try {
+            conn.inTransaction {
+                for (item in batch) {
+                    if (delStmt != null) {
+                        delStmt.clearBindings()
+                        delStmt.bindString(1, item.questionId)
+                        delStmt.execute()
+                    }
+                    insStmt.clearBindings()
+                    insStmt.bindString(1, item.questionId)
+                    insStmt.bindString(2, QuestionBankNormalizer.tokenizeForFts(item.stem))
+                    insStmt.bindString(3, QuestionBankNormalizer.tokenizeForFts(item.optionsJoined))
+                    insStmt.bindString(4, QuestionBankNormalizer.tokenizeForFts(item.point))
+                    insStmt.bindString(5, QuestionBankNormalizer.tokenizeForFts(item.explanation))
+                    insStmt.execute()
+                }
+                val currentIndexed = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt()
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_rowid', ?)", arrayOf(lastRowId.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_indexed_count', ?)", arrayOf(currentIndexed.toString()))
+                conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('fts4_target_count', ?)", arrayOf(totalQ.toString()))
+            }
+        } finally {
+            runCatching { delStmt?.close() }
+            runCatching { insStmt.close() }
+        }
+
+        val maxRowId = conn.queryLong("SELECT COALESCE(MAX(rowid), 0) FROM questions")
+        val hasMore = lastRowId < maxRowId
+        val indexedNow = conn.queryLong("SELECT COUNT(*) FROM question_fts4").toInt().coerceAtMost(totalQ)
+        SearchIndexStatus(
+            engine = if (hasMore) "fts4_building" else "fts4_ready",
+            indexedCount = indexedNow,
+            totalQuestions = totalQ,
+            building = hasMore,
+        ) to hasMore
+    }
+
+    /** 同步完整重建 FTS4 索引（保留兼容入口，内部采用低内存分批流式构建）。 */
+    fun rebuildFtsIndex(onlyQuestionIds: Set<String>? = null) {
+        if (onlyQuestionIds == null) {
+            resetFts4IndexProgress()
+            while (true) {
+                val (_, hasMore) = stepBuildFts4IndexBatch(1500)
+                if (!hasMore) break
+            }
+            return
+        }
+        if (onlyQuestionIds.isEmpty()) return
+        lock.withLock {
+            val conn = ensureCatalogOpen()
+            val delStmt = conn.compileStatement("DELETE FROM question_fts4 WHERE question_id = ?")
+            val insStmt = conn.compileStatement(
+                "INSERT INTO question_fts4(question_id, stem_tokens, options_tokens, point_tokens, explanation_tokens) VALUES (?, ?, ?, ?, ?)",
+            )
+            try {
+                onlyQuestionIds.chunked(400).forEach { chunk ->
+                    val ph = chunk.joinToString(",") { "?" }
+                    val rows = mutableListOf<Array<String>>()
+                    conn.rawQuery(
+                        """SELECT q.question_id, q.stem, q.point, q.explanation,
+                                  COALESCE(GROUP_CONCAT(o.text, char(10)), '')
+                           FROM questions q
+                           LEFT JOIN question_options o ON o.question_id = q.question_id
+                           WHERE q.question_id IN ($ph)
+                           GROUP BY q.question_id""",
+                        chunk.toTypedArray(),
+                    ).use { c ->
+                        while (c.moveToNext()) {
+                            rows += arrayOf(
+                                c.getString(0).orEmpty(),
+                                c.getString(1).orEmpty(),
+                                c.getString(2).orEmpty(),
+                                c.getString(3).orEmpty(),
+                                c.getString(4).orEmpty(),
+                            )
+                        }
+                    }
+                    conn.inTransaction {
+                        for (r in rows) {
+                            upsertFtsRowPrepared(delStmt, insStmt, r[0], r[1], r[4], r[2], r[3])
+                        }
+                    }
+                }
+            } finally {
+                runCatching { delStmt.close() }
+                runCatching { insStmt.close() }
             }
         }
     }
@@ -2825,11 +3927,35 @@ class QuestionBankDatabase(
     }
 
     fun inspectExternalCatalogSqlite(sourceFile: File): Pair<Int, Int> {
+        val d = inspectExternalCatalogSqliteDetailed(sourceFile)
+        return d.questionCount to d.collectionCount
+    }
+
+    fun inspectExternalCatalogSqliteDetailed(sourceFile: File): ExternalSqliteInspectResult {
         val src = driver.openReadOnly(sourceFile)
         return try {
-            val qCount = if (src.hasTable("questions")) src.queryLong("SELECT COUNT(*) FROM questions").toInt() else 0
-            val cCount = if (src.hasTable("collections")) src.queryLong("SELECT COUNT(*) FROM collections").toInt() else 0
-            qCount to cCount
+            val valid = src.hasTable("questions") &&
+                src.hasTable("collections") &&
+                src.hasTable("question_occurrences") &&
+                src.hasTable("source_files") &&
+                src.hasTable("question_versions")
+            if (!valid) {
+                ExternalSqliteInspectResult(valid = false)
+            } else {
+                val qCount = src.queryLong("SELECT COUNT(*) FROM questions").toInt()
+                val cCount = src.queryLong("SELECT COUNT(*) FROM collections").toInt()
+                val occCount = src.queryLong("SELECT COUNT(*) FROM question_occurrences").toInt()
+                val imgCount = if (src.hasTable("catalog_images")) src.queryLong("SELECT COUNT(*) FROM catalog_images").toInt() else 0
+                val cnfCount = if (src.hasTable("data_conflicts")) src.queryLong("SELECT COUNT(*) FROM data_conflicts").toInt() else 0
+                ExternalSqliteInspectResult(
+                    valid = true,
+                    questionCount = qCount,
+                    collectionCount = cCount,
+                    occurrenceCount = occCount,
+                    imageCount = imgCount,
+                    conflictCount = cnfCount,
+                )
+            }
         } finally {
             runCatching { src.close() }
         }
@@ -2856,6 +3982,57 @@ class QuestionBankDatabase(
                 QuestionBankNormalizer.tokenizeForFts(explanation),
             ),
         )
+    }
+
+    private fun upsertFtsRowPrepared(
+        delStmt: QbStatement,
+        insStmt: QbStatement,
+        questionId: String,
+        stem: String,
+        optionsJoined: String,
+        point: String,
+        explanation: String,
+    ) {
+        delStmt.clearBindings()
+        delStmt.bindString(1, questionId)
+        delStmt.execute()
+
+        insStmt.clearBindings()
+        insStmt.bindString(1, questionId)
+        insStmt.bindString(2, QuestionBankNormalizer.tokenizeForFts(stem))
+        insStmt.bindString(3, QuestionBankNormalizer.tokenizeForFts(optionsJoined))
+        insStmt.bindString(4, QuestionBankNormalizer.tokenizeForFts(point))
+        insStmt.bindString(5, QuestionBankNormalizer.tokenizeForFts(explanation))
+        insStmt.execute()
+    }
+
+    private fun loadVersionMetaForQuestions(conn: QbConnection, questionIds: Set<String>): Map<String, Pair<Int, Boolean>> {
+        if (questionIds.isEmpty()) return emptyMap()
+        val versionCounts = hashMapOf<String, Int>()
+        val conflictIds = hashSetOf<String>()
+        questionIds.chunked(400).forEach { chunk ->
+            val ph = chunk.joinToString(",") { "?" }
+            val args = chunk.toTypedArray()
+            conn.rawQuery(
+                "SELECT question_id, COUNT(*) FROM question_versions WHERE question_id IN ($ph) GROUP BY question_id",
+                args,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    versionCounts[c.getString(0).orEmpty()] = c.getInt(1)
+                }
+            }
+            conn.rawQuery(
+                "SELECT DISTINCT question_id FROM data_conflicts WHERE question_id IN ($ph)",
+                args,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    conflictIds += c.getString(0).orEmpty()
+                }
+            }
+        }
+        return questionIds.associateWith { qId ->
+            (versionCounts[qId] ?: 1) to (qId in conflictIds)
+        }
     }
 
     private fun buildQuestionFilterSql(exam: String, subject: String): Pair<String, List<String>> {

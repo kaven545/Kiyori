@@ -71,7 +71,93 @@ enum class StudySubPage {
     HISTORY,
     BUILDER,
     IMPORT,
+    MOCK_EXAM,
 }
+
+@Immutable
+data class SearchIndexStatus(
+    val engine: String = "empty", // empty | fts5_native | fts4_ready | fts4_building | fts4_pending
+    val indexedCount: Int = 0,
+    val totalQuestions: Int = 0,
+    val building: Boolean = false,
+    val lastError: String? = null,
+) {
+    val isReady: Boolean get() = engine == "fts5_native" || engine == "fts4_ready"
+    val progressFraction: Float
+        get() = if (totalQuestions > 0) (indexedCount.toFloat() / totalQuestions.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+@Immutable
+data class PracticeComfortSettings(
+    val fontScaleLevel: Int = 1, // 0=小(0.9), 1=标准(1.0), 2=大(1.12), 3=特大(1.25)
+    val swipeEnabled: Boolean = true,
+    val speedAdvanceDelayMs: Long = 350L, // 0L | 350L | 800L
+    val wrongAutoRemoveStreak: Int = 0, // 0=关闭, 1..5=连续答对N次自动移出错题本
+) {
+    val fontMultiplier: Float
+        get() = when (fontScaleLevel) {
+            0 -> 0.90f
+            2 -> 1.12f
+            3 -> 1.25f
+            else -> 1.0f
+        }
+}
+
+@Immutable
+data class QuestionVersionRecord(
+    val versionId: String,
+    val questionId: String,
+    val rawType: String,
+    val sourceCode: String,
+    val stem: String,
+    val options: List<QuestionOption>,
+    val answer: String,
+    val normalizedAnswer: String,
+    val point: String,
+    val explanation: String,
+    val qualityScore: Int,
+    val isCanonical: Boolean,
+    val sources: List<QuestionSourceRef> = emptyList(),
+)
+
+@Immutable
+data class QuestionConflictDetail(
+    val questionId: String,
+    val canonicalVersionId: String,
+    val versions: List<QuestionVersionRecord>,
+    val conflictCount: Int,
+    val hasAnswerConflict: Boolean,
+)
+
+@Immutable
+data class WeakStatEntry(
+    val name: String,
+    val wrongCount: Int,
+    val totalAttempts: Int,
+    val accuracyPercent: Int,
+)
+
+@Immutable
+data class WeakPointSummary(
+    val totalWrongItems: Int,
+    val totalAnsweredQuestions: Int,
+    val overallAccuracyPercent: Int,
+    val bySubject: List<WeakStatEntry>,
+    val byType: List<WeakStatEntry>,
+    val topWrongPoints: List<WeakStatEntry>,
+)
+
+@Immutable
+data class MockExamConfig(
+    val title: String = "智能模拟考卷",
+    val collectionIds: List<String> = emptyList(),
+    val examFilter: String = "",
+    val subjectFilter: String = "",
+    val scope: String = "all", // all | unanswered | wrong_first | favorite
+    val totalCount: Int = 30,
+    val typeQuotas: Map<String, Int> = emptyMap(),
+    val mode: PracticeMode = PracticeMode.TEST,
+)
 
 @Immutable
 data class QuestionOption(
@@ -125,6 +211,8 @@ data class QuestionItem(
     val groups: List<QuestionGroupInfo> = emptyList(),
     val sources: List<QuestionSourceRef> = emptyList(),
     val sourceCount: Int = 1,
+    val versionCount: Int = 1,
+    val hasConflict: Boolean = false,
     val collectionId: String = "",
     val collectionPosition: Int = 0,
     val matchScore: Double = 1.0,
@@ -439,6 +527,18 @@ data class ImportPreviewReport(
     val isZipArchive: Boolean = false,
     val sqliteQuestionCount: Int = 0,
     val sqliteCollectionCount: Int = 0,
+    val sqliteOccurrenceCount: Int = 0,
+    val sqliteImageCount: Int = 0,
+)
+
+@Immutable
+data class ExternalSqliteInspectResult(
+    val valid: Boolean,
+    val questionCount: Int = 0,
+    val collectionCount: Int = 0,
+    val occurrenceCount: Int = 0,
+    val imageCount: Int = 0,
+    val conflictCount: Int = 0,
 )
 
 @Immutable

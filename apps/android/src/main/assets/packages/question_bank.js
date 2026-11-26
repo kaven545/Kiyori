@@ -240,6 +240,77 @@
                 { "name": "format", "description": { "zh": "jsonl（默认）或 csv", "en": "jsonl or csv" }, "type": "string", "required": false },
                 { "name": "collection_id", "description": { "zh": "导出单个题集时可选传入", "en": "Optional collection ID filter" }, "type": "string", "required": false }
             ]
+        },
+        {
+            "name": "create_mock_exam",
+            "description": {
+                "zh": "智能组卷：按多题集、考试分类、学科、抽题范围（全部/仅未做/优先错题/仅收藏）与题型配额一键生成专属模拟考卷并创建练习会话（测试模式严格保密答案）。",
+                "en": "Assemble a custom mock exam session across collections/exams/subjects with scope (all/unanswered/wrong_first/favorite) and per-type quotas."
+            },
+            "parameters": [
+                { "name": "title", "description": { "zh": "模拟卷标题", "en": "Mock exam title" }, "type": "string", "required": false },
+                { "name": "collection_ids", "description": { "zh": "限定题集 ID 数组（可选）", "en": "Optional array of collection IDs" }, "type": "array", "required": false },
+                { "name": "exam", "description": { "zh": "按考试/顶层分类筛选（可选）", "en": "Optional exam/category filter" }, "type": "string", "required": false },
+                { "name": "subject", "description": { "zh": "按学科筛选（可选）", "en": "Optional subject filter" }, "type": "string", "required": false },
+                { "name": "scope", "description": { "zh": "抽题范围：all（默认）/ unanswered / wrong_first / favorite", "en": "all, unanswered, wrong_first, or favorite" }, "type": "string", "required": false },
+                { "name": "total_count", "description": { "zh": "未传 type_quotas 时的总题量 1..200，默认 20", "en": "Total count when type_quotas is omitted (1..200)" }, "type": "number", "required": false },
+                { "name": "type_quotas", "description": { "zh": "按题型配额对象，如 {'A1型题': 30, 'A2型题': 20, 'X型题': 10}", "en": "Optional per-type quota object, e.g. {'A1型题': 30}" }, "type": "object", "required": false },
+                { "name": "mode", "description": { "zh": "开考模式：test（默认）/ practice / speed / memorize", "en": "test (default), practice, speed, or memorize" }, "type": "string", "required": false },
+                { "name": "include_solution", "description": { "zh": "是否返回答案解析（测试模式下强制保密不返回）", "en": "Include solutions in preview (always false in test mode)" }, "type": "boolean", "required": false }
+            ]
+        },
+        {
+            "name": "get_weak_points",
+            "description": {
+                "zh": "按学科、题型与高频错题考点聚合分析用户薄弱项与正确率，便于制定针对性复习计划。",
+                "en": "Analyze the user's weak points aggregated by subject, question type, and top missed knowledge points."
+            },
+            "parameters": [
+                { "name": "limit", "description": { "zh": "每个维度返回前 N 项（1..30，默认 10）", "en": "Top N items per dimension (1..30, default 10)" }, "type": "number", "required": false }
+            ]
+        },
+        {
+            "name": "get_question_versions",
+            "description": {
+                "zh": "查询某道规范题在不同来源文件中的全部内容版本与答案冲突详情（如该题正处于进行中的测试会话，将遵守答案保密边界）。",
+                "en": "Inspect all source content versions and answer conflicts for a canonical question."
+            },
+            "parameters": [
+                { "name": "question_id", "description": { "zh": "规范题 ID（如 q_...）", "en": "Canonical question ID" }, "type": "string", "required": false },
+                { "name": "occurrence_id", "description": { "zh": "原题 occurrence_id（可替代 question_id）", "en": "Occurrence ID" }, "type": "number", "required": false }
+            ]
+        },
+        {
+            "name": "index_status",
+            "description": {
+                "zh": "查看本地全文检索索引（FTS5 原生复用或 FTS4 后台分批构建进度）与语义向量索引状态。",
+                "en": "Check full-text search index (native FTS5 or background FTS4) and semantic vector index status."
+            },
+            "parameters": []
+        },
+        {
+            "name": "rebuild_search_index",
+            "description": {
+                "zh": "在后台触发非阻塞分批重建本地全文检索索引，不阻塞对话或刷题。",
+                "en": "Trigger a non-blocking background full-text search index rebuild."
+            },
+            "parameters": [
+                { "name": "reset", "description": { "zh": "是否从头重置游标重建（默认 true；false 表示断点续建）", "en": "Reset cursor from scratch (default true) or resume (false)" }, "type": "boolean", "required": false }
+            ]
+        },
+        {
+            "name": "move_or_rename_collection",
+            "description": {
+                "zh": "重命名或移动题集目录路径（同步更新错题、收藏与历史记录路径引用）。",
+                "en": "Rename or move a collection across exam/kind/subject folders."
+            },
+            "parameters": [
+                { "name": "collection_id", "description": { "zh": "题集 ID", "en": "Collection ID" }, "type": "string", "required": true },
+                { "name": "title", "description": { "zh": "新题集名称（可选）", "en": "New collection title" }, "type": "string", "required": false },
+                { "name": "exam", "description": { "zh": "新顶层分类/考试（可选）", "en": "New exam/category" }, "type": "string", "required": false },
+                { "name": "collection_kind", "description": { "zh": "新二级组织类型（可选）", "en": "New collection kind" }, "type": "string", "required": false },
+                { "name": "subject", "description": { "zh": "新学科名（可选）", "en": "New subject" }, "type": "string", "required": false }
+            ]
         }
     ]
 }
@@ -267,11 +338,11 @@ exports.help = async () => ({
         occurrence_id: "某道题在具体题集中的原题位置 ID（收藏、错题、笔记与单题更新以此为准）",
     },
     workflow: [
-        "1. 先调用 get_stats 或 browse_library 了解当前本地题库规模、分类与今日学习进度。",
-        "2. 搜题查解析使用 search_questions（支持 keyword/semantic/hybrid 及题型、字段过滤），详情用 get_question。",
-        "3. 帮用户建库时，先 create_collection 创建题集，再调用 add_questions 批量写入结构化题目，改动会立即同步到「工具箱 → 题库」。",
-        "4. 导入外部文件（含 medical-web-server 的 catalog.sqlite3、XLSX、DOCX、JSON/JSONL、CSV、ZIP）直接调用 import_file。",
-        "5. 错题复习与个性化辅导：用 study_items(operation='list_wrong') 和 practice_history 分析薄弱点，用 sample_questions 抽题互动测验。",
+        "1. 先调用 get_stats、index_status 或 browse_library 了解当前本地题库规模、索引状态与今日学习进度。",
+        "2. 搜题查解析使用 search_questions（支持 keyword/semantic/hybrid 及题型、字段过滤），详情用 get_question，多来源答案冲突用 get_question_versions。",
+        "3. 帮用户建库或整理目录时，用 create_collection + add_questions 或 move_or_rename_collection，改动会立即同步到「工具箱 → 题库」。",
+        "4. 导入外部文件（含 medical-web-server 的 catalog.sqlite3、XLSX、DOCX、JSON/JSONL、CSV、ZIP）直接调用 import_file；大题库原子替换秒级完成，索引后台续建。",
+        "5. 薄弱点分析与智能组卷：用 get_weak_points 分析薄弱学科/题型/高频错题考点，再用 create_mock_exam 按题型配额或错题优先一键组卷开考。",
     ],
 });
 
@@ -291,4 +362,10 @@ exports.import_file = async (params) => qbCall("import_file", params);
 exports.study_items = async (params) => qbCall("study_items", params);
 exports.practice_history = async (params) => qbCall("practice_history", params);
 exports.export_data = async (params) => qbCall("export_data", params);
+exports.create_mock_exam = async (params) => qbCall("create_mock_exam", params);
+exports.get_weak_points = async (params) => qbCall("get_weak_points", params);
+exports.get_question_versions = async (params) => qbCall("get_question_versions", params);
+exports.index_status = async (params) => qbCall("index_status", params);
+exports.rebuild_search_index = async (params) => qbCall("rebuild_search_index", params);
+exports.move_or_rename_collection = async (params) => qbCall("move_or_rename_collection", params);
 exports.main = exports.help;

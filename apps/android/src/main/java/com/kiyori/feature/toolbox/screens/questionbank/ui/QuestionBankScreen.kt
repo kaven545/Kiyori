@@ -13,8 +13,8 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Icon
@@ -90,18 +90,36 @@ fun QuestionBankScreen(
             launchImportPicker()
             return
         }
+        if (page == StudySubPage.WRONG) {
+            workspace.openSavedFolder("wrong", "")
+        } else if (page == StudySubPage.FAVORITES) {
+            workspace.openSavedFolder("favorite", "")
+        }
         workspace.loadStudySubPageData()
         activeSubPage = page
     }
 
     fun handleInternalBack(): Boolean {
         return when {
+            state.activeQuestionVersions != null -> {
+                workspace.dismissQuestionVersions()
+                false
+            }
             state.activeSession != null && state.showReviewScreen -> {
                 workspace.setShowReviewScreen(false)
                 false
             }
             state.activeSession != null -> {
                 workspace.closeActiveSession()
+                false
+            }
+            activeSubPage != StudySubPage.NONE && state.activeOutline != null -> {
+                workspace.closeCollectionOutline()
+                false
+            }
+            (activeSubPage == StudySubPage.WRONG || activeSubPage == StudySubPage.FAVORITES) &&
+                state.savedFolderPath.isNotEmpty() -> {
+                workspace.navigateUpSavedFolder()
                 false
             }
             activeSubPage != StudySubPage.NONE -> {
@@ -125,7 +143,8 @@ fun QuestionBankScreen(
     RegisterRouteBackGuard { handleInternalBack() }
     BackHandler(
         enabled = visible && (
-            state.activeSession != null ||
+            state.activeQuestionVersions != null ||
+                state.activeSession != null ||
                 activeSubPage != StudySubPage.NONE ||
                 state.activeOutline != null ||
                 (selectedTab == QuestionBankTab.LIBRARY && state.currentFolderPath.isNotEmpty())
@@ -150,11 +169,18 @@ fun QuestionBankScreen(
             }
             activeSubPage != StudySubPage.NONE -> {
                 when (activeSubPage) {
-                    StudySubPage.WRONG -> StudyItemsSubPage("wrong", state, workspace) { activeSubPage = StudySubPage.NONE }
-                    StudySubPage.FAVORITES -> StudyItemsSubPage("favorite", state, workspace) { activeSubPage = StudySubPage.NONE }
+                    StudySubPage.WRONG -> StudyItemsSubPage("wrong", state, workspace) {
+                        workspace.closeCollectionOutline()
+                        activeSubPage = StudySubPage.NONE
+                    }
+                    StudySubPage.FAVORITES -> StudyItemsSubPage("favorite", state, workspace) {
+                        workspace.closeCollectionOutline()
+                        activeSubPage = StudySubPage.NONE
+                    }
                     StudySubPage.NOTES -> NotesSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
                     StudySubPage.HISTORY -> PracticeHistorySubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
                     StudySubPage.BUILDER -> QuestionBankBuilderSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
+                    StudySubPage.MOCK_EXAM -> MockExamSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
                     else -> activeSubPage = StudySubPage.NONE
                 }
             }
@@ -240,6 +266,13 @@ fun QuestionBankScreen(
                     }
                 }
             }
+        }
+
+        state.activeQuestionVersions?.let { detail ->
+            QbQuestionVersionsDialog(
+                detail = detail,
+                onDismiss = { workspace.dismissQuestionVersions() },
+            )
         }
 
         SnackbarHost(

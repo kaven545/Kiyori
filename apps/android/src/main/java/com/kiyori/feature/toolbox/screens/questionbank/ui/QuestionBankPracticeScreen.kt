@@ -33,16 +33,22 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -53,6 +59,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -66,12 +73,18 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.feature.toolbox.screens.questionbank.PracticeComfortSettings
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeSessionItem
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeSessionState
@@ -80,7 +93,9 @@ import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionItem
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.common.displays.MarkdownTextComposable
+import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStatusBarSurface
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -114,8 +129,9 @@ internal fun QuestionBankPracticeScreen(
     var showSheetJump by remember { mutableStateOf(false) }
     var showAiSheetFor by remember { mutableStateOf<QuestionItem?>(null) }
     var showFinishConfirm by remember { mutableStateOf(false) }
+    var showComfortDialog by remember { mutableStateOf(false) }
+    var editingQuestion by remember { mutableStateOf<QuestionItem?>(null) }
 
-    // 实时计时器（仅 active 状态递增）
     LaunchedEffect(session.sessionId, session.status) {
         if (session.status != "active") return@LaunchedEffect
         while (true) {
@@ -124,7 +140,6 @@ internal fun QuestionBankPracticeScreen(
         }
     }
 
-    // 切题同步防抖保存浏览位置游标
     LaunchedEffect(pagerState.currentPage, session.sessionId) {
         val pos = pagerState.currentPage + 1
         delay(250L)
@@ -132,15 +147,16 @@ internal fun QuestionBankPracticeScreen(
     }
 
     val currentItem = session.items.getOrNull(pagerState.currentPage)
+    val comfort = state.comfortSettings
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // 固定列刷题顶栏：返回、题库标题/模式/进度、计时、交卷/复盘（切题动画绝不带动右侧控件水平位移）
+        // 固定列刷题顶栏（完全对照 practice-mobile.png：返回 | 标题+胶囊模式+进度 | 计时胶囊 | 交卷按钮 | 舒适度设置；滑动切题绝不抖动）
         Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
             KiyoriStatusBarSurface()
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 54.dp)
+                    .heightIn(min = 56.dp)
                     .padding(horizontal = 4.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -150,7 +166,7 @@ internal fun QuestionBankPracticeScreen(
                 }) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
                 }
-                Column(Modifier.weight(1f).padding(horizontal = 4.dp)) {
+                Column(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = session.title,
                         style = MaterialTheme.typography.titleSmall,
@@ -160,57 +176,63 @@ internal fun QuestionBankPracticeScreen(
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                     ) {
                         Surface(
                             shape = KiyoriUiShapes.extraSmall,
-                            color = MaterialTheme.colorScheme.primaryContainer,
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
                         ) {
                             Text(
                                 text = session.mode.label,
                                 modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                fontWeight = FontWeight.SemiBold,
                             )
                         }
                         Text(
-                            text = "${session.answeredCount}/${session.totalQuestions} 已答",
+                            text = "· ${session.answeredCount}/${session.totalQuestions} 已完成",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
+                // 固定宽度计时胶囊
                 Surface(
                     shape = KiyoriUiShapes.pill,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    modifier = Modifier.padding(end = 6.dp),
+                    modifier = Modifier.width(72.dp).padding(end = 4.dp),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        horizontalArrangement = Arrangement.Center,
                     ) {
-                        Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(Icons.Outlined.Schedule, null, modifier = Modifier.size(13.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Spacer(Modifier.width(3.dp))
                         Text(
                             text = formatElapsedMmSs(elapsedMs),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
                         )
                     }
                 }
+                // 固定宽度交卷/完成/成绩单胶囊
                 if (session.status == "active") {
                     Surface(
                         onClick = { showFinishConfirm = true },
                         shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.padding(end = 8.dp),
+                        color = QbSemanticPalette.wrongRedBg,
+                        modifier = Modifier.padding(end = 2.dp),
                     ) {
                         Text(
                             text = if (session.mode == PracticeMode.MEMORIZE) "完成" else "交卷",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = QbSemanticPalette.wrongRed,
                         )
                     }
                 } else {
@@ -218,23 +240,28 @@ internal fun QuestionBankPracticeScreen(
                         onClick = { workspace.setShowReviewScreen(true) },
                         shape = KiyoriUiShapes.control,
                         color = MaterialTheme.colorScheme.secondaryContainer,
-                        modifier = Modifier.padding(end = 8.dp),
+                        modifier = Modifier.padding(end = 2.dp),
                     ) {
                         Text(
                             text = "成绩单",
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            style = MaterialTheme.typography.labelLarge,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
                     }
                 }
+                KiyoriTopBarIconButton(onClick = { showComfortDialog = true }) {
+                    Icon(Icons.Outlined.Tune, contentDescription = "阅读设置", modifier = Modifier.size(20.dp))
+                }
             }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
         }
 
-        // 左右滑动题卡
+        // 左右滑动题卡区（仅题卡滑动，顶栏完全静止）
         HorizontalPager(
             state = pagerState,
+            userScrollEnabled = comfort.swipeEnabled,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { pageIndex ->
             val item = session.items[pageIndex]
@@ -243,6 +270,7 @@ internal fun QuestionBankPracticeScreen(
                 session = session,
                 item = item,
                 draftAnswer = draft,
+                comfort = comfort,
                 workspace = workspace,
                 onSelectDraft = { ans -> workspace.setSessionDraft(item.position, ans) },
                 onAutoSubmitAndAdvance = { ans, advanceOnlyIfCorrect ->
@@ -255,7 +283,9 @@ internal fun QuestionBankPracticeScreen(
                         }
                         if (shouldAdvance) {
                             scope.launch {
-                                if (session.mode == PracticeMode.SPEED) delay(360L)
+                                if (session.mode == PracticeMode.SPEED && comfort.speedAdvanceDelayMs > 0L) {
+                                    delay(comfort.speedAdvanceDelayMs)
+                                }
                                 pagerState.animateScrollToPage(pageIndex + 1)
                             }
                         }
@@ -265,10 +295,11 @@ internal fun QuestionBankPracticeScreen(
                     workspace.openPracticeAiSheet(q)
                     showAiSheetFor = q
                 },
+                onEditQuestion = { q -> editingQuestion = q },
             )
         }
 
-        // 底部固定操作栏
+        // 底部平衡操作栏
         if (currentItem != null) {
             PracticeBottomActionBar(
                 session = session,
@@ -291,7 +322,7 @@ internal fun QuestionBankPracticeScreen(
                             val updatedItem = updated.items.getOrNull(pagerState.currentPage)
                             if (updatedItem?.isCorrect == 1 && pagerState.currentPage < session.items.lastIndex) {
                                 scope.launch {
-                                    delay(360L)
+                                    if (comfort.speedAdvanceDelayMs > 0L) delay(comfort.speedAdvanceDelayMs)
                                     pagerState.animateScrollToPage(pagerState.currentPage + 1)
                                 }
                             }
@@ -311,7 +342,7 @@ internal fun QuestionBankPracticeScreen(
         }
     }
 
-    // 题号跳转抽屉（支持下拉关闭，自动定位当前题号，虚线标识未交草稿）
+    // 题号抽屉（支持下拉关闭、自动滚动定位当前题号、虚线中性边框标识本地未交草稿）
     if (showSheetJump) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -331,7 +362,7 @@ internal fun QuestionBankPracticeScreen(
         }
     }
 
-    // 题内 AI 讲题抽屉（不离开原题、不清空草稿、不改变滚动位置）
+    // 题内 AI 讲题抽屉（按 occurrence_id 恢复会话、不自动发请求、关闭保留草稿与滚动位置）
     showAiSheetFor?.let { targetQuestion ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
@@ -350,6 +381,28 @@ internal fun QuestionBankPracticeScreen(
         }
     }
 
+    // 阅读舒适度与题目快捷设置弹窗
+    if (showComfortDialog) {
+        PracticeComfortDialog(
+            settings = comfort,
+            canEditCurrentQuestion = currentItem != null && !(session.mode == PracticeMode.TEST && session.status == "active"),
+            onUpdate = { workspace.updateComfortSettings(it) },
+            onEditCurrentQuestion = {
+                showComfortDialog = false
+                editingQuestion = currentItem?.question
+            },
+            onDismiss = { showComfortDialog = false },
+        )
+    }
+
+    editingQuestion?.let { q ->
+        QbQuestionEditorDialog(
+            question = q,
+            workspace = workspace,
+            onDismiss = { editingQuestion = null },
+        )
+    }
+
     // 交卷确认弹窗
     if (showFinishConfirm) {
         val draftCount = state.sessionDrafts.count { (pos, v) ->
@@ -359,7 +412,7 @@ internal fun QuestionBankPracticeScreen(
         val msg = when (session.mode) {
             PracticeMode.MEMORIZE -> "确认完成本次背题记录？"
             else -> buildString {
-                if (draftCount > 0) append("将同时提交 $draftCount 道已暂存草稿。")
+                if (draftCount > 0) append("将同时原子提交 $draftCount 道本地暂存草稿。")
                 if (unansweredCount > 0) append("当前还有 $unansweredCount 道未作答，未答题将保持空白。")
                 if (session.mode == PracticeMode.TEST) append("交卷后立即解锁整卷正确答案、解析与成绩。")
                 if (isEmpty()) append("确认现在交卷并查看整卷复盘？")
@@ -383,10 +436,12 @@ private fun PracticeQuestionPage(
     session: PracticeSessionState,
     item: PracticeSessionItem,
     draftAnswer: String,
+    comfort: PracticeComfortSettings,
     workspace: QuestionBankWorkspace,
     onSelectDraft: (String) -> Unit,
     onAutoSubmitAndAdvance: (answer: String, advanceOnlyIfCorrect: Boolean) -> Unit,
     onOpenAiDrawer: (QuestionItem) -> Unit,
+    onEditQuestion: (QuestionItem) -> Unit,
 ) {
     val q = item.question
     val isActive = session.status == "active"
@@ -407,6 +462,7 @@ private fun PracticeQuestionPage(
 
     var editingNote by remember(item.question.occurrenceId) { mutableStateOf(false) }
     var noteDraft by remember(item.question.occurrenceId, item.note) { mutableStateOf(item.note) }
+    var sharedStemExpanded by remember(item.question.occurrenceId) { mutableStateOf(true) }
 
     Column(
         modifier = Modifier
@@ -415,66 +471,140 @@ private fun PracticeQuestionPage(
             .padding(horizontal = 16.dp, vertical = 14.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        // 题号与元信息（原题号与当前顺序进度清晰分离）
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Text(
-                text = "第 ${q.collectionPosition.takeIf { it > 0 } ?: item.position} 题 · 当前 ${item.position}/${session.totalQuestions}",
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Bold,
-            )
-            if (q.sourceCode.isNotBlank()) {
-                Text(q.sourceCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // 题号与顺序元信息（精确分离原题号与冻结顺序进度）
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "第 ${q.collectionPosition.takeIf { it > 0 } ?: item.position} 题",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        text = "· 当前 ${item.position}/${session.totalQuestions}",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (q.sourceCode.isNotBlank()) {
+                    Text(q.sourceCode, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.primaryContainer) {
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = q.typeLabel,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    text = session.orderMode.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Medium,
+                )
+                Text(
+                    text = "· ${q.typeLabel}${if (isMultiChoice) "（多选）" else ""}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Text(
-                text = "${session.orderMode.label}${if (isMultiChoice) " · 多选" else ""}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
 
-        // A3/A4 共享病例题干
-        q.groups.firstOrNull()?.let { group ->
-            Surface(
-                shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("共用题干", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                    Text(group.sharedStem, style = MaterialTheme.typography.bodyMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    shape = KiyoriUiShapes.small,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                ) {
+                    Text(
+                        text = q.typeLabel,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                if (solutionUnlocked && (q.versionCount > 1 || q.hasConflict)) {
+                    Surface(
+                        onClick = { workspace.loadQuestionVersions(q.questionId) },
+                        shape = KiyoriUiShapes.small,
+                        color = if (q.hasConflict) QbSemanticPalette.pointBg else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, if (q.hasConflict) QbSemanticPalette.pointBorder else MaterialTheme.colorScheme.outlineVariant),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.CompareArrows,
+                                null,
+                                modifier = Modifier.size(13.dp),
+                                tint = if (q.hasConflict) QbSemanticPalette.pointTitle else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = if (q.hasConflict) "答案版本差异 (${q.versionCount})" else "${q.versionCount} 个来源版本",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = if (q.hasConflict) QbSemanticPalette.pointTitle else MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // 题干正文（支持 Markdown/LaTeX）
+        // A3/A4 共享病例题干（可折叠高亮卡片）
+        q.groups.firstOrNull()?.let { group ->
+            Surface(
+                shape = KiyoriUiShapes.card,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().clickable { sharedStemExpanded = !sharedStemExpanded },
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            "共用病例题干（第 ${group.position} 问）",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                        Icon(
+                            if (sharedStemExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                            contentDescription = if (sharedStemExpanded) "收起病例" else "展开病例",
+                            modifier = Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (sharedStemExpanded) {
+                        QbMarkdownOrHighlightedText(
+                            text = group.sharedStem,
+                            textColor = MaterialTheme.colorScheme.onSurface,
+                            useMarkdown = true,
+                            fontMultiplier = comfort.fontMultiplier,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 题干正文（大字号高行距，支持舒适度缩放与 Markdown/LaTeX）
         QbMarkdownOrHighlightedText(
             text = q.groups.firstOrNull()?.subStem?.takeIf { it.isNotBlank() } ?: q.stem,
             textColor = MaterialTheme.colorScheme.onBackground,
             useMarkdown = true,
+            fontMultiplier = comfort.fontMultiplier * 1.12f,
+            bold = true,
         )
 
-        // 题目配图
+        // 题目配图（点击双指缩放查看）
         QbQuestionImagesRow(q.imageIds, workspace.db)
 
-        // 选项或主观/填空输入
+        // 选项卡片或主观/填空输入
         if (isObjectiveOptions) {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 q.options.forEach { opt ->
                     val letter = opt.label.first().uppercaseChar()
                     val isSelected = letter in selectedLetters
@@ -492,6 +622,7 @@ private fun PracticeQuestionPage(
                         label = opt.label,
                         text = opt.text,
                         state = visualState,
+                        fontMultiplier = comfort.fontMultiplier,
                         enabled = canEditAnswer,
                         onClick = {
                             if (!canEditAnswer) return@QbOptionRow
@@ -526,61 +657,89 @@ private fun PracticeQuestionPage(
             )
         }
 
-        // 解锁后的答案、考点还原、标准解析、私有笔记与问 AI 入口
+        // 解锁后的三段柔色解析卡 + 私有笔记 + 问 AI
         if (solutionUnlocked) {
             Spacer(Modifier.height(4.dp))
             QbSolutionSectionCard(
                 title = "答案",
-                backgroundColor = QbSemanticPalette.answerBg,
+                headerColor = QbSemanticPalette.answerHeaderBg,
+                bodyColor = QbSemanticPalette.answerBodyBg,
                 borderColor = QbSemanticPalette.answerBorder,
                 titleColor = QbSemanticPalette.answerTitle,
-                bodyColor = QbSemanticPalette.answerText,
+                trailing = {
+                    TextButton(
+                        onClick = { onEditQuestion(q) },
+                        modifier = Modifier.height(28.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
+                    ) {
+                        Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(14.dp), tint = QbSemanticPalette.answerTitle)
+                        Spacer(Modifier.width(2.dp))
+                        Text("勘误", style = MaterialTheme.typography.labelSmall, color = QbSemanticPalette.answerTitle)
+                    }
+                },
             ) {
-                val summaryLine = buildString {
-                    append("标准答案：")
-                    append(q.answer.orEmpty().ifBlank { "（无）" })
+                val annotated = buildAnnotatedString {
+                    withStyle(SpanStyle(color = QbSemanticPalette.answerText, fontWeight = FontWeight.SemiBold)) {
+                        append("标准答案：")
+                    }
+                    withStyle(SpanStyle(color = QbSemanticPalette.correctGreen, fontWeight = FontWeight.ExtraBold)) {
+                        append(q.answer.orEmpty().ifBlank { "（无）" })
+                    }
                     if (!isMemorize && !item.submittedAnswer.isNullOrBlank()) {
-                        append("   |   你的答案：")
-                        append(item.submittedAnswer)
+                        withStyle(SpanStyle(color = QbSemanticPalette.answerText, fontWeight = FontWeight.SemiBold)) {
+                            append("，你的答案：")
+                        }
+                        val userColor = if (item.isCorrect == 0) QbSemanticPalette.wrongRed else QbSemanticPalette.correctGreen
+                        withStyle(SpanStyle(color = userColor, fontWeight = FontWeight.ExtraBold)) {
+                            append(item.submittedAnswer)
+                        }
                     }
                 }
                 Text(
-                    text = summaryLine,
+                    text = annotated,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = QbSemanticPalette.answerText,
                 )
             }
 
             if (!q.point.isNullOrBlank()) {
                 QbSolutionSectionCard(
                     title = "考点还原",
-                    backgroundColor = QbSemanticPalette.pointBg,
+                    headerColor = QbSemanticPalette.pointHeaderBg,
+                    bodyColor = QbSemanticPalette.pointBodyBg,
                     borderColor = QbSemanticPalette.pointBorder,
                     titleColor = QbSemanticPalette.pointTitle,
-                    bodyColor = QbSemanticPalette.pointText,
                 ) {
-                    QbMarkdownOrHighlightedText(q.point, QbSemanticPalette.pointText, useMarkdown = true)
+                    QbMarkdownOrHighlightedText(
+                        text = q.point,
+                        textColor = QbSemanticPalette.pointText,
+                        useMarkdown = true,
+                        fontMultiplier = comfort.fontMultiplier,
+                    )
                 }
             }
 
             if (!q.explanation.isNullOrBlank()) {
                 QbSolutionSectionCard(
                     title = "标准解析",
-                    backgroundColor = QbSemanticPalette.explainBg,
+                    headerColor = QbSemanticPalette.explainHeaderBg,
+                    bodyColor = QbSemanticPalette.explainBodyBg,
                     borderColor = QbSemanticPalette.explainBorder,
                     titleColor = QbSemanticPalette.explainTitle,
-                    bodyColor = QbSemanticPalette.explainText,
                 ) {
-                    QbMarkdownOrHighlightedText(q.explanation, QbSemanticPalette.explainText, useMarkdown = true)
+                    QbMarkdownOrHighlightedText(
+                        text = q.explanation,
+                        textColor = QbSemanticPalette.explainText,
+                        useMarkdown = true,
+                        fontMultiplier = comfort.fontMultiplier,
+                    )
                 }
             }
 
-            // 私有笔记卡片（位于标准解析之后）
+            // 私有笔记卡片
             Surface(
                 shape = KiyoriUiShapes.card,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -633,15 +792,15 @@ private fun PracticeQuestionPage(
                 }
             }
 
-            // 题内 AI 讲题入口（解析解锁后出现）
+            // 题内 AI 讲题入口
             FilledTonalButton(
                 onClick = { onOpenAiDrawer(q) },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
                 shape = KiyoriUiShapes.control,
             ) {
                 Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("问 AI 深度解析本题")
+                Text("问 AI 深度解析本题", fontWeight = FontWeight.SemiBold)
             }
         }
 
@@ -676,77 +835,85 @@ private fun PracticeBottomActionBar(
 
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp,
+        tonalElevation = 1.dp,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
                     onClick = onPrev,
                     enabled = hasPrev,
+                    modifier = Modifier.weight(0.95f).height(42.dp),
                     shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("上一题", maxLines = 1)
+                    Text("上一题", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                 }
 
                 OutlinedButton(
                     onClick = onOpenJump,
+                    modifier = Modifier.weight(0.9f).height(42.dp),
                     shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Icon(Icons.Outlined.GridView, null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("题号", maxLines = 1)
+                    Icon(Icons.Outlined.GridView, null, modifier = Modifier.size(15.dp))
+                    Spacer(Modifier.width(3.dp))
+                    Text("题号", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                 }
 
                 if (showSubmit) {
                     Button(
                         onClick = { onSubmitCurrent(draftAnswer) },
                         enabled = !busy,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1.1f).height(42.dp),
                         shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
-                        Text(if (session.mode == PracticeMode.TEST) "保存" else "提交", maxLines = 1)
+                        Text(
+                            if (session.mode == PracticeMode.TEST) "保存答案" else "提交答案",
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
                     }
                 } else {
                     OutlinedButton(
                         onClick = onToggleFavorite,
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(0.95f).height(42.dp),
                         shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
                         Icon(
                             if (item.isFavorite) Icons.Filled.Bookmark else Icons.Outlined.BookmarkBorder,
                             null,
-                            modifier = Modifier.size(16.dp),
-                            tint = if (item.isFavorite) Color(0xFFC07A12) else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.size(15.dp),
+                            tint = if (item.isFavorite) QbSemanticPalette.warmGold else MaterialTheme.colorScheme.onSurface,
                         )
                         Spacer(Modifier.width(3.dp))
-                        Text(if (item.isFavorite) "已藏" else "收藏", maxLines = 1)
+                        Text(if (item.isFavorite) "已藏" else "收藏", maxLines = 1, style = MaterialTheme.typography.labelMedium)
                     }
                 }
 
                 if (onRemoveWrong != null && !showSubmit) {
-                    IconButton(onClick = onRemoveWrong) {
-                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "移出错题", tint = QbSemanticPalette.wrongRed)
+                    IconButton(onClick = onRemoveWrong, modifier = Modifier.size(38.dp)) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "移出错题", tint = QbSemanticPalette.wrongRed, modifier = Modifier.size(20.dp))
                     }
                 }
 
                 Button(
                     onClick = onNext,
                     enabled = hasNext,
+                    modifier = Modifier.weight(1.05f).height(42.dp),
                     shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("下一题", maxLines = 1)
+                    Text("下一题", maxLines = 1, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -761,17 +928,21 @@ private fun PracticeJumpSheetContent(
     onSelectIndex: (Int) -> Unit,
 ) {
     val gridState = rememberLazyGridState(initialFirstVisibleItemIndex = (currentIndex - 10).coerceAtLeast(0))
+    LaunchedEffect(currentIndex) {
+        gridState.scrollToItem((currentIndex - 8).coerceAtLeast(0))
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .heightIn(max = 460.dp)
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
             Text("题号目录 (${session.totalQuestions} 题)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "已答 ${session.answeredCount} · 草稿 ${drafts.size}",
+                "已答 ${session.answeredCount} · 虚线草稿 ${drafts.size}",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -789,18 +960,26 @@ private fun PracticeJumpSheetContent(
                 val hasDraft = !drafts[slot.position].isNullOrBlank() && slot.answeredAt == null
                 val (bg, border, fg) = when {
                     isCurrent -> Triple(MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimary)
-                    slot.isCorrect == 1 -> Triple(QbSemanticPalette.correctGreenBg, QbSemanticPalette.correctGreen, QbSemanticPalette.correctGreen)
-                    slot.isCorrect == 0 -> Triple(QbSemanticPalette.wrongRedBg, QbSemanticPalette.wrongRed, QbSemanticPalette.wrongRed)
+                    slot.isCorrect == 1 -> Triple(QbSemanticPalette.correctGreenBg, QbSemanticPalette.correctGreenBorder, QbSemanticPalette.correctGreen)
+                    slot.isCorrect == 0 -> Triple(QbSemanticPalette.wrongRedBg, QbSemanticPalette.wrongRedBorder, QbSemanticPalette.wrongRed)
                     slot.answeredAt != null -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimaryContainer)
-                    hasDraft -> Triple(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.primary.copy(alpha = 0.7f), MaterialTheme.colorScheme.primary)
+                    hasDraft -> Triple(MaterialTheme.colorScheme.surfaceContainerHigh, MaterialTheme.colorScheme.outline, MaterialTheme.colorScheme.onSurface)
                     else -> Triple(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.onSurface)
+                }
+                val itemModifier = if (hasDraft && !isCurrent) {
+                    Modifier
+                        .height(44.dp)
+                        .clip(KiyoriUiShapes.small)
+                        .qbDashedBorder(color = MaterialTheme.colorScheme.outline, strokeWidth = 1.5.dp, cornerRadius = 8.dp)
+                } else {
+                    Modifier.height(44.dp)
                 }
                 Surface(
                     onClick = { onSelectIndex(idx) },
                     shape = KiyoriUiShapes.small,
                     color = bg,
-                    border = BorderStroke(if (isCurrent || hasDraft) 1.5.dp else 1.dp, border),
-                    modifier = Modifier.height(44.dp),
+                    border = if (hasDraft && !isCurrent) null else BorderStroke(if (isCurrent) 1.5.dp else 0.9.dp, border),
+                    modifier = itemModifier,
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Text(
@@ -814,6 +993,92 @@ private fun PracticeJumpSheetContent(
             }
         }
     }
+}
+
+@Composable
+private fun PracticeComfortDialog(
+    settings: PracticeComfortSettings,
+    canEditCurrentQuestion: Boolean,
+    onUpdate: ((PracticeComfortSettings) -> PracticeComfortSettings) -> Unit,
+    onEditCurrentQuestion: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("刷题与阅读设置") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("刷题字号", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0 to "小", 1 to "标准", 2 to "大", 3 to "特大").forEach { (lvl, label) ->
+                            val active = settings.fontScaleLevel == lvl
+                            Surface(
+                                onClick = { onUpdate { it.copy(fontScaleLevel = lvl) } },
+                                modifier = Modifier.weight(1f),
+                                shape = KiyoriUiShapes.small,
+                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("快刷选对后自动切题延迟", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0L to "立即", 350L to "0.35 秒", 800L to "0.8 秒").forEach { (ms, label) ->
+                            val active = settings.speedAdvanceDelayMs == ms
+                            Surface(
+                                onClick = { onUpdate { it.copy(speedAdvanceDelayMs = ms) } },
+                                modifier = Modifier.weight(1f),
+                                shape = KiyoriUiShapes.small,
+                                color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                                    Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = if (active) FontWeight.Bold else FontWeight.Normal)
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("允许左右滑动切题", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text("关闭后仅通过底栏或题号抽屉切题，防止误触", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(
+                        checked = settings.swipeEnabled,
+                        onCheckedChange = { checked -> onUpdate { it.copy(swipeEnabled = checked) } },
+                    )
+                }
+
+                if (canEditCurrentQuestion) {
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                    OutlinedButton(
+                        onClick = onEditCurrentQuestion,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("编辑 / 勘误当前题目")
+                    }
+                }
+            }
+        },
+        confirmButton = { KiyoriDialogConfirmButton("完成", onClick = onDismiss) },
+    )
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -845,7 +1110,6 @@ private fun PracticeAiDrawerContent(
             Text("AI 讲题助手", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
         }
 
-        // 四个快捷提问芯片
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf(
                 "请逐项剖析这道题的正确答案与各干扰项排除依据",
@@ -861,7 +1125,7 @@ private fun PracticeAiDrawerContent(
                     },
                     shape = KiyoriUiShapes.pill,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Text(
                         text = label,
@@ -881,7 +1145,7 @@ private fun PracticeAiDrawerContent(
             if (state.sheetAiMessages.isEmpty() && !state.sheetAiStreaming) {
                 item {
                     Text(
-                        "点选上方快捷问题，或输入你的疑问，AI 将结合本题题干、选项、答案与题库知识为你详细讲解。",
+                        "点选上方快捷问题，或输入你的疑问，AI 将结合本题题干、选项、答案与题库知识为你详细讲解。关闭抽屉后原题进度与草稿不受影响。",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -889,6 +1153,7 @@ private fun PracticeAiDrawerContent(
             }
             items(state.sheetAiMessages, key = { it.messageId }) { msg ->
                 val isUser = msg.role == "user"
+                val isLastAsst = !isUser && state.sheetAiMessages.lastOrNull()?.messageId == msg.messageId
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
@@ -903,11 +1168,21 @@ private fun PracticeAiDrawerContent(
                                 color = if (isUser) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                             )
                             if (!isUser) {
-                                IconButton(
-                                    onClick = { context.copyPlainTextToClipboard("AI 讲题", msg.content) },
-                                    modifier = Modifier.size(28.dp),
-                                ) {
-                                    Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", modifier = Modifier.size(16.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    IconButton(
+                                        onClick = { context.copyPlainTextToClipboard("AI 讲题", msg.content) },
+                                        modifier = Modifier.size(28.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.ContentCopy, contentDescription = "复制 Markdown", modifier = Modifier.size(16.dp))
+                                    }
+                                    if (isLastAsst && !state.sheetAiStreaming) {
+                                        IconButton(
+                                            onClick = { workspace.regenerateLastPracticeAiAnswer(question) },
+                                            modifier = Modifier.size(28.dp),
+                                        ) {
+                                            Icon(Icons.Outlined.Refresh, contentDescription = "原位重新生成", modifier = Modifier.size(16.dp))
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -928,6 +1203,7 @@ private fun PracticeAiDrawerContent(
                     Surface(
                         shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1001,7 +1277,7 @@ private fun PracticeReviewScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
         QbTopBar(title = "整卷复盘", subtitle = session.title, onBack = onBack)
 
         LazyColumn(
@@ -1013,7 +1289,7 @@ private fun PracticeReviewScreen(
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("${session.mode.label}已完成", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -1059,7 +1335,7 @@ private fun PracticeReviewScreen(
                     onClick = { onJumpToQuestion(item.position) },
                     shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

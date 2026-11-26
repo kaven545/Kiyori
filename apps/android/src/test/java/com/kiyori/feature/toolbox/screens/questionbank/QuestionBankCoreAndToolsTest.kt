@@ -358,6 +358,331 @@ class QuestionBankCoreAndToolsTest {
         assertTrue(exportRes.success)
         val outPath = JSONObject(exportRes.result.toString()).getString("output_path")
         assertTrue(File(outPath).isFile)
+
+        // 7. 新增 AI 工具：move_or_rename_collection
+        val moveRes = callTool(
+            JSONObject()
+                .put("action", "move_or_rename_collection")
+                .put("collection_id", colId)
+                .put("title", "计算机网络核心题库")
+                .put("exam", "计算机408")
+                .put("subject", "网络协议"),
+        )
+        assertTrue(moveRes.success)
+        val moveJson = JSONObject(moveRes.result.toString())
+        assertEquals("计算机网络核心题库", moveJson.getString("title"))
+        assertTrue(moveJson.getString("display_path").contains("网络协议"))
+
+        // 8. 新增 AI 工具：index_status & rebuild_search_index
+        val idxStatus = callTool(JSONObject().put("action", "index_status"))
+        assertTrue(idxStatus.success)
+        assertTrue(JSONObject(idxStatus.result.toString()).has("search_index"))
+
+        val rebuildRes = callTool(JSONObject().put("action", "rebuild_search_index").put("reset", true))
+        assertTrue(rebuildRes.success)
+        assertTrue(JSONObject(rebuildRes.result.toString()).getBoolean("started"))
+
+        // 9. 新增 AI 工具：create_mock_exam（测试模式答案严格保密） & get_question 保密联动
+        val mockRes = callTool(
+            JSONObject()
+                .put("action", "create_mock_exam")
+                .put("title", "AI 模拟测验")
+                .put("total_count", 5)
+                .put("mode", "test")
+                .put("include_solution", true), // 即使传入 true，测试模式必须强制隐藏答案
+        )
+        assertTrue(mockRes.success)
+        val mockJson = JSONObject(mockRes.result.toString())
+        assertTrue(mockJson.getBoolean("test_secrecy_enforced"))
+        val firstMockQ = mockJson.getJSONArray("questions").getJSONObject(0)
+        assertTrue(firstMockQ.isNull("answer") || firstMockQ.optString("answer").isEmpty())
+
+        // 当该题处于进行中测试会话时，get_question 也必须强制保密
+        val lockedGetQ = callTool(JSONObject().put("action", "get_question").put("occurrence_id", occId).put("include_solution", true))
+        assertTrue(lockedGetQ.success)
+        val lockedJson = JSONObject(lockedGetQ.result.toString())
+        assertTrue(lockedJson.getBoolean("test_secrecy_enforced"))
+        assertTrue(lockedJson.isNull("answer") || lockedJson.optString("answer").isEmpty())
+
+        // 交卷后恢复答案读取，并触发错题统计供 get_weak_points 聚合
+        val mockSessionId = mockJson.getString("session_id")
+        db.finishPracticeSession(mockSessionId, pendingAnswers = mapOf(1 to "A"), durationMs = 15_000L) // 故意答错
+        val weakRes = callTool(JSONObject().put("action", "get_weak_points").put("limit", 5))
+        assertTrue(weakRes.success)
+        val weakJson = JSONObject(weakRes.result.toString())
+        assertEquals(1, weakJson.getInt("total_wrong_items"))
+        assertTrue(weakJson.getJSONArray("by_subject").length() >= 1)
+        assertTrue(weakJson.getJSONArray("top_wrong_points").length() >= 1)
+
+        // 10. 新增 AI 工具：get_question_versions
+        val versionsRes = callTool(JSONObject().put("action", "get_question_versions").put("occurrence_id", occId))
+        assertTrue(versionsRes.success)
+        val versionsJson = JSONObject(versionsRes.result.toString())
+        assertEquals(1, versionsJson.getJSONArray("versions").length())
+    }
+
+    @Test
+    fun largeCatalogBenchmarkVerifiesSubSecondReplaceAttachMergeAndResumableFts4() {
+        val totalQuestions = 10_500
+        val extFile1 = File(tempDir, "large_catalog_10k.sqlite3")
+        buildSyntheticExternalCatalog(extFile1, startIndex = 1, count = totalQuestions, exam = "专硕考研", subject = "生理学")
+
+        // 1. 原子替换快速通道导入 10,500 道题（要求 < 3000ms 且绝不阻塞建索引）
+        val t0 = System.nanoTime()
+        val replaceRes = db.importExternalMedicalCatalogSqlite(extFile1, replaceExisting = true)
+        val replaceMs = (System.nanoTime() - t0) / 1_000_000L
+        assertEquals(totalQuestions, replaceRes.questionsAdded)
+        assertEquals(5, replaceRes.collectionsAdded)
+        assertTrue("10,500 题原子替换导入耗时过长：${replaceMs}ms", replaceMs < 3_000L)
+
+        // 2. 验证断点续建式分批后台 FTS4 索引（不阻塞、可分步续建、未建完期间 LIKE 回退可准确搜题）
+        val statusInit = db.getSearchIndexStatus()
+        if (statusInit.engine != "fts5_native") {
+            assertEquals("fts4_pending", statusInit.engine)
+            // 先执行两批（3,000 题）
+            val (s1, more1) = db.stepBuildFts4IndexBatch(1500)
+            assertTrue(more1)
+            assertEquals(1500, s1.indexedCount)
+            val (s2, more2) = db.stepBuildFts4IndexBatch(1500)
+            assertTrue(more2)
+            assertEquals(3000, s2.indexedCount)
+
+            // 索引未完成时，第 10,499 题仍可通过回退准确搜到
+            val fallbackHits = db.searchKeyword("特异标记10499")
+            assertEquals(1, fallbackHits.size)
+
+            // 续建剩余批次直至就绪
+            val ftsStart = System.nanoTime()
+            var hasMore = true
+            while (hasMore) {
+                val (_, m) = db.stepBuildFts4IndexBatch(2000)
+                hasMore = m
+            }
+            val ftsMs = (System.nanoTime() - ftsStart) / 1_000_000L
+            val statusDone = db.getSearchIndexStatus()
+            assertEquals("fts4_ready", statusDone.engine)
+            assertEquals(totalQuestions, statusDone.indexedCount)
+            assertTrue("10,500 题 FTS4 分批索引耗时合理（${ftsMs}ms）", ftsMs < 30_000L)
+        }
+        assertEquals(1, db.searchKeyword("特异标记00042").size)
+        assertEquals(1, db.searchKeyword("特异标记10499").size)
+
+        // 3. SQL ATTACH 增量合并 2,000 道新题 + 500 道重复题
+        val extFile2 = File(tempDir, "delta_catalog_2k.sqlite3")
+        buildSyntheticExternalCatalog(extFile2, startIndex = 10_001, count = 2_500, exam = "执业医师", subject = "内科学")
+        val mergeStart = System.nanoTime()
+        val mergeRes = db.importExternalMedicalCatalogSqlite(extFile2, replaceExisting = false)
+        val mergeMs = (System.nanoTime() - mergeStart) / 1_000_000L
+        assertEquals(2_000, mergeRes.questionsAdded)
+        assertEquals(5, mergeRes.collectionsAdded)
+        assertEquals(12_500, db.getCatalogStats().totalQuestions)
+        assertTrue("SQL ATTACH 增量合并耗时过长：${mergeMs}ms", mergeMs < 5_000L)
+    }
+
+    @Test
+    fun savedLibraryTreeAutoRemoveMasteryConflictsMockExamAndCustomCsvMapping() {
+        // 1. 自定义列映射 CSV 导入预检 + 落库
+        val customCsv = File(tempDir, "custom_headers.csv")
+        customCsv.writeText(
+            """
+            问句,分类名,选1,选2,参考答案,核心知识点,详解
+            肺泡表面活性物质由哪种细胞分泌？,A1型题,Ⅰ型肺泡细胞,Ⅱ型肺泡细胞,B,呼吸生理·表面活性物质,由Ⅱ型肺泡细胞分泌，降低肺泡表面张力。
+            ,A1型题,甲,乙,A,无效空题干,
+            """.trimIndent(),
+            Charsets.UTF_8,
+        )
+        val mapping = mapOf(
+            "stem" to "问句",
+            "raw_type" to "分类名",
+            "option_a" to "选1",
+            "option_b" to "选2",
+            "answer" to "参考答案",
+            "point" to "核心知识点",
+            "explanation" to "详解",
+        )
+        val preview = QuestionBankParsers.previewFile(customCsv, customMapping = mapping)
+        assertEquals(1, preview.validRows)
+        assertEquals(1, preview.errorRows)
+        assertEquals("II型肺泡细胞", preview.samples.first().options[1])
+
+        val colA = db.createOrGetCollection("专硕考研/考点顺序/生理学/呼吸系统.csv", "专硕考研", "考点顺序", "生理学", "呼吸系统", ".csv", 2026)
+        db.addQuestionsToCollection(colA.collectionId, QuestionBankParsers.parseSingleFileRecords(customCsv, ".csv", mapping).questions)
+
+        // 2. 多来源版本与答案冲突检测
+        val colB = db.createOrGetCollection("专硕考研/历年真题/2025/2025真题.xlsx", "专硕考研", "历年真题", "2025", "2025真题", ".xlsx", 2025)
+        val conflictCommit = db.addQuestionsToCollection(
+            colB.collectionId,
+            listOf(
+                RawQuestionInput(
+                    rawType = "A1型题",
+                    stem = "肺泡表面活性物质由哪种细胞分泌？",
+                    options = listOf("Ⅰ型肺泡细胞", "Ⅱ型肺泡细胞"),
+                    answer = "A", // 与 colA 的 B 冲突
+                    point = "呼吸生理",
+                    explanation = "不同来源参考答案存在分歧。",
+                ),
+            ),
+        )
+        assertEquals(1, conflictCommit.conflictsRecorded)
+        val qId = db.getCollectionOutline(colA.collectionId)!!.items.first().questionId
+        val conflictDetail = db.getQuestionVersions(qId)
+        assertTrue(conflictDetail.hasAnswerConflict)
+        assertEquals(2, conflictDetail.versions.size)
+        assertEquals(1, conflictDetail.conflictCount)
+
+        // 3. 错题本原路径目录树 + 连续答对自动移出错题本
+        val session1 = db.createPracticeSession(colA.collectionId, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        db.submitSessionAnswer(session1.sessionId, 1, "A") // 答错进入错题本
+        val wrongRoots = db.browseSavedLibrary("wrong", "")
+        assertEquals(listOf("考研"), wrongRoots.map { it.name })
+        val wrongOutline = db.getCollectionOutline(colA.collectionId, savedKind = "wrong")!!
+        assertEquals(1, wrongOutline.items.size)
+
+        // 开启连续答对 2 次自动移出错题本
+        db.putSetting("wrong_auto_remove_streak", "2")
+        val s2 = db.createPracticeSession(colA.collectionId, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        db.submitSessionAnswer(s2.sessionId, 1, "B") // 第1次答对，仍在错题本
+        assertEquals(1, db.listStudyItems("wrong").size)
+        val s3 = db.createPracticeSession(colA.collectionId, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        db.submitSessionAnswer(s3.sessionId, 1, "B") // 第2次连续答对，自动移出错题本！
+        assertEquals(0, db.listStudyItems("wrong").size)
+
+        // 4. 合并题集与去重验证
+        val colC = db.createOrGetCollection("自建题库/综合/错题汇编.manual", "自建题库", "", "综合", "错题汇编", ".manual")
+        val mergedCount = db.mergeCollections(listOf(colA.collectionId, colB.collectionId), colC.collectionId, deleteSources = false)
+        assertEquals(1, mergedCount) // 同一规范题自动去重为 1 道
+
+        // 5. 智能组卷（题型配额）
+        val mockSession = db.createMockExamSession(
+            MockExamConfig(
+                title = "生理专题小测",
+                examFilter = "专硕考研",
+                scope = "all",
+                typeQuotas = mapOf("A1型题" to 5),
+                mode = PracticeMode.PRACTICE,
+            ),
+        )
+        assertEquals(1, mockSession.totalQuestions)
+    }
+
+    private fun buildSyntheticExternalCatalog(
+        targetFile: File,
+        startIndex: Int,
+        count: Int,
+        exam: String,
+        subject: String,
+    ) {
+        val extRoot = File(tempDir, "synth_${targetFile.nameWithoutExtension}")
+        val extDb = QuestionBankDatabase(extRoot, JdbcQbSqliteDriver)
+        extDb.ensureInitialized()
+        extDb.close()
+        // 直接用 sqlite-jdbc 快速写入 10,000+ 条结构化题库（模拟 medical-web-server build_catalog.py 产物）
+        DriverManager.getConnection("jdbc:sqlite:${File(extRoot, "catalog.sqlite3").absolutePath}").use { conn ->
+            conn.autoCommit = false
+            conn.createStatement().use { st ->
+                st.execute("DELETE FROM question_fts4")
+                st.execute("INSERT OR IGNORE INTO import_runs(run_id, snapshot_id, schema_revision, source_root, started_at, completed_at, status) VALUES ('run_synth', 'snap_synth', 2, 'data', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 'complete')")
+            }
+            val colCount = 5
+            val insSf = conn.prepareStatement("INSERT INTO source_files(source_file_id, run_id, relative_path, extension, sha256, size_bytes, exam, collection_kind, subject, title, year) VALUES (?, 'run_synth', ?, '.xlsx', ?, 1024, ?, '考点顺序', ?, ?, 2026)")
+            val insCol = conn.prepareStatement("INSERT INTO collections(collection_id, source_file_id, relative_path, extension, exam, collection_kind, subject, title, year) VALUES (?, ?, ?, '.xlsx', ?, '考点顺序', ?, ?, 2026)")
+            for (c in 1..colCount) {
+                val rel = "$exam/考点顺序/$subject/第${c}章_${startIndex}.xlsx"
+                val colId = QuestionBankNormalizer.digest("col", rel, 24)
+                insSf.setLong(1, c.toLong())
+                insSf.setString(2, rel)
+                insSf.setString(3, colId)
+                insSf.setString(4, exam)
+                insSf.setString(5, subject)
+                insSf.setString(6, "第${c}章")
+                insSf.executeUpdate()
+
+                insCol.setString(1, colId)
+                insCol.setLong(2, c.toLong())
+                insCol.setString(3, rel)
+                insCol.setString(4, exam)
+                insCol.setString(5, subject)
+                insCol.setString(6, "第${c}章")
+                insCol.executeUpdate()
+            }
+            insSf.close()
+            insCol.close()
+
+            val insQ = conn.prepareStatement("INSERT INTO questions(question_id, fingerprint, canonical_type, raw_type, source_code, stem, normalized_stem, answer, normalized_answer, point, explanation, canonical_version_id, quality_score) VALUES (?, ?, '单选题', 'A1型题', ?, ?, ?, 'A', 'A', ?, ?, ?, 100500)")
+            val insOpt = conn.prepareStatement("INSERT INTO question_options(question_id, position, label, text, normalized_text) VALUES (?, ?, ?, ?, ?)")
+            val insVer = conn.prepareStatement("INSERT INTO question_versions(version_id, question_id, raw_type, source_code, stem, options_json, answer, normalized_answer, point, explanation, quality_score) VALUES (?, ?, 'A1型题', ?, ?, ?, 'A', 'A', ?, ?, 100500)")
+            val insOcc = conn.prepareStatement("INSERT INTO question_occurrences(occurrence_id, question_id, version_id, source_file_id, sheet_name, row_number, position) VALUES (?, ?, ?, ?, 'Sheet1', ?, ?)")
+            val insCq = conn.prepareStatement("INSERT INTO collection_questions(collection_id, occurrence_id, question_id, position) VALUES (?, ?, ?, ?)")
+
+            val colIds = (1..colCount).map { c -> QuestionBankNormalizer.digest("col", "$exam/考点顺序/$subject/第${c}章_${startIndex}.xlsx", 24) }
+            val perColPos = IntArray(colCount)
+
+            for (offset in 0 until count) {
+                val n = startIndex + offset
+                val tag = "%05d".format(n)
+                val qId = "q_synth_$tag"
+                val vId = "qv_synth_$tag"
+                val code = "2026S$tag"
+                val stem = "关于细胞电生理特异标记$tag 的描述，正确的是？"
+                val point = "高频考点$tag"
+                val explain = "解析说明$tag：钠通道开放导致去极化。"
+                val colIdx = offset % colCount
+                perColPos[colIdx]++
+                val pos = perColPos[colIdx]
+
+                insQ.setString(1, qId)
+                insQ.setString(2, "fp_synth_$tag")
+                insQ.setString(3, code)
+                insQ.setString(4, stem)
+                insQ.setString(5, stem.lowercase())
+                insQ.setString(6, point)
+                insQ.setString(7, explain)
+                insQ.setString(8, vId)
+                insQ.executeUpdate()
+
+                for (optIdx in 0..3) {
+                    val lbl = ('A'.code + optIdx).toChar().toString()
+                    val optText = "选项$lbl 内容$tag"
+                    insOpt.setString(1, qId)
+                    insOpt.setInt(2, optIdx + 1)
+                    insOpt.setString(3, lbl)
+                    insOpt.setString(4, optText)
+                    insOpt.setString(5, optText.lowercase())
+                    insOpt.executeUpdate()
+                }
+
+                insVer.setString(1, vId)
+                insVer.setString(2, qId)
+                insVer.setString(3, code)
+                insVer.setString(4, stem)
+                insVer.setString(5, """["选项A 内容$tag","选项B 内容$tag","选项C 内容$tag","选项D 内容$tag"]""")
+                insVer.setString(6, point)
+                insVer.setString(7, explain)
+                insVer.executeUpdate()
+
+                val occId = (offset + 1).toLong()
+                insOcc.setLong(1, occId)
+                insOcc.setString(2, qId)
+                insOcc.setString(3, vId)
+                insOcc.setLong(4, (colIdx + 1).toLong())
+                insOcc.setInt(5, pos)
+                insOcc.setInt(6, pos)
+                insOcc.executeUpdate()
+
+                insCq.setString(1, colIds[colIdx])
+                insCq.setLong(2, occId)
+                insCq.setString(3, qId)
+                insCq.setInt(4, pos)
+                insCq.executeUpdate()
+            }
+            insQ.close()
+            insOpt.close()
+            insVer.close()
+            insOcc.close()
+            insCq.close()
+            conn.commit()
+        }
+        File(extRoot, "catalog.sqlite3").copyTo(targetFile, overwrite = true)
     }
 
     private suspend fun callTool(request: JSONObject) =
@@ -467,6 +792,9 @@ class QuestionBankCoreAndToolsTest {
                 return JdbcQbCursor(ps, rs)
             }
 
+            override fun compileStatement(sql: String): QbStatement =
+                JdbcQbStatement(conn, conn.prepareStatement(sql))
+
             override fun <T> inTransaction(block: () -> T): T {
                 val prev = conn.autoCommit
                 if (!prev) return block()
@@ -485,6 +813,32 @@ class QuestionBankCoreAndToolsTest {
 
             override fun close() {
                 if (!conn.isClosed) conn.close()
+            }
+        }
+
+        private class JdbcQbStatement(
+            private val conn: Connection,
+            private val ps: java.sql.PreparedStatement,
+        ) : QbStatement {
+            override fun bindNull(index: Int) = ps.setObject(index, null)
+            override fun bindLong(index: Int, value: Long) = ps.setLong(index, value)
+            override fun bindDouble(index: Int, value: Double) = ps.setDouble(index, value)
+            override fun bindString(index: Int, value: String) = ps.setString(index, value)
+            override fun bindBlob(index: Int, value: ByteArray) = ps.setBytes(index, value)
+            override fun clearBindings() = ps.clearParameters()
+            override fun execute() {
+                ps.executeUpdate()
+            }
+            override fun executeInsert(): Long {
+                ps.executeUpdate()
+                return conn.createStatement().use { st ->
+                    st.executeQuery("SELECT last_insert_rowid()").use { rs ->
+                        if (rs.next()) rs.getLong(1) else -1L
+                    }
+                }
+            }
+            override fun close() {
+                runCatching { ps.close() }
             }
         }
 

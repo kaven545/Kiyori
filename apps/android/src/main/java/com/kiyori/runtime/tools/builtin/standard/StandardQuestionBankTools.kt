@@ -4,6 +4,8 @@ import android.content.Context
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
+import com.kiyori.feature.toolbox.screens.questionbank.MockExamConfig
+import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankOrdering
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankParsers
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
@@ -84,6 +86,7 @@ class StandardQuestionBankTools internal constructor(
                 val stats = db.getCatalogStats()
                 val today = db.getTodaySummary()
                 val vStatus = workspace.vectorIndex.loadStatus(stats.totalQuestions)
+                val idxStatus = db.getSearchIndexStatus(building = workspace.state.value.searchIndexStatus.building)
                 JSONObject()
                     .put(
                         "catalog",
@@ -113,6 +116,15 @@ class StandardQuestionBankTools internal constructor(
                             .put("note_count", today.noteCount)
                             .put("active_sessions", today.activeSessionCount)
                             .put("total_sessions", today.totalSessionCount),
+                    )
+                    .put(
+                        "search_index",
+                        JSONObject()
+                            .put("engine", idxStatus.engine)
+                            .put("ready", idxStatus.isReady)
+                            .put("indexed_count", idxStatus.indexedCount)
+                            .put("total_questions", idxStatus.totalQuestions)
+                            .put("building", idxStatus.building),
                     )
                     .put(
                         "vector_index",
@@ -276,17 +288,26 @@ class StandardQuestionBankTools internal constructor(
             "get_question" -> {
                 val occId = input.optLong("occurrence_id", 0L)
                 val qId = input.optString("question_id").trim()
-                val includeSolution = input.optBoolean("include_solution", true)
+                val requestedSolution = input.optBoolean("include_solution", true)
                 checkArg(occId > 0L || qId.isNotEmpty(), "请提供 occurrence_id 或 question_id")
+                val testLocked = db.isQuestionInActiveTestSession(qId, occId)
+                val effectiveSolution = requestedSolution && !testLocked
                 val item = if (occId > 0L) {
-                    db.getOccurrenceQuestions(listOf(occId), includeSolution = includeSolution).firstOrNull()
+                    db.getOccurrenceQuestions(listOf(occId), includeSolution = effectiveSolution).firstOrNull()
                 } else {
-                    db.getQuestionsByIds(listOf(qId), includeSolution = includeSolution).firstOrNull()
+                    db.getQuestionsByIds(listOf(qId), includeSolution = effectiveSolution).firstOrNull()
                 } ?: throw QbToolException("NOT_FOUND", "找不到指定题目")
-                val note = if (item.occurrenceId > 0L) {
-                    db.listNotes(limit = 500).firstOrNull { it.occurrenceId == item.occurrenceId }?.body.orEmpty()
+                // 如果只传了 question_id 或只传了 occurrence_id，再按真实解析出的双 ID 复核一次测试保密边界
+                val strictLocked = testLocked || db.isQuestionInActiveTestSession(item.questionId, item.occurrenceId)
+                val safeItem = if (strictLocked && effectiveSolution) {
+                    item.copy(answer = null, normalizedAnswer = null, point = null, explanation = null)
+                } else item
+                val note = if (safeItem.occurrenceId > 0L) {
+                    db.listNotes(limit = 500).firstOrNull { it.occurrenceId == safeItem.occurrenceId }?.body.orEmpty()
                 } else ""
-                serializeQuestion(item).put("note", note)
+                serializeQuestion(safeItem)
+                    .put("note", note)
+                    .put("test_secrecy_enforced", strictLocked)
             }
 
             "sample_questions" -> {
@@ -539,6 +560,203 @@ class StandardQuestionBankTools internal constructor(
                     .put("format", format)
                     .put("exported_count", count)
                     .put("output_path", outFile.absolutePath)
+            }
+
+            "create_mock_exam" -> {
+                val title = input.optString("title").trim().ifBlank { "AI 智能模拟考卷" }
+                val collectionIds = parseStringArray(input.optJSONArray("collection_ids"))
+                val exam = input.optString("exam").trim()
+                val subject = input.optString("subject").trim()
+                val scope = input.optString("scope", "all").trim().lowercase().let {
+                    if (it in setOf("all", "unanswered", "wrong_first", "favorite")) it else "all"
+                }
+                val totalCount = input.optInt("total_count", 20).coerceIn(1, 200)
+                val mode = PracticeMode.fromWire(input.optString("mode", "test"))
+                val quotas = linkedMapOf<String, Int>()
+                input.optJSONObject("type_quotas")?.let { qObj ->
+                    val keys = qObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val v = qObj.optInt(k, 0)
+                        if (v > 0) quotas[k] = v.coerceAtMost(200)
+                    }
+                }
+                val session = db.createMockExamSession(
+                    MockExamConfig(
+                        title = title,
+                        collectionIds = collectionIds,
+                        examFilter = exam,
+                        subjectFilter = subject,
+                        scope = scope,
+                        totalCount = totalCount,
+                        typeQuotas = quotas,
+                        mode = mode,
+                    ),
+                )
+                workspace.refreshAllSnapshot()
+                // 测试模式进行中严格保密答案与解析；其他模式按调用方 include_solution 控制
+                val returnSolutions = mode != PracticeMode.TEST && input.optBoolean("include_solution", mode == PracticeMode.MEMORIZE)
+                val previewLimit = input.optInt("preview_limit", 20).coerceIn(1, 50)
+                JSONObject()
+                    .put("session_id", session.sessionId)
+                    .put("title", session.title)
+                    .put("display_path", session.displayPath)
+                    .put("mode", session.mode.wire)
+                    .put("status", session.status)
+                    .put("total_questions", session.totalQuestions)
+                    .put("test_secrecy_enforced", mode == PracticeMode.TEST)
+                    .put(
+                        "questions",
+                        JSONArray(
+                            session.items.take(previewLimit).map { slot ->
+                                val q = if (returnSolutions) slot.question else slot.question.copy(
+                                    answer = null,
+                                    normalizedAnswer = null,
+                                    point = null,
+                                    explanation = null,
+                                )
+                                serializeQuestion(q).put("session_position", slot.position)
+                            },
+                        ),
+                    )
+            }
+
+            "get_weak_points" -> {
+                val limit = input.optInt("limit", 10).coerceIn(1, 30)
+                val weak = db.getWeakPointsAnalysis(limit)
+                fun serializeWeakList(entries: List<com.kiyori.feature.toolbox.screens.questionbank.WeakStatEntry>): JSONArray =
+                    JSONArray(
+                        entries.map { e ->
+                            JSONObject()
+                                .put("name", e.name)
+                                .put("wrong_count", e.wrongCount)
+                                .put("total_attempts", e.totalAttempts)
+                                .put("accuracy_percent", e.accuracyPercent)
+                        },
+                    )
+                JSONObject()
+                    .put("total_wrong_items", weak.totalWrongItems)
+                    .put("total_answered_questions", weak.totalAnsweredQuestions)
+                    .put("overall_accuracy_percent", weak.overallAccuracyPercent)
+                    .put("by_subject", serializeWeakList(weak.bySubject))
+                    .put("by_type", serializeWeakList(weak.byType))
+                    .put("top_wrong_points", serializeWeakList(weak.topWrongPoints))
+            }
+
+            "get_question_versions" -> {
+                val occId = input.optLong("occurrence_id", 0L)
+                var qId = input.optString("question_id").trim()
+                if (qId.isEmpty() && occId > 0L) {
+                    qId = db.getOccurrenceQuestions(listOf(occId), includeSolution = false).firstOrNull()?.questionId.orEmpty()
+                }
+                checkArg(qId.isNotEmpty(), "请提供有效的 question_id 或 occurrence_id")
+                val testLocked = db.isQuestionInActiveTestSession(qId, occId)
+                val detail = db.getQuestionVersions(qId)
+                if (detail.versions.isEmpty()) throw QbToolException("NOT_FOUND", "找不到题目版本：$qId")
+                JSONObject()
+                    .put("question_id", detail.questionId)
+                    .put("canonical_version_id", detail.canonicalVersionId)
+                    .put("conflict_count", detail.conflictCount)
+                    .put("has_answer_conflict", detail.hasAnswerConflict)
+                    .put("test_secrecy_enforced", testLocked)
+                    .put(
+                        "versions",
+                        JSONArray(
+                            detail.versions.map { v ->
+                                JSONObject()
+                                    .put("version_id", v.versionId)
+                                    .put("is_canonical", v.isCanonical)
+                                    .put("raw_type", v.rawType)
+                                    .put("source_code", v.sourceCode)
+                                    .put("stem", v.stem)
+                                    .put("options", JSONArray(v.options.map { o -> JSONObject().put("label", o.label).put("text", o.text) }))
+                                    .put("answer", if (testLocked) JSONObject.NULL else v.answer)
+                                    .put("point", if (testLocked) JSONObject.NULL else v.point)
+                                    .put("explanation", if (testLocked) JSONObject.NULL else v.explanation)
+                                    .put("quality_score", v.qualityScore)
+                                    .put(
+                                        "sources",
+                                        JSONArray(
+                                            v.sources.take(5).map { s ->
+                                                JSONObject()
+                                                    .put("collection_id", s.collectionId)
+                                                    .put("display_path", s.displayPath)
+                                                    .put("collection_position", s.collectionPosition)
+                                                    .put("occurrence_id", s.occurrenceId)
+                                            },
+                                        ),
+                                    )
+                            },
+                        ),
+                    )
+            }
+
+            "index_status" -> {
+                val stats = db.getCatalogStats()
+                val idxStatus = db.getSearchIndexStatus(building = workspace.state.value.searchIndexStatus.building)
+                val vStatus = workspace.vectorIndex.loadStatus(stats.totalQuestions)
+                JSONObject()
+                    .put(
+                        "search_index",
+                        JSONObject()
+                            .put("engine", idxStatus.engine)
+                            .put("ready", idxStatus.isReady)
+                            .put("indexed_count", idxStatus.indexedCount)
+                            .put("total_questions", idxStatus.totalQuestions)
+                            .put("building", idxStatus.building)
+                            .put("last_error", idxStatus.lastError),
+                    )
+                    .put(
+                        "vector_index",
+                        JSONObject()
+                            .put("ready", vStatus.ready)
+                            .put("indexed_count", vStatus.indexedCount)
+                            .put("total_questions", stats.totalQuestions)
+                            .put("model", vStatus.model)
+                            .put("dimensions", vStatus.dimensions)
+                            .put("building", workspace.state.value.vectorStatus.building),
+                    )
+            }
+
+            "rebuild_search_index" -> {
+                val reset = input.optBoolean("reset", true)
+                workspace.startBackgroundFtsIndex(reset = reset)
+                val idxStatus = db.getSearchIndexStatus(building = true)
+                JSONObject()
+                    .put("started", true)
+                    .put("reset", reset)
+                    .put("engine", idxStatus.engine)
+                    .put("indexed_count", idxStatus.indexedCount)
+                    .put("total_questions", idxStatus.totalQuestions)
+                    .put("message", "已触发后台分批重建全文索引，不阻塞当前操作")
+            }
+
+            "move_or_rename_collection" -> {
+                val collectionId = reqString(input, "collection_id")
+                val newTitle = input.optString("title").trim()
+                val newExam = input.optString("exam").trim()
+                val newKind = input.optString("collection_kind").trim()
+                val newSubject = input.optString("subject").trim()
+                checkArg(
+                    newTitle.isNotEmpty() || newExam.isNotEmpty() || newKind.isNotEmpty() || newSubject.isNotEmpty(),
+                    "请至少提供 title、exam、collection_kind 或 subject 之一",
+                )
+                val updated = db.renameOrMoveCollection(
+                    collectionId = collectionId,
+                    newTitle = newTitle,
+                    newExam = newExam,
+                    newKind = newKind,
+                    newSubject = newSubject,
+                )
+                workspace.refreshAllSnapshot()
+                JSONObject()
+                    .put("collection_id", updated.collectionId)
+                    .put("title", updated.title)
+                    .put("display_path", updated.displayPath)
+                    .put("relative_path", updated.relativePath)
+                    .put("exam", updated.exam)
+                    .put("collection_kind", updated.collectionKind)
+                    .put("subject", updated.subject)
             }
 
             else -> throw QbToolException("INVALID_ARGUMENT", "未知 question_bank 操作：$action")

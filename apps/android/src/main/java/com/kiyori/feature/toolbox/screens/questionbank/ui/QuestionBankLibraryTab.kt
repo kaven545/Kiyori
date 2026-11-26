@@ -21,15 +21,17 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
@@ -39,10 +41,11 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.School
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -55,22 +58,28 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.CollectionOutline
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryEntry
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryTreeNode
+import com.kiyori.feature.toolbox.screens.questionbank.MockExamConfig
 import com.kiyori.feature.toolbox.screens.questionbank.OutlineQuestionSlot
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeOrderMode
@@ -78,7 +87,13 @@ import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
 import com.kiyori.feature.toolbox.screens.questionbank.StudySubPage
 import com.kiyori.feature.toolbox.screens.questionbank.TodayStudySummary
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriChoiceDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriTopBarIconButton
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -102,9 +117,15 @@ internal fun QuestionBankLibraryTab(
         return
     }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    val dirListState = rememberLazyListState()
+    val catListState = rememberLazyListState()
+    val pageBg = kiyoriSurfaceColors().groupedPage
+
+    Column(Modifier.fillMaxSize().background(pageBg)) {
         QbTopBar(
-            title = "题库",
+            title = if (state.currentFolderPath.isNotBlank() && state.browseStyle == LibraryBrowseStyle.DIRECTORY) {
+                state.currentFolderPath.substringAfterLast('/')
+            } else "题库",
             subtitle = if (state.currentFolderPath.isNotBlank() && state.browseStyle == LibraryBrowseStyle.DIRECTORY) {
                 state.currentFolderPath
             } else null,
@@ -116,11 +137,38 @@ internal fun QuestionBankLibraryTab(
                 }
             },
             actions = {
+                if (state.catalogStats.totalQuestions > 0) {
+                    Surface(
+                        onClick = { onOpenSubPage(StudySubPage.MOCK_EXAM) },
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                        modifier = Modifier.padding(end = 6.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                Icons.AutoMirrored.Outlined.Assignment,
+                                contentDescription = "智能组卷",
+                                modifier = Modifier.size(15.dp),
+                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                            Text(
+                                "组卷",
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            )
+                        }
+                    }
+                }
                 // 目录 / 分类 切换
                 Surface(
                     shape = KiyoriUiShapes.control,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f)),
                 ) {
                     Row(Modifier.padding(2.dp)) {
                         BrowseStyleToggleChip(
@@ -138,12 +186,14 @@ internal fun QuestionBankLibraryTab(
             },
         )
 
+        val activeListState = if (state.browseStyle == LibraryBrowseStyle.DIRECTORY) dirListState else catListState
         LazyColumn(
+            state = activeListState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 顶部紧凑今日统计 + 五个学习入口（进入子文件夹后依然保持显示）
+            // 顶部紧凑今日统计 + 五个学习入口（进入任意子文件夹后依然稳定展示）
             item(key = "today-summary-and-shortcuts") {
                 TodaySummaryAndQuickEntriesCard(
                     summary = state.todaySummary,
@@ -164,6 +214,7 @@ internal fun QuestionBankLibraryTab(
                 if (state.currentFolderPath.isNotBlank()) {
                     item(key = "breadcrumb-bar") {
                         BreadcrumbBar(
+                            rootLabel = "全部题库",
                             currentPath = state.currentFolderPath,
                             onNavigate = { workspace.openFolder(it) },
                         )
@@ -179,7 +230,7 @@ internal fun QuestionBankLibraryTab(
                     )
                 }
             } else {
-                // 分类导航：考试多行标签 → 题库类型多行标签 → 学科纵向折叠 → 章节/最终文件
+                // 分类导航：顶层考试等宽多行标签（可展开/收起）→ 题库类型等宽多行标签（可展开/收起）→ 学科纵向折叠 → 章节/最终文件
                 item(key = "category-navigator") {
                     CategoryNavigatorSection(
                         state = state,
@@ -196,32 +247,38 @@ private fun BrowseStyleToggleChip(label: String, selected: Boolean, onClick: () 
     Surface(
         onClick = onClick,
         shape = KiyoriUiShapes.small,
-        color = if (selected) MaterialTheme.colorScheme.primary else Color.Transparent,
+        color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
+        shadowElevation = if (selected) 1.dp else 0.dp,
     ) {
         Text(
             text = label,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             style = MaterialTheme.typography.labelMedium,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
     }
 }
 
+/** 复刻 medical-web-server 紧凑今日统计 + 双进度条 + 五个柔和图标快捷入口。 */
 @Composable
 private fun TodaySummaryAndQuickEntriesCard(
     summary: TodayStudySummary?,
     onOpenSubPage: (StudySubPage) -> Unit,
 ) {
     val answered = summary?.todayAnswered ?: 0
-    val target = summary?.goals?.dailyQuestionTarget ?: 20
+    val qTarget = (summary?.goals?.dailyQuestionTarget ?: 20).coerceAtLeast(1)
+    val duration = summary?.todayDurationMinutes ?: 0
+    val dTarget = (summary?.goals?.dailyDurationTargetMinutes ?: 30).coerceAtLeast(1)
     val accuracy = if (answered > 0) ((summary?.todayCorrect ?: 0) * 100 / answered) else 0
-    val progress = (answered.toFloat() / target.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+    val qProgress = (answered.toFloat() / qTarget.toFloat()).coerceIn(0f, 1f)
+    val dProgress = (duration.toFloat() / dTarget.toFloat()).coerceIn(0f, 1f)
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     Surface(
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
@@ -235,39 +292,66 @@ private fun TodaySummaryAndQuickEntriesCard(
                         Text(t, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                Text(
-                    text = "连续 ${summary?.streakDays ?: 0} 天 · 正确率 $accuracy%",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = KiyoriUiShapes.pill,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f),
+                    ) {
+                        Text(
+                            text = "连续 ${summary?.streakDays ?: 0} 天",
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
                     Text(
-                        "今日刷题 $answered / $target 题",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Text(
-                        "用时 ${summary?.todayDurationMinutes ?: 0} / ${summary?.goals?.dailyDurationTargetMinutes ?: 30} 分钟",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = "正确率 $accuracy%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = QbSemanticPalette.correctGreen,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { progress },
-                    modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.pill),
-                )
             }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // 双进度条：今日题数目标 + 今日时长目标
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("今日题数", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("$answered / $qTarget", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    LinearProgressIndicator(
+                        progress = { qProgress },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(KiyoriUiShapes.pill),
+                        color = MaterialTheme.colorScheme.primary,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("今日时长", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text("${duration}m / ${dTarget}m", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                    }
+                    LinearProgressIndicator(
+                        progress = { dProgress },
+                        modifier = Modifier.fillMaxWidth().height(5.dp).clip(KiyoriUiShapes.pill),
+                        color = QbSemanticPalette.correctGreen,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
+            }
+
+            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+            // 五个学习入口：错题 / 收藏 / 笔记 / 记录 / 建库
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 QuickEntryTile(
                     icon = Icons.Outlined.ErrorOutline,
                     label = "错题",
                     count = summary?.wrongCount ?: 0,
-                    tint = QbSemanticPalette.wrongRed,
+                    iconBg = if (isDark) QbSemanticPalette.shortcutWrongTint.copy(alpha = 0.18f) else QbSemanticPalette.shortcutWrongBg,
+                    tint = QbSemanticPalette.shortcutWrongTint,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSubPage(StudySubPage.WRONG) },
                 )
@@ -275,7 +359,8 @@ private fun TodaySummaryAndQuickEntriesCard(
                     icon = Icons.Outlined.BookmarkBorder,
                     label = "收藏",
                     count = summary?.favoriteCount ?: 0,
-                    tint = Color(0xFFC07A12),
+                    iconBg = if (isDark) QbSemanticPalette.shortcutFavTint.copy(alpha = 0.18f) else QbSemanticPalette.shortcutFavBg,
+                    tint = QbSemanticPalette.shortcutFavTint,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSubPage(StudySubPage.FAVORITES) },
                 )
@@ -283,7 +368,8 @@ private fun TodaySummaryAndQuickEntriesCard(
                     icon = Icons.Outlined.EditNote,
                     label = "笔记",
                     count = summary?.noteCount ?: 0,
-                    tint = Color(0xFF2563B0),
+                    iconBg = if (isDark) QbSemanticPalette.shortcutNoteTint.copy(alpha = 0.18f) else QbSemanticPalette.shortcutNoteBg,
+                    tint = QbSemanticPalette.shortcutNoteTint,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSubPage(StudySubPage.NOTES) },
                 )
@@ -291,7 +377,8 @@ private fun TodaySummaryAndQuickEntriesCard(
                     icon = Icons.Outlined.History,
                     label = "记录",
                     count = summary?.totalSessionCount ?: 0,
-                    tint = QbSemanticPalette.correctGreen,
+                    iconBg = if (isDark) QbSemanticPalette.shortcutHistoryTint.copy(alpha = 0.18f) else QbSemanticPalette.shortcutHistoryBg,
+                    tint = QbSemanticPalette.shortcutHistoryTint,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSubPage(StudySubPage.HISTORY) },
                 )
@@ -299,7 +386,8 @@ private fun TodaySummaryAndQuickEntriesCard(
                     icon = Icons.Outlined.Add,
                     label = "建库",
                     count = null,
-                    tint = MaterialTheme.colorScheme.primary,
+                    iconBg = if (isDark) QbSemanticPalette.shortcutBuildTint.copy(alpha = 0.18f) else QbSemanticPalette.shortcutBuildBg,
+                    tint = QbSemanticPalette.shortcutBuildTint,
                     modifier = Modifier.weight(1f),
                     onClick = { onOpenSubPage(StudySubPage.BUILDER) },
                 )
@@ -313,6 +401,7 @@ private fun QuickEntryTile(
     icon: ImageVector,
     label: String,
     count: Int?,
+    iconBg: Color,
     tint: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
@@ -321,15 +410,20 @@ private fun QuickEntryTile(
         onClick = onClick,
         modifier = modifier,
         shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = Color.Transparent,
     ) {
         Column(
-            modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+            modifier = Modifier.padding(vertical = 6.dp, horizontal = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(3.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(20.dp))
-            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+            Box(
+                modifier = Modifier.size(36.dp).clip(KiyoriUiShapes.control).background(iconBg),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
+            }
+            Text(label, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium, maxLines = 1)
             Text(
                 text = count?.toString() ?: "新建",
                 style = MaterialTheme.typography.labelSmall,
@@ -350,22 +444,27 @@ private fun EmptyLibraryOnboardingCard(
     Surface(
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            modifier = Modifier.fillMaxWidth().padding(22.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.School,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(44.dp),
-            )
+            Box(
+                modifier = Modifier.size(56.dp).clip(KiyoriUiShapes.card).background(MaterialTheme.colorScheme.primaryContainer),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.School,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(30.dp),
+                )
+            }
             Text("开始构建你的专属题库", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text(
-                "完美兼容医学题库（306/699/执业医师/主治/三基）与任意学科题库。支持直接导入 catalog.sqlite3、Excel (.xlsx)、Word (.docx)、JSON/JSONL、CSV 或 ZIP 题库包，也可以手动/用 AI 创建题库。",
+                "完美兼容医学题库（306/699/执业医师/主治/三基）与任意学科题库。支持秒级导入 catalog.sqlite3，也支持 Excel (.xlsx)、Word (.docx)、JSON/JSONL、CSV、ZIP 压缩包，以及手动/AI 自动建库。",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -404,7 +503,11 @@ private fun EmptyLibraryOnboardingCard(
 }
 
 @Composable
-private fun BreadcrumbBar(currentPath: String, onNavigate: (String) -> Unit) {
+private fun BreadcrumbBar(
+    rootLabel: String,
+    currentPath: String,
+    onNavigate: (String) -> Unit,
+) {
     val segments = currentPath.split('/').filter { it.isNotBlank() }
     Row(
         modifier = Modifier
@@ -416,13 +519,15 @@ private fun BreadcrumbBar(currentPath: String, onNavigate: (String) -> Unit) {
         Surface(
             onClick = { onNavigate("") },
             shape = KiyoriUiShapes.small,
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         ) {
             Text(
-                "全部题库",
+                rootLabel,
                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
+                fontWeight = FontWeight.Medium,
             )
         }
         var acc = ""
@@ -433,13 +538,15 @@ private fun BreadcrumbBar(currentPath: String, onNavigate: (String) -> Unit) {
             Surface(
                 onClick = { onNavigate(target) },
                 shape = KiyoriUiShapes.small,
-                color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                border = if (idx == segments.lastIndex) null else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
             ) {
                 Text(
                     seg,
                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.labelMedium,
                     color = if (idx == segments.lastIndex) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                    fontWeight = if (idx == segments.lastIndex) FontWeight.SemiBold else FontWeight.Normal,
                 )
             }
         }
@@ -448,26 +555,34 @@ private fun BreadcrumbBar(currentPath: String, onNavigate: (String) -> Unit) {
 
 @Composable
 private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
+    val progressFrac = if (entry.questionCount > 0) {
+        (entry.answeredCount.toFloat() / entry.questionCount.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
     Surface(
         onClick = onClick,
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // 仅文件夹显示图标；最终题集左对齐干净展示，不堆砌多余装饰图标
             if (entry.isFolder) {
                 Box(
-                    modifier = Modifier.size(38.dp).clip(KiyoriUiShapes.control).background(MaterialTheme.colorScheme.primaryContainer),
+                    modifier = Modifier
+                        .size(38.dp)
+                        .clip(KiyoriUiShapes.control)
+                        .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Folder, null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
                 }
             }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = entry.name,
                     style = MaterialTheme.typography.titleSmall,
@@ -476,95 +591,74 @@ private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
                     overflow = TextOverflow.Ellipsis,
                 )
                 val meta = buildString {
-                    if (entry.isFolder) {
-                        append("${entry.collectionCount} 份题集 · ")
-                    }
+                    if (entry.isFolder) append("${entry.collectionCount} 份题集 · ")
                     append("${entry.questionCount} 题")
-                    if (entry.answeredCount > 0) {
-                        append(" · 已刷 ${entry.answeredCount}")
-                    }
-                    if (entry.wrongCount > 0) {
-                        append(" · 错 ${entry.wrongCount}")
-                    }
+                    if (entry.answeredCount > 0) append(" · 已刷 ${entry.answeredCount}")
+                    if (entry.wrongCount > 0) append(" · 错 ${entry.wrongCount}")
                 }
                 Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (entry.answeredCount > 0) {
+                    LinearProgressIndicator(
+                        progress = { progressFrac },
+                        modifier = Modifier.fillMaxWidth().height(3.dp).clip(KiyoriUiShapes.pill),
+                        color = QbSemanticPalette.correctGreen,
+                        trackColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
+                }
             }
-            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f))
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+/** 复刻 medical-web-server 分类导航：等宽多行换行标签（可展开/收起）→ 题库类型等宽标签 → 学科纵向手风琴 → 最终题集。 */
 @Composable
 private fun CategoryNavigatorSection(
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
 ) {
+    var examsExpanded by rememberSaveable { mutableStateOf(false) }
+    var kindsExpanded by rememberSaveable { mutableStateOf(false) }
+
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        // 1. 顶层考试/大类多行标签
         Surface(
             shape = KiyoriUiShapes.card,
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("题库分类", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    state.categoryRoots.forEach { root ->
-                        val selected = root.name == state.selectedCategoryExam
-                        Surface(
-                            onClick = {
-                                if (root.isFolder) workspace.selectCategoryExam(root.name)
-                                else workspace.openCollectionOutline(root.collectionId)
-                            },
-                            shape = KiyoriUiShapes.control,
-                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLow,
-                            border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                        ) {
-                            Text(
-                                text = root.name,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                            )
-                        }
-                    }
-                }
+            Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // 1. 顶层考试/大类等宽多行标签
+                EqualWidthTagGroup(
+                    title = "考试分类",
+                    items = state.categoryRoots,
+                    selectedName = state.selectedCategoryExam,
+                    expanded = examsExpanded,
+                    onToggleExpanded = { examsExpanded = !examsExpanded },
+                    showCount = false,
+                    onSelect = { root ->
+                        if (root.isFolder) workspace.selectCategoryExam(root.name)
+                        else workspace.openCollectionOutline(root.collectionId)
+                    },
+                )
 
-                // 2. 题库类型/二级分类多行标签
+                // 2. 题库类型/二级分类等宽多行标签
                 val folderKinds = state.categoryKinds.filter { it.isFolder }
                 if (folderKinds.isNotEmpty()) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        folderKinds.forEach { kind ->
-                            val selected = kind.name == state.selectedCategoryKind
-                            Surface(
-                                onClick = { workspace.selectCategoryKind(kind.name) },
-                                shape = KiyoriUiShapes.control,
-                                color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
-                                border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
-                            ) {
-                                Text(
-                                    text = "${kind.name} (${kind.collectionCount})",
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                )
-                            }
-                        }
-                    }
+                    HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    EqualWidthTagGroup(
+                        title = "题库类型",
+                        items = folderKinds,
+                        selectedName = state.selectedCategoryKind,
+                        expanded = kindsExpanded,
+                        onToggleExpanded = { kindsExpanded = !kindsExpanded },
+                        showCount = true,
+                        onSelect = { kind -> workspace.selectCategoryKind(kind.name) },
+                    )
                 }
             }
         }
 
-        // 3. 学科纵向折叠列表
+        // 3. 学科纵向折叠手风琴
         state.categorySubjects.forEach { subject ->
             if (!subject.isFolder) {
                 LibraryEntryRow(subject) { workspace.openCollectionOutline(subject.collectionId) }
@@ -574,34 +668,120 @@ private fun CategoryNavigatorSection(
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable { workspace.toggleCategorySubject(subject.path) }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                                .padding(horizontal = 14.dp, vertical = 13.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Column(Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(subject.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                                 Text(
-                                    "${subject.collectionCount} 份题集 · ${subject.questionCount} 题",
+                                    "${subject.collectionCount} 份题集 · ${subject.questionCount} 题" +
+                                        if (subject.answeredCount > 0) " · 已刷 ${subject.answeredCount}" else "",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
-                            Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+                            Icon(
+                                if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                                contentDescription = if (expanded) "收起" else "展开",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
                         if (expanded) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Column(
+                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
                                 RenderTreeNodes(children, depth = 0, onOpenCollection = { workspace.openCollectionOutline(it) })
                             }
                         }
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EqualWidthTagGroup(
+    title: String,
+    items: List<LibraryEntry>,
+    selectedName: String,
+    expanded: Boolean,
+    onToggleExpanded: () -> Unit,
+    showCount: Boolean,
+    onSelect: (LibraryEntry) -> Unit,
+) {
+    val maxCollapsed = 6
+    val visible = if (expanded || items.size <= maxCollapsed) items else items.take(maxCollapsed)
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            if (items.size > maxCollapsed) {
+                TextButton(
+                    onClick = onToggleExpanded,
+                    modifier = Modifier.height(28.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text(
+                        if (expanded) "收起" else "展开全部 (${items.size})",
+                        style = MaterialTheme.typography.labelSmall,
+                    )
+                }
+            }
+        }
+        visible.chunked(2).forEach { rowItems ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                rowItems.forEach { entry ->
+                    val selected = entry.name == selectedName
+                    Surface(
+                        onClick = { onSelect(entry) },
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                        color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            if (selected) 1.2.dp else 0.6.dp,
+                            if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                text = entry.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (showCount) {
+                                Text(
+                                    text = "${entry.collectionCount}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(start = 4.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+                if (rowItems.size == 1) Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -617,7 +797,7 @@ private fun RenderTreeNodes(
         if (node.isFolder) {
             Text(
                 text = "${node.name} (${node.questionCount}题)",
-                modifier = Modifier.padding(start = (depth * 12).dp, top = 6.dp, bottom = 2.dp),
+                modifier = Modifier.padding(start = (depth * 10).dp, top = 6.dp, bottom = 2.dp),
                 style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.primary,
@@ -627,8 +807,8 @@ private fun RenderTreeNodes(
             Surface(
                 onClick = { onOpenCollection(node.collectionId) },
                 shape = KiyoriUiShapes.small,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.fillMaxWidth().padding(start = (depth * 10).dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.7f),
+                modifier = Modifier.fillMaxWidth().padding(start = (depth * 8).dp),
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -643,9 +823,10 @@ private fun RenderTreeNodes(
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
-                        text = "${node.questionCount}题",
+                        text = "${node.questionCount} 题",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 8.dp),
                     )
                 }
             }
@@ -653,7 +834,7 @@ private fun RenderTreeNodes(
     }
 }
 
-// ==================== Collection Outline (Modes + 4 Sort Buttons + Question Grid) ====================
+// ==================== Collection Outline (Matches library-desktop.png Mobile Adaptation) ====================
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -666,12 +847,29 @@ internal fun CollectionOutlineView(
     onBack: () -> Unit,
 ) {
     var showResetConfirm by remember { mutableStateOf(false) }
+    var showAddQuestionDialog by remember { mutableStateOf(false) }
+    var showRenameDialog by remember { mutableStateOf(false) }
+    val pageBg = kiyoriSurfaceColors().groupedPage
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Column(Modifier.fillMaxSize().background(pageBg)) {
         QbTopBar(
-            title = outline.collection.title,
+            title = when (outline.savedKind) {
+                "wrong" -> "${outline.collection.title}（错题）"
+                "favorite" -> "${outline.collection.title}（收藏）"
+                else -> outline.collection.title
+            },
             subtitle = "${outline.collection.displayPath} · ${outline.items.size} 题",
             onBack = onBack,
+            actions = {
+                if (outline.savedKind.isBlank()) {
+                    KiyoriTopBarIconButton(onClick = { showAddQuestionDialog = true }) {
+                        Icon(Icons.Outlined.Add, contentDescription = "追加新题")
+                    }
+                    KiyoriTopBarIconButton(onClick = { showRenameDialog = true }) {
+                        Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "重命名或移动题集")
+                    }
+                }
+            },
         )
 
         LazyColumn(
@@ -679,22 +877,24 @@ internal fun CollectionOutlineView(
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // 操作栏：重置练习 → 开始当前模式（以及继续未完成会话入口）
-            item(key = "outline-actions") {
+            // 操作栏 + 完全等宽对齐的模式/排序双分段栏
+            item(key = "outline-toolbar-card") {
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        // 操作顺序固定：左「重置练习」 + 右主按钮「开始练习/快刷/测试/背题」
                         Row(
                             Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             OutlinedButton(
                                 onClick = { showResetConfirm = true },
                                 shape = KiyoriUiShapes.control,
+                                modifier = Modifier.height(42.dp),
                             ) {
                                 Icon(Icons.Outlined.Refresh, null, modifier = Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -703,12 +903,12 @@ internal fun CollectionOutlineView(
                             Button(
                                 onClick = { workspace.startPracticeFromOutline() },
                                 enabled = orderedSlots.isNotEmpty(),
-                                modifier = Modifier.weight(1f),
+                                modifier = Modifier.weight(1f).height(42.dp),
                                 shape = KiyoriUiShapes.control,
                             ) {
                                 Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(18.dp))
                                 Spacer(Modifier.width(4.dp))
-                                Text("开始${mode.label.removeSuffix("模式")}")
+                                Text("开始${mode.label.removeSuffix("模式")}", fontWeight = FontWeight.SemiBold)
                             }
                         }
 
@@ -722,47 +922,37 @@ internal fun CollectionOutlineView(
                             }
                         }
 
-                        // 四种学习模式分段
+                        // 模式分段栏（与下方排序分段栏总宽、列宽、高度、字号、圆角完全一致）
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(40.dp)
                                 .clip(KiyoriUiShapes.control)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
                             PracticeMode.entries.forEach { m ->
-                                val selected = mode == m
-                                Surface(
-                                    onClick = { workspace.setOutlineMode(m) },
+                                OutlineSegmentedCell(
+                                    label = m.label.removeSuffix("模式"),
+                                    selected = mode == m,
                                     modifier = Modifier.weight(1f),
-                                    shape = KiyoriUiShapes.small,
-                                    color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
-                                    shadowElevation = if (selected) 1.dp else 0.dp,
-                                ) {
-                                    Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
-                                        Text(
-                                            text = m.label,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                                            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                        )
-                                    }
-                                }
+                                    onClick = { workspace.setOutlineMode(m) },
+                                )
                             }
                         }
 
-                        // 四个排序按钮（题号 / 题型 / 年份 / 随机；仅激活项右侧显示 ↑ / ↓，随机不显示附加文字）
+                        // 排序分段栏（当前激活题号/题型/年份仅右侧显示 ↑ / ↓，随机不显示附加文字且每次点击立即重排）
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .height(40.dp)
                                 .clip(KiyoriUiShapes.control)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                                 .padding(3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
                         ) {
-                            OutlineSortButton(
+                            OutlineSegmentedCell(
                                 label = when (orderMode) {
                                     PracticeOrderMode.SEQUENTIAL -> "题号 ↑"
                                     PracticeOrderMode.POSITION_DESC -> "题号 ↓"
@@ -772,7 +962,7 @@ internal fun CollectionOutlineView(
                                 modifier = Modifier.weight(1f),
                                 onClick = { workspace.selectOutlineSortButton("position") },
                             )
-                            OutlineSortButton(
+                            OutlineSegmentedCell(
                                 label = when (orderMode) {
                                     PracticeOrderMode.TYPE -> "题型 ↑"
                                     PracticeOrderMode.TYPE_DESC -> "题型 ↓"
@@ -782,7 +972,7 @@ internal fun CollectionOutlineView(
                                 modifier = Modifier.weight(1f),
                                 onClick = { workspace.selectOutlineSortButton("type") },
                             )
-                            OutlineSortButton(
+                            OutlineSegmentedCell(
                                 label = when (orderMode) {
                                     PracticeOrderMode.YEAR_DESC -> "年份 ↓"
                                     PracticeOrderMode.YEAR_ASC -> "年份 ↑"
@@ -792,7 +982,7 @@ internal fun CollectionOutlineView(
                                 modifier = Modifier.weight(1f),
                                 onClick = { workspace.selectOutlineSortButton("year") },
                             )
-                            OutlineSortButton(
+                            OutlineSegmentedCell(
                                 label = "随机",
                                 selected = orderMode == PracticeOrderMode.RANDOM,
                                 modifier = Modifier.weight(1f),
@@ -800,30 +990,41 @@ internal fun CollectionOutlineView(
                             )
                         }
 
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                        Row(
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Text(
                                 text = mode.description,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "已答 ${outline.answeredCount} · 对 ${outline.correctCount} · 错 ${outline.wrongCount} · 未答 ${outline.unansweredCount}",
+                                text = "已答 ${outline.answeredCount} · 正确 ${outline.correctCount} · 错误 ${outline.wrongCount} · 未答 ${outline.unansweredCount}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(start = 8.dp),
                             )
                         }
                     }
                 }
             }
 
-            // 题号目录（题型排序时按题型分组，其他顺序平铺完整题号排列）
+            // 题号网格：题型排序按题型分组（带彩色圆点 + 题型名 + 题数），其他顺序平铺完整排列
             if (orderMode == PracticeOrderMode.TYPE || orderMode == PracticeOrderMode.TYPE_DESC) {
-                val grouped = orderedSlots.groupBy { it.typeLabel }
-                grouped.forEach { (typeLabel, slots) ->
+                val grouped = orderedSlots.groupBy { it.typeLabel }.entries.toList()
+                grouped.forEachIndexed { idx, (typeLabel, slots) ->
                     item(key = "group:$typeLabel") {
                         OutlineSlotGroupCard(
-                            title = "$typeLabel · ${slots.size} 题",
+                            title = typeLabel,
+                            count = slots.size,
+                            dotColor = QbSemanticPalette.typeDotColors[idx % QbSemanticPalette.typeDotColors.size],
                             slots = slots,
                             onSelectSlot = { workspace.startPracticeFromOutline(it.occurrenceId) },
                         )
@@ -832,7 +1033,9 @@ internal fun CollectionOutlineView(
             } else {
                 item(key = "flat-slots") {
                     OutlineSlotGroupCard(
-                        title = "${orderMode.label} · 共 ${orderedSlots.size} 题",
+                        title = orderMode.label,
+                        count = orderedSlots.size,
+                        dotColor = MaterialTheme.colorScheme.primary,
                         slots = orderedSlots,
                         onSelectSlot = { workspace.startPracticeFromOutline(it.occurrenceId) },
                     )
@@ -854,18 +1057,92 @@ internal fun CollectionOutlineView(
             onDismiss = { showResetConfirm = false },
         )
     }
+
+    if (showAddQuestionDialog) {
+        QbQuestionEditorDialog(
+            question = null,
+            collectionIdForNew = outline.collection.collectionId,
+            workspace = workspace,
+            onDismiss = { showAddQuestionDialog = false },
+        )
+    }
+
+    if (showRenameDialog) {
+        var newTitle by remember { mutableStateOf(outline.collection.title) }
+        var newExam by remember { mutableStateOf(outline.collection.exam) }
+        var newKind by remember { mutableStateOf(outline.collection.collectionKind) }
+        var newSubject by remember { mutableStateOf(outline.collection.subject) }
+        KiyoriAlertDialog(
+            onDismissRequest = { showRenameDialog = false },
+            title = { Text("重命名 / 移动题集") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KiyoriOutlinedTextField(
+                        value = newTitle,
+                        onValueChange = { newTitle = it },
+                        label = { Text("题集名称 *") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    KiyoriOutlinedTextField(
+                        value = newExam,
+                        onValueChange = { newExam = it },
+                        label = { Text("顶层分类 / 考试") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    KiyoriOutlinedTextField(
+                        value = newKind,
+                        onValueChange = { newKind = it },
+                        label = { Text("题库类型（可选）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    KiyoriOutlinedTextField(
+                        value = newSubject,
+                        onValueChange = { newSubject = it },
+                        label = { Text("学科（可选）") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            },
+            dismissButton = { KiyoriDialogDismissButton("取消", onClick = { showRenameDialog = false }) },
+            confirmButton = {
+                KiyoriDialogConfirmButton(
+                    text = "保存",
+                    enabled = newTitle.isNotBlank(),
+                    onClick = {
+                        workspace.renameOrMoveCollection(
+                            collectionId = outline.collection.collectionId,
+                            newTitle = newTitle,
+                            newExam = newExam,
+                            newKind = newKind,
+                            newSubject = newSubject,
+                        )
+                        showRenameDialog = false
+                    },
+                )
+            },
+        )
+    }
 }
 
 @Composable
-private fun OutlineSortButton(label: String, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+private fun OutlineSegmentedCell(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
     Surface(
         onClick = onClick,
-        modifier = modifier,
+        modifier = modifier.fillMaxSize(),
         shape = KiyoriUiShapes.small,
         color = if (selected) MaterialTheme.colorScheme.surface else Color.Transparent,
         shadowElevation = if (selected) 1.dp else 0.dp,
     ) {
-        Box(Modifier.padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
@@ -881,41 +1158,58 @@ private fun OutlineSortButton(label: String, selected: Boolean, modifier: Modifi
 @Composable
 private fun OutlineSlotGroupCard(
     title: String,
+    count: Int,
+    dotColor: Color,
     slots: List<OutlineQuestionSlot>,
     onSelectSlot: (OutlineQuestionSlot) -> Unit,
 ) {
     Surface(
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
     ) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))
+                Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("$count 题", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 slots.forEach { slot ->
                     val (bg, border, fg) = when {
-                        slot.lastResult == 1 -> Triple(QbSemanticPalette.correctGreenBg, QbSemanticPalette.correctGreen, QbSemanticPalette.correctGreen)
-                        slot.lastResult == 0 -> Triple(QbSemanticPalette.wrongRedBg, QbSemanticPalette.wrongRed, QbSemanticPalette.wrongRed)
-                        slot.attempts > 0 -> Triple(MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimaryContainer)
-                        else -> Triple(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.colorScheme.onSurface)
+                        slot.lastResult == 1 -> Triple(QbSemanticPalette.correctGreenBg, QbSemanticPalette.correctGreenBorder, QbSemanticPalette.correctGreen)
+                        slot.lastResult == 0 -> Triple(QbSemanticPalette.wrongRedBg, QbSemanticPalette.wrongRedBorder, QbSemanticPalette.wrongRed)
+                        slot.attempts > 0 -> Triple(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.7f), MaterialTheme.colorScheme.primary, MaterialTheme.colorScheme.onPrimaryContainer)
+                        else -> Triple(MaterialTheme.colorScheme.surfaceContainerLow, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.75f), MaterialTheme.colorScheme.onSurface)
                     }
                     Surface(
                         onClick = { onSelectSlot(slot) },
-                        shape = KiyoriUiShapes.small,
+                        shape = KiyoriUiShapes.control,
                         color = bg,
-                        border = BorderStroke(1.dp, border),
-                        modifier = Modifier.size(44.dp),
+                        border = BorderStroke(0.9.dp, border),
+                        modifier = Modifier.size(46.dp),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
+                        Box(Modifier.fillMaxSize()) {
                             Text(
                                 text = slot.collectionPosition.toString(),
                                 style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Medium,
+                                fontWeight = FontWeight.SemiBold,
                                 color = fg,
+                                modifier = Modifier.align(Alignment.Center),
                             )
+                            if (slot.isFavorite) {
+                                Box(
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(4.dp)
+                                        .size(6.dp)
+                                        .clip(CircleShape)
+                                        .background(QbSemanticPalette.warmGold),
+                                )
+                            }
                         }
                     }
                 }
@@ -924,7 +1218,7 @@ private fun OutlineSlotGroupCard(
     }
 }
 
-// ==================== Personal Study Sub-Pages (Wrong / Favorites / Notes / History) ====================
+// ==================== Personal Study Sub-Pages (Wrong / Favorites Dual View, Notes, History, Mock Exam) ====================
 
 @Composable
 internal fun StudyItemsSubPage(
@@ -933,25 +1227,60 @@ internal fun StudyItemsSubPage(
     workspace: QuestionBankWorkspace,
     onBack: () -> Unit,
 ) {
+    // 若用户从目录树点进了某份题集，则复用完整题号大纲页（支持 4 模式 + 4 排序 + 随机洗牌）
+    val activeOutline = state.activeOutline
+    if (activeOutline != null && activeOutline.savedKind == kind) {
+        CollectionOutlineView(
+            outline = activeOutline,
+            mode = state.outlineMode,
+            orderMode = state.outlineOrderMode,
+            orderedSlots = state.outlineOrderedSlots,
+            workspace = workspace,
+            onBack = { workspace.closeCollectionOutline() },
+        )
+        return
+    }
+
     val isWrong = kind == "wrong"
     val items = if (isWrong) state.wrongItems else state.favorites
     val title = if (isWrong) "错题本" else "收藏夹"
+    var viewMode by rememberSaveable(kind) { mutableStateOf(0) } // 0=原路径目录树, 1=按时间平铺列表
+    var showClearConfirm by remember { mutableStateOf(false) }
+    var showMasteryDialog by remember { mutableStateOf(false) }
+    val pageBg = kiyoriSurfaceColors().groupedPage
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Column(Modifier.fillMaxSize().background(pageBg)) {
         QbTopBar(
             title = title,
-            subtitle = "共 ${items.size} 道题目",
-            onBack = onBack,
+            subtitle = "共 ${items.size} 道题目" + if (isWrong && state.comfortSettings.wrongAutoRemoveStreak > 0) {
+                " · 连续答对 ${state.comfortSettings.wrongAutoRemoveStreak} 次自动移出"
+            } else "",
+            onBack = {
+                if (viewMode == 0 && workspace.navigateUpSavedFolder()) {
+                    // handled
+                } else {
+                    onBack()
+                }
+            },
             actions = {
+                if (isWrong) {
+                    KiyoriTopBarIconButton(onClick = { showMasteryDialog = true }) {
+                        Icon(Icons.Outlined.Tune, contentDescription = "掌握度自动移出设置")
+                    }
+                }
                 if (items.isNotEmpty()) {
                     TextButton(onClick = { workspace.openSavedItemsSession(kind, PracticeMode.PRACTICE) }) {
-                        Text("开始刷题")
+                        Text("全部开刷")
+                    }
+                    KiyoriTopBarIconButton(onClick = { showClearConfirm = true }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "清空", tint = MaterialTheme.colorScheme.error)
                     }
                 }
             },
         )
+
         if (items.isEmpty()) {
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
                 Text(
                     if (isWrong) "暂无错题记录，答错的题目会自动归档到这里" else "暂无收藏题目，刷题或搜题时可随时收藏",
                     style = MaterialTheme.typography.bodyMedium,
@@ -959,64 +1288,145 @@ internal fun StudyItemsSubPage(
                 )
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+            // 视图切换：原路径目录树 / 按时间列表
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 10.dp)
+                    .height(38.dp)
+                    .clip(KiyoriUiShapes.control)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                items(items, key = { it.itemKey }) { item ->
-                    Surface(
-                        onClick = {
-                            workspace.openSingleQuestionStudy(
-                                occurrenceId = item.occurrenceId,
-                                title = "$title · 第 ${item.collectionPosition} 题",
-                                mode = PracticeMode.PRACTICE,
-                                savedKind = kind,
+                OutlineSegmentedCell(
+                    label = "按原路径目录",
+                    selected = viewMode == 0,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        viewMode = 0
+                        workspace.openSavedFolder(kind, state.savedFolderPath)
+                    },
+                )
+                OutlineSegmentedCell(
+                    label = "按时间列表",
+                    selected = viewMode == 1,
+                    modifier = Modifier.weight(1f),
+                    onClick = { viewMode = 1 },
+                )
+            }
+
+            if (viewMode == 0) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (state.savedFolderPath.isNotBlank()) {
+                        item(key = "saved-breadcrumb") {
+                            BreadcrumbBar(
+                                rootLabel = title,
+                                currentPath = state.savedFolderPath,
+                                onNavigate = { workspace.openSavedFolder(kind, it) },
                             )
-                        },
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
-                    ) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(14.dp),
-                            verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.primaryContainer) {
-                                        Text(
-                                            item.typeLabel.ifBlank { "题目" },
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                        )
-                                    }
-                                    if (isWrong && item.wrongCount > 0) {
-                                        Text("错 ${item.wrongCount} 次", style = MaterialTheme.typography.labelSmall, color = QbSemanticPalette.wrongRed)
-                                    }
-                                }
-                                Text(item.stemPreview.ifBlank { "（原题已更新）" }, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                                Text(
-                                    "${item.displayPath} · 第 ${item.collectionPosition} 题",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
+                        }
+                    }
+                    items(state.savedLibraryEntries, key = { if (it.isFolder) "sdir:${it.path}" else "scol:${it.collectionId}" }) { entry ->
+                        LibraryEntryRow(entry = entry) {
+                            if (entry.isFolder) workspace.openSavedFolder(kind, entry.path)
+                            else workspace.openCollectionOutline(entry.collectionId, savedKind = kind)
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    items(items, key = { it.itemKey }) { item ->
+                        Surface(
+                            onClick = {
+                                workspace.openSingleQuestionStudy(
+                                    occurrenceId = item.occurrenceId,
+                                    title = "$title · 第 ${item.collectionPosition} 题",
+                                    mode = PracticeMode.PRACTICE,
+                                    savedKind = kind,
                                 )
-                            }
-                            IconButton(onClick = {
-                                if (isWrong) workspace.removeWrongInSession(item.occurrenceId)
-                                else workspace.toggleFavoriteInSession(item.occurrenceId)
-                            }) {
-                                Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            },
+                            shape = KiyoriUiShapes.card,
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(14.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        Surface(shape = KiyoriUiShapes.extraSmall, color = MaterialTheme.colorScheme.primaryContainer) {
+                                            Text(
+                                                item.typeLabel.ifBlank { "题目" },
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            )
+                                        }
+                                        if (isWrong && item.wrongCount > 0) {
+                                            Text("错 ${item.wrongCount} 次", style = MaterialTheme.typography.labelSmall, color = QbSemanticPalette.wrongRed, fontWeight = FontWeight.Medium)
+                                        }
+                                    }
+                                    Text(item.stemPreview.ifBlank { "（原题已更新）" }, style = MaterialTheme.typography.bodyMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    Text(
+                                        "${item.displayPath} · 第 ${item.collectionPosition} 题",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                IconButton(onClick = {
+                                    if (isWrong) workspace.removeWrongInSession(item.occurrenceId)
+                                    else workspace.toggleFavoriteInSession(item.occurrenceId)
+                                }) {
+                                    Icon(Icons.Outlined.DeleteOutline, contentDescription = "移除", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showClearConfirm) {
+        KiyoriConfirmDialog(
+            title = "清空全部$title？",
+            message = "将移除$title 中的全部 ${items.size} 条记录，历史练习记录与题库本体不受影响。",
+            confirmText = "确认清空",
+            destructive = true,
+            onConfirm = {
+                showClearConfirm = false
+                workspace.clearAllSavedItems(kind)
+            },
+            onDismiss = { showClearConfirm = false },
+        )
+    }
+
+    if (showMasteryDialog) {
+        val options = listOf(0, 1, 2, 3)
+        KiyoriChoiceDialog(
+            title = "错题自动移出规则",
+            options = options,
+            selected = state.comfortSettings.wrongAutoRemoveStreak,
+            optionLabel = { v -> if (v == 0) "关闭（仅手动移出错题本）" else "连续答对 $v 次自动移出错题本" },
+            onSelect = { v ->
+                workspace.updateComfortSettings { it.copy(wrongAutoRemoveStreak = v) }
+                showMasteryDialog = false
+            },
+            onDismiss = { showMasteryDialog = false },
+        )
     }
 }
 
@@ -1026,7 +1436,7 @@ internal fun NotesSubPage(
     workspace: QuestionBankWorkspace,
     onBack: () -> Unit,
 ) {
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
         QbTopBar(title = "我的笔记", subtitle = "共 ${state.notes.size} 条私有笔记", onBack = onBack)
         if (state.notes.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -1049,11 +1459,11 @@ internal fun NotesSubPage(
                         },
                         shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(note.body, style = MaterialTheme.typography.bodyMedium)
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             Text(note.stemPreview, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             Text(
                                 "${note.displayPath} · 第 ${note.collectionPosition} 题",
@@ -1078,7 +1488,7 @@ internal fun PracticeHistorySubPage(
 ) {
     var clearArchivedConfirm by remember { mutableStateOf(false) }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest)) {
+    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
         QbTopBar(
             title = "练习记录",
             subtitle = "恢复上次进度、复盘或归档管理",
@@ -1101,7 +1511,7 @@ internal fun PracticeHistorySubPage(
                     onClick = { workspace.loadStudySubPageData(key) },
                     shape = KiyoriUiShapes.control,
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(0.75.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
                 ) {
                     Text(
                         label,
@@ -1129,7 +1539,7 @@ internal fun PracticeHistorySubPage(
                         onClick = { if (!archived) workspace.resumePracticeSession(session.sessionId) },
                         shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
@@ -1196,5 +1606,265 @@ internal fun PracticeHistorySubPage(
             },
             onDismiss = { clearArchivedConfirm = false },
         )
+    }
+}
+
+// ==================== Smart Mock Exam Assembler Sub-Page ====================
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun MockExamSubPage(
+    state: QuestionBankUiState,
+    workspace: QuestionBankWorkspace,
+    onBack: () -> Unit,
+) {
+    var title by remember { mutableStateOf("专属模拟考卷") }
+    var selectedExam by remember { mutableStateOf("") }
+    var selectedSubject by remember { mutableStateOf("") }
+    val selectedCollectionIds = remember { mutableStateListOf<String>() }
+    var scope by remember { mutableStateOf("all") } // all | unanswered | wrong_first | favorite
+    var mode by remember { mutableStateOf(PracticeMode.TEST) }
+    var useTypeQuotas by remember { mutableStateOf(false) }
+    var totalCountText by remember { mutableStateOf("30") }
+    val typeQuotas = remember { mutableStateMapOf<String, String>() }
+
+    val availableExams = remember(state.allCollections) {
+        state.allCollections.map { it.exam }.filter { it.isNotBlank() }.distinct()
+    }
+    val availableSubjects = remember(state.allCollections, selectedExam) {
+        state.allCollections
+            .filter { selectedExam.isBlank() || it.exam == selectedExam }
+            .map { it.subject }.filter { it.isNotBlank() }.distinct()
+    }
+    val matchingCollections = remember(state.allCollections, selectedExam, selectedSubject) {
+        state.allCollections.filter { c ->
+            (selectedExam.isBlank() || c.exam == selectedExam) &&
+                (selectedSubject.isBlank() || c.subject == selectedSubject)
+        }
+    }
+    val availableTypes = remember(state.catalogStats.byQuestionType) {
+        state.catalogStats.byQuestionType.keys.toList()
+    }
+
+    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage)) {
+        QbTopBar(title = "智能组卷 / 模拟考场", subtitle = "跨学科自定义题量与题型配额，一键开考", onBack = onBack)
+
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item(key = "mock-basic") {
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        KiyoriOutlinedTextField(
+                            value = title,
+                            onValueChange = { title = it },
+                            label = { Text("模拟卷名称") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Text("开考模式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(40.dp)
+                                .clip(KiyoriUiShapes.control)
+                                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                .padding(3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            PracticeMode.entries.forEach { m ->
+                                OutlineSegmentedCell(
+                                    label = m.label.removeSuffix("模式"),
+                                    selected = mode == m,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = { mode = m },
+                                )
+                            }
+                        }
+                        Text("抽题策略", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("all" to "全部题目", "unanswered" to "仅未做题", "wrong_first" to "优先错题", "favorite" to "仅收藏题").forEachIndexed { idx, (k, label) ->
+                                QbFilterChipBox(
+                                    label = label,
+                                    selected = scope == k,
+                                    accentColor = QbSemanticPalette.filterChipColors[idx % QbSemanticPalette.filterChipColors.size],
+                                    onClick = { scope = k },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "mock-scope") {
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text("选择抽题范围（留空则覆盖全库）", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        if (availableExams.isNotEmpty()) {
+                            Text("按分类 / 考试", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                QbFilterChipBox("全部", selectedExam.isBlank(), QbSemanticPalette.filterChipColors[0]) {
+                                    selectedExam = ""
+                                    selectedSubject = ""
+                                    selectedCollectionIds.clear()
+                                }
+                                availableExams.take(12).forEachIndexed { idx, ex ->
+                                    QbFilterChipBox(ex, selectedExam == ex, QbSemanticPalette.filterChipColors[(idx + 1) % 4]) {
+                                        selectedExam = if (selectedExam == ex) "" else ex
+                                        selectedSubject = ""
+                                        selectedCollectionIds.clear()
+                                    }
+                                }
+                            }
+                        }
+                        if (availableSubjects.isNotEmpty()) {
+                            Text("按学科", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                QbFilterChipBox("全部学科", selectedSubject.isBlank(), QbSemanticPalette.filterChipColors[0]) {
+                                    selectedSubject = ""
+                                    selectedCollectionIds.clear()
+                                }
+                                availableSubjects.take(16).forEachIndexed { idx, subj ->
+                                    QbFilterChipBox(subj, selectedSubject == subj, QbSemanticPalette.filterChipColors[(idx + 1) % 4]) {
+                                        selectedSubject = if (selectedSubject == subj) "" else subj
+                                        selectedCollectionIds.clear()
+                                    }
+                                }
+                            }
+                        }
+                        if (matchingCollections.isNotEmpty()) {
+                            Text(
+                                "精确勾选指定题集（可选，已选 ${selectedCollectionIds.size}/${matchingCollections.size}）",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                matchingCollections.take(12).forEach { col ->
+                                    val checked = col.collectionId in selectedCollectionIds
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(KiyoriUiShapes.small)
+                                            .clickable {
+                                                if (checked) selectedCollectionIds.remove(col.collectionId)
+                                                else selectedCollectionIds.add(col.collectionId)
+                                            }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Checkbox(checked = checked, onCheckedChange = {
+                                            if (it) selectedCollectionIds.add(col.collectionId)
+                                            else selectedCollectionIds.remove(col.collectionId)
+                                        })
+                                        Column(Modifier.weight(1f)) {
+                                            Text(col.title, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                            Text("${col.questionCount} 题", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        }
+                                    }
+                                }
+                                if (matchingCollections.size > 12) {
+                                    Text("还有 ${matchingCollections.size - 12} 份题集，不单独勾选时将自动纳入当前分类/学科全部题集", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "mock-quota") {
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                            Text("题量与题型配额", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                            TextButton(onClick = { useTypeQuotas = !useTypeQuotas }) {
+                                Text(if (useTypeQuotas) "改用总题量" else "按题型精细配额")
+                            }
+                        }
+                        if (!useTypeQuotas) {
+                            KiyoriOutlinedTextField(
+                                value = totalCountText,
+                                onValueChange = { totalCountText = it.filter(Char::isDigit) },
+                                label = { Text("抽题总题量 (1–300)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                listOf(10, 20, 30, 50, 100, 165).forEach { preset ->
+                                    Surface(
+                                        onClick = { totalCountText = preset.toString() },
+                                        shape = KiyoriUiShapes.small,
+                                        color = if (totalCountText == preset.toString()) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                                    ) {
+                                        Text("${preset}题", modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        } else {
+                            if (availableTypes.isEmpty()) {
+                                Text("当前题库暂无可用题型", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            } else {
+                                availableTypes.forEach { t ->
+                                    val available = state.catalogStats.byQuestionType[t] ?: 0
+                                    KiyoriOutlinedTextField(
+                                        value = typeQuotas[t].orEmpty(),
+                                        onValueChange = { typeQuotas[t] = it.filter(Char::isDigit) },
+                                        label = { Text("$t 题数（全库共 $available 题）") },
+                                        placeholder = { Text("0 表示不抽此题型") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            item(key = "mock-launch") {
+                Button(
+                    onClick = {
+                        val parsedQuotas = if (useTypeQuotas) {
+                            typeQuotas.mapNotNull { (k, v) ->
+                                val n = v.toIntOrNull() ?: 0
+                                if (n > 0) k to n else null
+                            }.toMap()
+                        } else emptyMap()
+                        workspace.startMockExam(
+                            MockExamConfig(
+                                title = title.trim().ifBlank { "智能模拟考卷" },
+                                collectionIds = selectedCollectionIds.toList(),
+                                examFilter = selectedExam,
+                                subjectFilter = selectedSubject,
+                                scope = scope,
+                                totalCount = (totalCountText.toIntOrNull() ?: 30).coerceIn(1, 300),
+                                typeQuotas = parsedQuotas,
+                                mode = mode,
+                            ),
+                            onStarted = onBack,
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Icon(Icons.Outlined.PlayArrow, null, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("一键生成模拟卷并开始", fontWeight = FontWeight.Bold)
+                }
+            }
+        }
     }
 }

@@ -18,8 +18,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 @Immutable
 data class QuestionBankUiState(
@@ -29,6 +31,9 @@ data class QuestionBankUiState(
     // Stats & today summary
     val catalogStats: CatalogStats = CatalogStats(),
     val todaySummary: TodayStudySummary? = null,
+    val searchIndexStatus: SearchIndexStatus = SearchIndexStatus(),
+    val comfortSettings: PracticeComfortSettings = PracticeComfortSettings(),
+    val allCollections: List<CollectionSummary> = emptyList(),
     // Library browse
     val browseStyle: LibraryBrowseStyle = LibraryBrowseStyle.DIRECTORY,
     val currentFolderPath: String = "",
@@ -49,7 +54,7 @@ data class QuestionBankUiState(
     val sessionDrafts: Map<Int, String> = emptyMap(),
     val sessionBusy: Boolean = false,
     val showReviewScreen: Boolean = false,
-    // Search
+    // Search (persisted preferences)
     val searchQuery: String = "",
     val searchMode: SearchMode = SearchMode.KEYWORD,
     val searchFields: Set<SearchField> = SearchField.ALL,
@@ -60,12 +65,18 @@ data class QuestionBankUiState(
     val searchResults: List<QuestionItem> = emptyList(),
     val searchLastQuery: String = "",
     val searchUsedMode: SearchMode = SearchMode.KEYWORD,
-    // Personal study sub-pages
+    // Personal study sub-pages (incl. dual-view saved library tree)
     val favorites: List<StudyItemRecord> = emptyList(),
     val wrongItems: List<StudyItemRecord> = emptyList(),
+    val savedLibraryKind: String = "",
+    val savedFolderPath: String = "",
+    val savedLibraryEntries: List<LibraryEntry> = emptyList(),
     val notes: List<QuestionNoteRecord> = emptyList(),
     val sessionHistory: List<PracticeSessionSummary> = emptyList(),
     val historyFilter: String = "all",
+    val weakPoints: WeakPointSummary? = null,
+    // Multi-version conflict viewer
+    val activeQuestionVersions: QuestionConflictDetail? = null,
     // AI tutor
     val aiConversations: List<AiConversationRecord> = emptyList(),
     val activeAiConversationId: String? = null,
@@ -104,6 +115,10 @@ class QuestionBankWorkspace internal constructor(
     private var aiStreamJob: Job? = null
     private var sheetAiStreamJob: Job? = null
     private var vectorBuildJob: Job? = null
+    private var ftsIndexJob: Job? = null
+    private var importJob: Job? = null
+    @Volatile
+    private var prefsLoaded: Boolean = false
 
     fun initializeAsync() {
         if (_state.value.initialized) {
@@ -138,11 +153,14 @@ class QuestionBankWorkspace internal constructor(
         db.ensureInitialized()
         val stats = db.getCatalogStats()
         val today = db.getTodaySummary()
+        val allCols = db.listAllCollections()
         val currentPath = _state.value.currentFolderPath
         val entries = db.browseLibrary(currentPath)
         val roots = db.browseLibrary("")
         val vConfig = loadVectorConfig()
         val vStatus = vectorIndex.loadStatus(stats.totalQuestions)
+        val idxStatus = db.getSearchIndexStatus(building = ftsIndexJob?.isActive == true)
+        val comfort = loadComfortSettings()
         val convs = db.listAiConversations()
         val activeConvId = _state.value.activeAiConversationId?.takeIf { id -> convs.any { it.conversationId == id } }
             ?: convs.firstOrNull()?.conversationId
@@ -159,12 +177,20 @@ class QuestionBankWorkspace internal constructor(
             else -> emptyList()
         }
 
-        _state.update {
-            it.copy(
+        val restoredSearchPrefs = if (!prefsLoaded) {
+            prefsLoaded = true
+            loadSearchPrefs()
+        } else null
+
+        _state.update { cur ->
+            val base = cur.copy(
                 initialized = true,
-                revision = it.revision + 1,
+                revision = cur.revision + 1,
                 catalogStats = stats,
                 todaySummary = today,
+                allCollections = allCols,
+                searchIndexStatus = idxStatus,
+                comfortSettings = comfort,
                 libraryEntries = entries,
                 categoryRoots = roots,
                 selectedCategoryExam = selectedExam,
@@ -175,8 +201,65 @@ class QuestionBankWorkspace internal constructor(
                 activeAiConversationId = activeConvId,
                 activeAiMessages = activeMsgs,
                 vectorConfig = vConfig,
-                vectorStatus = if (it.vectorStatus.building) it.vectorStatus else vStatus,
+                vectorStatus = if (cur.vectorStatus.building) cur.vectorStatus else vStatus,
             )
+            if (restoredSearchPrefs != null) {
+                val validMode = if (restoredSearchPrefs.mode != SearchMode.KEYWORD && !vStatus.ready) {
+                    SearchMode.KEYWORD
+                } else restoredSearchPrefs.mode
+                base.copy(
+                    searchMode = validMode,
+                    selectedQuestionTypes = restoredSearchPrefs.types,
+                    searchFields = restoredSearchPrefs.searchFields,
+                    displayFields = restoredSearchPrefs.displayFields,
+                    searchSettingsExpanded = restoredSearchPrefs.expanded,
+                )
+            } else base
+        }
+
+        if (idxStatus.engine == "fts4_pending" && ftsIndexJob?.isActive != true) {
+            startBackgroundFtsIndex(reset = false)
+        }
+    }
+
+    /** 启动或续建后台 FTS4 全文索引（绝不阻塞导入或前台交互，可取消、可断点续建）。 */
+    fun startBackgroundFtsIndex(reset: Boolean = false) {
+        if (reset) {
+            ftsIndexJob?.cancel()
+            db.resetFts4IndexProgress()
+        } else if (ftsIndexJob?.isActive == true) {
+            return
+        }
+        ftsIndexJob = scope.launch {
+            try {
+                while (isActive) {
+                    val (status, hasMore) = db.stepBuildFts4IndexBatch(1500)
+                    _state.update { it.copy(searchIndexStatus = status) }
+                    if (!hasMore) break
+                    yield()
+                }
+            } catch (_: CancellationException) {
+                _state.update { it.copy(searchIndexStatus = db.getSearchIndexStatus(building = false)) }
+            } catch (err: Exception) {
+                _state.update {
+                    it.copy(searchIndexStatus = db.getSearchIndexStatus(building = false, lastError = err.message))
+                }
+            }
+        }
+    }
+
+    fun cancelBackgroundFtsIndex() {
+        ftsIndexJob?.cancel()
+    }
+
+    fun updateComfortSettings(transform: (PracticeComfortSettings) -> PracticeComfortSettings) {
+        val next = transform(_state.value.comfortSettings)
+        _state.update { it.copy(comfortSettings = next) }
+        scope.launch {
+            db.putSetting("practice_font_scale", next.fontScaleLevel.coerceIn(0, 3).toString())
+            db.putSetting("practice_swipe_enabled", if (next.swipeEnabled) "1" else "0")
+            db.putSetting("practice_speed_delay_ms", next.speedAdvanceDelayMs.toString())
+            db.putSetting("wrong_auto_remove_streak", next.wrongAutoRemoveStreak.coerceIn(0, 10).toString())
         }
     }
 
@@ -533,6 +616,7 @@ class QuestionBankWorkspace internal constructor(
             } else st.searchFields
             st.copy(searchMode = mode, searchFields = fields)
         }
+        persistSearchPrefsAsync()
     }
 
     fun toggleSearchType(typeLabel: String?) {
@@ -550,6 +634,7 @@ class QuestionBankWorkspace internal constructor(
                 st.copy(selectedQuestionTypes = next)
             }
         }
+        persistSearchPrefsAsync()
     }
 
     fun toggleSearchField(field: SearchField?) {
@@ -566,6 +651,7 @@ class QuestionBankWorkspace internal constructor(
             }
             st.copy(searchFields = next)
         }
+        persistSearchPrefsAsync()
     }
 
     fun toggleDisplayField(field: SearchField?) {
@@ -582,10 +668,12 @@ class QuestionBankWorkspace internal constructor(
             }
             st.copy(displayFields = next)
         }
+        persistSearchPrefsAsync()
     }
 
     fun toggleSearchSettingsExpanded() {
         _state.update { it.copy(searchSettingsExpanded = !it.searchSettingsExpanded) }
+        persistSearchPrefsAsync()
     }
 
     fun resetSearchSettings() {
@@ -598,6 +686,7 @@ class QuestionBankWorkspace internal constructor(
                 searchSettingsExpanded = true,
             )
         }
+        persistSearchPrefsAsync()
     }
 
     fun executeSearch(explicitQuery: String? = null) {
@@ -679,6 +768,11 @@ class QuestionBankWorkspace internal constructor(
             val wrongs = db.listStudyItems("wrong", limit = 300)
             val notes = db.listNotes(limit = 300)
             val history = db.listSessionHistory(historyFilter, limit = 100)
+            val savedKind = _state.value.savedLibraryKind
+            val savedEntries = if (savedKind.isNotBlank()) {
+                db.browseSavedLibrary(savedKind, _state.value.savedFolderPath)
+            } else emptyList()
+            val weak = runCatching { db.getWeakPointsAnalysis() }.getOrNull()
             _state.update {
                 it.copy(
                     favorites = favs,
@@ -686,8 +780,164 @@ class QuestionBankWorkspace internal constructor(
                     notes = notes,
                     sessionHistory = history,
                     historyFilter = historyFilter,
+                    savedLibraryEntries = savedEntries,
+                    weakPoints = weak,
                 )
             }
+        }
+    }
+
+    fun openSavedFolder(kind: String, path: String = "") {
+        scope.launch {
+            val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
+            val entries = db.browseSavedLibrary(kind, normalized)
+            _state.update {
+                it.copy(
+                    savedLibraryKind = kind,
+                    savedFolderPath = normalized,
+                    savedLibraryEntries = entries,
+                )
+            }
+        }
+    }
+
+    fun navigateUpSavedFolder(): Boolean {
+        val current = _state.value.savedFolderPath
+        val kind = _state.value.savedLibraryKind
+        if (current.isEmpty() || kind.isEmpty()) return false
+        val parent = current.substringBeforeLast('/', "")
+        openSavedFolder(kind, parent)
+        return true
+    }
+
+    fun clearAllSavedItems(kind: String) {
+        scope.launch {
+            val count = db.clearAllStudyItems(kind)
+            loadStudySubPageData()
+            refreshAllSnapshot()
+            emitBanner(if (kind == "wrong") "已清空错题本（$count 题）" else "已清空收藏夹（$count 题）")
+        }
+    }
+
+    fun startMockExam(config: MockExamConfig, onStarted: (() -> Unit)? = null) {
+        scope.launch {
+            runCatching {
+                val session = db.createMockExamSession(config)
+                _state.update {
+                    it.copy(
+                        activeSession = session,
+                        sessionDrafts = emptyMap(),
+                        showReviewScreen = false,
+                        sheetAiConversationId = null,
+                        sheetAiMessages = emptyList(),
+                        sheetAiStreamingText = "",
+                    )
+                }
+                withContext(Dispatchers.Main) { onStarted?.invoke() }
+            }.onFailure { err -> emitBanner("智能组卷失败：${err.message}") }
+        }
+    }
+
+    fun loadQuestionVersions(questionId: String) {
+        scope.launch {
+            runCatching {
+                val detail = db.getQuestionVersions(questionId)
+                _state.update { it.copy(activeQuestionVersions = detail) }
+            }.onFailure { err -> emitBanner("读取版本差异失败：${err.message}") }
+        }
+    }
+
+    fun dismissQuestionVersions() {
+        _state.update { it.copy(activeQuestionVersions = null) }
+    }
+
+    fun updateSingleQuestion(
+        occurrenceId: Long,
+        rawType: String,
+        stem: String,
+        options: List<String>,
+        answer: String,
+        point: String,
+        explanation: String,
+        sourceCode: String = "",
+        imageIds: List<String>? = null,
+        onDone: (() -> Unit)? = null,
+    ) {
+        scope.launch {
+            runCatching {
+                db.updateOccurrenceQuestion(
+                    occurrenceId = occurrenceId,
+                    rawType = rawType,
+                    stem = stem,
+                    options = options,
+                    answer = answer,
+                    point = point,
+                    explanation = explanation,
+                    sourceCode = sourceCode,
+                    imageIds = imageIds,
+                )
+                val session = _state.value.activeSession?.let { db.getPracticeSession(it.sessionId) }
+                _state.update { it.copy(activeSession = session ?: it.activeSession, bannerMessage = "已更新题目内容") }
+                refreshAllSnapshot()
+                refreshActiveOutlineSilently()
+                if (_state.value.searchLastQuery.isNotBlank()) executeSearch(_state.value.searchLastQuery)
+                withContext(Dispatchers.Main) { onDone?.invoke() }
+            }.onFailure { err -> emitBanner("保存题目失败：${err.message}") }
+        }
+    }
+
+    fun deleteSingleQuestion(occurrenceId: Long, onDone: (() -> Unit)? = null) {
+        scope.launch {
+            runCatching {
+                val ok = db.deleteOccurrence(occurrenceId)
+                if (ok) {
+                    refreshAllSnapshot()
+                    refreshActiveOutlineSilently()
+                    if (_state.value.searchLastQuery.isNotBlank()) executeSearch(_state.value.searchLastQuery)
+                    emitBanner("已删除该题")
+                    withContext(Dispatchers.Main) { onDone?.invoke() }
+                }
+            }.onFailure { err -> emitBanner("删除题目失败：${err.message}") }
+        }
+    }
+
+    fun renameOrMoveCollection(
+        collectionId: String,
+        newTitle: String,
+        newExam: String,
+        newKind: String,
+        newSubject: String,
+    ) {
+        scope.launch {
+            runCatching {
+                db.renameOrMoveCollection(collectionId, newTitle, newExam, newKind, newSubject)
+                refreshAllSnapshot()
+                refreshActiveOutlineSilently()
+                emitBanner("已更新题集信息与路径")
+            }.onFailure { err -> emitBanner("修改题集失败：${err.message}") }
+        }
+    }
+
+    fun mergeCollections(sourceIds: List<String>, targetId: String, deleteSources: Boolean) {
+        scope.launch {
+            runCatching {
+                val added = db.mergeCollections(sourceIds, targetId, deleteSources)
+                refreshAllSnapshot()
+                emitBanner("已合并写入 $added 道题目")
+            }.onFailure { err -> emitBanner("合并题集失败：${err.message}") }
+        }
+    }
+
+    fun storeImageFromUri(uri: Uri, onStored: (String) -> Unit) {
+        val ctx = appContext ?: return
+        scope.launch {
+            runCatching {
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    ?: error("无法读取图片")
+                require(bytes.size <= 8 * 1024 * 1024) { "图片不能超过 8 MB" }
+                val id = db.storeImageBytes(bytes)
+                withContext(Dispatchers.Main) { onStored(id) }
+            }.onFailure { err -> emitBanner("添加图片失败：${err.message}") }
         }
     }
 
@@ -944,13 +1194,57 @@ class QuestionBankWorkspace internal constructor(
         sheetAiStreamJob?.cancel()
     }
 
+    fun regenerateLastPracticeAiAnswer(question: QuestionItem) {
+        val ctx = appContext ?: return
+        val convId = _state.value.sheetAiConversationId ?: return
+        if (_state.value.sheetAiStreaming) return
+        val msgs = db.listAiMessages(convId)
+        val lastAsst = msgs.lastOrNull()?.takeIf { it.role == "assistant" } ?: return
+        val lastUser = msgs.dropLast(1).lastOrNull()?.takeIf { it.role == "user" } ?: return
+        val priorHistory = msgs.dropLast(2)
+
+        sheetAiStreamJob?.cancel()
+        sheetAiStreamJob = scope.launch {
+            _state.update { it.copy(sheetAiStreaming = true, sheetAiStreamingText = "") }
+            try {
+                val res = QuestionBankAiEngine.streamStudyAnswer(
+                    context = ctx,
+                    db = db,
+                    userQuestion = lastUser.content,
+                    history = priorHistory,
+                    boundQuestion = question,
+                    enableRag = true,
+                ) { delta ->
+                    _state.update { st -> st.copy(sheetAiStreamingText = st.sheetAiStreamingText + delta) }
+                }
+                db.replaceLastAssistantMessage(convId, lastAsst.messageId, res.content, res.citations)
+                _state.update {
+                    it.copy(
+                        sheetAiStreaming = false,
+                        sheetAiStreamingText = "",
+                        sheetAiMessages = db.listAiMessages(convId),
+                    )
+                }
+            } catch (_: CancellationException) {
+                _state.update { it.copy(sheetAiStreaming = false, sheetAiStreamingText = "") }
+            } catch (err: Exception) {
+                _state.update { it.copy(sheetAiStreaming = false, sheetAiStreamingText = "", bannerMessage = "重新生成失败：${err.message}") }
+            }
+        }
+    }
+
     // ==================== Import, Builder & Export ====================
+
+    fun cancelImport() {
+        importJob?.cancel()
+    }
 
     fun stageImportFromUri(uri: Uri) {
         val ctx = appContext ?: return
-        scope.launch {
+        importJob?.cancel()
+        importJob = scope.launch {
             _state.update { it.copy(importBusy = true, importProgressText = "正在读取并预检文件…") }
-            runCatching {
+            try {
                 val displayName = resolveDisplayName(ctx, uri) ?: "import.xlsx"
                 val stagingDir = File(cacheDirProvider(), "import-staging").apply { mkdirs() }
                 stagingDir.listFiles()?.forEach { it.delete() }
@@ -963,7 +1257,7 @@ class QuestionBankWorkspace internal constructor(
                 val preview = QuestionBankParsers.previewFile(
                     file = staged,
                     displayName = displayName,
-                    sqliteInspector = { db.inspectExternalCatalogSqlite(it) },
+                    sqliteDetailedInspector = { db.inspectExternalCatalogSqliteDetailed(it) },
                 )
                 _state.update {
                     it.copy(
@@ -973,7 +1267,9 @@ class QuestionBankWorkspace internal constructor(
                         stagedImportFile = staged,
                     )
                 }
-            }.onFailure { err ->
+            } catch (_: CancellationException) {
+                _state.update { it.copy(importBusy = false, importProgressText = "", bannerMessage = "已取消文件预检") }
+            } catch (err: Exception) {
                 _state.update {
                     it.copy(
                         importBusy = false,
@@ -994,9 +1290,9 @@ class QuestionBankWorkspace internal constructor(
                     file = file,
                     displayName = name,
                     customMapping = customMapping,
-                    sqliteInspector = { db.inspectExternalCatalogSqlite(it) },
+                    sqliteDetailedInspector = { db.inspectExternalCatalogSqliteDetailed(it) },
                 )
-                _state.update { it.copy(importPreview = preview) }
+                _state.update { it.copy(importPreview = preview, bannerMessage = "已按自定义映射重新预检（有效 ${preview.validRows} 条）") }
             }.onFailure { err -> emitBanner("重新映射失败：${err.message}") }
         }
     }
@@ -1011,9 +1307,10 @@ class QuestionBankWorkspace internal constructor(
     ) {
         val file = _state.value.stagedImportFile ?: return
         val preview = _state.value.importPreview ?: return
-        scope.launch {
+        importJob?.cancel()
+        importJob = scope.launch {
             _state.update { it.copy(importBusy = true, importProgressText = "正在导入题库…") }
-            runCatching {
+            try {
                 val result = importLocalFileSync(
                     file = file,
                     displayName = preview.fileName,
@@ -1036,7 +1333,9 @@ class QuestionBankWorkspace internal constructor(
                         bannerMessage = result.summary,
                     )
                 }
-            }.onFailure { err ->
+            } catch (_: CancellationException) {
+                _state.update { it.copy(importBusy = false, importProgressText = "", bannerMessage = "已取消导入任务") }
+            } catch (err: Exception) {
                 _state.update {
                     it.copy(
                         importBusy = false,
@@ -1353,6 +1652,49 @@ class QuestionBankWorkspace internal constructor(
     }
 
     // ==================== Helpers ====================
+
+    private data class PersistedSearchPrefs(
+        val mode: SearchMode,
+        val types: Set<String>,
+        val searchFields: Set<SearchField>,
+        val displayFields: Set<SearchField>,
+        val expanded: Boolean,
+    )
+
+    private fun loadSearchPrefs(): PersistedSearchPrefs {
+        val mode = SearchMode.fromWire(db.getSetting("search_mode", "keyword"))
+        val types = db.getSetting("search_types", "")
+            .split('|').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val sFields = db.getSetting("search_fields", "")
+            .split(',').mapNotNull { SearchField.fromWire(it) }.toSet().ifEmpty { SearchField.ALL }
+        val dFields = db.getSetting("display_fields", "")
+            .split(',').mapNotNull { SearchField.fromWire(it) }.toSet().ifEmpty { SearchField.ALL }
+        val expanded = db.getSetting("search_settings_expanded", "1") != "0"
+        return PersistedSearchPrefs(mode, types, sFields, dFields, expanded)
+    }
+
+    private fun persistSearchPrefsAsync() {
+        val st = _state.value
+        scope.launch {
+            runCatching {
+                db.putSetting("search_mode", st.searchMode.wire)
+                db.putSetting("search_types", st.selectedQuestionTypes.joinToString("|"))
+                db.putSetting("search_fields", st.searchFields.joinToString(",") { it.wire })
+                db.putSetting("display_fields", st.displayFields.joinToString(",") { it.wire })
+                db.putSetting("search_settings_expanded", if (st.searchSettingsExpanded) "1" else "0")
+            }
+        }
+    }
+
+    private fun loadComfortSettings(): PracticeComfortSettings {
+        val fontLevel = db.getSetting("practice_font_scale", "1").toIntOrNull()?.coerceIn(0, 3) ?: 1
+        val swipe = db.getSetting("practice_swipe_enabled", "1") != "0"
+        val delayMs = db.getSetting("practice_speed_delay_ms", "350").toLongOrNull()?.let {
+            if (it in setOf(0L, 350L, 800L)) it else 350L
+        } ?: 350L
+        val streak = db.getSetting("wrong_auto_remove_streak", "0").toIntOrNull()?.coerceIn(0, 10) ?: 0
+        return PracticeComfortSettings(fontLevel, swipe, delayMs, streak)
+    }
 
     private fun loadVectorConfig(): VectorIndexConfig {
         val baseUrl = db.getSetting("vector_base_url")

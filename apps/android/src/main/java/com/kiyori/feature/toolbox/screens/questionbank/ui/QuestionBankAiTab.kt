@@ -3,24 +3,22 @@ package com.kiyori.feature.toolbox.screens.questionbank.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.LibraryBooks
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -28,7 +26,6 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.Button
@@ -56,6 +53,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.questionbank.AiCitation
 import com.kiyori.feature.toolbox.screens.questionbank.AiConversationRecord
 import com.kiyori.feature.toolbox.screens.questionbank.PracticeMode
@@ -94,17 +92,17 @@ internal fun QuestionBankAiTab(
         if (total > 0) listState.animateScrollToItem((total - 1).coerceAtLeast(0))
     }
 
-    val activeTitle = state.aiConversations.firstOrNull { it.conversationId == state.activeAiConversationId }?.title ?: "题库 AI 助教"
+    val activeTitle = state.aiConversations.firstOrNull { it.conversationId == state.activeAiConversationId }?.title ?: "AI 助教"
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLowest).imePadding()) {
+    Column(Modifier.fillMaxSize().background(kiyoriSurfaceColors().groupedPage).imePadding()) {
         QbTopBar(
             title = activeTitle,
-            subtitle = if (state.aiRagEnabled) "已开启题库检索增强 (RAG)" else "普通对话模式",
+            subtitle = if (state.aiRagEnabled) "题库检索增强 (RAG) 已开启" else "普通对话模式",
             onBack = onBack,
             actions = {
                 KiyoriTopBarIconButton(onClick = { workspace.toggleAiRag() }) {
                     Icon(
-                        Icons.Outlined.LibraryBooks,
+                        Icons.AutoMirrored.Outlined.LibraryBooks,
                         contentDescription = "切换题库检索增强",
                         tint = if (state.aiRagEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -129,7 +127,7 @@ internal fun QuestionBankAiTab(
                     Surface(
                         shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -137,7 +135,7 @@ internal fun QuestionBankAiTab(
                                 Text("题库增强 AI 助教", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             }
                             Text(
-                                "直接复用 Kiyori 当前 AI 模型，无需额外配置密钥。提问时会自动检索本地题库最多 6 条相关原题作为依据，支持 Markdown 表格、代码块与 LaTeX 公式渲染，并附可点击跳转的来源引用。",
+                                "直接复用 Kiyori 当前 AI 模型，无需额外配置密钥。开启 RAG 时自动检索本地题库最多 6 条相关原题作为依据，支持 Markdown 表格横向滚动、代码块与 LaTeX 公式渲染，并附可点击跳转的来源引用卡片。",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -154,7 +152,7 @@ internal fun QuestionBankAiTab(
                                         },
                                         shape = KiyoriUiShapes.control,
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                                     ) {
                                         Text(
                                             suggestion,
@@ -176,7 +174,7 @@ internal fun QuestionBankAiTab(
                 Surface(
                     shape = KiyoriUiShapes.card,
                     color = if (isUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-                    border = if (isUser) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+                    border = if (isUser) null else BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -193,14 +191,14 @@ internal fun QuestionBankAiTab(
                                         onClick = { context.copyPlainTextToClipboard("AI 回答", msg.content) },
                                         modifier = Modifier.size(30.dp),
                                     ) {
-                                        Icon(Icons.Outlined.ContentCopy, contentDescription = "复制", modifier = Modifier.size(16.dp))
+                                        Icon(Icons.Outlined.ContentCopy, contentDescription = "复制 Markdown", modifier = Modifier.size(16.dp))
                                     }
                                     if (isLastAssistant && !state.aiStreaming) {
                                         IconButton(
                                             onClick = { workspace.regenerateLastAiAnswer() },
                                             modifier = Modifier.size(30.dp),
                                         ) {
-                                            Icon(Icons.Outlined.Refresh, contentDescription = "重新生成", modifier = Modifier.size(16.dp))
+                                            Icon(Icons.Outlined.Refresh, contentDescription = "原位重新生成", modifier = Modifier.size(16.dp))
                                         }
                                     }
                                 }
@@ -218,11 +216,11 @@ internal fun QuestionBankAiTab(
                         }
 
                         if (msg.citations.isNotEmpty()) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                            Text("题库引用 (${msg.citations.size})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                msg.citations.forEachIndexed { idx, cite ->
-                                    CitationChip(idx + 1, cite) {
+                            HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            Text("题库来源引用 (${msg.citations.size})", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                msg.citations.take(6).forEachIndexed { idx, cite ->
+                                    CitationCard(idx + 1, cite) {
                                         if (cite.occurrenceId > 0L) {
                                             workspace.openSingleQuestionStudy(cite.occurrenceId, "AI 引用原题", PracticeMode.MEMORIZE)
                                         }
@@ -239,7 +237,7 @@ internal fun QuestionBankAiTab(
                     Surface(
                         shape = KiyoriUiShapes.card,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -258,9 +256,9 @@ internal fun QuestionBankAiTab(
         }
 
         // 底部输入栏
-        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 2.dp) {
+        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 1.dp) {
             Column(Modifier.fillMaxWidth()) {
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+                HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -269,7 +267,7 @@ internal fun QuestionBankAiTab(
                     KiyoriOutlinedTextField(
                         value = input,
                         onValueChange = { input = it },
-                        placeholder = { Text("输入问题，自动结合题库检索作答…") },
+                        placeholder = { Text(if (state.aiRagEnabled) "输入问题，自动结合题库检索作答…" else "输入问题…") },
                         modifier = Modifier.weight(1f),
                         maxLines = 4,
                     )
@@ -369,20 +367,34 @@ internal fun QuestionBankAiTab(
 }
 
 @Composable
-private fun CitationChip(index: Int, citation: AiCitation, onClick: () -> Unit) {
+private fun CitationCard(index: Int, citation: AiCitation, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = KiyoriUiShapes.small,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Text(
-            text = "[$index] ${citation.typeLabel} · ${citation.stemPreview.take(24)}…",
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.primary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            Text(
+                text = "[$index] ${citation.typeLabel} · ${citation.stemPreview}",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (citation.displayPath.isNotBlank()) {
+                Text(
+                    text = citation.displayPath,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }

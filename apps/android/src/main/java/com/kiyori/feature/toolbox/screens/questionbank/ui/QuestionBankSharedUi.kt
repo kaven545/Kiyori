@@ -1,35 +1,54 @@
 package com.kiyori.feature.toolbox.screens.questionbank.ui
 
 import android.graphics.BitmapFactory
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.CompareArrows
+import androidx.compose.material.icons.outlined.AddPhotoAlternate
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -37,21 +56,38 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankDatabase
+import com.kiyori.feature.toolbox.screens.questionbank.QuestionConflictDetail
+import com.kiyori.feature.toolbox.screens.questionbank.QuestionItem
+import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
+import com.kiyori.feature.toolbox.screens.questionbank.SearchIndexStatus
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriStatusBarSurface
 import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -59,36 +95,96 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 遵循 medical-web-server 的浅绿/浅金/浅蓝三段解析卡片视觉识别，同时显式指定深色正文确保日/夜间模式均达到高对比度。
+ * 复刻 medical-web-server 的语义视觉配色，与 Kiyori Material 3 高度融合：
+ * - 答案（翡翠绿）、考点还原（暖琥珀金）、标准解析（深邃蓝）采用两段式头/体卡片，
+ *   夜间模式下依然显式指定高对比度深色字，绝不继承发灰前景色。
  */
 @Immutable
 internal object QbSemanticPalette {
+    // 答案卡片（浅绿）
+    val answerHeaderBg = Color(0xFFE7F6EF)
+    val answerBodyBg = Color(0xFFF6FBF8)
     val answerBg = Color(0xFFEAF7F1)
-    val answerBorder = Color(0xFFB7E1CE)
+    val answerBorder = Color(0xFFC2E5D5)
     val answerTitle = Color(0xFF1A6B4D)
     val answerText = Color(0xFF132E24)
 
+    // 考点还原卡片（浅金）
+    val pointHeaderBg = Color(0xFFFBF1DA)
+    val pointBodyBg = Color(0xFFFFFCF5)
     val pointBg = Color(0xFFFDF5E4)
-    val pointBorder = Color(0xFFEDD6A5)
+    val pointBorder = Color(0xFFEED9AD)
     val pointTitle = Color(0xFF8B5A08)
     val pointText = Color(0xFF3A2707)
 
+    // 标准解析卡片（浅蓝）
+    val explainHeaderBg = Color(0xFFE7F1FD)
+    val explainBodyBg = Color(0xFFF7FAFF)
     val explainBg = Color(0xFFECF4FD)
-    val explainBorder = Color(0xFFBBD6F5)
+    val explainBorder = Color(0xFFC2DAF6)
     val explainTitle = Color(0xFF1E5799)
     val explainText = Color(0xFF142A44)
 
+    // 对错与强调色
     val correctGreen = Color(0xFF1E7E5B)
-    val correctGreenBg = Color(0xFFE7F6EF)
-    val wrongRed = Color(0xFFC93B3B)
-    val wrongRedBg = Color(0xFFFDECEC)
-    val highlightCoral = Color(0xFFD93829)
+    val correctGreenBg = Color(0xFFEAF7F1)
+    val correctGreenBorder = Color(0xFF8DC8B5)
 
+    val wrongRed = Color(0xFFD93829)
+    val wrongRedBg = Color(0xFFFDECEC)
+    val wrongRedBorder = Color(0xFFE39CA4)
+
+    val highlightCoral = Color(0xFFD93829)
+    val warmGold = Color(0xFFC07A12)
+    val deepBlue = Color(0xFF1E5799)
+    val softIndigo = Color(0xFF6B5CE7)
+
+    // 快捷入口柔色容器
+    val shortcutWrongBg = Color(0xFFFDE9E8)
+    val shortcutWrongTint = Color(0xFFD94A43)
+    val shortcutFavBg = Color(0xFFFFF3E0)
+    val shortcutFavTint = Color(0xFFC07A12)
+    val shortcutNoteBg = Color(0xFFEDE9FF)
+    val shortcutNoteTint = Color(0xFF6B5CE7)
+    val shortcutHistoryBg = Color(0xFFE7F6EF)
+    val shortcutHistoryTint = Color(0xFF1E7E5B)
+    val shortcutBuildBg = Color(0xFFE7F1FD)
+    val shortcutBuildTint = Color(0xFF1E5799)
+
+    // 搜索设置四色序列（红、绿、金、蓝）
     val filterChipColors = listOf(
-        Color(0xFFD94A38), // 红（全部 / 题干）
-        Color(0xFF207A57), // 绿（答案）
-        Color(0xFFC07A12), // 金（考点还原）
-        Color(0xFF2563B0), // 蓝（标准解析）
+        Color(0xFFD94A38), // 红
+        Color(0xFF1E7E5B), // 绿
+        Color(0xFFC07A12), // 金
+        Color(0xFF2563B0), // 蓝
+    )
+
+    // 题型分组彩色圆点序列
+    val typeDotColors = listOf(
+        Color(0xFFE85D52),
+        Color(0xFF1E7E5B),
+        Color(0xFFD48917),
+        Color(0xFF2563B0),
+        Color(0xFF7B61D9),
+        Color(0xFF0E8A9B),
+    )
+}
+
+internal fun Modifier.qbDashedBorder(
+    color: Color,
+    strokeWidth: Dp = 1.5.dp,
+    cornerRadius: Dp = 8.dp,
+    dashLength: Dp = 5.dp,
+    gapLength: Dp = 3.dp,
+): Modifier = drawBehind {
+    val stroke = Stroke(
+        width = strokeWidth.toPx(),
+        pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashLength.toPx(), gapLength.toPx()), 0f),
+    )
+    drawRoundRect(
+        color = color,
+        cornerRadius = CornerRadius(cornerRadius.toPx(), cornerRadius.toPx()),
+        style = stroke,
     )
 }
 
@@ -135,37 +231,53 @@ internal fun QbTopBar(
             }
             KiyoriTopBarActions(content = actions)
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f))
     }
 }
 
+/** 复刻 medical-web-server 两段式柔和解析卡：顶部柔色标题栏 + 细分割线 + 清晰正文区。 */
 @Composable
 internal fun QbSolutionSectionCard(
     title: String,
-    backgroundColor: Color,
+    headerColor: Color,
+    bodyColor: Color,
     borderColor: Color,
     titleColor: Color,
-    bodyColor: Color,
     modifier: Modifier = Modifier,
+    trailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
-        color = backgroundColor,
+        color = bodyColor,
         border = BorderStroke(1.dp, borderColor),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = titleColor,
-            )
-            content()
+        Column(Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(headerColor)
+                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.labelLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = titleColor,
+                )
+                trailing?.invoke()
+            }
+            HorizontalDivider(thickness = 0.75.dp, color = borderColor.copy(alpha = 0.75f))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+            ) {
+                content()
+            }
         }
     }
 }
@@ -176,7 +288,20 @@ internal fun QbMarkdownOrHighlightedText(
     textColor: Color,
     highlightTerms: List<String> = emptyList(),
     useMarkdown: Boolean = false,
+    fontMultiplier: Float = 1.0f,
+    bold: Boolean = false,
 ) {
+    val baseStyle = MaterialTheme.typography.bodyMedium
+    val scaledStyle = remember(baseStyle, fontMultiplier, bold) {
+        val baseSize = if (baseStyle.fontSize.value > 0f) baseStyle.fontSize.value else 15f
+        val baseLine = if (baseStyle.lineHeight.value > 0f) baseStyle.lineHeight.value else 23f
+        baseStyle.copy(
+            fontSize = (baseSize * fontMultiplier).sp,
+            lineHeight = (baseLine * fontMultiplier * 1.08f).sp,
+            fontWeight = if (bold) FontWeight.SemiBold else baseStyle.fontWeight,
+        )
+    }
+
     if (useMarkdown && highlightTerms.isEmpty() && (text.contains("$") || text.contains("```") || text.contains("**") || text.contains("|"))) {
         MarkdownTextComposable(
             text = text,
@@ -186,13 +311,13 @@ internal fun QbMarkdownOrHighlightedText(
     } else if (highlightTerms.isNotEmpty()) {
         Text(
             text = remember(text, highlightTerms) { buildHighlightedText(text, highlightTerms) },
-            style = MaterialTheme.typography.bodyMedium,
+            style = scaledStyle,
             color = textColor,
         )
     } else {
         Text(
             text = text,
-            style = MaterialTheme.typography.bodyMedium,
+            style = scaledStyle,
             color = textColor,
         )
     }
@@ -229,7 +354,7 @@ internal fun buildHighlightedText(source: String, terms: List<String>): Annotate
                 SpanStyle(
                     color = QbSemanticPalette.highlightCoral,
                     fontWeight = FontWeight.Bold,
-                    background = QbSemanticPalette.highlightCoral.copy(alpha = 0.12f),
+                    background = QbSemanticPalette.highlightCoral.copy(alpha = 0.10f),
                 ),
                 start,
                 i,
@@ -238,6 +363,7 @@ internal fun buildHighlightedText(source: String, terms: List<String>): Annotate
     }
 }
 
+/** 复刻 search-desktop.png 的统一带左侧方形勾选框圆角筛选标签：未选中为干净白色中性底，选中按位置呈现红/绿/金/蓝四色系。 */
 @Composable
 internal fun QbFilterChipBox(
     label: String,
@@ -246,19 +372,21 @@ internal fun QbFilterChipBox(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val unselectedBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color.White
     val bg = when {
-        !enabled -> MaterialTheme.colorScheme.surfaceContainerLow
-        selected -> accentColor.copy(alpha = 0.14f)
-        else -> MaterialTheme.colorScheme.surface
+        !enabled -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.6f)
+        selected -> accentColor.copy(alpha = if (isDark) 0.22f else 0.11f)
+        else -> unselectedBg
     }
     val border = when {
         !enabled -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
-        selected -> accentColor
-        else -> MaterialTheme.colorScheme.outlineVariant
+        selected -> accentColor.copy(alpha = 0.72f)
+        else -> MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
     }
     val textColor = when {
         !enabled -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
-        selected -> accentColor
+        selected -> if (isDark) accentColor.copy(alpha = 0.95f) else accentColor
         else -> MaterialTheme.colorScheme.onSurface
     }
     Surface(
@@ -266,40 +394,32 @@ internal fun QbFilterChipBox(
         enabled = enabled,
         shape = KiyoriUiShapes.control,
         color = bg,
-        border = BorderStroke(if (selected) 1.5.dp else 1.dp, border),
+        border = BorderStroke(if (selected) 1.25.dp else 0.75.dp, border),
     ) {
         Row(
-            modifier = Modifier.heightIn(min = 36.dp).padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(16.dp)
-                    .clip(KiyoriUiShapes.extraSmall)
-                    .background(if (selected && enabled) accentColor else Color.Transparent)
-                    .let { m ->
-                        if (!selected || !enabled) {
-                            m.background(Color.Transparent)
-                        } else m
-                    },
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.size(16.dp),
+                shape = KiyoriUiShapes.extraSmall,
+                color = if (selected && enabled) accentColor else Color.Transparent,
+                border = BorderStroke(
+                    width = 1.2.dp,
+                    color = if (selected && enabled) accentColor else MaterialTheme.colorScheme.outlineVariant,
+                ),
             ) {
-                Surface(
-                    modifier = Modifier.size(16.dp),
-                    shape = KiyoriUiShapes.extraSmall,
-                    color = if (selected && enabled) accentColor else Color.Transparent,
-                    border = BorderStroke(1.2.dp, if (selected && enabled) accentColor else MaterialTheme.colorScheme.outline),
-                ) {
-                    if (selected && enabled) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = Icons.Outlined.Check,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(12.dp),
-                            )
-                        }
+                if (selected && enabled) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.Check,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(11.dp),
+                        )
                     }
                 }
             }
@@ -315,6 +435,55 @@ internal fun QbFilterChipBox(
     }
 }
 
+/** 后台全文检索索引轻量非阻塞进度条（展示在搜题页与管理页）。 */
+@Composable
+internal fun QbSearchIndexProgressBanner(
+    status: SearchIndexStatus,
+    onResume: () -> Unit,
+    onPause: () -> Unit,
+) {
+    if (status.engine != "fts4_building" && status.engine != "fts4_pending") return
+    Surface(
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = if (status.building) {
+                        "后台优化全文索引：${status.indexedCount} / ${status.totalQuestions}"
+                    } else {
+                        "全文索引待续建：${status.indexedCount} / ${status.totalQuestions}（当前搜题仍可正常使用）"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.weight(1f),
+                )
+                TextButton(
+                    onClick = if (status.building) onPause else onResume,
+                    modifier = Modifier.height(30.dp),
+                ) {
+                    Text(if (status.building) "暂停" else "继续", style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            LinearProgressIndicator(
+                progress = { status.progressFraction },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(KiyoriUiShapes.pill),
+            )
+        }
+    }
+}
+
+/** 题目配图预览 + 双指缩放/拖拽/双击复位大图查看器。 */
 @Composable
 internal fun QbQuestionImagesRow(
     imageIds: List<String>,
@@ -336,16 +505,20 @@ internal fun QbQuestionImagesRow(
                 Surface(
                     shape = KiyoriUiShapes.control,
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { zoomedBitmap = img },
                 ) {
                     Image(
                         bitmap = img,
-                        contentDescription = "题目配图",
+                        contentDescription = "题目配图（点击放大查看）",
                         contentScale = ContentScale.FillWidth,
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 260.dp).padding(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 260.dp)
+                            .clip(KiyoriUiShapes.control)
+                            .padding(6.dp),
                     )
                 }
             }
@@ -353,16 +526,81 @@ internal fun QbQuestionImagesRow(
     }
 
     zoomedBitmap?.let { bmp ->
+        var scale by remember(bmp) { mutableFloatStateOf(1f) }
+        var offset by remember(bmp) { mutableStateOf(Offset.Zero) }
         KiyoriAlertDialog(
             onDismissRequest = { zoomedBitmap = null },
-            title = { Text("题目原图预览") },
+            title = {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("题目原图预览", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "${(scale * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
             text = {
-                Image(
-                    bitmap = bmp,
-                    contentDescription = "题目原图",
-                    contentScale = ContentScale.Fit,
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(360.dp)
+                            .clip(KiyoriUiShapes.control)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .pointerInput(bmp) {
+                                detectTapGestures(
+                                    onDoubleTap = {
+                                        if (scale > 1.05f) {
+                                            scale = 1f
+                                            offset = Offset.Zero
+                                        } else {
+                                            scale = 2.5f
+                                        }
+                                    },
+                                )
+                            }
+                            .pointerInput(bmp) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    val nextScale = (scale * zoom).coerceIn(1f, 5f)
+                                    scale = nextScale
+                                    offset = if (nextScale <= 1.01f) Offset.Zero else offset + pan
+                                }
+                            },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Image(
+                            bitmap = bmp,
+                            contentDescription = "可缩放题目原图",
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .graphicsLayer {
+                                    scaleX = scale
+                                    scaleY = scale
+                                    translationX = offset.x
+                                    translationY = offset.y
+                                },
+                        )
+                    }
+                    Text(
+                        "支持双指缩放、拖拽平移，双击快速放大或复原",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            dismissButton = {
+                if (scale > 1.05f) {
+                    KiyoriDialogDismissButton("复原", onClick = {
+                        scale = 1f
+                        offset = Offset.Zero
+                    })
+                }
             },
             confirmButton = {
                 KiyoriDialogConfirmButton("关闭", onClick = { zoomedBitmap = null })
@@ -371,43 +609,55 @@ internal fun QbQuestionImagesRow(
     }
 }
 
+/** 复刻 practice-mobile.png 的选项卡片：宽大圆角 + 左侧圆形 A-J 徽标 + 右侧绿勾/红叉圆徽标 + 中性未提交草稿高亮。 */
 @Composable
 internal fun QbOptionRow(
     label: String,
     text: String,
     state: QbOptionVisualState,
     highlightTerms: List<String> = emptyList(),
+    fontMultiplier: Float = 1.0f,
     enabled: Boolean = true,
     onClick: () -> Unit = {},
 ) {
-    val (bg, border, badgeBg, badgeText, bodyColor) = when (state) {
-        QbOptionVisualState.CORRECT -> Quintuple(
-            QbSemanticPalette.correctGreenBg,
-            QbSemanticPalette.correctGreen,
-            QbSemanticPalette.correctGreen,
-            Color.White,
-            QbSemanticPalette.answerText,
+    val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val neutralBg = if (isDark) MaterialTheme.colorScheme.surface else Color.White
+    val draftBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF1F2F5)
+    val draftBorder = if (isDark) MaterialTheme.colorScheme.outline else Color(0xFFB5BBC6)
+    val draftBadgeBg = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF6B7280)
+
+    val (bg, border, badgeBg, badgeBorder, badgeText, bodyColor) = when (state) {
+        QbOptionVisualState.CORRECT -> OptionColors(
+            bg = QbSemanticPalette.correctGreenBg,
+            border = QbSemanticPalette.correctGreenBorder,
+            badgeBg = QbSemanticPalette.correctGreen,
+            badgeBorder = QbSemanticPalette.correctGreen,
+            badgeText = Color.White,
+            bodyColor = QbSemanticPalette.answerText,
         )
-        QbOptionVisualState.WRONG -> Quintuple(
-            QbSemanticPalette.wrongRedBg,
-            QbSemanticPalette.wrongRed,
-            QbSemanticPalette.wrongRed,
-            Color.White,
-            Color(0xFF4A1313),
+        QbOptionVisualState.WRONG -> OptionColors(
+            bg = QbSemanticPalette.wrongRedBg,
+            border = QbSemanticPalette.wrongRedBorder,
+            badgeBg = QbSemanticPalette.wrongRed,
+            badgeBorder = QbSemanticPalette.wrongRed,
+            badgeText = Color.White,
+            bodyColor = Color(0xFF4A1313),
         )
-        QbOptionVisualState.SELECTED -> Quintuple(
-            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.onPrimary,
-            MaterialTheme.colorScheme.onSurface,
+        QbOptionVisualState.SELECTED -> OptionColors(
+            bg = draftBg,
+            border = draftBorder,
+            badgeBg = draftBadgeBg,
+            badgeBorder = draftBadgeBg,
+            badgeText = Color.White,
+            bodyColor = MaterialTheme.colorScheme.onSurface,
         )
-        QbOptionVisualState.NEUTRAL -> Quintuple(
-            MaterialTheme.colorScheme.surface,
-            MaterialTheme.colorScheme.outlineVariant,
-            MaterialTheme.colorScheme.surfaceContainerHigh,
-            MaterialTheme.colorScheme.onSurface,
-            MaterialTheme.colorScheme.onSurface,
+        QbOptionVisualState.NEUTRAL -> OptionColors(
+            bg = neutralBg,
+            border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.8f),
+            badgeBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFFAFAFC),
+            badgeBorder = MaterialTheme.colorScheme.outlineVariant,
+            badgeText = MaterialTheme.colorScheme.onSurface,
+            bodyColor = MaterialTheme.colorScheme.onSurface,
         )
     }
 
@@ -416,45 +666,50 @@ internal fun QbOptionRow(
         enabled = enabled,
         shape = KiyoriUiShapes.control,
         color = bg,
-        border = BorderStroke(if (state == QbOptionVisualState.NEUTRAL) 1.dp else 1.5.dp, border),
+        border = BorderStroke(if (state == QbOptionVisualState.NEUTRAL) 0.9.dp else 1.25.dp, border),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .heightIn(min = 50.dp)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .heightIn(min = 54.dp)
+                .padding(horizontal = 13.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Box(
-                modifier = Modifier.size(28.dp).clip(CircleShape).background(badgeBg),
-                contentAlignment = Alignment.Center,
+            Surface(
+                modifier = Modifier.size(28.dp),
+                shape = CircleShape,
+                color = badgeBg,
+                border = BorderStroke(1.dp, badgeBorder),
             ) {
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = badgeText,
-                )
+                Box(contentAlignment = Alignment.Center) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = badgeText,
+                    )
+                }
             }
             Box(Modifier.weight(1f)) {
                 QbMarkdownOrHighlightedText(
                     text = text,
                     textColor = bodyColor,
                     highlightTerms = highlightTerms,
+                    fontMultiplier = fontMultiplier,
                 )
             }
             if (state == QbOptionVisualState.CORRECT) {
                 Box(
-                    modifier = Modifier.size(22.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
+                    modifier = Modifier.size(24.dp).clip(CircleShape).background(QbSemanticPalette.correctGreen),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(14.dp))
                 }
             } else if (state == QbOptionVisualState.WRONG) {
                 Box(
-                    modifier = Modifier.size(22.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
+                    modifier = Modifier.size(24.dp).clip(CircleShape).background(QbSemanticPalette.wrongRed),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(14.dp))
@@ -464,9 +719,347 @@ internal fun QbOptionRow(
     }
 }
 
+private data class OptionColors(
+    val bg: Color,
+    val border: Color,
+    val badgeBg: Color,
+    val badgeBorder: Color,
+    val badgeText: Color,
+    val bodyColor: Color,
+)
+
 internal enum class QbOptionVisualState { NEUTRAL, SELECTED, CORRECT, WRONG }
 
-private data class Quintuple<A, B, C, D, E>(val first: A, val second: B, val third: C, val fourth: D, val fifth: E)
+/** 单题全生命周期编辑弹窗（支持修改题型、共用题干、题干、A–J 选项、答案、考点、解析、附本地图片与删除）。 */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun QbQuestionEditorDialog(
+    question: QuestionItem?,
+    collectionIdForNew: String? = null,
+    workspace: QuestionBankWorkspace,
+    onDismiss: () -> Unit,
+    onDeleted: (() -> Unit)? = null,
+) {
+    val isEdit = question != null
+    var rawType by remember(question?.occurrenceId) {
+        mutableStateOf(question?.rawType?.ifBlank { question.typeLabel } ?: "单选题")
+    }
+    var sharedCaseStem by remember(question?.occurrenceId) {
+        mutableStateOf(question?.groups?.firstOrNull()?.sharedStem.orEmpty())
+    }
+    var stem by remember(question?.occurrenceId) {
+        mutableStateOf(question?.groups?.firstOrNull()?.subStem?.takeIf { it.isNotBlank() } ?: question?.stem.orEmpty())
+    }
+    val optionTexts = remember(question?.occurrenceId) {
+        mutableStateListOf<String>().apply {
+            val existing = question?.options?.map { it.text }.orEmpty()
+            if (existing.isNotEmpty()) addAll(existing) else addAll(listOf("", "", "", ""))
+        }
+    }
+    var answer by remember(question?.occurrenceId) { mutableStateOf(question?.answer.orEmpty()) }
+    var point by remember(question?.occurrenceId) { mutableStateOf(question?.point.orEmpty()) }
+    var explanation by remember(question?.occurrenceId) { mutableStateOf(question?.explanation.orEmpty()) }
+    var sourceCode by remember(question?.occurrenceId) { mutableStateOf(question?.sourceCode.orEmpty()) }
+    val imageIds = remember(question?.occurrenceId) {
+        mutableStateListOf<String>().apply { question?.imageIds?.let(::addAll) }
+    }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) {
+            workspace.storeImageFromUri(uri) { newId ->
+                if (newId !in imageIds) imageIds.add(newId)
+            }
+        }
+    }
+
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(if (isEdit) "编辑题目" else "向题集追加新题")
+                if (isEdit) {
+                    IconButton(onClick = { showDeleteConfirm = true }) {
+                        Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除此题", tint = MaterialTheme.colorScheme.error)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 460.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Text("题型", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf("单选题", "多选题", "判断题", "填空题", "简答题", "A1型题", "A2型题", "A3/A4型题", "B型题", "X型题").forEach { t ->
+                        val active = rawType == t
+                        Surface(
+                            onClick = { rawType = t },
+                            shape = KiyoriUiShapes.small,
+                            color = if (active) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(1.dp, if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant),
+                        ) {
+                            Text(t, modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+                if (rawType.contains("A3") || rawType.contains("A4") || sharedCaseStem.isNotBlank()) {
+                    KiyoriOutlinedTextField(
+                        value = sharedCaseStem,
+                        onValueChange = { sharedCaseStem = it },
+                        label = { Text("共用病例题干（可选）") },
+                        minLines = 2,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+                KiyoriOutlinedTextField(
+                    value = stem,
+                    onValueChange = { stem = it },
+                    label = { Text("题干 *") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                KiyoriOutlinedTextField(
+                    value = sourceCode,
+                    onValueChange = { sourceCode = it },
+                    label = { Text("原题编号（可选，如 2026A1）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (rawType !in setOf("填空题", "简答题", "判断题")) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("选项 (A–J)", style = MaterialTheme.typography.labelMedium)
+                        Row {
+                            if (optionTexts.size < 10) TextButton(onClick = { optionTexts.add("") }) { Text("+ 选项") }
+                            if (optionTexts.size > 2) TextButton(onClick = { optionTexts.removeAt(optionTexts.lastIndex) }) { Text("- 删末项") }
+                        }
+                    }
+                    optionTexts.forEachIndexed { idx, value ->
+                        val label = ('A'.code + idx).toChar().toString()
+                        KiyoriOutlinedTextField(
+                            value = value,
+                            onValueChange = { optionTexts[idx] = it },
+                            label = { Text("选项 $label") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                }
+                KiyoriOutlinedTextField(
+                    value = answer,
+                    onValueChange = { answer = it },
+                    label = { Text("标准答案") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                KiyoriOutlinedTextField(
+                    value = point,
+                    onValueChange = { point = it },
+                    label = { Text("考点还原（可选）") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                KiyoriOutlinedTextField(
+                    value = explanation,
+                    onValueChange = { explanation = it },
+                    label = { Text("标准解析（可选，支持 Markdown/LaTeX）") },
+                    minLines = 2,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("题图附件 (${imageIds.size})", style = MaterialTheme.typography.labelMedium)
+                    OutlinedButton(onClick = { pickImage.launch("image/*") }, shape = KiyoriUiShapes.control) {
+                        Icon(Icons.Outlined.AddPhotoAlternate, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("添加图片")
+                    }
+                }
+                if (imageIds.isNotEmpty()) {
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        imageIds.forEachIndexed { idx, imgId ->
+                            Surface(
+                                shape = KiyoriUiShapes.small,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text("图${idx + 1} (${imgId.take(6)})", style = MaterialTheme.typography.labelSmall)
+                                    Icon(
+                                        Icons.Outlined.Close,
+                                        contentDescription = "移除图片",
+                                        modifier = Modifier.size(14.dp).clickable { imageIds.removeAt(idx) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = { KiyoriDialogDismissButton("取消", onClick = onDismiss) },
+        confirmButton = {
+            KiyoriDialogConfirmButton(
+                text = if (isEdit) "保存修改" else "添加题目",
+                enabled = stem.isNotBlank(),
+                onClick = {
+                    val finalStem = if (sharedCaseStem.isNotBlank()) {
+                        "共用题干: ${sharedCaseStem.trim()} 问题: ${stem.trim()}"
+                    } else stem.trim()
+                    val opts = if (rawType in setOf("填空题", "简答题", "判断题")) emptyList()
+                    else optionTexts.map { it.trim() }.filter { it.isNotEmpty() }
+                    if (question != null) {
+                        workspace.updateSingleQuestion(
+                            occurrenceId = question.occurrenceId,
+                            rawType = rawType,
+                            stem = finalStem,
+                            options = opts,
+                            answer = answer.trim(),
+                            point = point.trim(),
+                            explanation = explanation.trim(),
+                            sourceCode = sourceCode.trim(),
+                            imageIds = imageIds.toList(),
+                            onDone = onDismiss,
+                        )
+                    } else if (!collectionIdForNew.isNullOrBlank()) {
+                        workspace.addManualQuestionToCollection(
+                            collectionId = collectionIdForNew,
+                            question = com.kiyori.feature.toolbox.screens.questionbank.RawQuestionInput(
+                                rawType = rawType,
+                                stem = finalStem,
+                                options = opts,
+                                answer = answer.trim(),
+                                point = point.trim(),
+                                explanation = explanation.trim(),
+                                sourceCode = sourceCode.trim(),
+                                imageIds = imageIds.toList(),
+                            ),
+                        )
+                        onDismiss()
+                    }
+                },
+            )
+        },
+    )
+
+    if (showDeleteConfirm && question != null) {
+        KiyoriConfirmDialog(
+            title = "删除这道题目？",
+            message = "将从当前题集中移除此原题记录。如其他题集未引用同一规范题，也会同步从全文索引清除。",
+            confirmText = "确认删除",
+            destructive = true,
+            onConfirm = {
+                showDeleteConfirm = false
+                workspace.deleteSingleQuestion(question.occurrenceId) {
+                    onDismiss()
+                    onDeleted?.invoke()
+                }
+            },
+            onDismiss = { showDeleteConfirm = false },
+        )
+    }
+}
+
+/** 多来源内容版本与答案冲突对比查看器。 */
+@Composable
+internal fun QbQuestionVersionsDialog(
+    detail: QuestionConflictDetail,
+    onDismiss: () -> Unit,
+) {
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Icon(
+                    imageVector = if (detail.hasAnswerConflict) Icons.Outlined.WarningAmber else Icons.AutoMirrored.Outlined.CompareArrows,
+                    contentDescription = null,
+                    tint = if (detail.hasAnswerConflict) QbSemanticPalette.warmGold else MaterialTheme.colorScheme.primary,
+                )
+                Text("多来源版本差异 (${detail.versions.size})")
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (detail.hasAnswerConflict) {
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = QbSemanticPalette.pointBg,
+                        border = BorderStroke(1.dp, QbSemanticPalette.pointBorder),
+                    ) {
+                        Text(
+                            text = "检测到不同来源文件存在答案或解析差异（冲突记录 ${detail.conflictCount} 条），题库忠实保留全部来源版本供对照甄别。",
+                            modifier = Modifier.padding(10.dp),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = QbSemanticPalette.pointText,
+                        )
+                    }
+                }
+                detail.versions.forEachIndexed { idx, v ->
+                    Surface(
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            if (v.isCanonical) 1.25.dp else 0.75.dp,
+                            if (v.isCanonical) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+                        ),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    text = "版本 ${idx + 1}${if (v.isCanonical) " · 规范首选" else ""}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (v.isCanonical) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Surface(
+                                    shape = KiyoriUiShapes.extraSmall,
+                                    color = QbSemanticPalette.answerBg,
+                                ) {
+                                    Text(
+                                        text = "答案：${v.answer.ifBlank { "无" }}",
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = QbSemanticPalette.answerTitle,
+                                    )
+                                }
+                            }
+                            if (v.sources.isNotEmpty()) {
+                                Text(
+                                    text = "来源：" + v.sources.take(3).joinToString("；") { "${it.displayPath} 第${it.collectionPosition}题" },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            if (v.point.isNotBlank()) {
+                                Text("考点：${v.point}", style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (v.explanation.isNotBlank()) {
+                                Text("解析：${v.explanation}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { KiyoriDialogConfirmButton("关闭", onClick = onDismiss) },
+    )
+}
 
 internal fun formatElapsedMmSs(ms: Long): String {
     val totalSec = (ms / 1000L).coerceAtLeast(0L)
