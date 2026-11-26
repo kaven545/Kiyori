@@ -24,13 +24,14 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -64,12 +65,15 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -114,64 +118,103 @@ internal fun QuestionBankPracticeScreen(
     state: QuestionBankUiState,
     session: PracticeSessionState,
     workspace: QuestionBankWorkspace,
+    onRegisterBackHandler: (() -> Boolean) -> () -> Unit,
     onClose: () -> Unit,
 ) {
+    val latestOnClose by rememberUpdatedState(onClose)
+
     if (state.showReviewScreen && session.status == "complete") {
+        // 整卷复盘页：顶栏返回与系统返回行为完全一致，直接退出本次练习回到来源页
+        DisposableEffect(session.sessionId) {
+            val unregister = onRegisterBackHandler {
+                latestOnClose()
+                true
+            }
+            onDispose { unregister() }
+        }
         PracticeReviewScreen(
             session = session,
             onJumpToQuestion = { pos ->
                 workspace.updateActiveSessionCursor(pos, session.durationMs)
                 workspace.setShowReviewScreen(false)
             },
-            onBack = onClose,
+            onBack = { latestOnClose() },
         )
         return
     }
 
-    val scope = rememberCoroutineScope()
-    val initialPage = (session.lastPosition - 1).coerceIn(0, (session.items.size - 1).coerceAtLeast(0))
-    val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { session.items.size })
-    var elapsedMs by remember(session.sessionId) { mutableLongStateOf(session.durationMs) }
-    var showSheetJump by remember { mutableStateOf(false) }
-    var showAiSheetFor by remember { mutableStateOf<QuestionItem?>(null) }
-    var showFinishConfirm by remember { mutableStateOf(false) }
-    var showComfortDialog by remember { mutableStateOf(false) }
-    var editingQuestion by remember { mutableStateOf<QuestionItem?>(null) }
-
-    LaunchedEffect(session.sessionId, session.status) {
-        if (session.status != "active") return@LaunchedEffect
-        while (true) {
-            delay(1000L)
-            elapsedMs += 1000L
+    key(session.sessionId) {
+        val scope = rememberCoroutineScope()
+        val initialPage = remember(session.sessionId, session.lastPosition, session.items.size) {
+            val byPos = session.items.indexOfFirst { it.position == session.lastPosition }
+            if (byPos >= 0) byPos
+            else (session.lastPosition - 1).coerceIn(0, (session.items.size - 1).coerceAtLeast(0))
         }
-    }
+        val pagerState = rememberPagerState(initialPage = initialPage, pageCount = { session.items.size })
+        var elapsedMs by remember(session.sessionId) { mutableLongStateOf(session.durationMs) }
+        var showSheetJump by remember { mutableStateOf(false) }
+        var showAiSheetFor by remember { mutableStateOf<QuestionItem?>(null) }
+        var showFinishConfirm by remember { mutableStateOf(false) }
+        var showComfortDialog by remember { mutableStateOf(false) }
+        var editingQuestion by remember { mutableStateOf<QuestionItem?>(null) }
 
-    LaunchedEffect(pagerState.currentPage, session.sessionId) {
-        val pos = pagerState.currentPage + 1
-        delay(250L)
-        workspace.updateActiveSessionCursor(pos, elapsedMs)
-    }
+        fun currentPosition(): Int =
+            session.items.getOrNull(pagerState.currentPage)?.position ?: (pagerState.currentPage + 1)
 
-    val currentItem = session.items.getOrNull(pagerState.currentPage)
-    val comfort = state.comfortSettings
+        fun handlePracticeBack() {
+            if (session.status == "complete") {
+                // 已交卷状态下从单题复盘返回，统一回到整卷成绩单
+                workspace.setShowReviewScreen(true)
+            } else {
+                workspace.updateActiveSessionCursor(currentPosition(), elapsedMs)
+                latestOnClose()
+            }
+        }
 
-    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // 固定列刷题顶栏（完全对照 practice-mobile.png：返回 | 标题+胶囊模式+进度 | 计时胶囊 | 交卷按钮 | 舒适度设置；滑动切题绝不抖动）
-        Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
-            KiyoriStatusBarSurface()
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 56.dp)
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                KiyoriTopBarIconButton(onClick = {
-                    workspace.updateActiveSessionCursor(pagerState.currentPage + 1, elapsedMs)
-                    onClose()
-                }) {
-                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+        DisposableEffect(session.sessionId, session.status) {
+            val unregister = onRegisterBackHandler {
+                handlePracticeBack()
+                true
+            }
+            onDispose {
+                unregister()
+                if (session.status == "active") {
+                    workspace.updateActiveSessionCursor(currentPosition(), elapsedMs)
                 }
+            }
+        }
+
+        LaunchedEffect(session.sessionId, session.status) {
+            if (session.status != "active") return@LaunchedEffect
+            while (true) {
+                delay(1000L)
+                elapsedMs += 1000L
+            }
+        }
+
+        LaunchedEffect(pagerState.currentPage, session.sessionId) {
+            val pos = currentPosition()
+            delay(250L)
+            workspace.updateActiveSessionCursor(pos, elapsedMs)
+        }
+
+        val currentItem = session.items.getOrNull(pagerState.currentPage)
+        val comfort = state.comfortSettings
+
+        Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+            // 固定列刷题顶栏（完全对照 practice-mobile.png：返回 | 标题+胶囊模式+进度 | 计时胶囊 | 交卷按钮 | 舒适度设置；滑动切题绝不抖动）
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+                KiyoriStatusBarSurface()
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 56.dp)
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    KiyoriTopBarIconButton(onClick = { handlePracticeBack() }) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "返回")
+                    }
                 Column(Modifier.weight(1f).padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         text = session.title,
@@ -272,7 +315,7 @@ internal fun QuestionBankPracticeScreen(
             userScrollEnabled = comfort.swipeEnabled,
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) { pageIndex ->
-            val item = session.items[pageIndex]
+            val item = session.items.getOrNull(pageIndex) ?: return@HorizontalPager
             val draft = state.sessionDrafts[item.position].orEmpty()
             PracticeQuestionPage(
                 session = session,
@@ -409,10 +452,15 @@ internal fun QuestionBankPracticeScreen(
 
     // 交卷确认弹窗
     if (showFinishConfirm) {
+        val itemsByPos = remember(session.items) { session.items.associateBy { it.position } }
         val draftCount = state.sessionDrafts.count { (pos, v) ->
-            v.isNotBlank() && session.items.getOrNull(pos - 1)?.answeredAt == null
+            val slot = itemsByPos[pos]
+            v.isNotBlank() && slot != null && (slot.answeredAt == null || session.mode == PracticeMode.TEST)
         }
-        val unansweredCount = (session.totalQuestions - session.answeredCount - draftCount).coerceAtLeast(0)
+        val newlyAnsweredDrafts = state.sessionDrafts.count { (pos, v) ->
+            v.isNotBlank() && itemsByPos[pos]?.answeredAt == null
+        }
+        val unansweredCount = (session.totalQuestions - session.answeredCount - newlyAnsweredDrafts).coerceAtLeast(0)
         val msg = when (session.mode) {
             PracticeMode.MEMORIZE -> "确认完成本次背题记录？"
             else -> buildString {
@@ -432,6 +480,7 @@ internal fun QuestionBankPracticeScreen(
             },
             onDismiss = { showFinishConfirm = false },
         )
+    }
     }
 }
 
@@ -463,7 +512,8 @@ private fun PracticeQuestionPage(
     val isObjectiveOptions = effectiveOptions.isNotEmpty()
     val canEditAnswer = isActive && !isMemorize && (item.answeredAt == null || isTestActive)
 
-    val currentEffectiveAnswer = item.submittedAnswer ?: draftAnswer
+    // 本地暂存草稿优先于已提交答案，确保测试模式下修改已保存多选/填空题实时高亮生效
+    val currentEffectiveAnswer = if (draftAnswer.isNotEmpty()) draftAnswer else item.submittedAnswer.orEmpty()
     val selectedLetters = remember(currentEffectiveAnswer) {
         currentEffectiveAnswer.uppercase().filter { it in 'A'..'J' }.toSet()
     }
@@ -629,8 +679,8 @@ private fun PracticeQuestionPage(
                 modifier = Modifier.padding(top = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
-                effectiveOptions.forEach { opt ->
-                    val letter = opt.label.first().uppercaseChar()
+                effectiveOptions.forEachIndexed { optIdx, opt ->
+                    val letter = opt.label.firstOrNull()?.uppercaseChar() ?: ('A'.code + optIdx).toChar()
                     val isSelected = letter in selectedLetters
                     val isCorrectOption = letter in correctLetters
                     val visualState = when {
@@ -1075,6 +1125,24 @@ private fun PracticeJumpSheetContent(
             countText = "已答 ${session.answeredCount}/${session.totalQuestions}",
             onClose = onClose,
         )
+        // 题号状态图例条
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            JumpLegendDot(MaterialTheme.colorScheme.primary, "当前")
+            if (session.mode != PracticeMode.TEST || session.status == "complete") {
+                JumpLegendDot(QbSemanticPalette.correctGreen, "正确")
+                JumpLegendDot(QbSemanticPalette.wrongRed, "错误")
+            } else {
+                JumpLegendDot(MaterialTheme.colorScheme.primaryContainer, "已答")
+            }
+            JumpLegendDot(MaterialTheme.colorScheme.outlineVariant, "未答")
+        }
+        HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
         LazyVerticalGrid(
             state = gridState,
             columns = GridCells.Adaptive(minSize = 48.dp),
@@ -1083,8 +1151,7 @@ private fun PracticeJumpSheetContent(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
             modifier = Modifier.weight(1f).fillMaxWidth(),
         ) {
-            items(session.items, key = { it.position }) { slot ->
-                val idx = slot.position - 1
+            itemsIndexed(session.items, key = { _, it -> it.position }) { idx, slot ->
                 val isCurrent = idx == currentIndex
                 val hasDraft = !drafts[slot.position].isNullOrBlank() && slot.answeredAt == null
                 val (bg, border, fg) = when {
@@ -1438,38 +1505,71 @@ private fun PracticeReviewScreen(
                 }
             }
 
-            items(filtered, key = { it.position }) { item ->
-                val statusText = when {
-                    item.answeredAt == null -> "未作答"
-                    item.isCorrect == 1 -> "正确 (${item.submittedAnswer})"
-                    item.isCorrect == 0 -> "错误 (选 ${item.submittedAnswer} · 标答 ${item.question.answer})"
-                    else -> "已作答 (${item.submittedAnswer})"
-                }
-                val statusColor = when {
-                    item.isCorrect == 1 -> QbSemanticPalette.correctGreen
-                    item.isCorrect == 0 -> QbSemanticPalette.wrongRed
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
-                Surface(
-                    onClick = { onJumpToQuestion(item.position) },
-                    shape = KiyoriUiShapes.card,
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            if (filtered.isEmpty()) {
+                item(key = "review-empty") {
+                    Surface(
+                        shape = KiyoriUiShapes.card,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    ) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth().padding(28.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
                             Text(
-                                "第 ${item.question.collectionPosition.takeIf { it > 0 } ?: item.position} 题 · ${item.question.typeLabel}",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.SemiBold,
+                                text = when (filter) {
+                                    "wrong" -> "太棒了！本次练习没有错题"
+                                    "unanswered" -> "所有题目均已作答"
+                                    else -> "暂无题目记录"
+                                },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
-                            Text(statusText, style = MaterialTheme.typography.labelMedium, color = statusColor, fontWeight = FontWeight.Medium)
                         }
-                        Text(item.question.stem, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            } else {
+                items(filtered, key = { it.position }) { item ->
+                    val statusText = when {
+                        item.answeredAt == null -> "未作答"
+                        item.isCorrect == 1 -> "正确 (${item.submittedAnswer})"
+                        item.isCorrect == 0 -> "错误 (选 ${item.submittedAnswer} · 标答 ${item.question.answer})"
+                        else -> "已作答 (${item.submittedAnswer})"
+                    }
+                    val statusColor = when {
+                        item.isCorrect == 1 -> QbSemanticPalette.correctGreen
+                        item.isCorrect == 0 -> QbSemanticPalette.wrongRed
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    }
+                    Surface(
+                        onClick = { onJumpToQuestion(item.position) },
+                        shape = KiyoriUiShapes.card,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(
+                                    "第 ${item.question.collectionPosition.takeIf { it > 0 } ?: item.position} 题 · ${item.question.typeLabel}",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(statusText, style = MaterialTheme.typography.labelMedium, color = statusColor, fontWeight = FontWeight.Medium)
+                            }
+                            Text(item.question.stem, style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun JumpLegendDot(color: Color, label: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+        Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

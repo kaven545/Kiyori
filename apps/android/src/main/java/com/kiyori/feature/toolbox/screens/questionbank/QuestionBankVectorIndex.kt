@@ -1,12 +1,13 @@
 package com.kiyori.feature.toolbox.screens.questionbank
 
 import java.io.File
+import java.io.FileInputStream
 import java.io.FileOutputStream
 import java.io.IOException
+import java.io.RandomAccessFile
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.util.PriorityQueue
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
@@ -20,9 +21,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
@@ -39,14 +38,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * 高速语义向量索引引擎（兼容 OpenAI-compatible `/embeddings` 接口，默认推荐 `Qwen/Qwen3-Embedding-0.6B`）。
+ * 流式低内存语义向量索引引擎（兼容 OpenAI-compatible `/embeddings` 接口，默认推荐 `Qwen/Qwen3-Embedding-0.6B`）。
  *
- * 核心特性：
- * - 并发流水线构建（默认 4 路并发 × 64 题/批），支持 HTTP 429/5xx 指数退避重试与 400/413 自动二分拆批；
- * - 块级 `ByteBuffer` 二进制 float32 落盘与加载（完全向后兼容 `embeddings.bin` 文件格式），消除逐 float I/O 瓶颈；
- * - 按增量/时间窗口落盘检查点，暂停或取消时立即中止全部在途请求并原子保存已完成向量，不重复计费；
- * - 嵌入文本仅含“题型 + 题干 + 有序选项”（安全截断防超长 token 报错），绝不包含答案、考点或解析；
- * - 语义搜索具备 64 条查询向量 LRU 缓存、4 路循环展开点积与固定容量 Min-Heap Top-K 检索，支持加权 RRF 混合融合。
+ * 内存与稳定性设计：
+ * - 绝不把完整 `embeddings.bin` 读入 JVM 堆（旧版 `readBytes()` + `FloatArray` 对 7.5 万题 × 1024 维需 ~600MB 堆直接 OOM）；
+ * - 构建阶段采用「分窗按需拉取题干 + 并发网络请求 + 磁盘追加落盘（append-only）」流水线，
+ *   峰值堆占用稳定在 ~15 MB 内，与题库规模无关；检查点仅更新 8 字节文件头并原子替换 `manifest.json`（~5 ms，不重写数百 MB 矩阵）；
+ * - 语义检索采用 1 MB 块级 `FileChannel` 流式扫描 + 4 路展开点积 + 固定容量 Min-Heap Top-K，
+ *   仅在内存中缓存轻量的 ID 元数据与 64 条查询向量 LRU，完全兼容既有 `embeddings.bin` / `manifest.json` 格式。
  */
 class QuestionBankVectorIndex(private val rootDir: File) {
 
@@ -70,16 +69,20 @@ class QuestionBankVectorIndex(private val rootDir: File) {
 
     private val ioLock = Any()
 
+    // 仅缓存轻量清单元数据（10 万题 ID 约 4 MB），绝不常驻数百 MB 的浮点矩阵
     @Volatile
-    private var cachedIds: List<String>? = null
-    @Volatile
-    private var cachedMatrix: FloatArray? = null
-    @Volatile
-    private var cachedDims: Int = 0
-    @Volatile
-    private var cachedModel: String = ""
+    private var cachedManifest: LoadedManifest? = null
 
-    // 轻量 LRU 查询向量缓存：重复搜题或调整筛选条件时 0ms 本地响应、零网络耗时
+    private data class LoadedManifest(
+        val ids: List<String>,
+        val dims: Int,
+        val model: String,
+        val endpoint: String,
+        val fileLength: Long,
+        val lastModified: Long,
+    )
+
+    // 轻量 LRU 查询向量缓存：重复搜题或调整筛选条件时 0ms 复用查询向量
     private val queryCacheLock = Any()
     private val queryVectorCache = object : LinkedHashMap<String, FloatArray>(64, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, FloatArray>?): Boolean = size > 64
@@ -89,22 +92,23 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         if (!manifestFile.isFile || !matrixFile.isFile) {
             return VectorIndexStatus(ready = false, totalQuestions = totalQuestions)
         }
-        return runCatching {
-            val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
-            val count = manifest.optInt("count", 0)
-            val dims = manifest.optInt("dimensions", 0)
-            val model = manifest.optString("model")
-            val expectedBytes = 8L + count.toLong() * dims.toLong() * 4L
-            val valid = count > 0 && dims > 0 && matrixFile.length() == expectedBytes
-            VectorIndexStatus(
-                ready = valid,
-                indexedCount = if (valid) count else 0,
-                totalQuestions = totalQuestions,
-                model = model,
-                dimensions = dims,
-            )
-        }.getOrElse {
-            VectorIndexStatus(ready = false, totalQuestions = totalQuestions, lastError = it.message)
+        return synchronized(ioLock) {
+            runCatching {
+                val meta = readValidatedManifestLocked()
+                if (meta == null) {
+                    VectorIndexStatus(ready = false, totalQuestions = totalQuestions)
+                } else {
+                    VectorIndexStatus(
+                        ready = true,
+                        indexedCount = meta.ids.size,
+                        totalQuestions = totalQuestions,
+                        model = meta.model,
+                        dimensions = meta.dims,
+                    )
+                }
+            }.getOrElse {
+                VectorIndexStatus(ready = false, totalQuestions = totalQuestions, lastError = it.message)
+            }
         }
     }
 
@@ -117,12 +121,11 @@ class QuestionBankVectorIndex(private val rootDir: File) {
 
     fun deleteIndex() {
         synchronized(ioLock) {
-            cachedIds = null
-            cachedMatrix = null
-            cachedDims = 0
-            cachedModel = ""
+            cachedManifest = null
             runCatching { matrixFile.delete() }
             runCatching { manifestFile.delete() }
+            runCatching { File(vectorDir, "embeddings.bin.tmp").delete() }
+            runCatching { File(vectorDir, "manifest.json.tmp").delete() }
         }
         clearQueryCache()
     }
@@ -149,50 +152,6 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         dims to (System.currentTimeMillis() - start).coerceAtLeast(1L)
     }
 
-    private fun persistVectorsAtomic(
-        orderedIds: List<String>,
-        existingMap: Map<String, FloatArray>,
-        dims: Int,
-        model: String,
-        endpoint: String,
-    ) = synchronized(ioLock) {
-        val availableIds = orderedIds.filter { it in existingMap }
-        if (availableIds.isEmpty() || dims <= 0) return@synchronized
-        vectorDir.mkdirs()
-        val tmpMatrix = File(vectorDir, "embeddings.bin.tmp")
-        val rowByteSize = dims * 4
-        // 按行复用 ByteBuffer 块级大端写入，保持与历史 embeddings.bin 格式 100% 兼容且速度提升 20x
-        val rowBuf = ByteBuffer.allocate(rowByteSize).order(ByteOrder.BIG_ENDIAN)
-        val headerBuf = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
-            .putInt(availableIds.size)
-            .putInt(dims)
-        FileOutputStream(tmpMatrix).use { fos ->
-            fos.write(headerBuf.array())
-            for (qId in availableIds) {
-                val vec = existingMap.getValue(qId)
-                rowBuf.clear()
-                rowBuf.asFloatBuffer().put(vec)
-                fos.write(rowBuf.array())
-            }
-            fos.fd.sync()
-        }
-        val tmpManifest = File(vectorDir, "manifest.json.tmp")
-        val manifest = JSONObject()
-            .put("model", model)
-            .put("endpoint", endpoint)
-            .put("dimensions", dims)
-            .put("count", availableIds.size)
-            .put("question_ids", JSONArray(availableIds))
-        tmpManifest.writeText(manifest.toString(), Charsets.UTF_8)
-
-        if (matrixFile.exists()) matrixFile.delete()
-        if (manifestFile.exists()) manifestFile.delete()
-        check(tmpMatrix.renameTo(matrixFile)) { "原子写入向量矩阵失败" }
-        check(tmpManifest.renameTo(manifestFile)) { "原子写入向量清单失败" }
-        cachedIds = null
-        cachedMatrix = null
-    }
-
     suspend fun buildIndex(
         db: QuestionBankDatabase,
         baseUrl: String,
@@ -206,112 +165,204 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         require(endpoint.isNotBlank()) { "请先填写有效的嵌入模型基础网址" }
         require(model.isNotBlank()) { "请填写嵌入模型名称" }
 
-        val inputs = db.loadAllEmbeddingInputs()
-        require(inputs.isNotEmpty()) { "题库为空，请先导入或构建题目" }
+        val allIds = db.loadAllEmbeddingQuestionIds()
+        require(allIds.isNotEmpty()) { "题库为空，请先导入或构建题目" }
+        val allIdSet = HashSet<String>(allIds.size * 2).apply { addAll(allIds) }
 
         val effectiveBatchSize = batchSize.coerceIn(8, 256)
         val effectiveConcurrency = concurrency.coerceIn(1, 8)
+        val total = allIds.size
 
-        // Reuse existing vectors for unchanged question IDs when model matches
-        val existingMap = ConcurrentHashMap<String, FloatArray>(inputs.size)
-        if (manifestFile.isFile && matrixFile.isFile) {
-            runCatching {
-                val oldManifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
-                if (oldManifest.optString("model") == model) {
-                    ensureLoadedInMemory()
-                    val ids = cachedIds.orEmpty()
-                    val mat = cachedMatrix
-                    val d = cachedDims
-                    if (mat != null && d > 0 && ids.size * d == mat.size) {
-                        ids.forEachIndexed { idx, qId ->
-                            existingMap[qId] = mat.copyOfRange(idx * d, (idx + 1) * d)
+        // 1. 准备增量追加基线：不将任何历史向量载入内存，若存在已删题目则以 1 MB 缓冲区流式压缩一次
+        val baselineIds = ArrayList<String>(total)
+        var initialDims = 0
+        synchronized(ioLock) {
+            vectorDir.mkdirs()
+            val prev = readValidatedManifestLocked()
+            if (prev != null && prev.model == model && prev.dims > 0) {
+                val hasObsolete = prev.ids.any { it !in allIdSet }
+                if (!hasObsolete) {
+                    // 全部历史向量均有效：直接截断可能残留的未提交尾字节并原地续写
+                    val expectedBytes = 8L + prev.ids.size.toLong() * prev.dims.toLong() * 4L
+                    RandomAccessFile(matrixFile, "rw").use { raf ->
+                        if (raf.length() != expectedBytes) {
+                            raf.setLength(expectedBytes)
                         }
+                        writeMatrixHeader(raf, prev.ids.size, prev.dims)
+                        raf.fd.sync()
                     }
+                    baselineIds.addAll(prev.ids)
+                    initialDims = prev.dims
+                } else {
+                    // 流式压缩保留仍存在的历史向量（1 MB 固定缓冲，零大内存分配）
+                    val keptIds = compactMatrixStreamingLocked(prev, allIdSet, model, endpoint)
+                    baselineIds.addAll(keptIds)
+                    initialDims = if (keptIds.isNotEmpty()) prev.dims else 0
                 }
+            } else {
+                // 模型变更或索引无效：准备全新构建
+                cachedManifest = null
             }
         }
 
-        val orderedIds = inputs.map { it.first }
-        val pending = inputs.filter { !existingMap.containsKey(it.first) }
-            .map { (id, text) -> id to sanitizeEmbeddingText(text) }
-        val total = inputs.size
-        val reusedCount = total - pending.size
+        val existingIdSet = HashSet<String>(baselineIds.size * 2 + 16).apply { addAll(baselineIds) }
+        val pendingIds = allIds.filter { it !in existingIdSet }
+        val reusedCount = baselineIds.size
+
+        if (pendingIds.isEmpty() && initialDims > 0) {
+            onProgress(total, total, "全部 $total 条向量索引均已就绪，无需重复构建")
+            return@withContext loadStatus(total)
+        }
+
         val doneCounter = AtomicInteger(reusedCount)
         val newSinceCheckpoint = AtomicInteger(0)
         val lastCheckpointAt = AtomicLong(System.currentTimeMillis())
         val buildStartedAt = System.currentTimeMillis()
-        val detectedDims = AtomicInteger(existingMap.values.firstOrNull()?.size ?: 0)
-        val checkpointMutex = Mutex()
+        val detectedDims = AtomicInteger(initialDims)
+        val writtenIds = ArrayList<String>(baselineIds)
 
-        onProgress(reusedCount, total, "已复用 $reusedCount 条已有向量，准备以 ${effectiveConcurrency}x 并发构建 ${pending.size} 条…")
+        onProgress(reusedCount, total, "已复用 $reusedCount 条已有向量，准备以 ${effectiveConcurrency}x 并发流式构建 ${pendingIds.size} 条…")
 
-        val chunks = pending.chunked(effectiveBatchSize)
+        // 打开追加通道；首次写新文件时先写 8 字节占位头，已复用时直接定位到有效矩阵末尾
+        var raf: RandomAccessFile? = null
+        var reusableRowBuf: ByteBuffer? = null
+        val writeLock = Any()
+
+        fun ensureOpenForAppend(dims: Int): RandomAccessFile {
+            raf?.let { return it }
+            vectorDir.mkdirs()
+            val file = RandomAccessFile(matrixFile, "rw")
+            if (writtenIds.isEmpty()) {
+                file.setLength(8L)
+                writeMatrixHeader(file, 0, dims)
+                file.seek(8L)
+            } else {
+                val expectedEnd = 8L + writtenIds.size.toLong() * dims.toLong() * 4L
+                file.setLength(expectedEnd)
+                file.seek(expectedEnd)
+            }
+            raf = file
+            return file
+        }
+
+        fun flushCheckpointLocked(forceSync: Boolean) {
+            val dims = detectedDims.get()
+            if (dims <= 0 || writtenIds.isEmpty()) return
+            val file = raf ?: return
+            val countNow = writtenIds.size
+            val endPos = 8L + countNow.toLong() * dims.toLong() * 4L
+            writeMatrixHeader(file, countNow, dims)
+            if (forceSync) file.fd.sync()
+            file.seek(endPos)
+            writeManifestAtomicLocked(writtenIds, dims, model, endpoint)
+        }
+
+        // 按有限窗口（每次最多 512 题）分批从数据库加载题干并并发请求，避免一次性把数万题文本加载到堆内存
+        val windowSize = (effectiveBatchSize * effectiveConcurrency * 2).coerceIn(effectiveBatchSize, 512)
         val semaphore = Semaphore(effectiveConcurrency)
 
         try {
-            coroutineScope {
-                chunks.map { chunk ->
-                    async(Dispatchers.IO) {
-                        semaphore.withPermit {
-                            ensureActive()
-                            val vectors = requestEmbeddingsAdaptive(endpoint, apiKey, model, chunk.map { it.second })
-                            require(vectors.size == chunk.size) { "上游返回向量数量与请求不一致" }
-                            vectors.forEachIndexed { idx, rawVec ->
-                                val unit = normalizeUnit(rawVec)
-                                val prevDims = detectedDims.compareAndExchange(0, unit.size)
-                                val expectedDims = if (prevDims == 0) unit.size else prevDims
-                                require(unit.size == expectedDims) { "向量维度不一致：期望 $expectedDims，实际 ${unit.size}" }
-                                existingMap[chunk[idx].first] = unit
-                            }
-                            val doneNow = doneCounter.addAndGet(chunk.size)
-                            val newlyAdded = newSinceCheckpoint.addAndGet(chunk.size)
-                            val now = System.currentTimeMillis()
-                            // 按增量(>=512题)或时间(>=12秒)稀疏落盘，避免每 128 题重写全量矩阵的磁盘风暴
-                            if ((newlyAdded >= CHECKPOINT_MIN_ITEMS || now - lastCheckpointAt.get() >= CHECKPOINT_INTERVAL_MS) &&
-                                detectedDims.get() > 0
-                            ) {
-                                if (checkpointMutex.tryLock()) {
-                                    try {
-                                        if (newSinceCheckpoint.get() > 0) {
-                                            persistVectorsAtomic(orderedIds, existingMap, detectedDims.get(), model, endpoint)
+            if (initialDims > 0) {
+                synchronized(writeLock) { ensureOpenForAppend(initialDims) }
+            }
+            for (windowIds in pendingIds.chunked(windowSize)) {
+                ensureActive()
+                val textMap = db.loadEmbeddingInputsForIds(windowIds)
+                val windowItems = windowIds.mapNotNull { id ->
+                    textMap[id]?.let { id to sanitizeEmbeddingText(it) }
+                }
+                val chunks = windowItems.chunked(effectiveBatchSize)
+                coroutineScope {
+                    chunks.map { chunk ->
+                        async(Dispatchers.IO) {
+                            semaphore.withPermit {
+                                ensureActive()
+                                val vectors = requestEmbeddingsAdaptive(endpoint, apiKey, model, chunk.map { it.second })
+                                require(vectors.size == chunk.size) { "上游返回向量数量与请求不一致" }
+                                val normalizedBatch = ArrayList<FloatArray>(chunk.size)
+                                var batchDims = 0
+                                for (rawVec in vectors) {
+                                    val unit = normalizeUnit(rawVec)
+                                    val prevDims = detectedDims.compareAndExchange(0, unit.size)
+                                    val expectedDims = if (prevDims == 0) unit.size else prevDims
+                                    require(unit.size == expectedDims) { "向量维度不一致：期望 $expectedDims，实际 ${unit.size}" }
+                                    batchDims = expectedDims
+                                    normalizedBatch += unit
+                                }
+                                // 立即流式追加到磁盘并释放本批 FloatArray，堆占用恒定 O(1)
+                                synchronized(ioLock) {
+                                    synchronized(writeLock) {
+                                        val file = ensureOpenForAppend(batchDims)
+                                        val rowByteSize = batchDims * 4
+                                        val rowBuf = reusableRowBuf?.takeIf { it.capacity() == rowByteSize }
+                                            ?: ByteBuffer.allocate(rowByteSize).order(ByteOrder.BIG_ENDIAN).also { reusableRowBuf = it }
+                                        for (idx in chunk.indices) {
+                                            rowBuf.clear()
+                                            rowBuf.asFloatBuffer().put(normalizedBatch[idx])
+                                            file.write(rowBuf.array())
+                                            writtenIds.add(chunk[idx].first)
+                                        }
+                                        val newlyAdded = newSinceCheckpoint.addAndGet(chunk.size)
+                                        val now = System.currentTimeMillis()
+                                        if (newlyAdded >= CHECKPOINT_MIN_ITEMS || now - lastCheckpointAt.get() >= CHECKPOINT_INTERVAL_MS) {
+                                            flushCheckpointLocked(forceSync = true)
                                             newSinceCheckpoint.set(0)
                                             lastCheckpointAt.set(System.currentTimeMillis())
                                         }
-                                    } finally {
-                                        checkpointMutex.unlock()
                                     }
                                 }
+
+                                val doneNow = doneCounter.addAndGet(chunk.size)
+                                val now = System.currentTimeMillis()
+                                val elapsedSec = ((now - buildStartedAt).coerceAtLeast(200L)) / 1000.0
+                                val computedNow = (doneNow - reusedCount).coerceAtLeast(1)
+                                val rate = computedNow / elapsedSec
+                                val remaining = (total - doneNow).coerceAtLeast(0)
+                                val etaText = if (rate > 0.5 && remaining > 0) {
+                                    " · 约剩 ${formatEtaSeconds((remaining / rate).toLong())}"
+                                } else ""
+                                onProgress(
+                                    doneNow,
+                                    total,
+                                    "正在并发构建 $doneNow / $total（${rate.toInt().coerceAtLeast(1)} 题/秒$etaText）",
+                                )
                             }
-                            val elapsedSec = ((now - buildStartedAt).coerceAtLeast(200L)) / 1000.0
-                            val computedNow = (doneNow - reusedCount).coerceAtLeast(1)
-                            val rate = computedNow / elapsedSec
-                            val remaining = (total - doneNow).coerceAtLeast(0)
-                            val etaText = if (rate > 0.5 && remaining > 0) {
-                                " · 约剩 ${formatEtaSeconds((remaining / rate).toLong())}"
-                            } else ""
-                            onProgress(
-                                doneNow,
-                                total,
-                                "正在并发构建 $doneNow / $total（${rate.toInt().coerceAtLeast(1)} 题/秒$etaText）",
-                            )
                         }
-                    }
-                }.awaitAll()
+                    }.awaitAll()
+                }
             }
         } catch (ce: CancellationException) {
-            // 暂停或取消时立即落盘已算出的全部向量，下次断点续建零浪费
-            val dims = detectedDims.get()
-            if (newSinceCheckpoint.get() > 0 && dims > 0) {
-                runCatching { persistVectorsAtomic(orderedIds, existingMap, dims, model, endpoint) }
+            // 暂停或取消时毫秒级提交已追加到磁盘的全部向量，下次断点续建零浪费
+            synchronized(ioLock) {
+                synchronized(writeLock) {
+                    runCatching { flushCheckpointLocked(forceSync = true) }
+                    runCatching { raf?.close() }
+                    raf = null
+                }
             }
             throw ce
+        } catch (t: Throwable) {
+            // 网络中断或其他异常同样保留已落盘进度，避免白白消耗已支付的嵌入费用
+            synchronized(ioLock) {
+                synchronized(writeLock) {
+                    runCatching { flushCheckpointLocked(forceSync = true) }
+                    runCatching { raf?.close() }
+                    raf = null
+                }
+            }
+            throw t
         }
 
         val finalDims = detectedDims.get()
         require(finalDims > 0) { "无法确定向量维度" }
-        persistVectorsAtomic(orderedIds, existingMap, finalDims, model, endpoint)
+        synchronized(ioLock) {
+            synchronized(writeLock) {
+                flushCheckpointLocked(forceSync = true)
+                runCatching { raf?.close() }
+                raf = null
+            }
+        }
         clearQueryCache()
-        ensureLoadedInMemory()
         loadStatus(total)
     }
 
@@ -323,13 +374,12 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         limit: Int = 20,
         minScore: Double = 0.05,
     ): List<Pair<String, Double>> = withContext(Dispatchers.IO) {
-        ensureLoadedInMemory()
-        val ids = cachedIds ?: return@withContext emptyList()
-        val mat = cachedMatrix ?: return@withContext emptyList()
-        val dims = cachedDims
+        val meta = synchronized(ioLock) { readValidatedManifestLocked() } ?: return@withContext emptyList()
+        val ids = meta.ids
+        val dims = meta.dims
         if (ids.isEmpty() || dims <= 0) return@withContext emptyList()
 
-        val resolvedModel = model.ifBlank { cachedModel }
+        val resolvedModel = model.ifBlank { meta.model }
         val normalizedQuery = query.trim()
         val cacheKey = "$resolvedModel\u0000$normalizedQuery"
         val queryVec = synchronized(queryCacheLock) { queryVectorCache[cacheKey] } ?: run {
@@ -343,40 +393,72 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         require(queryVec.size == dims) { "查询向量维度(${queryVec.size})与索引维度($dims)不匹配" }
 
         val topK = limit.coerceIn(1, 200)
-        // 固定容量最小堆 + 4 路循环展开点积：O(N log K)，避免 10 万题全排序与巨量装箱分配
         val heap = PriorityQueue<ScoredRow>(topK + 1, compareBy<ScoredRow> { it.score })
         val unrolledLimit = dims - (dims and 3)
         var threshold = minScore.toFloat()
 
-        for (row in ids.indices) {
-            val base = row * dims
-            var s0 = 0f
-            var s1 = 0f
-            var s2 = 0f
-            var s3 = 0f
-            var d = 0
-            while (d < unrolledLimit) {
-                s0 += mat[base + d] * queryVec[d]
-                s1 += mat[base + d + 1] * queryVec[d + 1]
-                s2 += mat[base + d + 2] * queryVec[d + 2]
-                s3 += mat[base + d + 3] * queryVec[d + 3]
-                d += 4
-            }
-            var dot = (s0 + s1) + (s2 + s3)
-            while (d < dims) {
-                dot += mat[base + d] * queryVec[d]
-                d++
-            }
-            if (dot < threshold) continue
-            if (heap.size < topK) {
-                heap.offer(ScoredRow(row, dot))
-                if (heap.size == topK) {
-                    threshold = maxOf(threshold, heap.peek()!!.score)
+        // 固定 1 MB 流式块缓冲扫描磁盘矩阵（依赖 OS 页缓存实现内存带宽级检索，JVM 堆占用恒定 ~2 MB）
+        val rowBytes = dims * 4
+        val rowsPerChunk = (STREAM_BUFFER_BYTES / rowBytes).coerceIn(1, 1024)
+        val chunkByteBuf = ByteBuffer.allocate(rowsPerChunk * rowBytes).order(ByteOrder.BIG_ENDIAN)
+        val chunkFloats = FloatArray(rowsPerChunk * dims)
+
+        FileInputStream(matrixFile).use { fis ->
+            val channel = fis.channel
+            // 校验并跳过 8 字节头部
+            val header = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
+            if (readFully(channel, header) < 8) return@withContext emptyList()
+            header.flip()
+            val fileCount = header.int
+            val fileDims = header.int
+            if (fileDims != dims || fileCount < ids.size) return@withContext emptyList()
+
+            var rowIndex = 0
+            val totalRows = ids.size
+            while (rowIndex < totalRows) {
+                val rowsToRead = minOf(rowsPerChunk, totalRows - rowIndex)
+                val bytesToRead = rowsToRead * rowBytes
+                chunkByteBuf.clear()
+                chunkByteBuf.limit(bytesToRead)
+                val read = readFully(channel, chunkByteBuf)
+                if (read < bytesToRead) break
+                chunkByteBuf.flip()
+                chunkByteBuf.asFloatBuffer().get(chunkFloats, 0, rowsToRead * dims)
+
+                for (localRow in 0 until rowsToRead) {
+                    val base = localRow * dims
+                    var s0 = 0f
+                    var s1 = 0f
+                    var s2 = 0f
+                    var s3 = 0f
+                    var d = 0
+                    while (d < unrolledLimit) {
+                        s0 += chunkFloats[base + d] * queryVec[d]
+                        s1 += chunkFloats[base + d + 1] * queryVec[d + 1]
+                        s2 += chunkFloats[base + d + 2] * queryVec[d + 2]
+                        s3 += chunkFloats[base + d + 3] * queryVec[d + 3]
+                        d += 4
+                    }
+                    var dot = (s0 + s1) + (s2 + s3)
+                    while (d < dims) {
+                        dot += chunkFloats[base + d] * queryVec[d]
+                        d++
+                    }
+                    if (dot >= threshold) {
+                        val globalRow = rowIndex + localRow
+                        if (heap.size < topK) {
+                            heap.offer(ScoredRow(globalRow, dot))
+                            if (heap.size == topK) {
+                                threshold = maxOf(threshold, heap.peek()!!.score)
+                            }
+                        } else if (dot > heap.peek()!!.score) {
+                            heap.poll()
+                            heap.offer(ScoredRow(globalRow, dot))
+                            threshold = heap.peek()!!.score
+                        }
+                    }
                 }
-            } else if (dot > heap.peek()!!.score) {
-                heap.poll()
-                heap.offer(ScoredRow(row, dot))
-                threshold = heap.peek()!!.score
+                rowIndex += rowsToRead
             }
         }
 
@@ -410,32 +492,141 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             .map { it.key to (it.value / maxPossible).coerceIn(0.0, 1.0) }
     }
 
-    private fun ensureLoadedInMemory() {
-        if (cachedIds != null && cachedMatrix != null) return
-        synchronized(ioLock) {
-            if (cachedIds != null && cachedMatrix != null) return
-            if (!manifestFile.isFile || !matrixFile.isFile) return
-            val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
-            val idArr = manifest.optJSONArray("question_ids") ?: return
-            val ids = ArrayList<String>(idArr.length())
-            for (i in 0 until idArr.length()) ids.add(idArr.getString(i))
-            val dims = manifest.optInt("dimensions", 0)
-            if (ids.isEmpty() || dims <= 0) return
-
-            val allBytes = matrixFile.readBytes()
-            val expectedBytes = 8L + ids.size.toLong() * dims.toLong() * 4L
-            if (allBytes.size.toLong() != expectedBytes) return
-            val buf = ByteBuffer.wrap(allBytes).order(ByteOrder.BIG_ENDIAN)
-            val count = buf.int
-            val fileDims = buf.int
-            if (count != ids.size || fileDims != dims) return
-            val matrix = FloatArray(count * dims)
-            buf.asFloatBuffer().get(matrix)
-            cachedIds = ids
-            cachedMatrix = matrix
-            cachedDims = dims
-            cachedModel = manifest.optString("model")
+    /** 读取并校验清单与矩阵文件头（仅读 8 字节矩阵头 + 轻量清单，绝不读矩阵正文）。 */
+    private fun readValidatedManifestLocked(): LoadedManifest? {
+        if (!manifestFile.isFile || !matrixFile.isFile) return null
+        val curLen = manifestFile.length()
+        val curMod = manifestFile.lastModified()
+        cachedManifest?.let { cached ->
+            val expectedBytes = 8L + cached.ids.size.toLong() * cached.dims.toLong() * 4L
+            if (cached.fileLength == curLen && cached.lastModified == curMod && matrixFile.length() >= expectedBytes) {
+                return cached
+            }
         }
+        val manifest = JSONObject(manifestFile.readText(Charsets.UTF_8))
+        val idArr = manifest.optJSONArray("question_ids") ?: return null
+        val count = manifest.optInt("count", idArr.length())
+        val dims = manifest.optInt("dimensions", 0)
+        if (count <= 0 || dims <= 0 || idArr.length() != count) return null
+        val expectedBytes = 8L + count.toLong() * dims.toLong() * 4L
+        if (matrixFile.length() < expectedBytes) return null
+
+        // 校验二进制文件头（允许历史异常中断残留尾字节，但不允许维度不符或文件头不足）
+        val header = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
+        FileInputStream(matrixFile).use { fis ->
+            if (readFully(fis.channel, header) < 8) return null
+        }
+        header.flip()
+        val fileCount = header.int
+        val fileDims = header.int
+        if (fileDims != dims || fileCount < count) return null
+
+        val ids = ArrayList<String>(count)
+        for (i in 0 until count) ids.add(idArr.getString(i))
+        val loaded = LoadedManifest(
+            ids = ids,
+            dims = dims,
+            model = manifest.optString("model"),
+            endpoint = manifest.optString("endpoint"),
+            fileLength = curLen,
+            lastModified = curMod,
+        )
+        cachedManifest = loaded
+        return loaded
+    }
+
+    /** 流式压缩旧矩阵：仅保留仍存在于题库中的向量，全程只占 ~1 MB 缓冲区。 */
+    private fun compactMatrixStreamingLocked(
+        prev: LoadedManifest,
+        validIdSet: Set<String>,
+        model: String,
+        endpoint: String,
+    ): List<String> {
+        val dims = prev.dims
+        val rowBytes = dims * 4
+        val keptIds = ArrayList<String>(prev.ids.size)
+        val tmpMatrix = File(vectorDir, "embeddings.bin.tmp")
+        val rowBuf = ByteBuffer.allocate(rowBytes).order(ByteOrder.BIG_ENDIAN)
+
+        FileInputStream(matrixFile).use { fis ->
+            val inChannel = fis.channel
+            inChannel.position(8L)
+            FileOutputStream(tmpMatrix).use { fos ->
+                val placeholderHeader = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN).putInt(0).putInt(dims)
+                fos.write(placeholderHeader.array())
+                for (qId in prev.ids) {
+                    rowBuf.clear()
+                    val read = readFully(inChannel, rowBuf)
+                    if (read < rowBytes) break
+                    if (qId in validIdSet) {
+                        fos.write(rowBuf.array())
+                        keptIds.add(qId)
+                    }
+                }
+                fos.fd.sync()
+            }
+        }
+
+        if (keptIds.isEmpty()) {
+            runCatching { tmpMatrix.delete() }
+            runCatching { matrixFile.delete() }
+            runCatching { manifestFile.delete() }
+            cachedManifest = null
+            return emptyList()
+        }
+
+        RandomAccessFile(tmpMatrix, "rw").use { raf ->
+            writeMatrixHeader(raf, keptIds.size, dims)
+            raf.fd.sync()
+        }
+        if (matrixFile.exists()) matrixFile.delete()
+        check(tmpMatrix.renameTo(matrixFile)) { "原子压缩向量矩阵失败" }
+        writeManifestAtomicLocked(keptIds, dims, model, endpoint)
+        return keptIds
+    }
+
+    private fun writeMatrixHeader(raf: RandomAccessFile, count: Int, dims: Int) {
+        val header = ByteBuffer.allocate(8).order(ByteOrder.BIG_ENDIAN)
+            .putInt(count)
+            .putInt(dims)
+        raf.seek(0L)
+        raf.write(header.array())
+    }
+
+    private fun writeManifestAtomicLocked(
+        ids: List<String>,
+        dims: Int,
+        model: String,
+        endpoint: String,
+    ) {
+        val tmpManifest = File(vectorDir, "manifest.json.tmp")
+        val manifest = JSONObject()
+            .put("model", model)
+            .put("endpoint", endpoint)
+            .put("dimensions", dims)
+            .put("count", ids.size)
+            .put("question_ids", JSONArray(ids))
+        tmpManifest.writeText(manifest.toString(), Charsets.UTF_8)
+        if (manifestFile.exists()) manifestFile.delete()
+        check(tmpManifest.renameTo(manifestFile)) { "原子写入向量清单失败" }
+        cachedManifest = LoadedManifest(
+            ids = ArrayList(ids),
+            dims = dims,
+            model = model,
+            endpoint = endpoint,
+            fileLength = manifestFile.length(),
+            lastModified = manifestFile.lastModified(),
+        )
+    }
+
+    private fun readFully(channel: java.nio.channels.FileChannel, dst: ByteBuffer): Int {
+        var total = 0
+        while (dst.hasRemaining()) {
+            val n = channel.read(dst)
+            if (n < 0) break
+            total += n
+        }
+        return total
     }
 
     /**
@@ -571,6 +762,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
         private const val MAX_EMBEDDING_CHARS = 1200
         private const val CHECKPOINT_MIN_ITEMS = 512
         private const val CHECKPOINT_INTERVAL_MS = 12_000L
+        private const val STREAM_BUFFER_BYTES = 1024 * 1024 // 1 MB 块级流式缓冲
 
         fun deriveEmbeddingsUrl(baseUrl: String): String {
             val trimmed = baseUrl.trim().trimEnd('/')

@@ -63,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -128,6 +129,7 @@ internal fun QuestionBankManageTab(
     workspace: QuestionBankWorkspace,
     activeSubPage: QbSettingsSubPage,
     onNavigateSubPage: (QbSettingsSubPage) -> Unit,
+    onRegisterBackHandler: (() -> Boolean) -> () -> Unit,
     onBack: () -> Unit,
     onPickImportFile: () -> Unit,
     onOpenStudySubPage: (StudySubPage) -> Unit,
@@ -145,6 +147,7 @@ internal fun QuestionBankManageTab(
             QbSettingsSubPage.BANK_MANAGER -> QbBankFolderManagerSubPage(
                 state = state,
                 workspace = workspace,
+                onRegisterBackHandler = onRegisterBackHandler,
                 onBack = { onNavigateSubPage(QbSettingsSubPage.HOME) },
                 onOpenBuilder = { onOpenStudySubPage(StudySubPage.BUILDER) },
                 onOpenImport = { onNavigateSubPage(QbSettingsSubPage.IMPORT) },
@@ -365,6 +368,7 @@ private fun QbSettingsHomePage(
 private fun QbBankFolderManagerSubPage(
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
+    onRegisterBackHandler: (() -> Boolean) -> () -> Unit,
     onBack: () -> Unit,
     onOpenBuilder: () -> Unit,
     onOpenImport: () -> Unit,
@@ -408,6 +412,25 @@ private fun QbBankFolderManagerSubPage(
         selectedCollectionIds.clear()
     }
 
+    // 统一顶栏返回与系统返回优先级：退出多选 -> 清空搜索词 -> 文件夹模式下返回上级 -> 交回设置主页
+    fun consumeManagerInternalBack(): Boolean = when {
+        multiSelectMode -> {
+            exitMultiSelect()
+            true
+        }
+        managerTab == 0 && searchKeyword.isNotEmpty() -> {
+            searchKeyword = ""
+            true
+        }
+        managerTab == 0 && state.allCollections.isNotEmpty() && workspace.navigateUpManageFolder() -> true
+        else -> false
+    }
+
+    DisposableEffect(Unit) {
+        val unregister = onRegisterBackHandler { consumeManagerInternalBack() }
+        onDispose { unregister() }
+    }
+
     fun resolveBatchCollectionIds(): List<String> {
         val result = linkedSetOf<String>()
         result.addAll(selectedCollectionIds)
@@ -434,10 +457,8 @@ private fun QbBankFolderManagerSubPage(
                 else -> "${state.catalogStats.totalCollections} 份题集 · ${state.catalogStats.totalQuestions} 道题"
             },
             onBack = {
-                when {
-                    multiSelectMode -> exitMultiSelect()
-                    managerTab == 0 && workspace.navigateUpManageFolder() -> Unit
-                    else -> onBack()
+                if (!consumeManagerInternalBack()) {
+                    onBack()
                 }
             },
             actions = {

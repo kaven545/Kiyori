@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -319,12 +320,14 @@ internal fun QbMarkdownOrHighlightedText(
             text = remember(text, highlightTerms) { buildHighlightedText(text, highlightTerms) },
             style = scaledStyle,
             color = textColor,
+            modifier = Modifier.fillMaxWidth(),
         )
     } else {
         Text(
             text = text,
             style = scaledStyle,
             color = textColor,
+            modifier = Modifier.fillMaxWidth(),
         )
     }
 }
@@ -717,15 +720,17 @@ internal fun QbOptionRow(
     }
 
     val optionShape = RoundedCornerShape(if (spacious) 14.dp else 10.dp)
-    val minHeight = if (spacious) 58.dp else 44.dp
-    val hPad = if (spacious) 15.dp else 11.dp
-    val vPad = if (spacious) 14.dp else 9.dp
-    val itemGap = if (spacious) 13.dp else 10.dp
-    val badgeSize = if (spacious) 32.dp else 25.dp
+    val minHeight = if (spacious) 56.dp else 44.dp
+    val startPad = if (spacious) 13.dp else 10.dp
+    val endPad = if (spacious) 12.dp else 10.dp
+    val vPad = if (spacious) 13.dp else 9.dp
+    val itemGap = if (spacious) 11.dp else 9.dp
+    val badgeSize = if (spacious) 30.dp else 24.dp
     val badgeFont = if (spacious) 14.sp else 12.5.sp
     val bodyFontSp = if (spacious) 16.5f else 14.5f
-    val iconSlotSize = if (spacious) 26.dp else 20.dp
-    val checkIconSize = if (spacious) 15.dp else 12.dp
+    val microBadgeSize = if (spacious) 14.dp else 12.dp
+    val microIconSize = if (spacious) 9.dp else 8.dp
+    val displayText = remember(text) { text.trim() }
 
     Surface(
         shape = optionShape,
@@ -740,54 +745,57 @@ internal fun QbOptionRow(
                 .clip(optionShape)
                 .clickable(enabled = enabled, onClick = onClick)
                 .heightIn(min = minHeight)
-                .padding(horizontal = hPad, vertical = vPad),
+                .padding(start = startPad, end = endPad, top = vPad, bottom = vPad),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(itemGap),
         ) {
-            Surface(
-                modifier = Modifier.size(badgeSize),
-                shape = CircleShape,
-                color = badgeBg,
-                border = BorderStroke(1.dp, badgeBorder),
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = label,
-                        fontSize = badgeFont,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeText,
-                    )
+            // 左侧固定宽度字母圆标，对错状态角标叠加在圆标右下角：既释放右侧全部文字宽度防过早换行，又保证状态切换零位移
+            Box(modifier = Modifier.size(badgeSize)) {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    shape = CircleShape,
+                    color = badgeBg,
+                    border = BorderStroke(1.dp, badgeBorder),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            text = label,
+                            fontSize = badgeFont,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeText,
+                        )
+                    }
+                }
+                if (state == QbOptionVisualState.CORRECT || state == QbOptionVisualState.WRONG) {
+                    val isCorrect = state == QbOptionVisualState.CORRECT
+                    Surface(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .offset(x = 3.dp, y = 3.dp)
+                            .size(microBadgeSize),
+                        shape = CircleShape,
+                        color = if (isCorrect) QbSemanticPalette.correctGreen else QbSemanticPalette.wrongRed,
+                        border = BorderStroke(1.25.dp, bg),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isCorrect) Icons.Outlined.Check else Icons.Outlined.Close,
+                                contentDescription = if (isCorrect) "正确" else "错误",
+                                tint = Color.White,
+                                modifier = Modifier.size(microIconSize),
+                            )
+                        }
+                    }
                 }
             }
             Box(Modifier.weight(1f)) {
                 QbMarkdownOrHighlightedText(
-                    text = text,
+                    text = displayText,
                     textColor = bodyColor,
                     highlightTerms = highlightTerms,
                     fontMultiplier = fontMultiplier,
                     baseFontSizeSp = bodyFontSp,
                 )
-            }
-            // 始终保留右侧恒定状态图标槽位：选中出解析时正文宽度恒定不变，彻底杜绝文本重排与选项位移
-            Box(
-                modifier = Modifier.size(iconSlotSize),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (state == QbOptionVisualState.CORRECT) {
-                    Box(
-                        modifier = Modifier.size(iconSlotSize).clip(CircleShape).background(QbSemanticPalette.correctGreen),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Check, contentDescription = "正确", tint = Color.White, modifier = Modifier.size(checkIconSize))
-                    }
-                } else if (state == QbOptionVisualState.WRONG) {
-                    Box(
-                        modifier = Modifier.size(iconSlotSize).clip(CircleShape).background(QbSemanticPalette.wrongRed),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(Icons.Outlined.Close, contentDescription = "错误", tint = Color.White, modifier = Modifier.size(checkIconSize))
-                    }
-                }
             }
         }
     }

@@ -9,6 +9,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +50,7 @@ data class QuestionBankUiState(
     val categoryKinds: List<LibraryEntry> = emptyList(),
     val categorySubjects: List<LibraryEntry> = emptyList(),
     val expandedSubjectNodes: Map<String, List<LibraryTreeNode>> = emptyMap(),
+    val expandedNestedCategoryFolders: Set<String> = emptySet(),
     // Collection outline
     val activeOutline: CollectionOutline? = null,
     val outlineMode: PracticeMode = PracticeMode.PRACTICE,
@@ -129,6 +131,9 @@ class QuestionBankWorkspace internal constructor(
     private var vectorPauseRequested: Boolean = false
     @Volatile
     private var prefsLoaded: Boolean = false
+    private val folderNavGen = AtomicLong(0L)
+    private val manageFolderNavGen = AtomicLong(0L)
+    private val savedFolderNavGen = AtomicLong(0L)
 
     fun initializeAsync() {
         if (_state.value.initialized) {
@@ -345,10 +350,15 @@ class QuestionBankWorkspace internal constructor(
     }
 
     fun openFolder(path: String) {
+        val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
+        val gen = folderNavGen.incrementAndGet()
+        // 同步更新当前目录路径，避免连续快速按返回键读到过期路径
+        _state.update { it.copy(currentFolderPath = normalized) }
         scope.launch {
-            val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
             val entries = db.browseLibrary(normalized)
-            _state.update { it.copy(currentFolderPath = normalized, libraryEntries = entries) }
+            if (folderNavGen.get() == gen) {
+                _state.update { it.copy(currentFolderPath = normalized, libraryEntries = entries) }
+            }
         }
     }
 
@@ -372,6 +382,7 @@ class QuestionBankWorkspace internal constructor(
                     categoryKinds = kinds,
                     categorySubjects = subjects,
                     expandedSubjectNodes = emptyMap(),
+                    expandedNestedCategoryFolders = emptySet(),
                 )
             }
         }
@@ -386,6 +397,7 @@ class QuestionBankWorkspace internal constructor(
                     selectedCategoryKind = kind,
                     categorySubjects = subjects,
                     expandedSubjectNodes = emptyMap(),
+                    expandedNestedCategoryFolders = emptySet(),
                 )
             }
         }
@@ -403,13 +415,28 @@ class QuestionBankWorkspace internal constructor(
         }
     }
 
+    fun toggleNestedCategoryFolder(path: String) {
+        _state.update { st ->
+            val next = if (path in st.expandedNestedCategoryFolders) {
+                st.expandedNestedCategoryFolders - path
+            } else {
+                st.expandedNestedCategoryFolders + path
+            }
+            st.copy(expandedNestedCategoryFolders = next)
+        }
+    }
+
     // ==================== Settings Folder & Import-Batch Management ====================
 
     fun openManageFolder(path: String) {
+        val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
+        val gen = manageFolderNavGen.incrementAndGet()
+        _state.update { it.copy(manageFolderPath = normalized) }
         scope.launch {
-            val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
             val entries = db.browseLibrary(normalized)
-            _state.update { it.copy(manageFolderPath = normalized, manageFolderEntries = entries) }
+            if (manageFolderNavGen.get() == gen) {
+                _state.update { it.copy(manageFolderPath = normalized, manageFolderEntries = entries) }
+            }
         }
     }
 
@@ -503,11 +530,16 @@ class QuestionBankWorkspace internal constructor(
 
     fun clearAllCatalog() {
         ftsStopRequested = true
-        ftsIndexJob?.cancel()
+        val prevFts = ftsIndexJob
         ftsIndexJob = null
-        vectorBuildJob?.cancel()
+        prevFts?.cancel()
+        vectorPauseRequested = false
+        val prevVec = vectorBuildJob
         vectorBuildJob = null
+        prevVec?.cancel()
         scope.launch {
+            prevFts?.join()
+            prevVec?.join()
             runCatching {
                 db.clearAllCatalogData()
                 vectorIndex.deleteIndex()
@@ -518,6 +550,7 @@ class QuestionBankWorkspace internal constructor(
                         activeOutline = null,
                         outlineOrderedSlots = emptyList(),
                         expandedSubjectNodes = emptyMap(),
+                        expandedNestedCategoryFolders = emptySet(),
                         searchResults = emptyList(),
                         searchLastQuery = "",
                         activeSession = null,
@@ -1001,15 +1034,24 @@ class QuestionBankWorkspace internal constructor(
     }
 
     fun openSavedFolder(kind: String, path: String = "") {
+        val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
+        val gen = savedFolderNavGen.incrementAndGet()
+        _state.update {
+            it.copy(
+                savedLibraryKind = kind,
+                savedFolderPath = normalized,
+            )
+        }
         scope.launch {
-            val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
             val entries = db.browseSavedLibrary(kind, normalized)
-            _state.update {
-                it.copy(
-                    savedLibraryKind = kind,
-                    savedFolderPath = normalized,
-                    savedLibraryEntries = entries,
-                )
+            if (savedFolderNavGen.get() == gen) {
+                _state.update {
+                    it.copy(
+                        savedLibraryKind = kind,
+                        savedFolderPath = normalized,
+                        savedLibraryEntries = entries,
+                    )
+                }
             }
         }
     }
@@ -1026,6 +1068,11 @@ class QuestionBankWorkspace internal constructor(
     fun clearAllSavedItems(kind: String) {
         scope.launch {
             val count = db.clearAllStudyItems(kind)
+            _state.update { st ->
+                if (st.savedLibraryKind == kind) {
+                    st.copy(savedFolderPath = "", savedLibraryEntries = emptyList())
+                } else st
+            }
             loadStudySubPageData()
             refreshAllSnapshot()
             emitBanner(if (kind == "wrong") "已清空错题本（$count 题）" else "已清空收藏夹（$count 题）")
@@ -1104,6 +1151,17 @@ class QuestionBankWorkspace internal constructor(
             runCatching {
                 val ok = db.deleteOccurrence(occurrenceId)
                 if (ok) {
+                    // 若当前正处于刷题会话中，同步刷新或关闭已清空的会话，避免残留已删题目
+                    val curSession = _state.value.activeSession
+                    if (curSession != null && curSession.items.any { it.question.occurrenceId == occurrenceId }) {
+                        val reloaded = db.getPracticeSession(curSession.sessionId)
+                        _state.update { st ->
+                            st.copy(
+                                activeSession = reloaded?.takeIf { it.items.isNotEmpty() },
+                                showReviewScreen = if (reloaded == null || reloaded.items.isEmpty()) false else st.showReviewScreen,
+                            )
+                        }
+                    }
                     refreshAllSnapshot()
                     refreshActiveOutlineSilently()
                     if (_state.value.searchLastQuery.isNotBlank()) executeSearch(_state.value.searchLastQuery)
@@ -1902,11 +1960,17 @@ class QuestionBankWorkspace internal constructor(
                         },
                     )
                 }
-            } catch (err: Exception) {
+            } catch (err: Throwable) {
+                if (err is CancellationException) throw err
+                val reason = err.message ?: err.javaClass.simpleName
                 _state.update {
                     it.copy(
-                        vectorStatus = vectorIndex.loadStatus(it.catalogStats.totalQuestions).copy(lastError = err.message),
-                        bannerMessage = "构建向量索引失败：${err.message}",
+                        vectorStatus = vectorIndex.loadStatus(it.catalogStats.totalQuestions).copy(
+                            building = false,
+                            lastError = reason,
+                        ),
+                        storageStats = db.getStorageStats(vectorIndex.storageSizeBytes()),
+                        bannerMessage = "构建向量索引失败：$reason",
                     )
                 }
             }
@@ -1925,8 +1989,11 @@ class QuestionBankWorkspace internal constructor(
 
     fun deleteVectorIndex() {
         vectorPauseRequested = false
-        vectorBuildJob?.cancel()
+        val prevJob = vectorBuildJob
+        vectorBuildJob = null
+        prevJob?.cancel()
         scope.launch {
+            prevJob?.join()
             vectorIndex.deleteIndex()
             _state.update {
                 it.copy(

@@ -110,6 +110,10 @@ internal fun QuestionBankLibraryTab(
     onOpenSubPage: (StudySubPage) -> Unit,
     onPickImportFile: () -> Unit,
 ) {
+    // 将列表滚动状态提升至大纲判断之上，确保进入题集大纲再返回后精准保留滚动位置
+    val dirListState = rememberLazyListState()
+    val catListState = rememberLazyListState()
+
     val outline = state.activeOutline
     if (outline != null) {
         CollectionOutlineView(
@@ -123,8 +127,6 @@ internal fun QuestionBankLibraryTab(
         return
     }
 
-    val dirListState = rememberLazyListState()
-    val catListState = rememberLazyListState()
     val pageBg = kiyoriSurfaceColors().groupedPage
     var showGoalsDialog by remember { mutableStateOf(false) }
 
@@ -847,9 +849,7 @@ private fun CategoryNavigatorSection(
     val accentColor = MaterialTheme.colorScheme.primary
     var examsExpanded by rememberSaveable { mutableStateOf(true) }
     var kindsExpanded by rememberSaveable { mutableStateOf(true) }
-    val expandedNestedFolders = remember(state.selectedCategoryExam, state.selectedCategoryKind) {
-        mutableStateMapOf<String, Boolean>()
-    }
+    val expandedNestedFolders = state.expandedNestedCategoryFolders
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Surface(
@@ -993,8 +993,7 @@ private fun CategoryNavigatorSection(
                                     depth = 0,
                                     expandedNestedFolders = expandedNestedFolders,
                                     onToggleFolder = { folderPath ->
-                                        val cur = expandedNestedFolders[folderPath] ?: false
-                                        expandedNestedFolders[folderPath] = !cur
+                                        workspace.toggleNestedCategoryFolder(folderPath)
                                     },
                                     onOpenCollection = { workspace.openCollectionOutline(it) },
                                 )
@@ -1136,7 +1135,7 @@ private fun CategoryLeafOptionCard(
 private fun RenderTreeNodes(
     nodes: List<LibraryTreeNode>,
     depth: Int,
-    expandedNestedFolders: Map<String, Boolean>,
+    expandedNestedFolders: Set<String>,
     onToggleFolder: (String) -> Unit,
     onOpenCollection: (String) -> Unit,
 ) {
@@ -1146,7 +1145,7 @@ private fun RenderTreeNodes(
     val indentDp = (depth * 6).coerceAtMost(18).dp
     nodes.forEach { node ->
         if (node.isFolder) {
-            val isFolderExpanded = expandedNestedFolders[node.path] ?: false
+            val isFolderExpanded = node.path in expandedNestedFolders
             Surface(
                 shape = RoundedCornerShape(11.dp),
                 color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFFAFBFD),
@@ -1483,7 +1482,22 @@ internal fun CollectionOutlineView(
                         HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f))
 
                         // 题号网格：统一在同卡内严格 6 列近正方形排列，左右边缘完全贴齐
-                        if (orderMode == PracticeOrderMode.TYPE || orderMode == PracticeOrderMode.TYPE_DESC) {
+                        if (orderedSlots.isEmpty()) {
+                            Box(
+                                modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = when (outline.savedKind) {
+                                        "wrong" -> "当前题集下的错题已全部掌握并移出"
+                                        "favorite" -> "当前题集下暂无已收藏题目"
+                                        else -> "当前题集暂无题目，可点击右上角 + 追加新题"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        } else if (orderMode == PracticeOrderMode.TYPE || orderMode == PracticeOrderMode.TYPE_DESC) {
                             val grouped = orderedSlots.groupBy { it.typeLabel }.entries.toList()
                             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                                 grouped.forEachIndexed { idx, (typeLabel, slots) ->
@@ -1702,6 +1716,8 @@ internal fun StudyItemsSubPage(
     kind: String, // wrong | favorite
     state: QuestionBankUiState,
     workspace: QuestionBankWorkspace,
+    viewMode: Int,
+    onViewModeChange: (Int) -> Unit,
     onBack: () -> Unit,
 ) {
     // 若用户从目录树点进了某份题集，则复用完整题号大纲页（支持 4 模式 + 4 排序 + 随机洗牌）
@@ -1721,7 +1737,6 @@ internal fun StudyItemsSubPage(
     val isWrong = kind == "wrong"
     val items = if (isWrong) state.wrongItems else state.favorites
     val title = if (isWrong) "错题本" else "收藏夹"
-    var viewMode by rememberSaveable(kind) { mutableStateOf(0) } // 0=原路径目录树, 1=按时间平铺列表
     var showClearConfirm by remember { mutableStateOf(false) }
     var showMasteryDialog by remember { mutableStateOf(false) }
     val pageBg = kiyoriSurfaceColors().groupedPage
@@ -1733,7 +1748,7 @@ internal fun StudyItemsSubPage(
                 " · 连续答对 ${state.comfortSettings.wrongAutoRemoveStreak} 次自动移出"
             } else "",
             onBack = {
-                if (viewMode == 0 && workspace.navigateUpSavedFolder()) {
+                if (items.isNotEmpty() && viewMode == 0 && workspace.navigateUpSavedFolder()) {
                     // handled
                 } else {
                     onBack()
@@ -1781,7 +1796,7 @@ internal fun StudyItemsSubPage(
                     selected = viewMode == 0,
                     modifier = Modifier.weight(1f),
                     onClick = {
-                        viewMode = 0
+                        onViewModeChange(0)
                         workspace.openSavedFolder(kind, state.savedFolderPath)
                     },
                 )
@@ -1789,7 +1804,7 @@ internal fun StudyItemsSubPage(
                     label = "按时间列表",
                     selected = viewMode == 1,
                     modifier = Modifier.weight(1f),
-                    onClick = { viewMode = 1 },
+                    onClick = { onViewModeChange(1) },
                 )
             }
 

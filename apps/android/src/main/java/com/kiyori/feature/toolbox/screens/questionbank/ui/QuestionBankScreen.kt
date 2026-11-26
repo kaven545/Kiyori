@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -71,8 +72,24 @@ fun QuestionBankScreen(
     val snackbar = rememberKiyoriSnackbarFeedback()
 
     var selectedTab by rememberSaveable { mutableStateOf(QuestionBankTab.LIBRARY) }
+    // 记录进入全屏「AI 助手」前的来源 Tab，返回时精准回到来源页（如搜题页点「问 AI」后返回搜题页）
+    var aiReturnTab by rememberSaveable { mutableStateOf(QuestionBankTab.LIBRARY) }
     var activeSubPage by rememberSaveable { mutableStateOf(StudySubPage.NONE) }
     var activeSettingsSubPage by rememberSaveable { mutableStateOf(QbSettingsSubPage.HOME) }
+    // 错题本 / 收藏夹视图模式由外层统一持有（0=原路径目录树, 1=按时间列表），确保顶栏返回与系统返回逻辑完全一致
+    var savedItemsViewMode by rememberSaveable { mutableIntStateOf(0) }
+    // 当前活跃子页（刷题页 / 题库管理页等）注册的内部返回处理器：返回 true 表示已消费本次返回
+    // 使用引用比对注销，防止同帧切换子视图时旧 DisposableEffect 的 onDispose 误清新视图处理器
+    var activeChildBackHandler by remember { mutableStateOf<(() -> Boolean)?>(null) }
+
+    fun registerChildBackHandler(handler: () -> Boolean): () -> Unit {
+        activeChildBackHandler = handler
+        return {
+            if (activeChildBackHandler === handler) {
+                activeChildBackHandler = null
+            }
+        }
+    }
 
     LaunchedEffect(workspace) {
         workspace.initializeAsync()
@@ -84,6 +101,13 @@ fun QuestionBankScreen(
             snackbar.show(msg)
             workspace.clearBanner()
         }
+    }
+
+    fun switchToTab(target: QuestionBankTab) {
+        if (target == QuestionBankTab.AI && selectedTab != QuestionBankTab.AI) {
+            aiReturnTab = selectedTab
+        }
+        selectedTab = target
     }
 
     val pickImportFile = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -116,18 +140,32 @@ fun QuestionBankScreen(
         activeSubPage = page
     }
 
+    fun hasActiveSavedItems(): Boolean = when (activeSubPage) {
+        StudySubPage.WRONG -> state.wrongItems.isNotEmpty()
+        StudySubPage.FAVORITES -> state.favorites.isNotEmpty()
+        else -> false
+    }
+
+    /**
+     * 统一内部返回分发（系统返回手势、物理返回键与 RouteBackGuard 共用）：
+     * 返回 `false` 表示已由题库内部消费，返回 `true` 表示放行退出题库返回工具箱。
+     */
     fun handleInternalBack(): Boolean {
+        if (state.activeQuestionVersions != null) {
+            workspace.dismissQuestionVersions()
+            return false
+        }
+        activeChildBackHandler?.let { childHandler ->
+            if (childHandler()) return false
+        }
         return when {
-            state.activeQuestionVersions != null -> {
-                workspace.dismissQuestionVersions()
-                false
-            }
-            state.activeSession != null && state.showReviewScreen -> {
-                workspace.setShowReviewScreen(false)
-                false
-            }
             state.activeSession != null -> {
-                workspace.closeActiveSession()
+                val sess = state.activeSession!!
+                if (sess.status == "complete" && !state.showReviewScreen) {
+                    workspace.setShowReviewScreen(true)
+                } else {
+                    workspace.closeActiveSession()
+                }
                 false
             }
             activeSubPage != StudySubPage.NONE && state.activeOutline != null -> {
@@ -135,6 +173,8 @@ fun QuestionBankScreen(
                 false
             }
             (activeSubPage == StudySubPage.WRONG || activeSubPage == StudySubPage.FAVORITES) &&
+                savedItemsViewMode == 0 &&
+                hasActiveSavedItems() &&
                 state.savedFolderPath.isNotEmpty() -> {
                 workspace.navigateUpSavedFolder()
                 false
@@ -144,13 +184,7 @@ fun QuestionBankScreen(
                 false
             }
             selectedTab == QuestionBankTab.AI -> {
-                selectedTab = QuestionBankTab.LIBRARY
-                false
-            }
-            selectedTab == QuestionBankTab.SETTINGS &&
-                activeSettingsSubPage == QbSettingsSubPage.BANK_MANAGER &&
-                state.manageFolderPath.isNotEmpty() -> {
-                workspace.navigateUpManageFolder()
+                selectedTab = if (aiReturnTab == QuestionBankTab.AI) QuestionBankTab.LIBRARY else aiReturnTab
                 false
             }
             selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME -> {
@@ -174,6 +208,7 @@ fun QuestionBankScreen(
     // 与 handleInternalBack 严格保持同一判断，避免分类模式或左侧 AI 抽屉打开时抢占或卡死返回键。
     val canHandleInternalBack =
         state.activeQuestionVersions != null ||
+            activeChildBackHandler != null ||
             state.activeSession != null ||
             activeSubPage != StudySubPage.NONE ||
             selectedTab == QuestionBankTab.AI ||
@@ -185,7 +220,9 @@ fun QuestionBankScreen(
 
     RegisterRouteBackGuard { handleInternalBack() }
     BackHandler(enabled = visible && !isAiDrawerOpen && canHandleInternalBack) {
-        handleInternalBack()
+        if (handleInternalBack()) {
+            onBack()
+        }
     }
 
     val activeSession = state.activeSession
@@ -202,19 +239,34 @@ fun QuestionBankScreen(
                     state = state,
                     session = activeSession,
                     workspace = workspace,
+                    onRegisterBackHandler = ::registerChildBackHandler,
                     onClose = { workspace.closeActiveSession() },
                 )
             }
             activeSubPage != StudySubPage.NONE -> {
                 when (activeSubPage) {
-                    StudySubPage.WRONG -> StudyItemsSubPage("wrong", state, workspace) {
-                        workspace.closeCollectionOutline()
-                        activeSubPage = StudySubPage.NONE
-                    }
-                    StudySubPage.FAVORITES -> StudyItemsSubPage("favorite", state, workspace) {
-                        workspace.closeCollectionOutline()
-                        activeSubPage = StudySubPage.NONE
-                    }
+                    StudySubPage.WRONG -> StudyItemsSubPage(
+                        kind = "wrong",
+                        state = state,
+                        workspace = workspace,
+                        viewMode = savedItemsViewMode,
+                        onViewModeChange = { savedItemsViewMode = it },
+                        onBack = {
+                            workspace.closeCollectionOutline()
+                            activeSubPage = StudySubPage.NONE
+                        },
+                    )
+                    StudySubPage.FAVORITES -> StudyItemsSubPage(
+                        kind = "favorite",
+                        state = state,
+                        workspace = workspace,
+                        viewMode = savedItemsViewMode,
+                        onViewModeChange = { savedItemsViewMode = it },
+                        onBack = {
+                            workspace.closeCollectionOutline()
+                            activeSubPage = StudySubPage.NONE
+                        },
+                    )
                     StudySubPage.NOTES -> NotesSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
                     StudySubPage.HISTORY -> PracticeHistorySubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
                     StudySubPage.BUILDER -> QuestionBankBuilderSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
@@ -254,7 +306,7 @@ fun QuestionBankScreen(
                                         }
                                     }
                                     PendingChatDraftHandler.setPendingDraft(prompt)
-                                    selectedTab = QuestionBankTab.AI
+                                    switchToTab(QuestionBankTab.AI)
                                 },
                             )
                             QuestionBankTab.AI -> QuestionBankAiTab(
@@ -273,6 +325,7 @@ fun QuestionBankScreen(
                                 workspace = workspace,
                                 activeSubPage = activeSettingsSubPage,
                                 onNavigateSubPage = { activeSettingsSubPage = it },
+                                onRegisterBackHandler = ::registerChildBackHandler,
                                 onBack = onBack,
                                 onPickImportFile = ::launchImportPicker,
                                 onOpenStudySubPage = ::openSubPage,
@@ -292,7 +345,7 @@ fun QuestionBankScreen(
                                     val selected = selectedTab == tab
                                     KiyoriBottomBarItem(
                                         contentDescription = tab.label,
-                                        onClick = { selectedTab = tab },
+                                        onClick = { switchToTab(tab) },
                                         label = tab.label,
                                         selected = selected,
                                         role = Role.Tab,

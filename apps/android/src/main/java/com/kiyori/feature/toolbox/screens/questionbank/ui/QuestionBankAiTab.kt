@@ -40,6 +40,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
+import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.components.LocalKiyoriOpenAiDrawer
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
@@ -49,6 +51,7 @@ import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.feature.chat.screens.AIChatScreen
 import com.kiyori.ui.components.KiyoriTopBarActions
+import com.kiyori.ui.components.LocalIsCurrentScreen
 
 /**
  * 题库内全屏「AI 助手」页：
@@ -152,9 +155,12 @@ internal fun QuestionBankAiTab(
             )
         }
 
+        val aiBackEnabled = LocalIsCurrentScreen.current && !LocalKiyoriAiDrawerOpen.current
         Box(Modifier.weight(1f).fillMaxSize()) {
             CompositionLocalProvider(
                 LocalTopBarActions provides { actions -> topBarActions = actions },
+                // 题库全屏 AI 助手页内，确保 AIChatScreen 内部弹层（历史记录/多选/划词等）可正常响应系统返回键
+                LocalKiyoriAiHostSystemBackEnabled provides aiBackEnabled,
             ) {
                 AIChatScreen(
                     padding = PaddingValues(0.dp),

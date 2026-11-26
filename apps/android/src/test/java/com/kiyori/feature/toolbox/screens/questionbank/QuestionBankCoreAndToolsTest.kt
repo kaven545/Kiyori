@@ -924,9 +924,109 @@ class QuestionBankCoreAndToolsTest {
             val hits2 = vecIndex.searchSemantic("动作电位 去极化 钠通道", baseUrl, "", "mock-emb", limit = 5)
             assertEquals(hits1, hits2)
             assertEquals(callsBeforeSearch + 1, requestCount.get())
+
+            // 增量续建（无新题时零网络请求且直接返回就绪）
+            val callsBeforeNoop = requestCount.get()
+            val noopStatus = vecIndex.buildIndex(db, baseUrl, "", "mock-emb", batchSize = 8, concurrency = 2) { _, _, _ -> }
+            assertEquals(callsBeforeNoop, requestCount.get())
+            assertEquals(status.indexedCount, noopStatus.indexedCount)
+
+            // 模拟异常中断后 embeddings.bin 存在未提交尾字节，以及删题+增题后的流式压缩与增量追加
+            val matrixFile = File(tempDir, "vectors/embeddings.bin")
+            matrixFile.appendBytes(ByteArray(128) { 0x55 })
+            assertTrue(vecIndex.loadStatus(db.getCatalogStats().totalQuestions).ready)
+
+            val firstCol = db.listAllCollections().first()
+            val firstOcc = db.getCollectionOutline(firstCol.collectionId)!!.items.first().occurrenceId
+            assertTrue(db.deleteOccurrence(firstOcc))
+            db.addQuestionsToCollection(
+                firstCol.collectionId,
+                listOf(
+                    RawQuestionInput(
+                        rawType = "单选题",
+                        stem = "心肌细胞平台期主要涉及哪种离子通道？",
+                        options = listOf("L型钙通道", "氯通道"),
+                        answer = "A",
+                    ),
+                ),
+            )
+            val totalAfterEdit = db.getCatalogStats().totalQuestions
+            val rebuilt = vecIndex.buildIndex(db, baseUrl, "", "mock-emb", batchSize = 8, concurrency = 2) { _, _, _ -> }
+            assertTrue(rebuilt.ready)
+            assertEquals(totalAfterEdit, rebuilt.indexedCount)
+            assertEquals(8L + totalAfterEdit.toLong() * 8L * 4L, matrixFile.length())
+
+            val hitsAfterCompaction = vecIndex.searchSemantic("心肌细胞 平台期 L型钙通道", baseUrl, "", "mock-emb", limit = 5)
+            assertTrue(hitsAfterCompaction.isNotEmpty())
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `synchronous folder back navigation test-mode draft override and active session deletion stay consistent`() = runBlocking {
+        QuestionBankParsers.loadDemoQuestions(db)
+        workspace.refreshAllSnapshot()
+
+        // 1. 连续快速回退多级目录：同步更新路径，避免异步竞态读到过期路径
+        workspace.openFolder("考研/专硕考研（306临床医学综合能力）/考点顺序/生理学")
+        assertTrue(workspace.navigateUpFolder())
+        assertEquals("考研/专硕考研（306临床医学综合能力）/考点顺序", workspace.state.value.currentFolderPath)
+        assertTrue(workspace.navigateUpFolder())
+        assertEquals("考研/专硕考研（306临床医学综合能力）", workspace.state.value.currentFolderPath)
+        assertTrue(workspace.navigateUpFolder())
+        assertEquals("考研", workspace.state.value.currentFolderPath)
+        assertTrue(workspace.navigateUpFolder())
+        assertEquals("", workspace.state.value.currentFolderPath)
+        assertFalse(workspace.navigateUpFolder())
+
+        // 同样校验管理目录与错题/收藏目录的同步连续回退
+        workspace.openManageFolder("一级/二级/三级")
+        assertTrue(workspace.navigateUpManageFolder())
+        assertEquals("一级/二级", workspace.state.value.manageFolderPath)
+        assertTrue(workspace.navigateUpManageFolder())
+        assertEquals("一级", workspace.state.value.manageFolderPath)
+        assertTrue(workspace.navigateUpManageFolder())
+        assertEquals("", workspace.state.value.manageFolderPath)
+        assertFalse(workspace.navigateUpManageFolder())
+
+        workspace.openSavedFolder("wrong", "考研/生理学")
+        assertTrue(workspace.navigateUpSavedFolder())
+        assertEquals("考研", workspace.state.value.savedFolderPath)
+        assertTrue(workspace.navigateUpSavedFolder())
+        assertEquals("", workspace.state.value.savedFolderPath)
+        assertFalse(workspace.navigateUpSavedFolder())
+
+        // 2. 测试模式下修改已保存题目的草稿答案，交卷时必须覆盖提交最新草稿
+        val col = db.listAllCollections().first { it.subject == "生理学" }
+        val testSession = db.createPracticeSession(col.collectionId, PracticeMode.TEST, PracticeOrderMode.SEQUENTIAL)
+        db.submitSessionAnswer(testSession.sessionId, 1, "B") // 初次误选 B（标准答案为 A）
+        val finished = db.finishPracticeSession(
+            sessionId = testSession.sessionId,
+            pendingAnswers = mapOf(1 to "A"), // 交卷前改为 A 的本地草稿
+            durationMs = 12_000L,
+        )
+        assertEquals("complete", finished.status)
+        assertEquals("A", finished.items.first().submittedAnswer)
+        assertEquals(1, finished.items.first().isCorrect)
+
+        // 3. 刷题会话中删除当前题目后，内存中的 activeSession 必须同步移除该题
+        val liveSession = db.createPracticeSession(col.collectionId, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        val initialCount = liveSession.items.size
+        val targetOccId = liveSession.items.first().question.occurrenceId
+        workspace.resumePracticeSession(liveSession.sessionId)
+        val waitLoad = System.currentTimeMillis() + 3000L
+        while (workspace.state.value.activeSession?.sessionId != liveSession.sessionId && System.currentTimeMillis() < waitLoad) {
+            kotlinx.coroutines.delay(20L)
+        }
+        assertEquals(initialCount, workspace.state.value.activeSession?.items?.size)
+        workspace.deleteSingleQuestion(targetOccId)
+        val waitDel = System.currentTimeMillis() + 3000L
+        while (workspace.state.value.activeSession?.items?.size == initialCount && System.currentTimeMillis() < waitDel) {
+            kotlinx.coroutines.delay(20L)
+        }
+        assertEquals(initialCount - 1, workspace.state.value.activeSession?.items?.size)
+        assertTrue(workspace.state.value.activeSession?.items?.none { it.question.occurrenceId == targetOccId } == true)
     }
 
     private suspend fun callTool(request: JSONObject) =

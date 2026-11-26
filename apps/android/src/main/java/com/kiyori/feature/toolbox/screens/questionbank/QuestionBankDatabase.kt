@@ -1339,35 +1339,65 @@ class QuestionBankDatabase(
         }
     }
 
-    /** 读取所有规范题的嵌入文本（题型 + 题干 + 有序选项；不含答案/考点/解析）。 */
-    fun loadAllEmbeddingInputs(): List<Pair<String, String>> = lock.withLock {
+    /** 读取所有规范题的 ID（轻量，供向量索引流式增量构建使用，避免一次性载入全部题干与选项导致 OOM）。 */
+    fun loadAllEmbeddingQuestionIds(): List<String> = lock.withLock {
         val conn = ensureCatalogOpen()
-        val optionsMap = hashMapOf<String, MutableList<String>>()
-        conn.rawQuery("SELECT question_id, label, text FROM question_options ORDER BY question_id, position").use { c ->
-            while (c.moveToNext()) {
-                optionsMap.getOrPut(c.getString(0).orEmpty()) { mutableListOf() }
-                    .add("${c.getString(1)}. ${c.getString(2)}")
-            }
-        }
-        val result = mutableListOf<Pair<String, String>>()
-        conn.rawQuery("SELECT question_id, raw_type, canonical_type, stem FROM questions ORDER BY question_id").use { c ->
+        val ids = mutableListOf<String>()
+        conn.rawQuery("SELECT question_id FROM questions ORDER BY question_id").use { c ->
             while (c.moveToNext()) {
                 val id = c.getString(0).orEmpty()
-                val label = QuestionBankOrdering.questionTypeLabel(c.getString(1), c.getString(2))
-                val stem = c.getString(3).orEmpty()
-                val opts = optionsMap[id].orEmpty().joinToString("\n")
-                val text = buildString {
-                    append("[$label] ")
-                    append(stem)
-                    if (opts.isNotEmpty()) {
-                        append("\n")
-                        append(opts)
+                if (id.isNotEmpty()) ids += id
+            }
+        }
+        ids
+    }
+
+    /** 按批次读取指定规范题 ID 的嵌入文本（题型 + 题干 + 有序选项；不含答案/考点/解析）。 */
+    fun loadEmbeddingInputsForIds(questionIds: List<String>): Map<String, String> = lock.withLock {
+        if (questionIds.isEmpty()) return@withLock emptyMap()
+        val conn = ensureCatalogOpen()
+        val optionsMap = hashMapOf<String, MutableList<String>>()
+        val result = LinkedHashMap<String, String>(questionIds.size)
+        questionIds.chunked(400).forEach { chunk ->
+            val ph = chunk.joinToString(",") { "?" }
+            val args = chunk.toTypedArray()
+            conn.rawQuery(
+                "SELECT question_id, label, text FROM question_options WHERE question_id IN ($ph) ORDER BY question_id, position",
+                args,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    optionsMap.getOrPut(c.getString(0).orEmpty()) { mutableListOf() }
+                        .add("${c.getString(1)}. ${c.getString(2)}")
+                }
+            }
+            conn.rawQuery(
+                "SELECT question_id, raw_type, canonical_type, stem FROM questions WHERE question_id IN ($ph)",
+                args,
+            ).use { c ->
+                while (c.moveToNext()) {
+                    val id = c.getString(0).orEmpty()
+                    val label = QuestionBankOrdering.questionTypeLabel(c.getString(1), c.getString(2))
+                    val stem = c.getString(3).orEmpty()
+                    val opts = optionsMap[id].orEmpty().joinToString("\n")
+                    result[id] = buildString {
+                        append("[$label] ")
+                        append(stem)
+                        if (opts.isNotEmpty()) {
+                            append("\n")
+                            append(opts)
+                        }
                     }
                 }
-                result += id to text
             }
         }
         result
+    }
+
+    /** 读取所有规范题的嵌入文本（题型 + 题干 + 有序选项；不含答案/考点/解析）。 */
+    fun loadAllEmbeddingInputs(): List<Pair<String, String>> = lock.withLock {
+        val ids = loadAllEmbeddingQuestionIds()
+        val map = loadEmbeddingInputsForIds(ids)
+        ids.mapNotNull { id -> map[id]?.let { id to it } }
     }
 
     // ==================== Practice Sessions (4 Modes + Frozen Order + Test Secrecy) ====================
@@ -1685,7 +1715,7 @@ class QuestionBankDatabase(
                 if (rawAns.isBlank()) continue
                 val slot = readSessionSlot(state, sessionId, pos)
                     ?: error("草稿题号超出范围：$pos")
-                if (slot.answeredAt == null) {
+                if (slot.answeredAt == null || meta.mode == PracticeMode.TEST) {
                     occMap[pos] = slot.occurrenceId
                 }
             }
