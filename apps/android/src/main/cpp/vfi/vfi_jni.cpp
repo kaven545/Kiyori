@@ -22,7 +22,8 @@ VfiConfig makeConfig(
     jint sceneChangeMode,
     jint maxOutputFps,
     jboolean subtitleGuard,
-    jfloat playbackSpeed) {
+    jfloat playbackSpeed,
+    jboolean superResActive) {
     VfiConfig cfg;
     cfg.profile = static_cast<VfiProfile>(profile);
     cfg.multiplier = static_cast<VfiMultiplier>(multiplier);
@@ -31,6 +32,7 @@ VfiConfig makeConfig(
     cfg.maxOutputFps = maxOutputFps;
     cfg.subtitleGuard = (subtitleGuard == JNI_TRUE);
     cfg.playbackSpeed = playbackSpeed;
+    cfg.superResActive = (superResActive == JNI_TRUE);
     return cfg;
 }
 
@@ -62,7 +64,8 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeCreate(
     jint sceneChangeMode,
     jint maxOutputFps,
     jboolean subtitleGuard,
-    jfloat playbackSpeed) {
+    jfloat playbackSpeed,
+    jboolean superResActive) {
     if (outputSurface == nullptr) {
         throwRuntimeException(env, "VFI output Surface is null");
         return 0L;
@@ -79,7 +82,14 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeCreate(
     }
 
     VfiConfig cfg = makeConfig(
-        profile, multiplier, artifactMasking, sceneChangeMode, maxOutputFps, subtitleGuard, playbackSpeed);
+        profile,
+        multiplier,
+        artifactMasking,
+        sceneChangeMode,
+        maxOutputFps,
+        subtitleGuard,
+        playbackSpeed,
+        superResActive);
     auto engine = std::make_unique<VfiEngine>(vm, window, width, height, cfg);
     ANativeWindow_release(window);
 
@@ -112,13 +122,18 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeBindSurf
     if (cls == nullptr) return;
     jmethodID updateMid = env->GetMethodID(cls, "updateTexImage", "()V");
     jmethodID matrixMid = env->GetMethodID(cls, "getTransformMatrix", "([F)V");
+    jmethodID timestampMid = env->GetMethodID(cls, "getTimestamp", "()J");
     env->DeleteLocalRef(cls);
     if (updateMid == nullptr || matrixMid == nullptr) {
         if (env->ExceptionCheck()) env->ExceptionClear();
         return;
     }
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        timestampMid = nullptr;
+    }
     jobject globalRef = env->NewGlobalRef(surfaceTexture);
-    engine->bindSurfaceTexture(globalRef, updateMid, matrixMid);
+    engine->bindSurfaceTexture(globalRef, updateMid, matrixMid, timestampMid);
 }
 
 JNIEXPORT void JNICALL
@@ -156,11 +171,19 @@ Java_com_ai_assistance_operit_core_player_runtime_KiyoriVfiNative_nativeUpdateCo
     jint sceneChangeMode,
     jint maxOutputFps,
     jboolean subtitleGuard,
-    jfloat playbackSpeed) {
+    jfloat playbackSpeed,
+    jboolean superResActive) {
     auto* engine = fromHandle(handle);
     if (engine != nullptr) {
         engine->updateConfig(makeConfig(
-            profile, multiplier, artifactMasking, sceneChangeMode, maxOutputFps, subtitleGuard, playbackSpeed));
+            profile,
+            multiplier,
+            artifactMasking,
+            sceneChangeMode,
+            maxOutputFps,
+            subtitleGuard,
+            playbackSpeed,
+            superResActive));
     }
 }
 

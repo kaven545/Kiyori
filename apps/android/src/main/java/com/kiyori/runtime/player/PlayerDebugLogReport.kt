@@ -41,6 +41,8 @@ internal fun buildPlayerDebugLogReport(
                 "renderingProfile=${state.renderingProfile.persistedId} " +
                 "anime4k=${state.anime4KMode.persistedId} " +
                 "frameInterpolation=${state.frameInterpolation.mode.persistedId} " +
+                "vfiEngine=v3_phase_exact " +
+                "vfiSrSynergy=${state.frameInterpolation.enabled && state.anime4KMode != Anime4KMode.OFF} " +
                 "vfiActive=${state.frameInterpolationTelemetry.active} " +
                 "vfiFps=${state.frameInterpolationTelemetry.sourceFps}->${state.frameInterpolationTelemetry.outputFps} " +
                 "vfiGpuMs=${state.frameInterpolationTelemetry.gpuTimeMs} " +

@@ -28,6 +28,7 @@ internal object KiyoriVfiNative {
         maxOutputFps: Int,
         subtitleGuard: Boolean,
         playbackSpeed: Float,
+        superResActive: Boolean,
     ): Long
 
     external fun nativeGetOesTextureId(handle: Long): Int
@@ -47,6 +48,7 @@ internal object KiyoriVfiNative {
         maxOutputFps: Int,
         subtitleGuard: Boolean,
         playbackSpeed: Float,
+        superResActive: Boolean,
     )
 
     external fun nativeSetPaused(handle: Long, paused: Boolean)

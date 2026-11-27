@@ -24,6 +24,8 @@ internal enum class PlayerRuntimeCommandType {
     APPLY_VIDEO_FIT,
     THUMBNAIL,
     SCREENSHOT,
+    STEP_FRAME,
+    SET_AB_LOOP,
     CLOSE,
     SET_LISTENING_TO_VIDEO,
 }

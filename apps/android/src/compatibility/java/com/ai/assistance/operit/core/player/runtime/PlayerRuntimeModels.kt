@@ -5,6 +5,7 @@ import com.ai.assistance.operit.core.player.PlayerAudioOptions
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
+import com.ai.assistance.operit.core.player.PlayerVideoColorSettings
 import com.kiyori.runtime.player.PlayerChapter
 import com.kiyori.runtime.player.PlayerDecoderBackend
 import com.kiyori.runtime.player.PlayerNetworkCachePolicy
@@ -29,6 +30,7 @@ internal data class PlayerRuntimeConfig(
     val shaderFiles: List<String>,
     val subtitleStyle: PlayerSubtitleStyle = PlayerSubtitleStyle(),
     val audioOptions: PlayerAudioOptions = PlayerAudioOptions(),
+    val videoColor: PlayerVideoColorSettings = PlayerVideoColorSettings(),
     val frameInterpolation: PlayerFrameInterpolationSettings = PlayerFrameInterpolationSettings(),
 ) : Parcelable {
     init {
@@ -189,6 +191,7 @@ internal fun PlayerSettings.toRuntimeConfig(
         shaderFiles = shaderFiles.toList(),
         subtitleStyle = subtitleStyle,
         audioOptions = audioOptions,
+        videoColor = videoColor,
         frameInterpolation = frameInterpolationOverride,
     )
 
@@ -204,6 +207,7 @@ internal fun PlayerRuntimeConfig.toPlayerSettings(): PlayerSettings =
         volumeBoostEnabled = volumeBoostEnabled,
         subtitleStyle = subtitleStyle,
         audioOptions = audioOptions,
+        videoColor = videoColor,
         frameInterpolation = frameInterpolation,
     )
 

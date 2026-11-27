@@ -572,6 +572,7 @@ internal fun LegacySeekBar(
     onInteractionFinished: () -> Unit,
     modifier: Modifier,
     bufferedRange: ClosedFloatingPointRange<Float>? = null,
+    abLoopRange: ClosedFloatingPointRange<Float>? = null,
 ) {
     val density = LocalDensity.current
     val horizontalPaddingPx = with(density) { 6.dp.toPx() }
@@ -656,6 +657,34 @@ internal fun LegacySeekBar(
             size = Size(trackWidth * progress, trackHeight),
             cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f),
         )
+        abLoopRange?.let { range ->
+            val start = range.start.coerceIn(0f, 1f)
+            val end = range.endInclusive.coerceIn(start, 1f)
+            val abColor = Color(0xFFFFD166)
+            if (end > start) {
+                drawRoundRect(
+                    color = abColor.copy(alpha = 0.78f),
+                    topLeft = Offset(horizontalPadding + trackWidth * start, trackY - trackHeight / 2f),
+                    size = Size(trackWidth * (end - start), trackHeight),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(trackHeight / 2f),
+                )
+            }
+            val markerHalf = 4.dp.toPx()
+            drawLine(
+                color = abColor,
+                start = Offset(horizontalPadding + trackWidth * start, trackY - markerHalf),
+                end = Offset(horizontalPadding + trackWidth * start, trackY + markerHalf),
+                strokeWidth = 2.dp.toPx(),
+            )
+            if (end > start) {
+                drawLine(
+                    color = abColor,
+                    start = Offset(horizontalPadding + trackWidth * end, trackY - markerHalf),
+                    end = Offset(horizontalPadding + trackWidth * end, trackY + markerHalf),
+                    strokeWidth = 2.dp.toPx(),
+                )
+            }
+        }
         if (duration.isFinite() && duration > 0.0) {
             chapters.forEach { chapter ->
                 if (!chapter.startSeconds.isFinite() || chapter.startSeconds <= 0.0 || chapter.startSeconds >= duration) return@forEach

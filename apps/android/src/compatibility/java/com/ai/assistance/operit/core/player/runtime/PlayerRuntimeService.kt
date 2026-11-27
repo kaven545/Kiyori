@@ -41,6 +41,7 @@ internal class PlayerRuntimeService : Service() {
     private var remoteSurfaceWidth: Int = 0
     private var remoteSurfaceHeight: Int = 0
     private var activeInterpolationSettings = PlayerFrameInterpolationSettings()
+    private var activeSuperResActive = false
     private var interpolationPipeline: PlayerFrameInterpolationPipeline? = null
     private var interpolationFallbackReason: String? = null
     private var currentSpeed: Double = 1.0
@@ -327,6 +328,7 @@ internal class PlayerRuntimeService : Service() {
                             val created = MpvPlayerEngine(applicationContext, engineListener)
                             engine = created
                             activeInterpolationSettings = config.frameInterpolation
+                            activeSuperResActive = config.shaderFiles.isNotEmpty()
                             interpolationFallbackReason = null
                             created.initialize(config.toPlayerSettings())
                             mediaResolver = PlayerMediaResolver(applicationContext)
@@ -411,7 +413,11 @@ internal class PlayerRuntimeService : Service() {
                     currentSpeed = request.initialSpeed
                     currentPaused = request.initialPaused
                     currentAudioOnly = request.audioOnly
-                    syncInterpolationSettings(activeEngine, request.config.frameInterpolation)
+                    syncInterpolationSettings(
+                        activeEngine = activeEngine,
+                        nextSettings = request.config.frameInterpolation,
+                        nextSuperResActive = request.config.shaderFiles.isNotEmpty(),
+                    )
                     interpolationPipeline?.setPaused(request.initialPaused)
                     interpolationPipeline?.resetTemporalState()
                     activeEngine.load(
@@ -602,7 +608,11 @@ internal class PlayerRuntimeService : Service() {
                 if (!isSupportedPlayerSpeed(speed)) return
                 postSimpleCommand(runtimeGeneration, commandId, "设置播放速度") {
                     currentSpeed = speed
-                    interpolationPipeline?.updateConfig(activeInterpolationSettings, speed)
+                    interpolationPipeline?.updateConfig(
+                        activeInterpolationSettings,
+                        speed,
+                        activeSuperResActive,
+                    )
                     setSpeed(speed)
                 }
             }
@@ -644,7 +654,11 @@ internal class PlayerRuntimeService : Service() {
                     activeEngine.applyExperienceSettings(settings)
                     activeEngine.applyVolumeBoost(settings.volumeBoostEnabled)
                     activeEngine.applyShaders(config.shaderFiles)
-                    syncInterpolationSettings(activeEngine, config.frameInterpolation)
+                    syncInterpolationSettings(
+                        activeEngine = activeEngine,
+                        nextSettings = config.frameInterpolation,
+                        nextSuperResActive = config.shaderFiles.isNotEmpty(),
+                    )
                     emitCommandCompleted(commandId)
                 }
             }
@@ -780,6 +794,31 @@ internal class PlayerRuntimeService : Service() {
                             path,
                         )
                     }
+                }
+            }
+
+            override fun stepFrame(
+                runtimeGeneration: Long,
+                commandId: Long,
+                forward: Boolean,
+            ) {
+                postSimpleCommand(runtimeGeneration, commandId, "逐帧步进") {
+                    interpolationPipeline?.resetTemporalState()
+                    stepFrame(forward)
+                }
+            }
+
+            override fun setAbLoop(
+                runtimeGeneration: Long,
+                commandId: Long,
+                startSeconds: Double,
+                endSeconds: Double,
+            ) {
+                postSimpleCommand(runtimeGeneration, commandId, "设置 A-B 循环") {
+                    setAbLoop(
+                        startSeconds = startSeconds.takeIf { it.isFinite() && it >= 0.0 },
+                        endSeconds = endSeconds.takeIf { it.isFinite() && it >= 0.0 },
+                    )
                 }
             }
 
@@ -1099,6 +1138,7 @@ internal class PlayerRuntimeService : Service() {
                         height = height,
                         settings = activeInterpolationSettings,
                         playbackSpeed = currentSpeed,
+                        superResActive = activeSuperResActive,
                     )
                 }.onFailure { error ->
                     interpolationFallbackReason = "unsupported"
@@ -1121,7 +1161,8 @@ internal class PlayerRuntimeService : Service() {
                         "masking=${activeInterpolationSettings.artifactMasking.persistedId} " +
                         "scene=${activeInterpolationSettings.sceneChangeMode.persistedId} " +
                         "maxFps=${activeInterpolationSettings.maxOutputFps} " +
-                        "subtitleGuard=${activeInterpolationSettings.subtitleGuard}",
+                        "subtitleGuard=${activeInterpolationSettings.subtitleGuard} " +
+                        "srSynergy=$activeSuperResActive",
                 )
                 activeEngine.attachSurface(started.producerSurface, width, height)
                 return
@@ -1141,9 +1182,11 @@ internal class PlayerRuntimeService : Service() {
     private fun syncInterpolationSettings(
         activeEngine: MpvPlayerEngine,
         nextSettings: PlayerFrameInterpolationSettings,
+        nextSuperResActive: Boolean = activeSuperResActive,
     ) {
         val previousSettings = activeInterpolationSettings
         activeInterpolationSettings = nextSettings
+        activeSuperResActive = nextSuperResActive
         val shouldRun = nextSettings.enabled && !currentAudioOnly
         val activeSurface = remoteSurface
         if (activeSurface == null) {
@@ -1152,14 +1195,14 @@ internal class PlayerRuntimeService : Service() {
         }
         val running = interpolationPipeline
         if (shouldRun && running != null) {
-            running.updateConfig(nextSettings, currentSpeed)
+            running.updateConfig(nextSettings, currentSpeed, nextSuperResActive)
             emitDiagnostic(
                 PlayerDebugLogLevel.INFO,
                 TAG,
                 "GPU 光流插帧参数已热更新 mode=${nextSettings.mode.persistedId} " +
                     "multiplier=${nextSettings.multiplier.persistedId} " +
                     "masking=${nextSettings.artifactMasking.persistedId} " +
-                    "maxFps=${nextSettings.maxOutputFps}",
+                    "maxFps=${nextSettings.maxOutputFps} srSynergy=$nextSuperResActive",
             )
             return
         }

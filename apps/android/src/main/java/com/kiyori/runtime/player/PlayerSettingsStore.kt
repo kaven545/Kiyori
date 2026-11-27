@@ -7,11 +7,13 @@ import com.ai.assistance.operit.core.player.PlayerControlSettings
 import com.ai.assistance.operit.core.player.PlayerDanmakuSettings
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
+import com.ai.assistance.operit.core.player.PlayerVideoColorSettings
 import com.ai.assistance.operit.core.player.readPlayerAudioOptions
 import com.ai.assistance.operit.core.player.readPlayerControlSettings
 import com.ai.assistance.operit.core.player.readPlayerDanmakuSettings
 import com.ai.assistance.operit.core.player.readPlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.readPlayerSubtitleStyle
+import com.ai.assistance.operit.core.player.readPlayerVideoColorSettings
 import com.ai.assistance.operit.core.player.toJson
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
 import kotlin.math.roundToInt
@@ -170,6 +172,23 @@ internal class PlayerSettingsStore private constructor(context: Context) {
             )
     }
 
+    /** 原子同时更新超分与插帧偏好，确保单次 StateFlow 发布、单次 IPC 下发。 */
+    fun setVisualEnhancementCombo(
+        anime4KMode: Anime4KMode? = null,
+        frameInterpolation: PlayerFrameInterpolationSettings? = null,
+    ) {
+        if (anime4KMode == null && frameInterpolation == null) return
+        preferences.edit {
+            if (anime4KMode != null) putString(KEY_ANIME4K_MODE, anime4KMode.persistedId)
+            if (frameInterpolation != null) putString(KEY_FRAME_INTERPOLATION, frameInterpolation.toJson())
+        }
+        _state.value =
+            _state.value.copy(
+                anime4KMode = anime4KMode ?: _state.value.anime4KMode,
+                frameInterpolation = frameInterpolation ?: _state.value.frameInterpolation,
+            )
+    }
+
     fun setVolumeBoostEnabled(enabled: Boolean) {
         preferences.edit { putBoolean(KEY_VOLUME_BOOST_ENABLED, enabled) }
         _state.value = _state.value.copy(volumeBoostEnabled = enabled)
@@ -243,6 +262,11 @@ internal class PlayerSettingsStore private constructor(context: Context) {
     fun setAudioOptions(value: PlayerAudioOptions) {
         preferences.edit { putString("audio_options", value.toJson()) }
         _state.value = current.copy(audioOptions = value)
+    }
+
+    fun setVideoColor(value: PlayerVideoColorSettings) {
+        preferences.edit { putString(KEY_VIDEO_COLOR, value.toJson()) }
+        _state.value = current.copy(videoColor = value)
     }
 
     @Synchronized fun setDanmaku(value: PlayerDanmakuSettings) {
@@ -374,6 +398,7 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         return PlayerSettings(
             subtitleStyle = readPlayerSubtitleStyle(requireNotNull(preferences.getString("subtitle_style", "{}"))),
             audioOptions = readPlayerAudioOptions(requireNotNull(preferences.getString("audio_options", "{}"))),
+            videoColor = readPlayerVideoColorSettings(requireNotNull(preferences.getString(KEY_VIDEO_COLOR, "{}"))),
             danmaku = readPlayerDanmakuSettings(requireNotNull(preferences.getString("danmaku_settings", "{}"))),
             controls = readPlayerControlSettings(requireNotNull(preferences.getString("control_settings", "{}"))),
             defaultVideoPlayer =
@@ -558,6 +583,7 @@ internal class PlayerSettingsStore private constructor(context: Context) {
         private const val KEY_REMEMBER_ANIME4K_MODE = "remember_anime4k_mode"
         private const val KEY_FRAME_INTERPOLATION = "frame_interpolation"
         private const val KEY_REMEMBER_FRAME_INTERPOLATION = "remember_frame_interpolation"
+        private const val KEY_VIDEO_COLOR = "video_color"
         private const val KEY_VOLUME_BOOST_ENABLED = "volume_boost_enabled"
         private const val KEY_PRECISE_SEEKING = "precise_seeking"
         private const val KEY_SEEK_STEP_SECONDS = "seek_step_seconds"

@@ -49,6 +49,8 @@ oneway interface IPlayerRuntime {
         int maxSize
     );
     void captureScreenshot(long runtimeGeneration, long commandId, String path);
+    void stepFrame(long runtimeGeneration, long commandId, boolean forward);
+    void setAbLoop(long runtimeGeneration, long commandId, double startSeconds, double endSeconds);
     void close(long runtimeGeneration, long commandId);
     void setListeningToVideo(long runtimeGeneration, long commandId, long loadCommandId, boolean enabled);
 }

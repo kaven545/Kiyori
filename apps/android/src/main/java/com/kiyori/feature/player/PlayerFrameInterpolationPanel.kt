@@ -1,10 +1,17 @@
 package com.kiyori.feature.player
 
+import android.content.Context
+import android.hardware.display.DisplayManager
+import android.os.Build
+import android.view.Display
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,13 +22,19 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.MovieFilter
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -41,9 +55,11 @@ import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMask
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
+import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.runtime.player.Anime4KMode
+import com.kiyori.runtime.player.PlayerDecoderBackend
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSessionState
 import com.kiyori.runtime.player.PlayerSettings
@@ -52,6 +68,30 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
+/** 读取当前设备主屏实际最高刷新率，帮助用户精准匹配插帧输出帧率上限。 */
+internal fun detectDeviceDisplayRefreshHz(context: Context): Int? =
+    runCatching {
+        val displayManager = context.getSystemService(Context.DISPLAY_SERVICE) as? DisplayManager
+        val display = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        val rates =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && display != null) {
+                display.supportedModes.map { it.refreshRate } + display.refreshRate
+            } else {
+                listOfNotNull(display?.refreshRate)
+            }
+        rates.maxOrNull()?.takeIf { it.isFinite() && it >= 30f }?.roundToInt()
+    }.getOrNull()
+
+internal fun recommendedMaxOutputFpsForDisplay(refreshHz: Int?): Int =
+    when {
+        refreshHz == null -> 120
+        refreshHz >= 138 -> 144
+        refreshHz >= 110 -> 120
+        refreshHz >= 84 -> 90
+        else -> 60
+    }
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlayerFrameInterpolationPanelContent(
     session: PlayerSession,
@@ -60,8 +100,11 @@ internal fun PlayerFrameInterpolationPanelContent(
     store: PlayerSettingsStore,
     onOpenAnime4K: () -> Unit,
 ) {
+    val context = LocalContext.current
     val current = state.frameInterpolation
     val telemetry = state.frameInterpolationTelemetry
+    val displayRefreshHz = remember(context) { detectDeviceDisplayRefreshHz(context) }
+    val recommendedFpsCap = remember(displayRefreshHz) { recommendedMaxOutputFpsForDisplay(displayRefreshHz) }
     // 不以 current.mode 为 remember 键，避免关闭总开关后遗忘用户刚刚选择的档位（如动漫专精）。
     var lastSelectedActiveMode by
         remember {
@@ -69,7 +112,7 @@ internal fun PlayerFrameInterpolationPanelContent(
                 when {
                     current.mode.enabled -> current.mode
                     settings.frameInterpolation.mode.enabled -> settings.frameInterpolation.mode
-                    else -> PlayerFrameInterpolationMode.ULTRA
+                    else -> PlayerFrameInterpolationMode.ANIME
                 },
             )
         }
@@ -79,7 +122,7 @@ internal fun PlayerFrameInterpolationPanelContent(
         }
     }
 
-    // 1. 实时状态与性能遥测卡片
+    // 1. 实时状态与性能遥测卡片（VFI v3 逐相位防撕裂 + 超分协同状态）
     FrameInterpolationStatusCard(
         mode = current.mode,
         multiplier = current.multiplier,
@@ -87,17 +130,117 @@ internal fun PlayerFrameInterpolationPanelContent(
         telemetry = telemetry,
     )
 
-    // 2. 总开关（支持播放中热切换，不中断进度、不与超分冲突）
+    // 2. 软解性能提示（当开启超分或插帧但仍为软件解码时，提供一键切硬解复制入口，绝不静默切换）
+    if (state.decoderBackend == PlayerDecoderBackend.SOFTWARE &&
+        (current.enabled || state.anime4KMode != Anime4KMode.OFF)
+    ) {
+        PlayerSoftwareDecoderAdvisoryCard(
+            onSwitchToHardwareCopy = { store.setDecoderBackend(PlayerDecoderBackend.MEDIACODEC_COPY) },
+        )
+    }
+
+    // 3. 总开关（支持播放中热切换，不中断进度、不与超分冲突）
     PlayerPanelToggle(
-        title = "开启 GPU 光流插帧",
-        description = "任意相位多倍双向光流（2×–5× / 满帧 120–144fps），非 MPV 伪插帧；可与超分同时开启",
+        title = "开启 GPU 光流插帧 (VFI v3)",
+        description = "逐相位双向光流投影 + 轮廓吸附防撕裂 + 超分协同降载，支持 2×–5× / 满帧输出",
         checked = current.enabled,
     ) { enabled ->
         val nextMode = if (enabled) lastSelectedActiveMode else PlayerFrameInterpolationMode.OFF
         session.setFrameInterpolation(current.copy(mode = nextMode))
     }
 
-    // 3. 插帧倍率与目标帧率策略
+    // 4. 一键协同场景预设（同时优化超分 + 插帧参数，彻底告别动态撕裂）
+    PlayerSectionLabel(
+        "一键画质协同方案",
+        "原子同步超分与 VFI v3 防撕裂参数，兼顾画质锐度、帧率节拍与功耗",
+    )
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        val isAnimeMax =
+            state.anime4KMode == Anime4KMode.ANIME_ULTRA &&
+                current.mode == PlayerFrameInterpolationMode.ANIME &&
+                current.multiplier == PlayerFrameInterpolationMultiplier.AUTO_TARGET
+        val isAnimeClean =
+            state.anime4KMode == Anime4KMode.ANIME_DENOISE_ULTRA &&
+                current.mode == PlayerFrameInterpolationMode.ANIME &&
+                current.artifactMasking == PlayerFrameInterpolationArtifactMasking.STRONG
+        val isCinema =
+            state.anime4KMode == Anime4KMode.REAL_FSR &&
+                current.mode == PlayerFrameInterpolationMode.CINEMA
+        val isAllOff = state.anime4KMode == Anime4KMode.OFF && !current.enabled
+
+        FilterChip(
+            selected = isAnimeMax,
+            onClick = {
+                lastSelectedActiveMode = PlayerFrameInterpolationMode.ANIME
+                session.applyVisualEnhancementCombo(
+                    anime4KMode = Anime4KMode.ANIME_ULTRA,
+                    frameInterpolation =
+                        current.copy(
+                            mode = PlayerFrameInterpolationMode.ANIME,
+                            multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
+                            artifactMasking = PlayerFrameInterpolationArtifactMasking.MEDIUM,
+                            sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
+                            maxOutputFps = recommendedFpsCap,
+                            subtitleGuard = true,
+                        ),
+                )
+            },
+            label = { Text("番剧满血防撕裂") },
+        )
+        FilterChip(
+            selected = isAnimeClean,
+            onClick = {
+                lastSelectedActiveMode = PlayerFrameInterpolationMode.ANIME
+                session.applyVisualEnhancementCombo(
+                    anime4KMode = Anime4KMode.ANIME_DENOISE_ULTRA,
+                    frameInterpolation =
+                        current.copy(
+                            mode = PlayerFrameInterpolationMode.ANIME,
+                            multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
+                            artifactMasking = PlayerFrameInterpolationArtifactMasking.STRONG,
+                            sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
+                            maxOutputFps = recommendedFpsCap,
+                            subtitleGuard = true,
+                        ),
+                )
+            },
+            label = { Text("流媒体番剧纯净") },
+        )
+        FilterChip(
+            selected = isCinema,
+            onClick = {
+                lastSelectedActiveMode = PlayerFrameInterpolationMode.CINEMA
+                session.applyVisualEnhancementCombo(
+                    anime4KMode = Anime4KMode.REAL_FSR,
+                    frameInterpolation =
+                        current.copy(
+                            mode = PlayerFrameInterpolationMode.CINEMA,
+                            multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
+                            artifactMasking = PlayerFrameInterpolationArtifactMasking.MEDIUM,
+                            sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
+                            maxOutputFps = recommendedFpsCap,
+                            subtitleGuard = true,
+                        ),
+                )
+            },
+            label = { Text("影院写实 FSR") },
+        )
+        FilterChip(
+            selected = isAllOff,
+            onClick = {
+                session.applyVisualEnhancementCombo(
+                    anime4KMode = Anime4KMode.OFF,
+                    frameInterpolation = current.copy(mode = PlayerFrameInterpolationMode.OFF),
+                )
+            },
+            label = { Text("全部关闭") },
+        )
+    }
+
+    // 5. 插帧倍率与目标帧率策略
     PlayerSectionLabel("插帧倍率", current.multiplier.description)
     PlayerChoiceRow(
         options =
@@ -107,11 +250,11 @@ internal fun PlayerFrameInterpolationPanelContent(
         session.setFrameInterpolation(current.copy(multiplier = multiplier))
     }
 
-    // 4. 光流引擎画质档位（已针对骁龙 8 系旗舰 Adreno GPU 优化）
-    PlayerSectionLabel("光流引擎档位", "单次 YCbCr+梯度光流计算复用至全部中间相位，切换即时生效")
+    // 6. 光流引擎画质档位
+    PlayerSectionLabel("光流引擎档位", "乒乓金字塔 + 矢量中值边缘屏障滤波，热切换不黑屏、不中断播放")
     listOf(
-        PlayerFrameInterpolationMode.ULTRA,
         PlayerFrameInterpolationMode.ANIME,
+        PlayerFrameInterpolationMode.ULTRA,
         PlayerFrameInterpolationMode.BALANCED,
         PlayerFrameInterpolationMode.CINEMA,
     ).forEach { mode ->
@@ -124,8 +267,8 @@ internal fun PlayerFrameInterpolationPanelContent(
             }
         val title =
             when (mode) {
-                PlayerFrameInterpolationMode.ULTRA -> "${mode.displayName} · 旗舰推荐"
-                PlayerFrameInterpolationMode.ANIME -> "${mode.displayName} · 24fps 番剧推荐"
+                PlayerFrameInterpolationMode.ANIME -> "${mode.displayName} · 番剧防撕裂推荐"
+                PlayerFrameInterpolationMode.ULTRA -> "${mode.displayName} · 旗舰高精度"
                 else -> mode.displayName
             }
         PlayerPanelAction(
@@ -141,7 +284,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    // 5. SVPlayer 级高级微调
+    // 7. SVPlayer 级高级微调
     PlayerSectionLabel("伪影抑制 (Artifact Masking)", current.artifactMasking.description)
     PlayerChoiceRow(
         options =
@@ -161,8 +304,13 @@ internal fun PlayerFrameInterpolationPanelContent(
     }
 
     PlayerSectionLabel(
-        "最高输出帧率上限",
-        "根据屏幕刷新率自动匹配上限与刷新率切换；高倍速时自动降档或无感直通",
+        title =
+            if (displayRefreshHz != null) {
+                "最高输出帧率上限 · 当前屏幕 ${displayRefreshHz}Hz"
+            } else {
+                "最高输出帧率上限"
+            },
+        detail = "自动对齐无缝高刷切换；建议与屏幕刷新率一致以获得最稳节拍",
     )
     PlayerChoiceRow(
         options = PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS.map { "${it} fps" to it },
@@ -173,7 +321,7 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     PlayerPanelToggle(
         title = "字幕与静态文字保护",
-        description = "识别高对比度 ASS/SRT 字幕与台标并锁定零位移，高倍插帧下依然零变形",
+        description = "3×3 膨胀锁定高对比度 ASS/SRT 字幕与台标零位移，高倍插帧下边缘零拉扯",
         checked = current.subtitleGuard,
     ) { guard ->
         session.setFrameInterpolation(current.copy(subtitleGuard = guard))
@@ -200,19 +348,72 @@ internal fun PlayerFrameInterpolationPanelContent(
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
-    // 6. 与超分画质协同快捷入口
+    // 8. 与超分画质协同快捷入口
     PlayerPanelAction(
-        title = "超分画质（可与插帧同时开启）",
+        title = "超分画质（已支持 VFI v3 超分协同）",
         description =
             if (state.anime4KMode == Anime4KMode.OFF) {
-                "当前未开启超分 · 开启后先由 MPV 执行超分，再零拷贝进入 GPU 光流合成高帧率"
+                "当前未开启超分 · 开启后自动启用抗混叠采样与防二次过锐化协同"
             } else {
-                "当前已并行运行：${formatAnime4KMode(state.anime4KMode).first} · 点击切换超分方案"
+                "当前并行运行：${formatAnime4KMode(state.anime4KMode).first} · 已自动启用防撕裂协同"
             },
         icon = Icons.Outlined.AutoAwesome,
         selected = state.anime4KMode != Anime4KMode.OFF,
         onClick = onOpenAnime4K,
     )
+}
+
+@Composable
+internal fun PlayerSoftwareDecoderAdvisoryCard(
+    onSwitchToHardwareCopy: () -> Unit,
+) {
+    Surface(
+        shape = KiyoriUiShapes.control,
+        color = Color(0xFF2B261C),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .border(1.dp, Color(0xFFE5B85C).copy(alpha = 0.35f), KiyoriUiShapes.control),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Bolt,
+                    contentDescription = null,
+                    tint = Color(0xFFFFD166),
+                    modifier = Modifier.size(16.dp),
+                )
+                Text(
+                    text = "建议切换为硬解复制 (MediaCodec Copy)",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Color(0xFFFFE3A3),
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+            Text(
+                text = "当前使用 CPU 软件解码，与高倍超分/光流插帧同开容易出现送帧抖动。切换硬解复制可显著降低延迟并保持完整超分兼容性。",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.78f),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                AssistChip(
+                    onClick = onSwitchToHardwareCopy,
+                    label = { Text("一键切换硬解复制", fontSize = 11.sp) },
+                    colors =
+                        AssistChipDefaults.assistChipColors(
+                            containerColor = Color(0xFFFFD166).copy(alpha = 0.18f),
+                            labelColor = Color(0xFFFFE3A3),
+                        ),
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -238,8 +439,15 @@ private fun FrameInterpolationStatusCard(
     val statusText =
         when {
             !mode.enabled -> "未开启 · 原帧直通"
-            telemetry.active -> "$multBadge 光流 · ${mode.shortLabel}"
+            telemetry.active -> "$multBadge VFI v3 · ${mode.shortLabel}"
             else -> telemetry.bypassReasonLabel() ?: "已开启 · 等待视频帧"
+        }
+    val gpuTimeColor =
+        when {
+            telemetry.gpuTimeMs <= 0.05f -> Color.White
+            telemetry.gpuTimeMs <= 6.5f -> Color(0xFF66E3A6)
+            telemetry.gpuTimeMs <= 12.0f -> Color(0xFFFFD166)
+            else -> Color(0xFFFF8A8A)
         }
 
     Surface(
@@ -273,7 +481,7 @@ private fun FrameInterpolationStatusCard(
                 )
                 if (mode.enabled && anime4KMode != Anime4KMode.OFF) {
                     Text(
-                        text = "+超分 ${formatAnime4KControlMode(anime4KMode)}",
+                        text = "+超分协同 ${formatAnime4KControlMode(anime4KMode)}",
                         color = MaterialTheme.colorScheme.primary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.SemiBold,
@@ -298,13 +506,14 @@ private fun FrameInterpolationStatusCard(
                         modifier = Modifier.weight(1.35f),
                     )
                     TelemetryMetric(
-                        label = "光流耗时",
+                        label = "管线耗时",
                         value =
                             if (telemetry.gpuTimeMs > 0.05f) {
                                 String.format(Locale.US, "%.1f ms", telemetry.gpuTimeMs)
                             } else {
                                 "—"
                             },
+                        valueColor = gpuTimeColor,
                         modifier = Modifier.weight(0.85f),
                     )
                     TelemetryMetric(
@@ -323,6 +532,7 @@ private fun TelemetryMetric(
     label: String,
     value: String,
     modifier: Modifier = Modifier,
+    valueColor: Color = Color.White,
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(
@@ -334,7 +544,7 @@ private fun TelemetryMetric(
         )
         Text(
             text = value,
-            color = Color.White,
+            color = valueColor,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -381,7 +591,7 @@ internal fun PlayerInterpolationFpsHud(
                 }
             }
             if (state.anime4KMode != Anime4KMode.OFF) {
-                append(" · 超分")
+                append(" · 协同超分")
                 append(formatAnime4KControlMode(state.anime4KMode))
             }
         }
@@ -450,10 +660,13 @@ internal fun formatInterpolationDiagnosticSummary(state: PlayerSessionState): St
                 cfg.multiplier.shortLabel
             },
         )
+        if (state.anime4KMode != Anime4KMode.OFF) {
+            append(" · 超分协同")
+        }
         if (t.active && t.sourceFps > 1f) {
             append(" · ")
             append(formatFpsTransition(t))
-            append(String.format(Locale.US, " · GPU %.1fms", t.gpuTimeMs))
+            append(String.format(Locale.US, " · %.1fms", t.gpuTimeMs))
             append(" · 切镜 ${t.sceneCuts} / 静帧 ${t.duplicateSkips}")
         } else {
             t.bypassReasonLabel()?.let { reason ->

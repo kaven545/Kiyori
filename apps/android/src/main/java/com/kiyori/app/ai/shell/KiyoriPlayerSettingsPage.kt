@@ -8,6 +8,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,11 +20,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Palette
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Subtitles
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +62,10 @@ import com.kiyori.feature.player.PlayerAudioSettings
 import com.kiyori.feature.player.PlayerControlSettingsContent
 import com.kiyori.feature.player.PlayerDanmakuSettingsContent
 import com.kiyori.feature.player.PlayerSubtitleSettings
+import com.kiyori.feature.player.PlayerVideoColorSettingsContent
+import com.kiyori.feature.player.detectDeviceDisplayRefreshHz
+import com.kiyori.feature.player.formatVideoColorSummary
+import com.kiyori.feature.player.recommendedMaxOutputFpsForDisplay
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
@@ -83,6 +95,7 @@ internal const val KIYORI_PLAYER_SETTINGS_PAGE_TITLE = "视频播放器"
 internal const val KIYORI_PLAYER_DETAIL_FRAME_INTERPOLATION = "GPU 光流插帧设置"
 internal const val KIYORI_PLAYER_DETAIL_SUBTITLE = "字幕样式"
 internal const val KIYORI_PLAYER_DETAIL_AUDIO = "声音处理"
+internal const val KIYORI_PLAYER_DETAIL_VIDEO_COLOR = "画面调色"
 internal const val KIYORI_PLAYER_DETAIL_DANMAKU = "弹幕设置"
 internal const val KIYORI_PLAYER_DETAIL_CONTROLS = "界面与播放"
 
@@ -376,6 +389,13 @@ private val playerExperienceDetails =
             },
         ),
         PlayerExperienceDetailEntry(
+            title = KIYORI_PLAYER_DETAIL_VIDEO_COLOR,
+            description = "动漫鲜明、影院深邃、护眼预设与亮度/对比度/饱和度/伽马精调",
+            icon = Icons.Outlined.Palette,
+            tone = KiyoriSemanticTone.CYAN,
+            summary = { s -> formatVideoColorSummary(s.videoColor) },
+        ),
+        PlayerExperienceDetailEntry(
             title = KIYORI_PLAYER_DETAIL_DANMAKU,
             description = "实时预览、来源筛选、样式、区域与关键词屏蔽",
             icon = Icons.Outlined.ChatBubbleOutline,
@@ -469,6 +489,8 @@ internal fun KiyoriPlayerSettingsPage(
                             PlayerSubtitleSettings(settings, store, settingsPage = true)
                         KIYORI_PLAYER_DETAIL_AUDIO ->
                             PlayerAudioSettings(settings, store, settingsPage = true)
+                        KIYORI_PLAYER_DETAIL_VIDEO_COLOR ->
+                            PlayerVideoColorSettingsContent(settings, store, settingsPage = true)
                         KIYORI_PLAYER_DETAIL_DANMAKU ->
                             PlayerDanmakuSettingsContent(settings, store, settingsPage = true)
                         KIYORI_PLAYER_DETAIL_CONTROLS ->
@@ -478,6 +500,13 @@ internal fun KiyoriPlayerSettingsPage(
             }
         }
         if (detail == null) {
+            item(key = "player_overview_card") {
+                PlayerSettingsOverviewHeroCard(
+                    settings = settings,
+                    store = store,
+                )
+            }
+
             // 将核心播放、画质增强与手势放在前半段，紧接着显示与交互子页面，最后是网络存储、窗口后台与高级解码渲染。
             val primaryGroups = kiyoriPlayerSettingsGroups.take(3)
             val secondaryGroups = kiyoriPlayerSettingsGroups.drop(3)
@@ -606,19 +635,208 @@ private fun PlayerSettingsGroupBlock(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PlayerSettingsOverviewHeroCard(
+    settings: PlayerSettings,
+    store: PlayerSettingsStore,
+) {
+    val context = LocalContext.current
+    val colors = LocalKiyoriSettingsColors.current
+    val displayRefreshHz = remember(context) { detectDeviceDisplayRefreshHz(context) }
+    val recommendedFpsCap = remember(displayRefreshHz) { recommendedMaxOutputFpsForDisplay(displayRefreshHz) }
+    val activeEngine =
+        PlayerRenderingEngine.fromFlags(
+            gpuNextEnabled = settings.gpuNextEnabled,
+            vulkanEnabled = settings.vulkanEnabled,
+        )
+    val srLabel =
+        if (settings.rememberAnime4KMode && settings.anime4KMode != Anime4KMode.OFF) {
+            formatAnime4KMode(settings.anime4KMode)
+        } else {
+            "默认关闭"
+        }
+    val vfiLabel =
+        if (settings.rememberFrameInterpolation && settings.frameInterpolation.enabled) {
+            "${settings.frameInterpolation.mode.shortLabel} · ${settings.frameInterpolation.multiplier.shortLabel}"
+        } else {
+            "按需开启"
+        }
+
+    KiyoriSettingsGroupSection(
+        title = "画质与引擎总览",
+        description =
+            buildString {
+                append("VFI v3 逐相位防撕裂光流引擎 + 旗舰超分协同管线")
+                displayRefreshHz?.let { append(" · 检测到主屏 ${it}Hz") }
+            },
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Outlined.AutoAwesome,
+                    tone = KiyoriSemanticTone.PURPLE,
+                    contentDescription = null,
+                    containerSize = 38.dp,
+                    iconSize = 20.dp,
+                    toneIsAuthoritative = true,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "${settings.decoderBackend.displayName} · ${activeEngine.displayName}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = colors.primaryText,
+                    )
+                    Text(
+                        text = "超分：$srLabel  ·  插帧：$vfiLabel  ·  调色：${formatVideoColorSummary(settings.videoColor)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                    )
+                }
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                val isAnimePreset =
+                    settings.rememberAnime4KMode &&
+                        settings.anime4KMode == Anime4KMode.ANIME_ULTRA &&
+                        settings.rememberFrameInterpolation &&
+                        settings.frameInterpolation.mode == PlayerFrameInterpolationMode.ANIME
+                val isCinemaPreset =
+                    settings.rememberAnime4KMode &&
+                        settings.anime4KMode == Anime4KMode.REAL_FSR &&
+                        settings.rememberFrameInterpolation &&
+                        settings.frameInterpolation.mode == PlayerFrameInterpolationMode.CINEMA
+                val isPowerSavePreset =
+                    !settings.rememberAnime4KMode &&
+                        !settings.rememberFrameInterpolation
+
+                FilterChip(
+                    selected = isAnimePreset,
+                    onClick = {
+                        store.setDecoderBackend(PlayerDecoderBackend.MEDIACODEC_COPY)
+                        store.setRememberAnime4KMode(true, syncMode = Anime4KMode.ANIME_ULTRA)
+                        store.setRememberFrameInterpolation(
+                            enabled = true,
+                            syncSettings =
+                                settings.frameInterpolation.copy(
+                                    mode = PlayerFrameInterpolationMode.ANIME,
+                                    multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
+                                    artifactMasking = PlayerFrameInterpolationArtifactMasking.MEDIUM,
+                                    sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
+                                    maxOutputFps = recommendedFpsCap,
+                                    subtitleGuard = true,
+                                ),
+                        )
+                    },
+                    label = { Text("一键番剧满血防撕裂") },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                            selectedLabelColor = colors.accent,
+                        ),
+                )
+                FilterChip(
+                    selected = isCinemaPreset,
+                    onClick = {
+                        store.setDecoderBackend(PlayerDecoderBackend.MEDIACODEC_COPY)
+                        store.setRememberAnime4KMode(true, syncMode = Anime4KMode.REAL_FSR)
+                        store.setRememberFrameInterpolation(
+                            enabled = true,
+                            syncSettings =
+                                settings.frameInterpolation.copy(
+                                    mode = PlayerFrameInterpolationMode.CINEMA,
+                                    multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
+                                    artifactMasking = PlayerFrameInterpolationArtifactMasking.MEDIUM,
+                                    sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
+                                    maxOutputFps = recommendedFpsCap,
+                                    subtitleGuard = true,
+                                ),
+                        )
+                    },
+                    label = { Text("一键影院写实 FSR") },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                            selectedLabelColor = colors.accent,
+                        ),
+                )
+                FilterChip(
+                    selected = isPowerSavePreset,
+                    onClick = {
+                        store.setRememberAnime4KMode(false, syncMode = Anime4KMode.OFF)
+                        store.setRememberFrameInterpolation(
+                            enabled = false,
+                            syncSettings = settings.frameInterpolation.copy(mode = PlayerFrameInterpolationMode.OFF),
+                        )
+                    },
+                    label = { Text("省电原画直通") },
+                    colors =
+                        FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                            selectedLabelColor = colors.accent,
+                        ),
+                )
+            }
+            if (settings.decoderBackend == PlayerDecoderBackend.SOFTWARE &&
+                ((settings.rememberAnime4KMode && settings.anime4KMode != Anime4KMode.OFF) ||
+                    (settings.rememberFrameInterpolation && settings.frameInterpolation.enabled))
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Bolt,
+                        contentDescription = null,
+                        tint = colors.accent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = "已开启画质增强，建议切至 MediaCodec Copy 硬解以降低发热与撕裂",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.secondaryText,
+                        modifier = Modifier.weight(1f),
+                    )
+                    AssistChip(
+                        onClick = { store.setDecoderBackend(PlayerDecoderBackend.MEDIACODEC_COPY) },
+                        label = { Text("切换") },
+                        colors =
+                            AssistChipDefaults.assistChipColors(
+                                containerColor = colors.accent.copy(alpha = 0.12f),
+                                labelColor = colors.accent,
+                            ),
+                    )
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun PlayerFrameInterpolationSettingsSubpage(
     settings: PlayerSettings,
     store: PlayerSettingsStore,
     onOpenSelection: (KiyoriSettingsSelection) -> Unit,
 ) {
+    val context = LocalContext.current
     val vfi = settings.frameInterpolation
     val colors = LocalKiyoriSettingsColors.current
+    val displayRefreshHz = remember(context) { detectDeviceDisplayRefreshHz(context) }
     var confirmReset by remember { mutableStateOf(false) }
 
     KiyoriSettingsGroupSection(
-        title = "GPU 光流多倍插帧 (MEMC)",
-        description = "独立于 MPV 伪插帧运行；超分着色器先在片源原生帧率完成画质重建，再零拷贝进入原生任意相位光流管线合成 2×–5× / 满帧输出。",
+        title = "GPU 光流多倍插帧 (VFI v3 防撕裂)",
+        description = "独立于 MPV 伪插帧运行；采用 4×4 抗混叠金字塔、9 点结构光流、边缘屏障滤波、逐相位精准投影与全分辨率轮廓吸附合成，与全部旗舰超分深度协同。",
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
@@ -646,7 +864,11 @@ private fun PlayerFrameInterpolationSettingsSubpage(
                     color = colors.primaryText,
                 )
                 Text(
-                    text = "支持 24→60/72/96/120/144 fps · 30→120 · 60→120 · 可与全部超分并行",
+                    text =
+                        buildString {
+                            append("支持 24→60/72/96/120/144 fps · 30→120 · 60→120")
+                            displayRefreshHz?.let { append(" · 主屏 ${it}Hz") }
+                        },
                     style = MaterialTheme.typography.bodySmall,
                     color = colors.secondaryText,
                 )

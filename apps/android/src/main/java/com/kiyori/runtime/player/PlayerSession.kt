@@ -2051,6 +2051,140 @@ internal class PlayerSession private constructor(context: Context) {
         setFrameInterpolation(_state.value.frameInterpolation.copy(mode = mode))
     }
 
+    /** 原子应用超分 + 插帧推荐组合，单次下发运行时配置避免重复切换与画面闪断。 */
+    fun applyVisualEnhancementCombo(
+        anime4KMode: Anime4KMode,
+        frameInterpolation: PlayerFrameInterpolationSettings,
+    ) {
+        requireMainThread()
+        val stored = settingsStore.current
+        val storedVfiNext =
+            if (stored.rememberFrameInterpolation) {
+                frameInterpolation
+            } else {
+                stored.frameInterpolation.copy(
+                    multiplier = frameInterpolation.multiplier,
+                    artifactMasking = frameInterpolation.artifactMasking,
+                    sceneChangeMode = frameInterpolation.sceneChangeMode,
+                    maxOutputFps = frameInterpolation.maxOutputFps,
+                    subtitleGuard = frameInterpolation.subtitleGuard,
+                    showFpsHud = frameInterpolation.showFpsHud,
+                )
+            }
+        val persistAnime4K = stored.rememberAnime4KMode && stored.anime4KMode != anime4KMode
+        val persistVfi = storedVfiNext != stored.frameInterpolation
+        if (!_state.value.runtimeState.acceptsCommands()) {
+            _state.value =
+                _state.value.copy(
+                    anime4KMode = anime4KMode,
+                    frameInterpolation = frameInterpolation,
+                )
+            if (persistAnime4K || persistVfi) {
+                settingsStore.setVisualEnhancementCombo(
+                    anime4KMode = if (persistAnime4K) anime4KMode else null,
+                    frameInterpolation = if (persistVfi) storedVfiNext else null,
+                )
+            }
+            return
+        }
+        if (persistAnime4K || persistVfi) {
+            // 先更新本地当前超分/插帧模式，再通过唯一 settingsStore 通道单次原子发布并下发 IPC。
+            _state.value =
+                _state.value.copy(
+                    anime4KMode = anime4KMode,
+                    frameInterpolation = frameInterpolation,
+                    frameInterpolationTelemetry =
+                        if (frameInterpolation.enabled) {
+                            _state.value.frameInterpolationTelemetry
+                        } else {
+                            PlayerFrameInterpolationTelemetry()
+                        },
+                )
+            settingsStore.setVisualEnhancementCombo(
+                anime4KMode = if (persistAnime4K) anime4KMode else null,
+                frameInterpolation = if (persistVfi) storedVfiNext else null,
+            )
+            return
+        }
+        try {
+            val shaderFiles = shaderManager.resolveShaderFiles(anime4KMode)
+            val config =
+                stored.toRuntimeConfig(
+                    shaderFiles = shaderFiles,
+                    frameInterpolationOverride = frameInterpolation,
+                )
+            if (runtimeConnection.applySettings(config) != null) {
+                PlayerDebugLogBuffer.append(
+                    PlayerDebugLogLevel.INFO,
+                    TAG,
+                    "应用画质增强组合 sr=${anime4KMode.persistedId} " +
+                        "vfi=${frameInterpolation.mode.persistedId}/${frameInterpolation.multiplier.persistedId}",
+                )
+                _state.value =
+                    _state.value.copy(
+                        anime4KMode = anime4KMode,
+                        activeShaderFiles = shaderFiles,
+                        frameInterpolation = frameInterpolation,
+                        frameInterpolationTelemetry =
+                            if (frameInterpolation.enabled) {
+                                _state.value.frameInterpolationTelemetry
+                            } else {
+                                PlayerFrameInterpolationTelemetry()
+                            },
+                    )
+            }
+        } catch (error: Exception) {
+            setError(
+                "无法应用画质增强组合：${error.message ?: error.javaClass.simpleName}",
+                error,
+            )
+        }
+    }
+
+    fun stepFrame(forward: Boolean) {
+        requireMainThread()
+        val current = _state.value
+        if (!current.hasMedia || !current.runtimeState.acceptsCommands() || current.loading) return
+        if (runtimeConnection.stepFrame(forward) != null) {
+            _state.value = current.copy(paused = true)
+        }
+    }
+
+    fun setAbLoopPointA() {
+        requireMainThread()
+        val current = _state.value
+        if (!current.hasMedia || !current.runtimeState.acceptsCommands() || current.durationSeconds <= 0.0) return
+        val a = current.positionSeconds.coerceIn(0.0, current.durationSeconds)
+        val b = current.abLoopB?.takeIf { it > a + 0.5 }
+        if (runtimeConnection.setAbLoop(a, b) != null) {
+            _state.value = current.copy(abLoopA = a, abLoopB = b)
+        }
+    }
+
+    fun setAbLoopPointB() {
+        requireMainThread()
+        val current = _state.value
+        if (!current.hasMedia || !current.runtimeState.acceptsCommands() || current.durationSeconds <= 0.0) return
+        val b = current.positionSeconds.coerceIn(0.0, current.durationSeconds)
+        val a = current.abLoopA?.takeIf { it < b - 0.5 } ?: 0.0
+        if (b <= a + 0.5) return
+        if (runtimeConnection.setAbLoop(a, b) != null) {
+            _state.value = current.copy(abLoopA = a, abLoopB = b)
+        }
+    }
+
+    fun clearAbLoop() {
+        requireMainThread()
+        val current = _state.value
+        if (!current.runtimeState.acceptsCommands()) {
+            _state.value = current.copy(abLoopA = null, abLoopB = null)
+            return
+        }
+        if (runtimeConnection.setAbLoop(null, null) != null) {
+            _state.value = current.copy(abLoopA = null, abLoopB = null)
+        }
+    }
+
     fun replaceQueueForCurrent(
         requestId: String,
         queue: List<PlayerMediaRequest>,

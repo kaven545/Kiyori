@@ -65,7 +65,8 @@ oneway AIDL 消息携带 runtime generation、command ID 与单调 event sequenc
 ### 超分体系与 GPU 光流插帧
 
 - 内置超分着色器统一位于 `apps/android/src/main/assets/shaders/`，涵盖经典 Anime4K（A/B/C 及 A+/B+/C+）与 Kiyori 自研全场景旗舰套件（`Kiyori_Chroma_Guided_Edge.glsl`、`Kiyori_Deband_Dering.glsl`、`Kiyori_FSR_EASU.glsl`、`Kiyori_FSR_RCAS.glsl`、`Kiyori_SSim_Cinema.glsl`、`Kiyori_CAS_Detail.glsl`），所有着色器哈希与许可证标记受 `ci/test/test_player_assets.py` 锁定校验。
-- GPU 光流插帧（`libkiyori_vfi.so`，GLES 3.2 多尺度 YCbCr + 梯度双向光流 + 任意相位遮挡感知合成）在 `:player` 进程由 `PlayerFrameInterpolationPipeline` 承载，mpv 零拷贝输出至内部 `SurfaceTexture`，插帧后呈现至展示 `Surface`；可与超分着色器并行工作。
+- GPU 光流插帧（`libkiyori_vfi.so`，VFI v3 防撕裂管线：4×4 抗混叠共享内存 Scharr 乒乓金字塔、9 点结构双向光流与时间惯性预测、两轮矢量中值/边缘屏障滤波、逐相位精准流场投影、全分辨率 2×2 边界吸附合成、异步零阻塞 SSBO 统计回读与超分协同降载/防二次过锐化）在 `:player` 进程由 `PlayerFrameInterpolationPipeline` 承载，mpv 零拷贝输出至内部 `SurfaceTexture`（结合 `getTimestamp()` 锁定节拍），插帧后呈现至展示 `Surface`；可与超分着色器并行工作，热切换档位保留帧缓冲不黑屏。
+- 播放器同时提供统一 `PlayerSettingsStore` 持有的画面调色均衡器（亮度/对比度/饱和度/伽马与预设）以及会话级 A-B 区间循环与逐帧步进（`frame-step`/`frame-back-step`），新加载媒体自动清理 A-B 循环。
 - 关闭管线时必须按顺序：置原子关闭标记 → 注销 `OnFrameAvailableListener` → 终止并 `join` 帧信号 `HandlerThread` → 调用 `nativeDestroy` 释放 C++ `VfiEngine` → 释放 `Surface` 与 `SurfaceTexture`，防止排队回调在析构后访问悬垂指针触发 `SIGSEGV`。
 
 ## 展示与 Surface 状态机

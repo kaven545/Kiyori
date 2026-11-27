@@ -49,6 +49,9 @@ struct VfiConfig {
     int32_t maxOutputFps = 120;
     bool subtitleGuard = true;
     float playbackSpeed = 1.0f;
+    // True when mpv is simultaneously executing Super-Resolution shaders (Anime4K/FSR/SSim/CAS).
+    // Enables SR-synergy budget scaling and anti-double-sharpening to prevent tearing/ringing.
+    bool superResActive = false;
 };
 
 struct VfiTelemetry {

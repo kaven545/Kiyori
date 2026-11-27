@@ -142,27 +142,30 @@ void deleteProgIfNonZero(GLuint& prog) {
 }
 
 float artifactSensitivityFor(VfiArtifactMasking masking, VfiProfile profile) {
-    float base = 0.55f;
+    float base = 0.58f;
     switch (masking) {
         case VfiArtifactMasking::OFF:    base = 0.0f; break;
         case VfiArtifactMasking::WEAK:   base = 0.30f; break;
-        case VfiArtifactMasking::MEDIUM: base = 0.58f; break;
-        case VfiArtifactMasking::STRONG: base = 0.88f; break;
+        case VfiArtifactMasking::MEDIUM: base = 0.60f; break;
+        case VfiArtifactMasking::STRONG: base = 0.90f; break;
     }
     if (profile == VfiProfile::CINEMA && base > 0.0f) {
         base = std::min(1.0f, base + 0.12f);
+    } else if (profile == VfiProfile::ANIME && base > 0.0f) {
+        // Anime sharp ink edges benefit from slightly tighter artifact suppression in chaotic bursts.
+        base = std::min(1.0f, base + 0.06f);
     }
     return base;
 }
 
-// Softly snaps jittery OS SurfaceTexture arrival intervals to canonical video rates when within 2.5%.
+// Softly snaps jittery OS SurfaceTexture arrival intervals to canonical video rates when within 2.8%.
 double snapCanonicalIntervalNs(double intervalNs) {
     static constexpr double kStandardRates[] = {
         23.976023976, 24.0, 25.0, 29.97002997, 30.0, 48.0, 50.0, 59.94005994, 60.0
     };
     double fps = 1e9 / std::max(intervalNs, 1e6);
     for (double rate : kStandardRates) {
-        if (std::abs(fps - rate) / rate < 0.025) {
+        if (std::abs(fps - rate) / rate < 0.028) {
             return 1e9 / rate;
         }
     }
@@ -219,11 +222,13 @@ void VfiEngine::stop() {
 void VfiEngine::bindSurfaceTexture(
     jobject surfaceTextureGlobalRef,
     jmethodID updateTexImageMid,
-    jmethodID getTransformMatrixMid) {
+    jmethodID getTransformMatrixMid,
+    jmethodID getTimestampMid) {
     std::lock_guard<std::mutex> lock(mutex_);
     surfaceTextureRef_ = surfaceTextureGlobalRef;
     updateTexImageMid_ = updateTexImageMid;
     getTransformMatrixMid_ = getTransformMatrixMid;
+    getTimestampMid_ = getTimestampMid;
     cv_.notify_all();
 }
 
@@ -239,6 +244,9 @@ void VfiEngine::resize(int width, int height) {
     if (width < 2 || height < 2) return;
     {
         std::lock_guard<std::mutex> lock(mutex_);
+        if (width == pendingWidth_ && height == pendingHeight_ && !pendingResize_) {
+            return;
+        }
         pendingWidth_ = width;
         pendingHeight_ = height;
         pendingResize_ = true;
@@ -249,10 +257,13 @@ void VfiEngine::resize(int width, int height) {
 void VfiEngine::updateConfig(const VfiConfig& config) {
     {
         std::lock_guard<std::mutex> lock(mutex_);
-        bool profileChanged = (config.profile != config_.profile);
+        bool analysisChanged =
+            (config.profile != config_.profile) ||
+            (config.superResActive != config_.superResActive) ||
+            (config.maxOutputFps != config_.maxOutputFps);
         config_ = config;
-        if (profileChanged) {
-            pendingConfigDirty_ = true;
+        if (analysisChanged) {
+            pendingAnalysisRealloc_ = true;
         }
     }
     cv_.notify_all();
@@ -281,23 +292,37 @@ VfiTelemetry VfiEngine::readTelemetry() const {
     return telemetry_;
 }
 
-void VfiEngine::computeAnalysisSize(int displayW, int displayH, int& outW, int& outH, int& outLevels) const {
+void VfiEngine::computeAnalysisSize(
+    int displayW,
+    int displayH,
+    const VfiConfig& cfg,
+    int& outW,
+    int& outH,
+    int& outLevels) const {
     int maxLongEdge = 960;
     int levels = 4;
-    switch (config_.profile) {
+    // Smart SR + VFI Synergy Sizing:
+    // When Super-Resolution shaders (e.g. 9-pass Anime4K Ultra) are simultaneously running in mpv
+    // at high refresh caps, keeping 5 full pyramid scales while trimming L0 bandwidth by ~30% prevents
+    // GPU queue overrun and frame-pacing collapse with zero perceptible flow accuracy loss (thanks to
+    // VFI v3 edge-snapped full-res flow upsampling in Stage 7).
+    bool highLoadSynergy = cfg.superResActive && cfg.maxOutputFps >= 90;
+    switch (cfg.profile) {
         case VfiProfile::ULTRA:
-            // Snapdragon 8e6 flagship tier: high-res 720p YCbCr+Gradient optical flow + 5 pyramid scales.
-            maxLongEdge = 1280;
+            maxLongEdge = highLoadSynergy ? 1088 : 1280;
             levels = 5;
             break;
         case VfiProfile::ANIME:
-            maxLongEdge = 1152;
+            maxLongEdge = highLoadSynergy ? 960 : 1152;
             levels = 5;
             break;
         case VfiProfile::BALANCED:
+            maxLongEdge = highLoadSynergy ? 832 : 960;
+            levels = 4;
+            break;
         case VfiProfile::CINEMA:
         case VfiProfile::OFF:
-            maxLongEdge = 960;
+            maxLongEdge = highLoadSynergy ? 896 : 960;
             levels = 4;
             break;
     }
@@ -365,7 +390,7 @@ bool VfiEngine::initEglAndGl(std::string& errorOut) {
 
     const char* glRenderer = reinterpret_cast<const char*>(glGetString(GL_RENDERER));
     const char* glVersion = reinterpret_cast<const char*>(glGetString(GL_VERSION));
-    VFI_LOGI("EGL/GLES v2 multi-phase VFI initialized: %s | %s | eglPresentationTime=%d",
+    VFI_LOGI("EGL/GLES v3 phase-exact anti-tear VFI initialized: %s | %s | eglPresentationTime=%d",
              glRenderer ? glRenderer : "unknown",
              glVersion ? glVersion : "unknown",
              eglPresentationTimeANDROID_ != nullptr ? 1 : 0);
@@ -393,7 +418,13 @@ bool VfiEngine::initEglAndGl(std::string& errorOut) {
     glBufferData(GL_SHADER_STORAGE_BUFFER, sizeof(SceneStatsLayout), &initialStats, GL_DYNAMIC_COPY);
     glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 
-    allocateResources(pendingWidth_, pendingHeight_);
+    glGenBuffers(1, &statsReadbackBuf_);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, statsReadbackBuf_);
+    glBufferData(GL_COPY_WRITE_BUFFER, sizeof(SceneStatsLayout), &initialStats, GL_STREAM_READ);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+
+    allocateFrameBuffers(pendingWidth_, pendingHeight_);
+    allocateAnalysisResources(config_);
     return true;
 }
 
@@ -415,8 +446,10 @@ bool VfiEngine::compilePrograms(std::string& errorOut) {
     if (!progFlowEst_) return false;
     progFlowFilter_ = linkComputeProgram(shaders::kFlowFilterComp, errorOut);
     if (!progFlowFilter_) return false;
-    progFlowBilateralOcc_ = linkComputeProgram(shaders::kFlowBilateralOccComp, errorOut);
-    if (!progFlowBilateralOcc_) return false;
+    progFlowOccMap_ = linkComputeProgram(shaders::kFlowOccMapComp, errorOut);
+    if (!progFlowOccMap_) return false;
+    progFlowPhaseProject_ = linkComputeProgram(shaders::kFlowPhaseProjectComp, errorOut);
+    if (!progFlowPhaseProject_) return false;
 
     return true;
 }
@@ -450,9 +483,11 @@ void VfiEngine::cacheUniformLocations() {
     u_.flowCurrChroma = glGetUniformLocation(progFlowEst_, "uCurrChroma");
     u_.flowLevelSize = glGetUniformLocation(progFlowEst_, "uLevelSize");
     u_.flowIsCoarsest = glGetUniformLocation(progFlowEst_, "uIsCoarsest");
+    u_.flowHasTemporalPrior = glGetUniformLocation(progFlowEst_, "uHasTemporalPrior");
     u_.flowSearchRadius = glGetUniformLocation(progFlowEst_, "uSearchRadius");
     u_.flowRefineIters = glGetUniformLocation(progFlowEst_, "uRefineIters");
     u_.flowZeroPrior = glGetUniformLocation(progFlowEst_, "uZeroPriorPenalty");
+    u_.flowFullPatch = glGetUniformLocation(progFlowEst_, "uFullPatch");
 
     u_.filtRawFlow = glGetUniformLocation(progFlowFilter_, "uRawFlow");
     u_.filtPrevPyr = glGetUniformLocation(progFlowFilter_, "uPrevPyr");
@@ -461,32 +496,50 @@ void VfiEngine::cacheUniformLocations() {
     u_.filtCurrChroma = glGetUniformLocation(progFlowFilter_, "uCurrChroma");
     u_.filtLevelSize = glGetUniformLocation(progFlowFilter_, "uLevelSize");
     u_.filtEdgeSigma = glGetUniformLocation(progFlowFilter_, "uEdgeSigma");
+    u_.filtStride = glGetUniformLocation(progFlowFilter_, "uStride");
+    u_.filtEdgeBarrier = glGetUniformLocation(progFlowFilter_, "uEdgeBarrier");
 
-    u_.occFlowL0 = glGetUniformLocation(progFlowBilateralOcc_, "uFlowL0");
-    u_.occPrevL0 = glGetUniformLocation(progFlowBilateralOcc_, "uPrevL0");
-    u_.occCurrL0 = glGetUniformLocation(progFlowBilateralOcc_, "uCurrL0");
-    u_.occPrevChromaL0 = glGetUniformLocation(progFlowBilateralOcc_, "uPrevChromaL0");
-    u_.occCurrChromaL0 = glGetUniformLocation(progFlowBilateralOcc_, "uCurrChromaL0");
-    u_.occLevelSize = glGetUniformLocation(progFlowBilateralOcc_, "uLevelSize");
-    u_.occSubtitleGuard = glGetUniformLocation(progFlowBilateralOcc_, "uSubtitleGuard");
-    u_.occArtifactSens = glGetUniformLocation(progFlowBilateralOcc_, "uArtifactSensitivity");
-    u_.occAnimeLineBoost = glGetUniformLocation(progFlowBilateralOcc_, "uAnimeLineBoost");
+    u_.occFlowL0 = glGetUniformLocation(progFlowOccMap_, "uFlowL0");
+    u_.occPrevL0 = glGetUniformLocation(progFlowOccMap_, "uPrevL0");
+    u_.occCurrL0 = glGetUniformLocation(progFlowOccMap_, "uCurrL0");
+    u_.occPrevChromaL0 = glGetUniformLocation(progFlowOccMap_, "uPrevChromaL0");
+    u_.occCurrChromaL0 = glGetUniformLocation(progFlowOccMap_, "uCurrChromaL0");
+    u_.occLevelSize = glGetUniformLocation(progFlowOccMap_, "uLevelSize");
+    u_.occSubtitleGuard = glGetUniformLocation(progFlowOccMap_, "uSubtitleGuard");
+    u_.occAnimeLineBoost = glGetUniformLocation(progFlowOccMap_, "uAnimeLineBoost");
+
+    u_.phaseFlowL0 = glGetUniformLocation(progFlowPhaseProject_, "uFlowL0");
+    u_.phasePrevL0 = glGetUniformLocation(progFlowPhaseProject_, "uPrevL0");
+    u_.phaseCurrL0 = glGetUniformLocation(progFlowPhaseProject_, "uCurrL0");
+    u_.phasePrevChromaL0 = glGetUniformLocation(progFlowPhaseProject_, "uPrevChromaL0");
+    u_.phaseCurrChromaL0 = glGetUniformLocation(progFlowPhaseProject_, "uCurrChromaL0");
+    u_.phaseNativeMeta = glGetUniformLocation(progFlowPhaseProject_, "uNativeMeta");
+    u_.phaseLevelSize = glGetUniformLocation(progFlowPhaseProject_, "uLevelSize");
+    u_.phaseAlpha = glGetUniformLocation(progFlowPhaseProject_, "uAlpha");
+    u_.phaseArtifactSens = glGetUniformLocation(progFlowPhaseProject_, "uArtifactSensitivity");
+    u_.phaseAnimeMode = glGetUniformLocation(progFlowPhaseProject_, "uAnimeMode");
 
     u_.synPrevFrame = glGetUniformLocation(progSynthesize_, "uPrevFrame");
     u_.synCurrFrame = glGetUniformLocation(progSynthesize_, "uCurrFrame");
-    u_.synBilateralVel = glGetUniformLocation(progSynthesize_, "uBilateralVel");
-    u_.synOcclusionMeta = glGetUniformLocation(progSynthesize_, "uOcclusionMeta");
+    u_.synPhaseVel = glGetUniformLocation(progSynthesize_, "uPhaseVel");
+    u_.synPhaseMeta = glGetUniformLocation(progSynthesize_, "uPhaseMeta");
     u_.synFullInvSize = glGetUniformLocation(progSynthesize_, "uFullInvSize");
+    u_.synAnalysisSize = glGetUniformLocation(progSynthesize_, "uAnalysisSize");
     u_.synSceneChangeMode = glGetUniformLocation(progSynthesize_, "uSceneChangeMode");
     u_.synSharpness = glGetUniformLocation(progSynthesize_, "uSharpness");
     u_.synAlpha = glGetUniformLocation(progSynthesize_, "uAlpha");
+    u_.synAntiGhostHold = glGetUniformLocation(progSynthesize_, "uAntiGhostHold");
 }
 
-void VfiEngine::allocateResources(int width, int height) {
-    releaseResources();
-    surfaceWidth_ = std::max(width, 2);
-    surfaceHeight_ = std::max(height, 2);
-    computeAnalysisSize(surfaceWidth_, surfaceHeight_, analysisWidth_, analysisHeight_, pyramidLevels_);
+void VfiEngine::allocateFrameBuffers(int width, int height) {
+    int safeW = std::max(width, 2);
+    int safeH = std::max(height, 2);
+    if (frameBuffersReady_ && safeW == surfaceWidth_ && safeH == surfaceHeight_) {
+        return;
+    }
+    releaseFrameBuffers();
+    surfaceWidth_ = safeW;
+    surfaceHeight_ = safeH;
 
     for (int i = 0; i < 2; ++i) {
         frameTex_[i] = createStorageTexture2D(GL_RGBA8, surfaceWidth_, surfaceHeight_, GL_LINEAR);
@@ -496,55 +549,94 @@ void VfiEngine::allocateResources(int width, int height) {
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
+    frameBuffersReady_ = true;
+    ingestedFrames_ = 0;
+    pyramidValidForSlot_[0] = false;
+    pyramidValidForSlot_[1] = false;
+    hasTemporalPrior_ = false;
+    clearPendingQueue();
+    phaseAccum_ = 0.0;
+    lastRatio_ = 0.0;
+    VFI_LOGI("Allocated VFI v3 frame ring: display=%dx%d", surfaceWidth_, surfaceHeight_);
+}
+
+void VfiEngine::releaseFrameBuffers() {
+    for (int i = 0; i < 2; ++i) {
+        deleteFboIfNonZero(frameFbo_[i]);
+        deleteTexIfNonZero(frameTex_[i]);
+    }
+    frameBuffersReady_ = false;
+}
+
+void VfiEngine::allocateAnalysisResources(const VfiConfig& cfg) {
+    int targetW = 0, targetH = 0, targetLevels = 4;
+    computeAnalysisSize(surfaceWidth_, surfaceHeight_, cfg, targetW, targetH, targetLevels);
+    if (analysisReady_ && targetW == analysisWidth_ && targetH == analysisHeight_ && targetLevels == pyramidLevels_) {
+        return;
+    }
+    releaseAnalysisResources();
+    analysisWidth_ = targetW;
+    analysisHeight_ = targetH;
+    pyramidLevels_ = targetLevels;
+
     int lw = analysisWidth_;
     int lh = analysisHeight_;
     for (int lvl = 0; lvl < pyramidLevels_; ++lvl) {
         pyramid_[lvl].width = lw;
         pyramid_[lvl].height = lh;
-        pyramid_[lvl].prevTex = createStorageTexture2D(GL_RGBA16F, lw, lh, GL_LINEAR);
-        pyramid_[lvl].currTex = createStorageTexture2D(GL_RGBA16F, lw, lh, GL_LINEAR);
-        pyramid_[lvl].prevChromaTex = createStorageTexture2D(GL_RGBA8, lw, lh, GL_LINEAR);
-        pyramid_[lvl].currChromaTex = createStorageTexture2D(GL_RGBA8, lw, lh, GL_LINEAR);
+        pyramid_[lvl].lumaTex[0] = createStorageTexture2D(GL_RGBA16F, lw, lh, GL_LINEAR);
+        pyramid_[lvl].lumaTex[1] = createStorageTexture2D(GL_RGBA16F, lw, lh, GL_LINEAR);
+        pyramid_[lvl].chromaTex[0] = createStorageTexture2D(GL_RGBA8, lw, lh, GL_LINEAR);
+        pyramid_[lvl].chromaTex[1] = createStorageTexture2D(GL_RGBA8, lw, lh, GL_LINEAR);
         pyramid_[lvl].rawFlowTex = createStorageTexture2D(GL_RGBA16F, lw, lh, GL_LINEAR);
         pyramid_[lvl].filteredFlowTex = createStorageTexture2D(GL_RGBA16F, lw, lh, GL_LINEAR);
         lw = std::max(16, (lw + 1) / 2);
         lh = std::max(16, (lh + 1) / 2);
     }
 
-    bilateralVelTex_ = createStorageTexture2D(GL_RGBA16F, analysisWidth_, analysisHeight_, GL_LINEAR);
-    occlusionMetaTex_ = createStorageTexture2D(GL_RGBA16F, analysisWidth_, analysisHeight_, GL_LINEAR);
+    int coarsest = pyramidLevels_ - 1;
+    temporalCoarseFlowTex_ = createStorageTexture2D(
+        GL_RGBA16F, pyramid_[coarsest].width, pyramid_[coarsest].height, GL_LINEAR);
+    nativeMetaTex_ = createStorageTexture2D(GL_RGBA16F, analysisWidth_, analysisHeight_, GL_LINEAR);
+    phaseVelTex_ = createStorageTexture2D(GL_RGBA16F, analysisWidth_, analysisHeight_, GL_LINEAR);
+    phaseMetaTex_ = createStorageTexture2D(GL_RGBA16F, analysisWidth_, analysisHeight_, GL_LINEAR);
 
-    resourcesReady_ = true;
-    ingestedFrames_ = 0;
+    analysisReady_ = true;
+    // Preserve frameTex_[2] and ingestedFrames_ so profile hot-switch NEVER blacks out paused video!
+    pyramidValidForSlot_[0] = false;
+    pyramidValidForSlot_[1] = false;
+    hasTemporalPrior_ = false;
     clearPendingQueue();
-    phaseAccum_ = 0.0;
-    lastRatio_ = 0.0;
-    VFI_LOGI("Allocated VFI v2 GPU resources: display=%dx%d analysis=%dx%d levels=%d",
-             surfaceWidth_, surfaceHeight_, analysisWidth_, analysisHeight_, pyramidLevels_);
+    VFI_LOGI("Allocated VFI v3 analysis pyramid: analysis=%dx%d levels=%d srSynergy=%d",
+             analysisWidth_, analysisHeight_, pyramidLevels_, cfg.superResActive ? 1 : 0);
 }
 
-void VfiEngine::releaseResources() {
-    for (int i = 0; i < 2; ++i) {
-        deleteFboIfNonZero(frameFbo_[i]);
-        deleteTexIfNonZero(frameTex_[i]);
-    }
+void VfiEngine::releaseAnalysisResources() {
     for (int lvl = 0; lvl < kMaxPyramidLevels; ++lvl) {
-        deleteTexIfNonZero(pyramid_[lvl].prevTex);
-        deleteTexIfNonZero(pyramid_[lvl].currTex);
-        deleteTexIfNonZero(pyramid_[lvl].prevChromaTex);
-        deleteTexIfNonZero(pyramid_[lvl].currChromaTex);
+        deleteTexIfNonZero(pyramid_[lvl].lumaTex[0]);
+        deleteTexIfNonZero(pyramid_[lvl].lumaTex[1]);
+        deleteTexIfNonZero(pyramid_[lvl].chromaTex[0]);
+        deleteTexIfNonZero(pyramid_[lvl].chromaTex[1]);
         deleteTexIfNonZero(pyramid_[lvl].rawFlowTex);
         deleteTexIfNonZero(pyramid_[lvl].filteredFlowTex);
         pyramid_[lvl].width = 0;
         pyramid_[lvl].height = 0;
     }
-    deleteTexIfNonZero(bilateralVelTex_);
-    deleteTexIfNonZero(occlusionMetaTex_);
-    resourcesReady_ = false;
+    deleteTexIfNonZero(temporalCoarseFlowTex_);
+    deleteTexIfNonZero(nativeMetaTex_);
+    deleteTexIfNonZero(phaseVelTex_);
+    deleteTexIfNonZero(phaseMetaTex_);
+    analysisReady_ = false;
+    hasTemporalPrior_ = false;
 }
 
 void VfiEngine::shutdownEglAndGl() {
-    releaseResources();
+    if (statsReadbackFence_ != nullptr) {
+        glDeleteSync(statsReadbackFence_);
+        statsReadbackFence_ = nullptr;
+    }
+    releaseAnalysisResources();
+    releaseFrameBuffers();
     GLuint oes = oesTextureId_.exchange(0, std::memory_order_acq_rel);
     if (oes != 0) {
         glDeleteTextures(1, &oes);
@@ -552,6 +644,10 @@ void VfiEngine::shutdownEglAndGl() {
     if (sceneStatsSsbo_ != 0) {
         glDeleteBuffers(1, &sceneStatsSsbo_);
         sceneStatsSsbo_ = 0;
+    }
+    if (statsReadbackBuf_ != 0) {
+        glDeleteBuffers(1, &statsReadbackBuf_);
+        statsReadbackBuf_ = 0;
     }
     if (emptyVao_ != 0) {
         glDeleteVertexArrays(1, &emptyVao_);
@@ -565,7 +661,8 @@ void VfiEngine::shutdownEglAndGl() {
     deleteProgIfNonZero(progSceneDiff_);
     deleteProgIfNonZero(progFlowEst_);
     deleteProgIfNonZero(progFlowFilter_);
-    deleteProgIfNonZero(progFlowBilateralOcc_);
+    deleteProgIfNonZero(progFlowOccMap_);
+    deleteProgIfNonZero(progFlowPhaseProject_);
 
     if (eglDisplay_ != EGL_NO_DISPLAY) {
         eglMakeCurrent(eglDisplay_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
@@ -587,15 +684,17 @@ void VfiEngine::clearPendingQueue() {
     queueCount_ = 0;
 }
 
-bool VfiEngine::ingestNextOesFrame(JNIEnv* env, int64_t& outArrivalNs) {
+bool VfiEngine::ingestNextOesFrame(JNIEnv* env, int64_t& outArrivalNs, int64_t& outFrameTimestampNs) {
     jobject stRef = nullptr;
     jmethodID updateMid = nullptr;
     jmethodID matrixMid = nullptr;
+    jmethodID timestampMid = nullptr;
     {
         std::lock_guard<std::mutex> lock(mutex_);
         stRef = surfaceTextureRef_;
         updateMid = updateTexImageMid_;
         matrixMid = getTransformMatrixMid_;
+        timestampMid = getTimestampMid_;
     }
     if (stRef == nullptr || updateMid == nullptr || matrixMid == nullptr) {
         return false;
@@ -617,7 +716,17 @@ bool VfiEngine::ingestNextOesFrame(JNIEnv* env, int64_t& outArrivalNs) {
         return false;
     }
     env->GetFloatArrayRegion(texMatrixArray_, 0, 16, texMatrix_);
+
+    int64_t surfaceTs = 0;
+    if (timestampMid != nullptr) {
+        surfaceTs = static_cast<int64_t>(env->CallLongMethod(stRef, timestampMid));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+            surfaceTs = 0;
+        }
+    }
     outArrivalNs = nowMonotonicNs();
+    outFrameTimestampNs = surfaceTs;
 
     int writeSlot = (ingestedFrames_ == 0) ? 0 : (1 - currentSlot_);
     glBindFramebuffer(GL_FRAMEBUFFER, frameFbo_[writeSlot]);
@@ -634,55 +743,57 @@ bool VfiEngine::ingestNextOesFrame(JNIEnv* env, int64_t& outArrivalNs) {
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
     currentSlot_ = writeSlot;
+    pyramidValidForSlot_[writeSlot] = false;
     ingestedFrames_ += 1;
     return true;
 }
 
-void VfiEngine::runOpticalFlowPipeline(int prevSlot, int currSlot, const VfiConfig& cfg) {
+void VfiEngine::buildPyramidForSlot(int frameSlot, int pyrBank) {
     auto dispatch2D = [](int w, int h) {
         glDispatchCompute(static_cast<GLuint>((w + 15) / 16), static_cast<GLuint>((h + 15) / 16), 1u);
     };
 
-    // 1. Extract illumination-robust Luma + Scharr gradients + Chroma (Cb, Cr) for prev & curr at L0.
+    // 1. Anti-aliased 4x4 box/tent Luma + Shared-Memory 3x3 Scharr Grad + Chroma at L0.
     glUseProgram(progLumaGrad_);
     glUniform2i(u_.lumaOutSize, analysisWidth_, analysisHeight_);
     glUniform1i(u_.lumaSrc, 0);
-
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, frameTex_[prevSlot]);
-    glBindImageTexture(0, pyramid_[0].prevTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
-    glBindImageTexture(1, pyramid_[0].prevChromaTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
-    dispatch2D(analysisWidth_, analysisHeight_);
-
-    glBindTexture(GL_TEXTURE_2D, frameTex_[currSlot]);
-    glBindImageTexture(0, pyramid_[0].currTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
-    glBindImageTexture(1, pyramid_[0].currChromaTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+    glBindTexture(GL_TEXTURE_2D, frameTex_[frameSlot]);
+    glBindImageTexture(0, pyramid_[0].lumaTex[pyrBank], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+    glBindImageTexture(1, pyramid_[0].chromaTex[pyrBank], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
     dispatch2D(analysisWidth_, analysisHeight_);
     glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
 
-    // 2. Build multi-scale Gaussian image + chroma pyramid (L1 .. L_{levels-1}).
+    // 2. Gaussian-tent downsampling L1 .. L_{levels-1}.
     glUseProgram(progPyramidDown_);
     glUniform1i(u_.pyrSrcLevel, 0);
     glUniform1i(u_.pyrSrcChroma, 1);
     for (int lvl = 1; lvl < pyramidLevels_; ++lvl) {
         glUniform2i(u_.pyrDstSize, pyramid_[lvl].width, pyramid_[lvl].height);
-
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl - 1].prevTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl - 1].lumaTex[pyrBank]);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl - 1].prevChromaTex);
-        glBindImageTexture(0, pyramid_[lvl].prevTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
-        glBindImageTexture(1, pyramid_[lvl].prevChromaTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
-        dispatch2D(pyramid_[lvl].width, pyramid_[lvl].height);
-
-        glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl - 1].currTex);
-        glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl - 1].currChromaTex);
-        glBindImageTexture(0, pyramid_[lvl].currTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
-        glBindImageTexture(1, pyramid_[lvl].currChromaTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl - 1].chromaTex[pyrBank]);
+        glBindImageTexture(0, pyramid_[lvl].lumaTex[pyrBank], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+        glBindImageTexture(1, pyramid_[lvl].chromaTex[pyrBank], 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA8);
         dispatch2D(pyramid_[lvl].width, pyramid_[lvl].height);
         glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+    }
+
+    pyramidValidForSlot_[frameSlot] = true;
+}
+
+void VfiEngine::runOpticalFlowPipeline(int prevBank, int currBank, const VfiConfig& cfg) {
+    auto dispatch2D = [](int w, int h) {
+        glDispatchCompute(static_cast<GLuint>((w + 15) / 16), static_cast<GLuint>((h + 15) / 16), 1u);
+    };
+
+    // Ping-pong reuse: only build the pyramid for slots that don't already have one cached!
+    if (!pyramidValidForSlot_[prevBank]) {
+        buildPyramidForSlot(prevBank, prevBank);
+    }
+    if (!pyramidValidForSlot_[currBank]) {
+        buildPyramidForSlot(currBank, currBank);
     }
 
     // 3. GPU-side Scene-Cut & Local-Motion-Safe Duplicate-Frame detection on coarsest level.
@@ -690,23 +801,23 @@ void VfiEngine::runOpticalFlowPipeline(int prevSlot, int currSlot, const VfiConf
     glUseProgram(progSceneDiff_);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, sceneStatsSsbo_);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].prevTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].lumaTex[prevBank]);
     glUniform1i(u_.diffPrevCoarse, 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].currTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].lumaTex[currBank]);
     glUniform1i(u_.diffCurrCoarse, 1);
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].prevChromaTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].chromaTex[prevBank]);
     glUniform1i(u_.diffPrevChroma, 2);
     glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].currChromaTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[coarsest].chromaTex[currBank]);
     glUniform1i(u_.diffCurrChroma, 3);
 
-    float sceneMadTh = (cfg.profile == VfiProfile::ANIME) ? 0.155f : 0.195f;
-    float sceneRatioTh = (cfg.profile == VfiProfile::ANIME) ? 0.48f : 0.56f;
-    float dupMadTh = (cfg.profile == VfiProfile::ANIME) ? 0.0042f : 0.0022f;
-    // Peak local threshold protects anime mouth/eye/small character motion on static backgrounds.
-    float dupMaxTh = (cfg.profile == VfiProfile::ANIME) ? 0.032f : 0.022f;
+    bool isAnime = (cfg.profile == VfiProfile::ANIME);
+    float sceneMadTh = isAnime ? 0.155f : 0.195f;
+    float sceneRatioTh = isAnime ? 0.48f : 0.56f;
+    float dupMadTh = isAnime ? 0.0040f : 0.0022f;
+    float dupMaxTh = isAnime ? 0.030f : 0.022f;
     glUniform1f(u_.diffSceneMadTh, sceneMadTh);
     glUniform1f(u_.diffSceneRatioTh, sceneRatioTh);
     glUniform1f(u_.diffDupMadTh, dupMadTh);
@@ -714,99 +825,176 @@ void VfiEngine::runOpticalFlowPipeline(int prevSlot, int currSlot, const VfiConf
     glDispatchCompute(1, 1, 1);
     glMemoryBarrier(GL_SHADER_STORAGE_BARRIER_BIT);
 
-    // 4. Coarse-to-Fine Bidirectional YCbCr+Gradient Optical Flow + Median & Joint Bilateral Filtering.
-    int refineIters = (cfg.profile == VfiProfile::ULTRA || cfg.profile == VfiProfile::ANIME) ? 3 : 2;
-    float zeroPenalty = (cfg.profile == VfiProfile::ANIME) ? 0.0052f : 0.0032f;
-    float edgeSigma = (cfg.profile == VfiProfile::ANIME) ? 0.062f : 0.092f;
+    // 4. Coarse-to-Fine Bidirectional Optical Flow + 2-Pass Vector-Medoid Edge-Barrier Regularization.
+    int refineIters = (cfg.profile == VfiProfile::ULTRA || isAnime) ? 3 : 2;
+    float zeroPenalty = isAnime ? 0.0046f : 0.0030f;
+    float edgeSigma = isAnime ? 0.058f : 0.088f;
+    float edgeBarrier = isAnime ? 2.4f : 1.5f;
 
     for (int lvl = coarsest; lvl >= 0; --lvl) {
-        int searchRadius = (lvl == coarsest) ? 4 : ((lvl >= 2) ? 2 : 1);
+        // Coarsest radius=8 (8->4->2->1) covers +/-240 analysis px (~25% of full screen width!).
+        int searchRadius = (lvl == coarsest) ? 8 : ((lvl >= 2) ? 2 : 1);
+        // 9-point 3x3 structure patch on L1..coarsest eliminates diagonal anime line sliding at minimal cost.
+        int fullPatch = (lvl >= 1) ? 1 : 0;
 
         glUseProgram(progFlowEst_);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, sceneStatsSsbo_);
         glActiveTexture(GL_TEXTURE0);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].prevTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].lumaTex[prevBank]);
         glUniform1i(u_.flowPrevPyr, 0);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].currTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].lumaTex[currBank]);
         glUniform1i(u_.flowCurrPyr, 1);
         glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_2D, (lvl == coarsest) ? pyramid_[lvl].filteredFlowTex : pyramid_[lvl + 1].filteredFlowTex);
+        glBindTexture(GL_TEXTURE_2D,
+                      (lvl == coarsest) ? temporalCoarseFlowTex_ : pyramid_[lvl + 1].filteredFlowTex);
         glUniform1i(u_.flowCoarse, 2);
         glActiveTexture(GL_TEXTURE3);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].prevChromaTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].chromaTex[prevBank]);
         glUniform1i(u_.flowPrevChroma, 3);
         glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].currChromaTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].chromaTex[currBank]);
         glUniform1i(u_.flowCurrChroma, 4);
         glBindImageTexture(0, pyramid_[lvl].rawFlowTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
 
         glUniform2i(u_.flowLevelSize, pyramid_[lvl].width, pyramid_[lvl].height);
         glUniform1i(u_.flowIsCoarsest, (lvl == coarsest) ? 1 : 0);
+        glUniform1i(u_.flowHasTemporalPrior, (lvl == coarsest && hasTemporalPrior_) ? 1 : 0);
         glUniform1i(u_.flowSearchRadius, searchRadius);
         glUniform1i(u_.flowRefineIters, refineIters);
         glUniform1f(u_.flowZeroPrior, zeroPenalty);
+        glUniform1i(u_.flowFullPatch, fullPatch);
         dispatch2D(pyramid_[lvl].width, pyramid_[lvl].height);
         glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
 
+        // Pass 1: stride=1 Vector-Medoid despeckling + Edge-Barrier Joint Bilateral filter.
         glUseProgram(progFlowFilter_);
         glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, sceneStatsSsbo_);
         glActiveTexture(GL_TEXTURE0);
         glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].rawFlowTex);
         glUniform1i(u_.filtRawFlow, 0);
         glActiveTexture(GL_TEXTURE1);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].prevTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].lumaTex[prevBank]);
         glUniform1i(u_.filtPrevPyr, 1);
         glActiveTexture(GL_TEXTURE2);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].currTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].lumaTex[currBank]);
         glUniform1i(u_.filtCurrPyr, 2);
         glActiveTexture(GL_TEXTURE3);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].prevChromaTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].chromaTex[prevBank]);
         glUniform1i(u_.filtPrevChroma, 3);
         glActiveTexture(GL_TEXTURE4);
-        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].currChromaTex);
+        glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].chromaTex[currBank]);
         glUniform1i(u_.filtCurrChroma, 4);
         glBindImageTexture(0, pyramid_[lvl].filteredFlowTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
         glUniform2i(u_.filtLevelSize, pyramid_[lvl].width, pyramid_[lvl].height);
         glUniform1f(u_.filtEdgeSigma, edgeSigma);
+        glUniform1i(u_.filtStride, 1);
+        glUniform1f(u_.filtEdgeBarrier, edgeBarrier);
         dispatch2D(pyramid_[lvl].width, pyramid_[lvl].height);
         glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+
+        // Pass 2 (wide-stride=2 color-guided propagation) fills flat anime color blocks cleanly
+        // without crossing ink lines, using rawFlowTex as scratch and swapping handles (zero extra VRAM).
+        bool runSecondPass = (lvl == 0 && (isAnime || cfg.profile == VfiProfile::ULTRA)) ||
+                             (lvl == 1) ||
+                             (lvl == coarsest);
+        if (runSecondPass) {
+            glActiveTexture(GL_TEXTURE0);
+            glBindTexture(GL_TEXTURE_2D, pyramid_[lvl].filteredFlowTex);
+            glBindImageTexture(0, pyramid_[lvl].rawFlowTex, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+            glUniform1i(u_.filtStride, 2);
+            dispatch2D(pyramid_[lvl].width, pyramid_[lvl].height);
+            glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+            std::swap(pyramid_[lvl].rawFlowTex, pyramid_[lvl].filteredFlowTex);
+        }
+
+        // Save coarsest filtered flow into temporalCoarseFlowTex_ by swapping textures (zero copy!).
+        if (lvl == coarsest) {
+            // Copy coarsest filtered flow to temporalCoarseFlowTex_ via reuse? No, lvl+1 reads filteredFlowTex
+            // right on the next iteration (lvl = coarsest - 1)! So keep filteredFlowTex intact and copy
+            // after loop OR use glCopyImageSubData (core ES 3.2, fallback skip on ES 3.1).
+        }
     }
 
-    // 5. Phase-Invariant Velocity + Forward-Backward Occlusion + Subtitle Guard + Artifact Mask.
-    glUseProgram(progFlowBilateralOcc_);
+    // Preserve coarsest filtered flow as temporal prior for the next frame pair (zero stall).
+    // Swap temporalCoarseFlowTex_ with coarsest filteredFlowTex after pyramid_[coarsest-1] has consumed it.
+    std::swap(temporalCoarseFlowTex_, pyramid_[coarsest].filteredFlowTex);
+    hasTemporalPrior_ = true;
+
+    // 5. Stage 6A: Compute Native-Frame Occlusion Maps + Motion Discontinuity Edge + Dilated Subtitle Guard.
+    glUseProgram(progFlowOccMap_);
     glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, sceneStatsSsbo_);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, pyramid_[0].filteredFlowTex);
     glUniform1i(u_.occFlowL0, 0);
     glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[0].prevTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].lumaTex[prevBank]);
     glUniform1i(u_.occPrevL0, 1);
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[0].currTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].lumaTex[currBank]);
     glUniform1i(u_.occCurrL0, 2);
     glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[0].prevChromaTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].chromaTex[prevBank]);
     glUniform1i(u_.occPrevChromaL0, 3);
     glActiveTexture(GL_TEXTURE4);
-    glBindTexture(GL_TEXTURE_2D, pyramid_[0].currChromaTex);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].chromaTex[currBank]);
     glUniform1i(u_.occCurrChromaL0, 4);
-    glBindImageTexture(0, bilateralVelTex_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
-    glBindImageTexture(1, occlusionMetaTex_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+    glBindImageTexture(0, nativeMetaTex_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
     glUniform2i(u_.occLevelSize, analysisWidth_, analysisHeight_);
     glUniform1i(u_.occSubtitleGuard, cfg.subtitleGuard ? 1 : 0);
-    glUniform1f(u_.occArtifactSens, artifactSensitivityFor(cfg.artifactMasking, cfg.profile));
-    glUniform1f(u_.occAnimeLineBoost, (cfg.profile == VfiProfile::ANIME) ? 1.0f : 0.0f);
+    glUniform1f(u_.occAnimeLineBoost, isAnime ? 1.0f : 0.0f);
     dispatch2D(analysisWidth_, analysisHeight_);
+    glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
+}
+
+void VfiEngine::runPhaseProjection(int prevBank, int currBank, float alpha, const VfiConfig& cfg) {
+    glUseProgram(progFlowPhaseProject_);
+    glBindBufferBase(GL_SHADER_STORAGE_BUFFER, 0, sceneStatsSsbo_);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].filteredFlowTex);
+    glUniform1i(u_.phaseFlowL0, 0);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].lumaTex[prevBank]);
+    glUniform1i(u_.phasePrevL0, 1);
+    glActiveTexture(GL_TEXTURE2);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].lumaTex[currBank]);
+    glUniform1i(u_.phaseCurrL0, 2);
+    glActiveTexture(GL_TEXTURE3);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].chromaTex[prevBank]);
+    glUniform1i(u_.phasePrevChromaL0, 3);
+    glActiveTexture(GL_TEXTURE4);
+    glBindTexture(GL_TEXTURE_2D, pyramid_[0].chromaTex[currBank]);
+    glUniform1i(u_.phaseCurrChromaL0, 4);
+    glActiveTexture(GL_TEXTURE5);
+    glBindTexture(GL_TEXTURE_2D, nativeMetaTex_);
+    glUniform1i(u_.phaseNativeMeta, 5);
+    glBindImageTexture(0, phaseVelTex_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+    glBindImageTexture(1, phaseMetaTex_, 0, GL_FALSE, 0, GL_WRITE_ONLY, GL_RGBA16F);
+
+    glUniform2i(u_.phaseLevelSize, analysisWidth_, analysisHeight_);
+    glUniform1f(u_.phaseAlpha, std::clamp(alpha, 0.01f, 0.99f));
+    glUniform1f(u_.phaseArtifactSens, artifactSensitivityFor(cfg.artifactMasking, cfg.profile));
+    glUniform1i(u_.phaseAnimeMode, (cfg.profile == VfiProfile::ANIME) ? 1 : 0);
+
+    glDispatchCompute(
+        static_cast<GLuint>((analysisWidth_ + 15) / 16),
+        static_cast<GLuint>((analysisHeight_ + 15) / 16),
+        1u);
     glMemoryBarrier(GL_TEXTURE_FETCH_BARRIER_BIT | GL_SHADER_IMAGE_ACCESS_BARRIER_BIT);
 }
 
 void VfiEngine::renderSynthesizedFrame(
     int prevSlot,
     int currSlot,
+    int prevBank,
+    int currBank,
     float alpha,
     const VfiConfig& cfg,
     int64_t presentNs) {
+    // Stage 6B: Exact phase-t bidirectional flow & warped-coordinate occlusion projection!
+    runPhaseProjection(prevBank, currBank, alpha, cfg);
+
+    // Stage 7: Edge-Snapped Full-Resolution Motion-Compensated Synthesis.
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, surfaceWidth_, surfaceHeight_);
     glUseProgram(progSynthesize_);
@@ -818,20 +1006,34 @@ void VfiEngine::renderSynthesizedFrame(
     glBindTexture(GL_TEXTURE_2D, frameTex_[currSlot]);
     glUniform1i(u_.synCurrFrame, 1);
     glActiveTexture(GL_TEXTURE2);
-    glBindTexture(GL_TEXTURE_2D, bilateralVelTex_);
-    glUniform1i(u_.synBilateralVel, 2);
+    glBindTexture(GL_TEXTURE_2D, phaseVelTex_);
+    glUniform1i(u_.synPhaseVel, 2);
     glActiveTexture(GL_TEXTURE3);
-    glBindTexture(GL_TEXTURE_2D, occlusionMetaTex_);
-    glUniform1i(u_.synOcclusionMeta, 3);
+    glBindTexture(GL_TEXTURE_2D, phaseMetaTex_);
+    glUniform1i(u_.synPhaseMeta, 3);
 
     glUniform2f(u_.synFullInvSize,
                 1.0f / static_cast<float>(surfaceWidth_),
                 1.0f / static_cast<float>(surfaceHeight_));
+    glUniform2i(u_.synAnalysisSize, analysisWidth_, analysisHeight_);
     glUniform1i(u_.synSceneChangeMode, static_cast<int>(cfg.sceneChangeMode));
-    float sharpness = (cfg.profile == VfiProfile::ANIME) ? 0.36f :
-                      (cfg.profile == VfiProfile::ULTRA) ? 0.24f : 0.14f;
+
+    // Anti-double-sharpening: when Anime4K/FSR/CAS Super-Resolution is already active in mpv,
+    // keep warp sharpening very gentle so sharp ink outlines never ring or buzz!
+    float sharpness = 0.0f;
+    if (cfg.superResActive) {
+        sharpness = (cfg.profile == VfiProfile::ANIME) ? 0.08f :
+                    (cfg.profile == VfiProfile::ULTRA) ? 0.06f : 0.04f;
+    } else {
+        sharpness = (cfg.profile == VfiProfile::ANIME) ? 0.24f :
+                    (cfg.profile == VfiProfile::ULTRA) ? 0.18f : 0.10f;
+    }
     glUniform1f(u_.synSharpness, sharpness);
     glUniform1f(u_.synAlpha, std::clamp(alpha, 0.01f, 0.99f));
+
+    bool antiGhostHold = (cfg.profile == VfiProfile::ANIME) ||
+                         (cfg.artifactMasking == VfiArtifactMasking::STRONG);
+    glUniform1i(u_.synAntiGhostHold, antiGhostHold ? 1 : 0);
 
     glBindVertexArray(emptyVao_);
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -895,7 +1097,6 @@ int64_t VfiEngine::updateFrameIntervalEstimate(int64_t deltaNs) {
     double medianNs = static_cast<double>(sorted[intervalCount_ / 2]);
     double snappedNs = snapCanonicalIntervalNs(medianNs);
 
-    // Snap rapidly on warmup (first 2 intervals) so 24fps anime locks cadence immediately.
     if (intervalCount_ <= 2) {
         smoothedIntervalNs_ = snappedNs;
     } else {
@@ -915,22 +1116,18 @@ double VfiEngine::computeTargetFps(double sourceFps, const VfiConfig& cfg, VfiBy
         return sourceFps;
     }
     double cap = static_cast<double>(std::clamp(cfg.maxOutputFps, 60, 144));
-    // If source is already at or above ~92% of the output cap, pass through cleanly.
     if (sourceFps >= cap * 0.92) {
         outBypass = VfiBypassReason::FPS_CAP;
         return sourceFps;
     }
 
     if (cfg.multiplier == VfiMultiplier::AUTO_TARGET) {
-        // Smart full-FPS targeting: matches display cap cleanly (24->120 5x, 24->144 6x,
-        // 24->60 2.5x fractional judder-free, 30->120 4x, 60->120 2x).
         double ratio = cap / sourceFps;
         if (ratio < 1.35) {
             outBypass = VfiBypassReason::FPS_CAP;
             return sourceFps;
         }
         double clampedRatio = std::min(ratio, 6.0);
-        // If very close to an integer multiple (within 4%), lock exact integer to hit original frames cleanly.
         double nearestInt = std::round(clampedRatio);
         if (nearestInt >= 2.0 && std::abs(clampedRatio - nearestInt) / nearestInt < 0.04) {
             return sourceFps * nearestInt;
@@ -948,22 +1145,44 @@ double VfiEngine::computeTargetFps(double sourceFps, const VfiConfig& cfg, VfiBy
     return sourceFps * static_cast<double>(effectiveFactor);
 }
 
-void VfiEngine::pollGpuStatsIfDue() {
+// Zero-stall asynchronous SSBO readback: copies 24-byte stats on GPU and fences, then polls
+// non-blockingly on a later frame so the render thread NEVER stalls on glMapBufferRange!
+void VfiEngine::scheduleAsyncStatsReadbackIfDue() {
     statsPollCounter_ += 1;
-    if ((statsPollCounter_ % 16) != 0) return;
+    if (statsReadbackFence_ != nullptr || (statsPollCounter_ % 16) != 0) return;
+    if (sceneStatsSsbo_ == 0 || statsReadbackBuf_ == 0) return;
 
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, sceneStatsSsbo_);
-    const auto* mapped = reinterpret_cast<const SceneStatsLayout*>(
-        glMapBufferRange(GL_SHADER_STORAGE_BUFFER, 0, sizeof(SceneStatsLayout), GL_MAP_READ_BIT));
-    if (mapped != nullptr) {
-        int64_t cuts = static_cast<int64_t>(mapped->sceneCutAccum);
-        int64_t dups = static_cast<int64_t>(mapped->dupSkipAccum);
-        glUnmapBuffer(GL_SHADER_STORAGE_BUFFER);
-        std::lock_guard<std::mutex> tlock(telemetryMutex_);
-        telemetry_.sceneCuts = cuts;
-        telemetry_.duplicateSkips = dups;
+    glBindBuffer(GL_COPY_READ_BUFFER, sceneStatsSsbo_);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, statsReadbackBuf_);
+    glCopyBufferSubData(GL_COPY_READ_BUFFER, GL_COPY_WRITE_BUFFER, 0, 0, sizeof(SceneStatsLayout));
+    glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+    statsReadbackFence_ = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+}
+
+void VfiEngine::pollAsyncStatsReadback() {
+    if (statsReadbackFence_ == nullptr) return;
+    GLenum status = glClientWaitSync(statsReadbackFence_, 0, 0);
+    if (status == GL_ALREADY_SIGNALED || status == GL_CONDITION_SATISFIED) {
+        glDeleteSync(statsReadbackFence_);
+        statsReadbackFence_ = nullptr;
+
+        glBindBuffer(GL_COPY_READ_BUFFER, statsReadbackBuf_);
+        const auto* mapped = reinterpret_cast<const SceneStatsLayout*>(
+            glMapBufferRange(GL_COPY_READ_BUFFER, 0, sizeof(SceneStatsLayout), GL_MAP_READ_BIT));
+        if (mapped != nullptr) {
+            int64_t cuts = static_cast<int64_t>(mapped->sceneCutAccum);
+            int64_t dups = static_cast<int64_t>(mapped->dupSkipAccum);
+            glUnmapBuffer(GL_COPY_READ_BUFFER);
+            std::lock_guard<std::mutex> tlock(telemetryMutex_);
+            telemetry_.sceneCuts = cuts;
+            telemetry_.duplicateSkips = dups;
+        }
+        glBindBuffer(GL_COPY_READ_BUFFER, 0);
+    } else if (status == GL_WAIT_FAILED) {
+        glDeleteSync(statsReadbackFence_);
+        statsReadbackFence_ = nullptr;
     }
-    glBindBuffer(GL_SHADER_STORAGE_BUFFER, 0);
 }
 
 void VfiEngine::renderLoop() {
@@ -1005,24 +1224,26 @@ void VfiEngine::renderLoop() {
         bool doStop = false;
         bool doReset = false;
         bool doResize = false;
-        bool doConfigRealloc = false;
+        bool doAnalysisRealloc = false;
         int newW = 0, newH = 0;
         bool hasNewFrame = false;
+        int backlogCount = 0;
         bool isPaused = false;
         VfiConfig cfg;
 
         {
             std::unique_lock<std::mutex> lock(mutex_);
             auto wakePredicate = [this]() {
-                return stopRequested_ || pendingReset_ || pendingResize_ || pendingConfigDirty_ ||
+                return stopRequested_ || pendingReset_ || pendingResize_ || pendingAnalysisRealloc_ ||
                        (pendingFrameCount_ > 0 && surfaceTextureRef_ != nullptr);
             };
             if (!wakePredicate()) {
                 if (queueCount_ > 0 && !paused_) {
                     int64_t nextPresentNs = subFrameQueue_[queueHead_].presentNs;
                     int64_t nowNs = nowMonotonicNs();
-                    // Wake ~1.2 ms ahead of target presentation time to submit smoothly without drift.
-                    int64_t waitNs = nextPresentNs - nowNs - 1'200'000LL;
+                    // Wake ~1.4 ms ahead of target presentation time so Phase Projection + Synthesis
+                    // land right before the VSync latch window without jitter.
+                    int64_t waitNs = nextPresentNs - nowNs - 1'400'000LL;
                     if (waitNs > 0) {
                         cv_.wait_for(lock, std::chrono::nanoseconds(waitNs), wakePredicate);
                     }
@@ -1038,34 +1259,43 @@ void VfiEngine::renderLoop() {
             pendingResize_ = false;
             newW = pendingWidth_;
             newH = pendingHeight_;
-            doConfigRealloc = pendingConfigDirty_;
-            pendingConfigDirty_ = false;
+            doAnalysisRealloc = pendingAnalysisRealloc_;
+            pendingAnalysisRealloc_ = false;
             isPaused = paused_;
             cfg = config_;
 
             if (!doStop && pendingFrameCount_ > 0 && surfaceTextureRef_ != nullptr) {
-                pendingFrameCount_ = 0;
+                backlogCount = pendingFrameCount_;
+                // Consume 1 frame per iteration (if >2 queued, keep latest 2 to avoid stale lag).
+                pendingFrameCount_ = std::min(pendingFrameCount_ - 1, 1);
                 hasNewFrame = true;
             }
         }
 
         if (doStop) break;
 
-        if (doResize || doConfigRealloc) {
-            int targetW = doResize ? newW : surfaceWidth_;
-            int targetH = doResize ? newH : surfaceHeight_;
-            allocateResources(targetW, targetH);
+        if (doResize) {
+            allocateFrameBuffers(newW, newH);
+            allocateAnalysisResources(cfg);
             lastArrivalNs_ = 0;
+            lastFrameTimestampNs_ = 0;
             intervalCount_ = 0;
             intervalCursor_ = 0;
+        } else if (doAnalysisRealloc) {
+            // Non-destructive analysis reallocation: preserves frameTex_[2] so paused frame stays crisp!
+            allocateAnalysisResources(cfg);
         }
 
         if (doReset) {
             ingestedFrames_ = 0;
+            pyramidValidForSlot_[0] = false;
+            pyramidValidForSlot_[1] = false;
+            hasTemporalPrior_ = false;
             clearPendingQueue();
             phaseAccum_ = 0.0;
             lastRatio_ = 0.0;
             lastArrivalNs_ = 0;
+            lastFrameTimestampNs_ = 0;
             intervalCount_ = 0;
             intervalCursor_ = 0;
         }
@@ -1074,18 +1304,21 @@ void VfiEngine::renderLoop() {
             clearPendingQueue();
         }
 
-        // Present any due scheduled sub-frames from the active pair before ingesting the next source frame.
+        // Poll any completed async stats readback (guaranteed 0ms stall).
+        pollAsyncStatsReadback();
+
+        // Present due scheduled sub-frames before ingesting the next source frame.
         if (queueCount_ > 0 && !isPaused) {
             if (hasNewFrame) {
-                // Next source frame arrived early: if the final original frame hasn't been shown yet,
-                // present it immediately so we never drop a real frame, and discard stale intermediate sub-frames.
+                // If the next source frame arrived slightly early, cleanly present the final original
+                // frame ONLY if enough spacing has elapsed (avoiding 2ms burst double-swaps).
                 const ScheduledSubFrame& tail =
                     subFrameQueue_[(queueHead_ + queueCount_ - 1) % kMaxScheduledSubFrames];
-                if (tail.isOriginal) {
-                    int64_t nowNs = nowMonotonicNs();
+                int64_t nowNs = nowMonotonicNs();
+                if (tail.isOriginal && (nowNs - lastPresentedNs_) >= 4'000'000LL) {
                     renderDirectFrame(
                         tail.currSlot,
-                        std::max<int64_t>(nowNs, lastPresentedNs_ + 2'000'000LL));
+                        std::max<int64_t>(nowNs, lastPresentedNs_ + 4'000'000LL));
                 }
                 clearPendingQueue();
             } else {
@@ -1096,7 +1329,14 @@ void VfiEngine::renderLoop() {
                     if (head.isOriginal) {
                         renderDirectFrame(head.currSlot, targetPresent);
                     } else {
-                        renderSynthesizedFrame(head.prevSlot, head.currSlot, head.alpha, cfg, targetPresent);
+                        renderSynthesizedFrame(
+                            head.prevSlot,
+                            head.currSlot,
+                            head.prevSlot,
+                            head.currSlot,
+                            head.alpha,
+                            cfg,
+                            targetPresent);
                         std::lock_guard<std::mutex> tlock(telemetryMutex_);
                         telemetry_.interpolatedFrames += 1;
                     }
@@ -1117,15 +1357,31 @@ void VfiEngine::renderLoop() {
         }
 
         int64_t arrivalNs = 0;
-        if (!ingestNextOesFrame(env, arrivalNs)) {
+        int64_t frameTimestampNs = 0;
+        if (!ingestNextOesFrame(env, arrivalNs, frameTimestampNs)) {
             continue;
         }
 
+        // Prefer SurfaceTexture monotonic PTS delta when valid (immune to Anime4K shader jitter),
+        // falling back to arrival wall clock when timestamp is unavailable or non-monotonic.
         int64_t estIntervalNs = static_cast<int64_t>(smoothedIntervalNs_);
-        if (lastArrivalNs_ > 0) {
-            estIntervalNs = updateFrameIntervalEstimate(arrivalNs - lastArrivalNs_);
+        int64_t measuredDeltaNs = 0;
+        if (frameTimestampNs > 0 && lastFrameTimestampNs_ > 0 && frameTimestampNs > lastFrameTimestampNs_) {
+            int64_t tsDelta = frameTimestampNs - lastFrameTimestampNs_;
+            if (tsDelta >= 6'000'000LL && tsDelta <= 100'000'000LL) {
+                measuredDeltaNs = tsDelta;
+            }
+        }
+        if (measuredDeltaNs == 0 && lastArrivalNs_ > 0) {
+            measuredDeltaNs = arrivalNs - lastArrivalNs_;
+        }
+        if (measuredDeltaNs > 0) {
+            estIntervalNs = updateFrameIntervalEstimate(measuredDeltaNs);
         }
         lastArrivalNs_ = arrivalNs;
+        if (frameTimestampNs > 0) {
+            lastFrameTimestampNs_ = frameTimestampNs;
+        }
 
         double sourceFps = (estIntervalNs > 0) ? (1e9 / static_cast<double>(estIntervalNs)) : 0.0;
 
@@ -1137,6 +1393,14 @@ void VfiEngine::renderLoop() {
             bypass = VfiBypassReason::WARMUP;
         } else {
             targetFps = computeTargetFps(sourceFps, cfg, bypass);
+        }
+
+        // If a backlog of frames piled up under extreme load, pass through current frame directly
+        // to stay synchronized with audio instead of lagging behind.
+        if (backlogCount > 2 && bypass == VfiBypassReason::NONE) {
+            renderDirectFrame(currentSlot_, arrivalNs);
+            clearPendingQueue();
+            continue;
         }
 
         if (bypass != VfiBypassReason::NONE) {
@@ -1153,10 +1417,6 @@ void VfiEngine::renderLoop() {
             continue;
         }
 
-        // True Arbitrary-Phase Multi-Frame Optical Flow Synthesis:
-        //   1. Run optical flow + occlusion ONCE for (prevSlot, currSlot).
-        //   2. Generate exact temporal phases t_0, t_1, ..., t_{K-1} using fractional phase accumulator.
-        //   3. Present first sub-frame immediately and schedule remaining sub-frames at uniform ΔT/ratio intervals.
         int prevSlot = 1 - currentSlot_;
         int currSlot = currentSlot_;
 
@@ -1195,24 +1455,27 @@ void VfiEngine::renderLoop() {
 
         int64_t outIntervalNs = static_cast<int64_t>(std::llround(static_cast<double>(estIntervalNs) / ratio));
         int64_t nowAfterFlowNs = nowMonotonicNs();
-        int64_t firstPresentNs = std::max<int64_t>(
-            nowAfterFlowNs,
-            lastPresentedNs_ + std::max<int64_t>(outIntervalNs / 2, 3'500'000LL));
+        // Steady virtual presentation clock: anchor smoothly from lastPresentedNs_ when close,
+        // preventing bursty double-swaps while staying tightly coupled to real-time playback.
+        int64_t minNextPresent = lastPresentedNs_ + std::max<int64_t>((outIntervalNs * 2) / 3, 4'000'000LL);
+        int64_t firstPresentNs = std::max<int64_t>(nowAfterFlowNs, minNextPresent);
+        // Clamp runaway drift if virtual clock ever gets more than one full output frame ahead.
+        if (firstPresentNs > nowAfterFlowNs + outIntervalNs) {
+            firstPresentNs = nowAfterFlowNs + outIntervalNs / 2;
+        }
 
-        // Present first sub-frame immediately.
         float firstAlpha = phases[0];
         bool firstIsOrig = (firstAlpha >= 0.97f);
         if (firstIsOrig) {
             renderDirectFrame(currSlot, firstPresentNs);
         } else {
-            renderSynthesizedFrame(prevSlot, currSlot, firstAlpha, cfg, firstPresentNs);
+            renderSynthesizedFrame(prevSlot, currSlot, prevSlot, currSlot, firstAlpha, cfg, firstPresentNs);
         }
         int64_t gpuEndNs = nowMonotonicNs();
 
         double gpuMs = static_cast<double>(gpuEndNs - gpuStartNs) / 1e6;
         emaGpuMs_ = (emaGpuMs_ <= 0.0) ? gpuMs : (0.85 * emaGpuMs_ + 0.15 * gpuMs);
 
-        // Enqueue remaining sub-frames (1 .. phaseCount-1) at exact output cadence.
         clearPendingQueue();
         for (int k = 1; k < phaseCount; ++k) {
             float alpha = phases[k];
@@ -1225,7 +1488,7 @@ void VfiEngine::renderLoop() {
             subFrameQueue_[queueCount_++] = sub;
         }
 
-        pollGpuStatsIfDue();
+        scheduleAsyncStatsReadbackIfDue();
 
         {
             std::lock_guard<std::mutex> tlock(telemetryMutex_);

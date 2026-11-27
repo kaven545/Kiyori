@@ -10,8 +10,11 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -288,6 +291,72 @@ internal fun PlayerScreen(
                     color = Color.White,
                     fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+        if (state.buffering && !state.loading && !preparationVisible && state.error == null) {
+            Row(
+                modifier =
+                    Modifier
+                        .align(Alignment.Center)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color(0xCC141720))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                        .padding(horizontal = 14.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(16.dp),
+                    color = Color(0xFF7792FF),
+                    strokeWidth = 2.dp,
+                )
+                val speedPair = formatPlayerNetworkSpeed(state.networkSpeedBytesPerSecond)
+                val speedText =
+                    if (state.networkSpeedBytesPerSecond > 0L) {
+                        "缓冲中 · ${speedPair.first} ${speedPair.second}"
+                    } else {
+                        "正在缓冲"
+                    }
+                Text(
+                    text = speedText,
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                )
+            }
+        }
+        val abLoopA = state.abLoopA
+        val abLoopB = state.abLoopB
+        if (abLoopA != null && controlsVisible && !controlsLocked && activePanel == null) {
+            val abLabel =
+                if (abLoopB != null) {
+                    "A-B ${formatPlayerTime(abLoopA)} → ${formatPlayerTime(abLoopB)} · 点击清除"
+                } else {
+                    "A 点 ${formatPlayerTime(abLoopA)} · 点击清除"
+                }
+            Row(
+                modifier =
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .windowInsetsPadding(
+                            WindowInsets.safeDrawing.only(
+                                WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
+                            ),
+                        )
+                        .padding(top = 56.dp, end = 12.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xC02A2213))
+                        .border(1.dp, Color(0xFFFFD166).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .clickable { session.clearAbLoop() }
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = abLabel,
+                    color = Color(0xFFFFE3A3),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium,
                 )
             }
         }

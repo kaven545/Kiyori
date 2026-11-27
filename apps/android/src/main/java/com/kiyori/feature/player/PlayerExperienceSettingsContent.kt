@@ -465,6 +465,66 @@ internal fun PlayerAudioSettings(
     }
 }
 
+internal fun formatVideoColorSummary(color: PlayerVideoColorSettings): String {
+    PlayerVideoColorPreset.entries.firstOrNull { it.settings == color }?.let { preset ->
+        return preset.displayName
+    }
+    return "自定义"
+}
+
+@Composable
+internal fun PlayerVideoColorSettingsContent(
+    settings: PlayerSettings,
+    store: PlayerSettingsStore,
+    settingsPage: Boolean = false,
+) {
+    val color = settings.videoColor
+    val matchedPreset = PlayerVideoColorPreset.entries.firstOrNull { it.settings == color }
+
+    PlayerSettingsSection(
+        title = "快速色彩预设",
+        description = matchedPreset?.description ?: "已启用自定义画面色彩曲线，所有调整即时作用于 MPV 渲染管线",
+        settingsPage = settingsPage,
+    ) {
+        PlayerSettingChoiceRow(
+            options = PlayerVideoColorPreset.entries.map { it.displayName to it },
+            value = matchedPreset,
+            settingsPage = settingsPage,
+        ) { preset ->
+            if (preset != null) {
+                store.setVideoColor(preset.settings)
+            }
+        }
+    }
+
+    PlayerSettingsSection(
+        title = "精细画面均衡器",
+        description = "范围 −50 至 +50，可在超分与光流插帧同时开启时实时调节",
+        settingsPage = settingsPage,
+    ) {
+        PlayerSettingSliderRow("亮度", color.brightness, -50..50, "", settingsPage) {
+            store.setVideoColor(color.copy(brightness = it))
+        }
+        PlayerSettingSliderRow("对比度", color.contrast, -50..50, "", settingsPage) {
+            store.setVideoColor(color.copy(contrast = it))
+        }
+        PlayerSettingSliderRow("饱和度", color.saturation, -50..50, "", settingsPage) {
+            store.setVideoColor(color.copy(saturation = it))
+        }
+        PlayerSettingSliderRow("伽马", color.gamma, -50..50, "", settingsPage) {
+            store.setVideoColor(color.copy(gamma = it))
+        }
+        if (settingsPage) HorizontalDivider(color = LocalKiyoriSettingsColors.current.divider, thickness = 0.6.dp)
+        TextButton(
+            onClick = { store.setVideoColor(PlayerVideoColorSettings()) },
+            enabled = !color.isDefault,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("恢复标准原色")
+        }
+    }
+}
+
 @Composable
 internal fun PlayerDanmakuSettingsContent(
     settings: PlayerSettings,

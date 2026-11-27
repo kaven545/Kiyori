@@ -51,7 +51,7 @@ import kotlinx.coroutines.CancellationException
 
 internal enum class PlayerPanel(val title: String) {
     SUBTITLE("字幕"), DANMAKU("弹幕"), AUDIO("音轨与声音"), MORE("播放工具"), QUALITY("画质"),
-    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
+    QUEUE("选集"), CHAPTERS("章节"), SUBTITLE_STYLE("字幕样式"), DANMAKU_STYLE("弹幕样式"), VIDEO_COLOR("画面调色"), CONTROLS("界面与播放"), DOWNLOAD("下载视频"),
     ANIME4K("超分画质"), FRAME_INTERPOLATION("GPU 光流插帧"), SPEED("播放速度"), CUSTOM_SPEED("自定义倍速"), SYNCPLAY("Syncplay 一起看"), ANIME_COMMENTS("分集资料与评论"), ANIME_CAST("远程投屏")
 }
 
@@ -131,7 +131,7 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                                 )
                                 if (state.frameInterpolation.enabled) {
                                     Text(
-                                        text = "+插帧 ${state.frameInterpolation.multiplier.shortLabel}",
+                                        text = "+插帧协同 ${state.frameInterpolation.multiplier.shortLabel}",
                                         color = MaterialTheme.colorScheme.primary,
                                         style = MaterialTheme.typography.labelSmall,
                                         fontWeight = FontWeight.SemiBold,
@@ -141,7 +141,7 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                             Text(
                                 text =
                                     if (activeSr == Anime4KMode.OFF) {
-                                        "未加载着色器 · 切换即热生效，可与 GPU 光流插帧同时开启"
+                                        "未加载着色器 · 切换即热生效，可与 VFI v3 光流插帧协同运行"
                                     } else {
                                         "${srInfo.first} · 已加载 ${activeSr.shaderFiles.size} 阶段着色器"
                                     },
@@ -149,6 +149,11 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                    if (state.decoderBackend == PlayerDecoderBackend.SOFTWARE && activeSr != Anime4KMode.OFF) {
+                        PlayerSoftwareDecoderAdvisoryCard(
+                            onSwitchToHardwareCopy = { store.setDecoderBackend(PlayerDecoderBackend.MEDIACODEC_COPY) },
+                        )
                     }
                     PlayerPanelAction(
                         title = formatAnime4KMode(Anime4KMode.OFF).first,
@@ -290,6 +295,7 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                 }
                 PlayerPanel.SUBTITLE_STYLE -> PlayerSubtitleSettings(settings, store)
                 PlayerPanel.DANMAKU_STYLE -> PlayerDanmakuSettingsContent(settings, store)
+                PlayerPanel.VIDEO_COLOR -> PlayerVideoColorSettingsContent(settings, store)
                 PlayerPanel.CONTROLS -> PlayerControlSettingsContent(settings, store)
                 PlayerPanel.MORE -> {
                     if(state.request?.source == PlayerMediaSource.ANIME) PlayerPanelAction("Syncplay 一起看", "加入房间同步番剧与聊天", Icons.Outlined.Groups) { page = PlayerPanel.SYNCPLAY }
@@ -321,6 +327,63 @@ internal fun PlayerPanelHost(initial: PlayerPanel, session: PlayerSession, state
                         icon = Icons.Outlined.Speed,
                         selected = state.frameInterpolation.enabled,
                     ) { page = PlayerPanel.FRAME_INTERPOLATION }
+                    PlayerPanelAction(
+                        title = "画面调色",
+                        description = "${formatVideoColorSummary(settings.videoColor)} · 亮度 / 对比度 / 饱和度 / 伽马",
+                        icon = Icons.Outlined.Palette,
+                        selected = !settings.videoColor.isDefault,
+                    ) { page = PlayerPanel.VIDEO_COLOR }
+                    PlayerSectionLabel(
+                        title = "逐帧步进与 A-B 循环",
+                        detail =
+                            when {
+                                state.abLoopA != null && state.abLoopB != null ->
+                                    "循环区间：${formatPlayerTime(state.abLoopA)} → ${formatPlayerTime(state.abLoopB)}"
+                                state.abLoopA != null ->
+                                    "已设起点 A：${formatPlayerTime(state.abLoopA)} · 请设定终点 B"
+                                else -> "精确定格检查画质细节，或设定片段循环精听精看"
+                            },
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { session.stepFrame(forward = false) },
+                            enabled = !state.loading && state.durationSeconds > 0.0,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text("−1 帧", maxLines = 1) }
+                        OutlinedButton(
+                            onClick = { session.stepFrame(forward = true) },
+                            enabled = !state.loading && state.durationSeconds > 0.0,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text("+1 帧", maxLines = 1) }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = session::setAbLoopPointA,
+                            enabled = !state.loading && state.durationSeconds > 0.0,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(if (state.abLoopA != null) "重设 A" else "设 A 点", maxLines = 1) }
+                        OutlinedButton(
+                            onClick = session::setAbLoopPointB,
+                            enabled = !state.loading && state.durationSeconds > 0.0 && state.positionSeconds > (state.abLoopA ?: 0.0) + 0.5,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(if (state.abLoopB != null) "重设 B" else "设 B 点", maxLines = 1) }
+                        if (state.abLoopA != null || state.abLoopB != null) {
+                            TextButton(
+                                onClick = session::clearAbLoop,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            ) { Text("清除", maxLines = 1) }
+                        }
+                    }
                     PlayerPanelToggle("自动连播", "自然结束后播放下一集", settings.autoPlayNext, store::setAutoPlayNext)
                     PlayerPanelToggle("重力旋转", "根据设备方向切换横竖屏", settings.followGravityRotation, store::setFollowGravityRotation)
                     PlayerPanelAction("界面与播放", "控制栏、隐藏时间、片头片尾", Icons.Outlined.Tune) { page = PlayerPanel.CONTROLS }

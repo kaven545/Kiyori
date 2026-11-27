@@ -278,6 +278,9 @@ internal class MpvPlayerEngine(
             if (effectiveVulkan) GPU_CONTEXT_VULKAN else GPU_CONTEXT_OPENGL,
         )
         setDecoderBackendOptions(settings.decoderBackend)
+        // 启用 FFmpeg 直接渲染与倍速音高补偿，提升软解效率并保持变速对白自然。
+        setRequiredOption("vd-lavc-dr", "yes")
+        setRequiredOption("audio-pitch-correction", "yes")
         setRequiredOption("ao", "audiotrack")
         setRequiredOption("keep-open", "yes")
         setRequiredOption("idle", "yes")
@@ -399,6 +402,7 @@ internal class MpvPlayerEngine(
         applySubtitleScale(settings.subtitleScale)
         applyExperienceSettings(settings)
         setTrackDelays(0.0, 0.0)
+        setAbLoop(null, null)
         MPVLib.setPropertyString("sid", "auto")
         MPVLib.setPropertyString("aid", "auto")
         applyVolumeBoost(settings.volumeBoostEnabled)
@@ -522,10 +526,18 @@ internal class MpvPlayerEngine(
             MPVLib.setPropertyString("af", if (settings.audioOptions.normalize) "lavfi=[dynaudnorm=f=150:g=15]" else "")
             appliedAudioOptions = settings.audioOptions
         }
+        if (appliedVideoColor != settings.videoColor) {
+            MPVLib.setPropertyInt("brightness", settings.videoColor.brightness)
+            MPVLib.setPropertyInt("contrast", settings.videoColor.contrast)
+            MPVLib.setPropertyInt("saturation", settings.videoColor.saturation)
+            MPVLib.setPropertyInt("gamma", settings.videoColor.gamma)
+            appliedVideoColor = settings.videoColor
+        }
     }
 
     private var appliedSubtitleStyle: com.ai.assistance.operit.core.player.PlayerSubtitleStyle? = null
     private var appliedAudioOptions: com.ai.assistance.operit.core.player.PlayerAudioOptions? = null
+    private var appliedVideoColor: com.ai.assistance.operit.core.player.PlayerVideoColorSettings? = null
 
     fun setSubtitleTrack(id: Int?) = callMpv("切换字幕") {
         if (id == null) {
@@ -568,6 +580,7 @@ internal class MpvPlayerEngine(
         appliedShaderFiles = null
         appliedSubtitleStyle = null
         appliedAudioOptions = null
+        appliedVideoColor = null
     }
 
     fun applyPreciseSeeking(enabled: Boolean) = callMpv("应用精确跳转设置") {
@@ -661,6 +674,17 @@ internal class MpvPlayerEngine(
 
     fun captureScreenshot(path: String) = callMpv("截取视频画面") {
         MPVLib.command("screenshot-to-file", path, "video")
+    }
+
+    fun stepFrame(forward: Boolean) = callMpv("逐帧步进") {
+        MPVLib.command(if (forward) "frame-step" else "frame-back-step")
+    }
+
+    fun setAbLoop(startSeconds: Double?, endSeconds: Double?) = callMpv("设置 A-B 循环") {
+        val aVal = startSeconds?.takeIf { it.isFinite() && it >= 0.0 }?.toString() ?: "no"
+        val bVal = endSeconds?.takeIf { it.isFinite() && it >= 0.0 }?.toString() ?: "no"
+        MPVLib.setPropertyString("ab-loop-a", aVal)
+        MPVLib.setPropertyString("ab-loop-b", bVal)
     }
 
     fun grabThumbnail(

@@ -9,6 +9,7 @@ import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
 import com.ai.assistance.operit.core.player.PlayerSubtitleStyle
+import com.ai.assistance.operit.core.player.PlayerVideoColorSettings
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -503,6 +504,7 @@ internal data class PlayerSettings(
     val subtitleScale: Double = 1.0,
     val subtitleStyle: PlayerSubtitleStyle = PlayerSubtitleStyle(),
     val audioOptions: PlayerAudioOptions = PlayerAudioOptions(),
+    val videoColor: PlayerVideoColorSettings = PlayerVideoColorSettings(),
     val danmaku: PlayerDanmakuSettings = PlayerDanmakuSettings(),
     val controls: PlayerControlSettings = PlayerControlSettings(),
     val screenshotDirectoryUri: String = "",
@@ -650,6 +652,8 @@ internal data class PlayerSessionState(
         PlayerFrameInterpolationTelemetry(),
     val networkSpeedBytesPerSecond: Long = 0L,
     val videoFitMode: PlayerVideoFitMode = PlayerVideoFitMode.FIT,
+    val abLoopA: Double? = null,
+    val abLoopB: Double? = null,
     val loadGeneration: Long = 0L,
     val runtimeGeneration: Long = 0L,
     val runtimeState: PlayerRuntimeState = PlayerRuntimeState.STOPPED,

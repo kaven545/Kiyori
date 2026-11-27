@@ -280,6 +280,73 @@ internal data class PlayerFrameInterpolationSettings(
 }
 
 @Parcelize
+internal data class PlayerVideoColorSettings(
+    val brightness: Int = 0,
+    val contrast: Int = 0,
+    val saturation: Int = 0,
+    val gamma: Int = 0,
+) : Parcelable {
+    val isDefault: Boolean
+        get() = brightness == 0 && contrast == 0 && saturation == 0 && gamma == 0
+
+    init {
+        require(
+            brightness in -50..50 &&
+                contrast in -50..50 &&
+                saturation in -50..50 &&
+                gamma in -50..50,
+        ) {
+            "Video color parameters must be within -50..50"
+        }
+    }
+}
+
+internal enum class PlayerVideoColorPreset(
+    val displayName: String,
+    val description: String,
+    val settings: PlayerVideoColorSettings,
+) {
+    STANDARD(
+        displayName = "标准原色",
+        description = "严格遵循片源色彩元数据，不做额外偏移",
+        settings = PlayerVideoColorSettings(0, 0, 0, 0),
+    ),
+    ANIME_VIVID(
+        displayName = "动漫鲜明",
+        description = "微调对比度与饱和度，让番剧色彩更通透",
+        settings = PlayerVideoColorSettings(brightness = 2, contrast = 6, saturation = 12, gamma = -2),
+    ),
+    CINEMA_DEEP(
+        displayName = "影院深邃",
+        description = "强化暗部层次与电影立体感，适合暗场环境观影",
+        settings = PlayerVideoColorSettings(brightness = -2, contrast = 8, saturation = -4, gamma = 4),
+    ),
+    EYE_CARE(
+        displayName = "柔和护眼",
+        description = "略降刺眼高亮与对比度，夜间长时间观看更舒适",
+        settings = PlayerVideoColorSettings(brightness = -6, contrast = -4, saturation = -8, gamma = 6),
+    ),
+}
+
+internal fun PlayerVideoColorSettings.toJson(): String =
+    JSONObject()
+        .put("brightness", brightness)
+        .put("contrast", contrast)
+        .put("saturation", saturation)
+        .put("gamma", gamma)
+        .toString()
+
+internal fun readPlayerVideoColorSettings(raw: String): PlayerVideoColorSettings =
+    JSONObject(raw).let { json ->
+        PlayerVideoColorSettings(
+            brightness = json.optInt("brightness", 0).coerceIn(-50, 50),
+            contrast = json.optInt("contrast", 0).coerceIn(-50, 50),
+            saturation = json.optInt("saturation", 0).coerceIn(-50, 50),
+            gamma = json.optInt("gamma", 0).coerceIn(-50, 50),
+        )
+    }
+
+@Parcelize
 internal data class PlayerFrameInterpolationTelemetry(
     val active: Boolean = false,
     val sourceFps: Float = 0f,

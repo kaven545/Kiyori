@@ -11,9 +11,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 
 /**
- * 零拷贝 GPU 光流多倍任意相位插帧管线：
+ * 零拷贝 GPU 光流多倍任意相位插帧管线（VFI v3 防撕裂版）：
  * mpv（含硬件解码 + 旗舰超分着色器）输出至内部 SurfaceTexture ->
- * libkiyori_vfi.so (OpenGL ES 3.2 多尺度 YCbCr+梯度双向光流 + 任意相位 t 遮挡感知合成) ->
+ * libkiyori_vfi.so (OpenGL ES 3.2 抗锯齿金字塔 + 9 点结构光流 + 矢量中值/边缘屏障滤波 +
+ * 逐相位精准投影 + 边界吸附全分辨率合成 + 超分协同降载) ->
  * 精准多倍/满帧节拍（2×/3×/4×/5×/分数满帧）呈现到真实展示 Surface。
  */
 internal class PlayerFrameInterpolationPipeline private constructor(
@@ -23,20 +24,31 @@ internal class PlayerFrameInterpolationPipeline private constructor(
     val producerSurface: Surface,
     private val listenerThread: HandlerThread,
     private val closedFlag: AtomicBoolean,
+    initialWidth: Int,
+    initialHeight: Int,
 ) {
     private val telemetryFloats = FloatArray(5)
     private val telemetryLongs = LongArray(5)
     private var lastAppliedFrameRateHint = 0f
+    private var lastWidth = initialWidth
+    private var lastHeight = initialHeight
     private val closed: Boolean
         get() = closedFlag.get()
 
     fun updateSize(width: Int, height: Int) {
         if (closed || width < 2 || height < 2) return
+        if (width == lastWidth && height == lastHeight) return
+        lastWidth = width
+        lastHeight = height
         surfaceTexture.setDefaultBufferSize(width, height)
         KiyoriVfiNative.nativeResize(nativeHandle, width, height)
     }
 
-    fun updateConfig(settings: PlayerFrameInterpolationSettings, playbackSpeed: Double) {
+    fun updateConfig(
+        settings: PlayerFrameInterpolationSettings,
+        playbackSpeed: Double,
+        superResActive: Boolean,
+    ) {
         if (closed) return
         KiyoriVfiNative.nativeUpdateConfig(
             handle = nativeHandle,
@@ -47,6 +59,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
             maxOutputFps = settings.maxOutputFps,
             subtitleGuard = settings.subtitleGuard,
             playbackSpeed = playbackSpeed.toFloat(),
+            superResActive = superResActive,
         )
     }
 
@@ -155,6 +168,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
             height: Int,
             settings: PlayerFrameInterpolationSettings,
             playbackSpeed: Double,
+            superResActive: Boolean,
         ): PlayerFrameInterpolationPipeline {
             check(KiyoriVfiNative.ensureLoaded()) { "libkiyori_vfi 原生库加载失败" }
             check(outputSurface.isValid) { "插帧输出 Surface 无效" }
@@ -172,6 +186,7 @@ internal class PlayerFrameInterpolationPipeline private constructor(
                     maxOutputFps = settings.maxOutputFps,
                     subtitleGuard = settings.subtitleGuard,
                     playbackSpeed = playbackSpeed.toFloat(),
+                    superResActive = superResActive,
                 )
             check(handle != 0L) { "无法初始化 GPU 光流插帧引擎" }
             val oesTexId = KiyoriVfiNative.nativeGetOesTextureId(handle)
@@ -217,6 +232,8 @@ internal class PlayerFrameInterpolationPipeline private constructor(
                 producerSurface = producerSurface,
                 listenerThread = listenerThread,
                 closedFlag = closedFlag,
+                initialWidth = safeWidth,
+                initialHeight = safeHeight,
             )
         }
     }

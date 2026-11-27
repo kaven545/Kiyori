@@ -5,8 +5,12 @@ import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.PlayerVideoColorPreset
+import com.ai.assistance.operit.core.player.PlayerVideoColorSettings
 import com.ai.assistance.operit.core.player.readPlayerFrameInterpolationSettings
+import com.ai.assistance.operit.core.player.readPlayerVideoColorSettings
 import com.ai.assistance.operit.core.player.toJson
+import com.kiyori.feature.player.recommendedMaxOutputFpsForDisplay
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -1097,6 +1101,34 @@ class PlayerPolicyTest {
             PlayerRenderingEngine.GPU_NEXT_VULKAN,
             PlayerRenderingEngine.fromFlags(gpuNextEnabled = true, vulkanEnabled = true),
         )
+    }
+
+    @Test
+    fun videoColorSettingsRoundTripClampAndValidateBounds() {
+        assertTrue(PlayerVideoColorSettings().isDefault)
+        assertEquals(PlayerVideoColorSettings(), PlayerVideoColorPreset.STANDARD.settings)
+        assertFalse(PlayerVideoColorPreset.ANIME_VIVID.settings.isDefault)
+
+        val custom = PlayerVideoColorSettings(brightness = 8, contrast = 12, saturation = -6, gamma = 4)
+        assertEquals(custom, readPlayerVideoColorSettings(custom.toJson()))
+        assertEquals(PlayerVideoColorSettings(), readPlayerVideoColorSettings("{}"))
+        assertEquals(
+            PlayerVideoColorSettings(brightness = 50, contrast = -50, saturation = 50, gamma = -50),
+            readPlayerVideoColorSettings("""{"brightness":999,"contrast":-999,"saturation":75,"gamma":-80}"""),
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            PlayerVideoColorSettings(brightness = 51)
+        }
+    }
+
+    @Test
+    fun recommendedMaxOutputFpsMatchesDeviceDisplayRefreshTier() {
+        assertEquals(120, recommendedMaxOutputFpsForDisplay(null))
+        assertEquals(60, recommendedMaxOutputFpsForDisplay(60))
+        assertEquals(90, recommendedMaxOutputFpsForDisplay(90))
+        assertEquals(120, recommendedMaxOutputFpsForDisplay(120))
+        assertEquals(144, recommendedMaxOutputFpsForDisplay(144))
+        assertEquals(144, recommendedMaxOutputFpsForDisplay(165))
     }
 
     private fun externalRequest(id: String): PlayerMediaRequest =

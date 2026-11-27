@@ -20,13 +20,13 @@ namespace kiyori::vfi {
 constexpr int kMaxPyramidLevels = 5;
 constexpr int kMaxScheduledSubFrames = 8;
 
+// Ping-pong image pyramid bank: each bank stores one frame's full multi-scale Luma+Grad+Edge and Chroma.
+// Only the newly arriving frame's pyramid is computed, cutting pyramid GPU bandwidth in half.
 struct PyramidLevel {
     int width = 0;
     int height = 0;
-    GLuint prevTex = 0;
-    GLuint currTex = 0;
-    GLuint prevChromaTex = 0;
-    GLuint currChromaTex = 0;
+    GLuint lumaTex[2] = {0, 0};
+    GLuint chromaTex[2] = {0, 0};
     GLuint rawFlowTex = 0;
     GLuint filteredFlowTex = 0;
 };
@@ -45,7 +45,7 @@ struct CachedUniforms {
     GLint oesMatrix = -1;
     // Direct blit
     GLint blitFrame = -1;
-    // Luma + Chroma + Grad
+    // Anti-aliased Luma + Chroma + Scharr Grad
     GLint lumaSrc = -1;
     GLint lumaOutSize = -1;
     // Pyramid down
@@ -69,10 +69,12 @@ struct CachedUniforms {
     GLint flowCurrChroma = -1;
     GLint flowLevelSize = -1;
     GLint flowIsCoarsest = -1;
+    GLint flowHasTemporalPrior = -1;
     GLint flowSearchRadius = -1;
     GLint flowRefineIters = -1;
     GLint flowZeroPrior = -1;
-    // Flow filter
+    GLint flowFullPatch = -1;
+    // Flow filter (2-pass Vector Medoid + Edge-Barrier Joint Bilateral)
     GLint filtRawFlow = -1;
     GLint filtPrevPyr = -1;
     GLint filtCurrPyr = -1;
@@ -80,7 +82,9 @@ struct CachedUniforms {
     GLint filtCurrChroma = -1;
     GLint filtLevelSize = -1;
     GLint filtEdgeSigma = -1;
-    // Bilateral + Occlusion
+    GLint filtStride = -1;
+    GLint filtEdgeBarrier = -1;
+    // Native Occlusion + Motion-Edge + Dilated Subtitle Guard
     GLint occFlowL0 = -1;
     GLint occPrevL0 = -1;
     GLint occCurrL0 = -1;
@@ -88,17 +92,29 @@ struct CachedUniforms {
     GLint occCurrChromaL0 = -1;
     GLint occLevelSize = -1;
     GLint occSubtitleGuard = -1;
-    GLint occArtifactSens = -1;
     GLint occAnimeLineBoost = -1;
-    // Synthesize
+    // Phase-Exact Bidirectional Flow Projection (per sub-frame phase t)
+    GLint phaseFlowL0 = -1;
+    GLint phasePrevL0 = -1;
+    GLint phaseCurrL0 = -1;
+    GLint phasePrevChromaL0 = -1;
+    GLint phaseCurrChromaL0 = -1;
+    GLint phaseNativeMeta = -1;
+    GLint phaseLevelSize = -1;
+    GLint phaseAlpha = -1;
+    GLint phaseArtifactSens = -1;
+    GLint phaseAnimeMode = -1;
+    // Edge-Snapped Full-Res Synthesis
     GLint synPrevFrame = -1;
     GLint synCurrFrame = -1;
-    GLint synBilateralVel = -1;
-    GLint synOcclusionMeta = -1;
+    GLint synPhaseVel = -1;
+    GLint synPhaseMeta = -1;
     GLint synFullInvSize = -1;
+    GLint synAnalysisSize = -1;
     GLint synSceneChangeMode = -1;
     GLint synSharpness = -1;
     GLint synAlpha = -1;
+    GLint synAntiGhostHold = -1;
 };
 
 class VfiEngine {
@@ -114,7 +130,11 @@ public:
     void stop();
 
     GLuint oesTextureId() const { return oesTextureId_.load(std::memory_order_acquire); }
-    void bindSurfaceTexture(jobject surfaceTextureGlobalRef, jmethodID updateTexImageMid, jmethodID getTransformMatrixMid);
+    void bindSurfaceTexture(
+        jobject surfaceTextureGlobalRef,
+        jmethodID updateTexImageMid,
+        jmethodID getTransformMatrixMid,
+        jmethodID getTimestampMid);
 
     void notifyFrameAvailable();
     void resize(int width, int height);
@@ -129,16 +149,21 @@ private:
     void shutdownEglAndGl();
     bool compilePrograms(std::string& errorOut);
     void cacheUniformLocations();
-    void allocateResources(int width, int height);
-    void releaseResources();
-    void computeAnalysisSize(int displayW, int displayH, int& outW, int& outH, int& outLevels) const;
+    void allocateFrameBuffers(int width, int height);
+    void releaseFrameBuffers();
+    void allocateAnalysisResources(const VfiConfig& cfg);
+    void releaseAnalysisResources();
+    void computeAnalysisSize(int displayW, int displayH, const VfiConfig& cfg, int& outW, int& outH, int& outLevels) const;
 
-    bool ingestNextOesFrame(JNIEnv* env, int64_t& outArrivalNs);
-    void runOpticalFlowPipeline(int prevSlot, int currSlot, const VfiConfig& cfg);
-    void renderSynthesizedFrame(int prevSlot, int currSlot, float alpha, const VfiConfig& cfg, int64_t presentNs);
+    bool ingestNextOesFrame(JNIEnv* env, int64_t& outArrivalNs, int64_t& outFrameTimestampNs);
+    void buildPyramidForSlot(int frameSlot, int pyrBank);
+    void runOpticalFlowPipeline(int prevBank, int currBank, const VfiConfig& cfg);
+    void runPhaseProjection(int prevBank, int currBank, float alpha, const VfiConfig& cfg);
+    void renderSynthesizedFrame(int prevSlot, int currSlot, int prevBank, int currBank, float alpha, const VfiConfig& cfg, int64_t presentNs);
     void renderDirectFrame(int slot, int64_t presentNs);
     void setPresentationTime(int64_t presentNs);
-    void pollGpuStatsIfDue();
+    void scheduleAsyncStatsReadbackIfDue();
+    void pollAsyncStatsReadback();
     int64_t updateFrameIntervalEstimate(int64_t deltaNs);
     double computeTargetFps(double sourceFps, const VfiConfig& cfg, VfiBypassReason& outBypass) const;
     void clearPendingQueue();
@@ -160,7 +185,7 @@ private:
     bool paused_ = false;
     bool pendingReset_ = false;
     bool pendingResize_ = false;
-    bool pendingConfigDirty_ = false;
+    bool pendingAnalysisRealloc_ = false;
     int pendingWidth_ = 0;
     int pendingHeight_ = 0;
     int pendingFrameCount_ = 0;
@@ -170,6 +195,7 @@ private:
     jobject surfaceTextureRef_ = nullptr;
     jmethodID updateTexImageMid_ = nullptr;
     jmethodID getTransformMatrixMid_ = nullptr;
+    jmethodID getTimestampMid_ = nullptr;
     jfloatArray texMatrixArray_ = nullptr;
     float texMatrix_[16] = {
         1, 0, 0, 0,
@@ -191,14 +217,20 @@ private:
     int analysisWidth_ = 0;
     int analysisHeight_ = 0;
     int pyramidLevels_ = 4;
-    bool resourcesReady_ = false;
+    bool frameBuffersReady_ = false;
+    bool analysisReady_ = false;
 
     GLuint frameTex_[2] = {0, 0};
     GLuint frameFbo_[2] = {0, 0};
     PyramidLevel pyramid_[kMaxPyramidLevels]{};
-    GLuint bilateralVelTex_ = 0;
-    GLuint occlusionMetaTex_ = 0;
+    GLuint temporalCoarseFlowTex_ = 0;
+    bool hasTemporalPrior_ = false;
+    GLuint nativeMetaTex_ = 0;
+    GLuint phaseVelTex_ = 0;
+    GLuint phaseMetaTex_ = 0;
     GLuint sceneStatsSsbo_ = 0;
+    GLuint statsReadbackBuf_ = 0;
+    GLsync statsReadbackFence_ = nullptr;
     GLuint emptyVao_ = 0;
 
     GLuint progOesImport_ = 0;
@@ -209,11 +241,13 @@ private:
     GLuint progSceneDiff_ = 0;
     GLuint progFlowEst_ = 0;
     GLuint progFlowFilter_ = 0;
-    GLuint progFlowBilateralOcc_ = 0;
+    GLuint progFlowOccMap_ = 0;
+    GLuint progFlowPhaseProject_ = 0;
     CachedUniforms u_{};
 
     // Temporal ring buffer & multi-phase pacing state (STRICTLY render thread only!)
     int currentSlot_ = 0;
+    bool pyramidValidForSlot_[2] = {false, false};
     int ingestedFrames_ = 0;
     ScheduledSubFrame subFrameQueue_[kMaxScheduledSubFrames]{};
     int queueHead_ = 0;
@@ -221,6 +255,7 @@ private:
     double phaseAccum_ = 0.0;
     double lastRatio_ = 0.0;
     int64_t lastArrivalNs_ = 0;
+    int64_t lastFrameTimestampNs_ = 0;
     int64_t lastPresentedNs_ = 0;
     int64_t recentIntervalsNs_[5] = {0, 0, 0, 0, 0};
     int intervalCursor_ = 0;

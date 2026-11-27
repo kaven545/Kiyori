@@ -557,6 +557,21 @@ internal class PlayerRuntimeConnection(
             activeRemote.captureScreenshot(generation, commandId, path)
         }
 
+    fun stepFrame(forward: Boolean): Long? =
+        sendCommand(PlayerRuntimeCommandType.STEP_FRAME) { activeRemote, generation, commandId ->
+            activeRemote.stepFrame(generation, commandId, forward)
+        }
+
+    fun setAbLoop(startSeconds: Double?, endSeconds: Double?): Long? =
+        sendCommand(PlayerRuntimeCommandType.SET_AB_LOOP) { activeRemote, generation, commandId ->
+            activeRemote.setAbLoop(
+                generation,
+                commandId,
+                startSeconds ?: -1.0,
+                endSeconds ?: -1.0,
+            )
+        }
+
     fun close(): Long? =
         sendCommand(PlayerRuntimeCommandType.CLOSE) { activeRemote, generation, commandId ->
             activeRemote.close(generation, commandId)

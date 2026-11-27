@@ -151,9 +151,18 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
                 Text(if (state.queueSize > 0) "选集 ${state.queueIndex + 1}/${state.queueSize}" else "选集", color = Color.White, fontSize = 11.sp, maxLines = 1)
             }
         }
+        val abLoopRange =
+            if (duration > 0.0 && state.abLoopA != null) {
+                val aFrac = (state.abLoopA / duration).toFloat().coerceIn(0f, 1f)
+                val bFrac = ((state.abLoopB ?: state.abLoopA) / duration).toFloat().coerceIn(aFrac, 1f)
+                aFrac..bFrac
+            } else {
+                null
+            }
         LegacySeekBar(position, duration, chapters, { draft = it }, { target -> session.seekTo(target); draft = null; session.clearSeekPreview() },
             { draft = null; session.clearSeekPreview() }, { onSeekInteractionChanged(true); onInteraction() },
-            { onSeekInteractionChanged(false); onInteraction() }, Modifier.fillMaxWidth().height(PlayerControlGeometry.seekRow.dp), bufferedRange = playerBufferedFractionRange(state))
+            { onSeekInteractionChanged(false); onInteraction() }, Modifier.fillMaxWidth().height(PlayerControlGeometry.seekRow.dp),
+            bufferedRange = playerBufferedFractionRange(state), abLoopRange = abLoopRange)
         PlayerNineControlRow(listOf(
             { Anime4KTextControl(state.anime4KMode, { onInteraction(); onPanel(PlayerPanel.ANIME4K) }) },
             { PlayerFrameInterpolationControl(state.frameInterpolation, { onInteraction(); onPanel(PlayerPanel.FRAME_INTERPOLATION) }) },
