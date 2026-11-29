@@ -23,8 +23,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Assistant
-import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.outlined.Assistant
+import androidx.compose.material.icons.outlined.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -172,7 +172,7 @@ fun WaveVisualizerSection(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Default.Assistant,
+                    imageVector = Icons.Outlined.Assistant,
                     contentDescription = "AI Avatar",
                     modifier = Modifier
                         .fillMaxSize()
@@ -195,7 +195,7 @@ fun WaveVisualizerSection(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.MicOff,
+                    imageVector = Icons.Outlined.MicOff,
                     contentDescription = null,
                     tint = colors.onSurfaceVariant,
                     modifier = Modifier.size(18.dp)

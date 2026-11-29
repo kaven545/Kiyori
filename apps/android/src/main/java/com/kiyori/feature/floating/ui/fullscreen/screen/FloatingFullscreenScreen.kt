@@ -44,20 +44,20 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.AddComment
-import androidx.compose.material.icons.filled.CallEnd
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Mic
-import androidx.compose.material.icons.filled.MicOff
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.AddComment
+import androidx.compose.material.icons.outlined.CallEnd
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Keyboard
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.MicOff
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -442,7 +442,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             GlassHeaderIconButton(
-                icon = Icons.Default.AddComment,
+                icon = Icons.Outlined.AddComment,
                 contentDescription = stringResource(R.string.new_chat),
                 onClick = {
                     val group = autoNewChatGroup.trim().ifBlank {
@@ -480,7 +480,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowDown,
+                            imageVector = Icons.Outlined.KeyboardArrowDown,
                             contentDescription = stringResource(R.string.floating_back_to_window),
                             tint = Color.White.copy(alpha = 0.92f),
                             modifier = Modifier.size(21.dp)
@@ -491,7 +491,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         modifier = Modifier.size(38.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                            imageVector = Icons.AutoMirrored.Outlined.Chat,
                             contentDescription = stringResource(R.string.floating_shrink_to_ball),
                             tint = Color.White.copy(alpha = 0.92f),
                             modifier = Modifier.size(18.dp)
@@ -918,7 +918,7 @@ private fun VoiceErrorBanner(
                     }
                     FilledTonalButton(onClick = onRetry, shape = KiyoriUiShapes.control) {
                         Icon(
-                            imageVector = Icons.Default.Refresh,
+                            imageVector = Icons.Outlined.Refresh,
                             contentDescription = null,
                             modifier = Modifier.size(16.dp)
                         )
@@ -978,7 +978,7 @@ private fun LiveSpeechCaptionCard(
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            imageVector = Icons.AutoMirrored.Outlined.Send,
                             contentDescription = stringResource(R.string.voice_call_action_done_speaking),
                             tint = colors.onPrimary,
                             modifier = Modifier.size(18.dp)
@@ -1024,10 +1024,10 @@ private fun VoiceCallBottomDock(
         label = "voice_dock_primary_tint"
     )
     val primaryIcon = when (phase) {
-        VoiceSessionPhase.ERROR -> Icons.Default.Refresh
-        VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> Icons.Default.Stop
-        VoiceSessionPhase.PAUSED -> Icons.Default.MicOff
-        else -> Icons.Default.Mic
+        VoiceSessionPhase.ERROR -> Icons.Outlined.Refresh
+        VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> Icons.Outlined.Stop
+        VoiceSessionPhase.PAUSED -> Icons.Outlined.MicOff
+        else -> Icons.Outlined.Mic
     }
     val primaryLabel = when (phase) {
         VoiceSessionPhase.ERROR -> stringResource(R.string.voice_call_action_retry)
@@ -1049,7 +1049,7 @@ private fun VoiceCallBottomDock(
         ) {
             // 1. 静音/开启 AI 播报
             DockCircularAction(
-                icon = if (isTtsMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                icon = if (isTtsMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                 contentDescription = stringResource(
                     if (isTtsMuted) R.string.voice_call_action_unmute_tts else R.string.voice_call_action_mute_tts
                 ),
@@ -1061,7 +1061,7 @@ private fun VoiceCallBottomDock(
 
             // 2. 切换文字/按住说话输入
             DockCircularAction(
-                icon = Icons.Default.Keyboard,
+                icon = Icons.Outlined.Keyboard,
                 contentDescription = stringResource(R.string.voice_call_action_keyboard),
                 containerColor = Color.White.copy(alpha = 0.12f),
                 contentColor = Color.White.copy(alpha = 0.92f),
@@ -1083,7 +1083,7 @@ private fun VoiceCallBottomDock(
 
             // 4. 挂断并关闭语音对话
             DockCircularAction(
-                icon = Icons.Default.CallEnd,
+                icon = Icons.Outlined.CallEnd,
                 contentDescription = stringResource(R.string.voice_call_action_end_call),
                 containerColor = colors.error,
                 contentColor = colors.onError,

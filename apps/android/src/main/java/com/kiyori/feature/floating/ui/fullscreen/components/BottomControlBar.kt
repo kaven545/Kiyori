@@ -38,12 +38,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.automirrored.outlined.Send
+import androidx.compose.material.icons.automirrored.outlined.VolumeOff
+import androidx.compose.material.icons.automirrored.outlined.VolumeUp
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Crop
+import androidx.compose.material.icons.outlined.Phone
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -213,7 +213,7 @@ fun BottomControlBar(
                     GlassyChip(
                         selected = isTtsMuted,
                         text = "",
-                        icon = if (isTtsMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        icon = if (isTtsMuted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                         showIcon = true,
                         showText = false,
                         iconContentDescription = if (isTtsMuted) {
@@ -230,7 +230,7 @@ fun BottomControlBar(
                     GlassyChip(
                         selected = attachScreenContent,
                         text = stringResource(R.string.floating_screen_content),
-                        icon = Icons.Default.Check,
+                        icon = Icons.Outlined.Check,
                         showIcon = attachScreenContent,
                         onClick = { onAttachScreenContentChange(!attachScreenContent) }
                     )
@@ -241,7 +241,7 @@ fun BottomControlBar(
                     GlassyChip(
                         selected = attachNotifications,
                         text = stringResource(R.string.floating_notification),
-                        icon = Icons.Default.Check,
+                        icon = Icons.Outlined.Check,
                         showIcon = attachNotifications,
                         onClick = { onAttachNotificationsChange(!attachNotifications) }
                     )
@@ -252,7 +252,7 @@ fun BottomControlBar(
                     GlassyChip(
                         selected = attachLocation,
                         text = stringResource(R.string.floating_position),
-                        icon = Icons.Default.Check,
+                        icon = Icons.Outlined.Check,
                         showIcon = attachLocation,
                         onClick = { onAttachLocationChange(!attachLocation) }
                     )
@@ -263,7 +263,7 @@ fun BottomControlBar(
                     GlassyChip(
                         selected = isScreenOcrSelected,
                         text = if (hasOcrSelection) stringResource(R.string.floating_ocr_selected) else stringResource(R.string.floating_ocr_select),
-                        icon = if (isScreenOcrSelected) Icons.Default.Check else Icons.Default.Crop,
+                        icon = if (isScreenOcrSelected) Icons.Outlined.Check else Icons.Outlined.Crop,
                         showIcon = true,
                         onClick = {
                             if (hasOcrSelection) {
@@ -329,7 +329,7 @@ fun BottomControlBar(
                             leadingIcon = {
                                 IconButton(onClick = onToggleWaveMode) {
                                     Icon(
-                                        imageVector = Icons.Default.Phone,
+                                        imageVector = Icons.Outlined.Phone,
                                         contentDescription = stringResource(R.string.floating_voice_call),
                                         tint = if (isWaveActive) colorScheme.primary else colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
@@ -348,7 +348,7 @@ fun BottomControlBar(
                                         enabled = canSend
                                     ) {
                                         Icon(
-                                            imageVector = Icons.AutoMirrored.Filled.Send,
+                                            imageVector = Icons.AutoMirrored.Outlined.Send,
                                             contentDescription = stringResource(R.string.floating_send),
                                             tint = if (canSend) {
                                                 colorScheme.primary

@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -49,6 +50,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -620,13 +622,13 @@ fun ClassicChatInputSection(
 
                             IconButton(
                                 onClick = { showFullscreenInput.value = true },
-                                modifier = Modifier.size(40.dp),
+                                modifier = Modifier.size(36.dp).clip(CircleShape),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Fullscreen,
                                     contentDescription = stringResource(R.string.chat_fullscreen_input),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(16.dp),
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         }
@@ -635,21 +637,45 @@ fun ClassicChatInputSection(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                // Attachment button (+ 按钮) - 确保圆形
+                // 统一的圆形工具按钮风格：静默态同权中性圆底，展开/发送/取消平滑切换语义强调色。
+                val peerIdleContainerColor =
+                    if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
+                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.08f)
+                    } else {
+                        MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.76f)
+                    }
+                val attachmentBg by animateColorAsState(
+                    targetValue =
+                        if (showAttachmentPanel) {
+                            MaterialTheme.colorScheme.primaryContainer
+                        } else {
+                            peerIdleContainerColor
+                        },
+                    animationSpec = tween(durationMillis = 180),
+                    label = "classicAttachmentBg",
+                )
+                val attachmentTint by animateColorAsState(
+                    targetValue =
+                        if (showAttachmentPanel) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    animationSpec = tween(durationMillis = 180),
+                    label = "classicAttachmentTint",
+                )
+                val attachmentRotation by animateFloatAsState(
+                    targetValue = if (showAttachmentPanel) 45f else 0f,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "classicAttachmentRotation",
+                )
 
                 Box(
                     modifier =
                     Modifier
-                        .size(uiTokens.touchTarget)
+                        .size(40.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (showAttachmentPanel)
-                                MaterialTheme.colorScheme
-                                    .primary
-                            else
-                                MaterialTheme.colorScheme
-                                    .surfaceVariant
-                        )
+                        .background(attachmentBg)
                         .clickable(
                             enabled = true,
                             onClick = {
@@ -663,17 +689,12 @@ fun ClassicChatInputSection(
                     Icon(
                         imageVector = Icons.Outlined.Add,
                         contentDescription = localizedResources.getString(R.string.add_attachment),
-                        tint =
-                        if (showAttachmentPanel)
-                            MaterialTheme.colorScheme.onPrimary
-                        else
-                            MaterialTheme.colorScheme
-                                .onSurfaceVariant,
-                        modifier = Modifier.size(18.dp)
+                        tint = attachmentTint,
+                        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = attachmentRotation }
                     )
                 }
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(6.dp))
 
                 val actionKey =
                     when {
@@ -689,7 +710,7 @@ fun ClassicChatInputSection(
                         canSendMessage ->
                             if (isOverTokenLimit) MaterialTheme.colorScheme.secondary
                             else MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                        else -> peerIdleContainerColor
                     }
                 val semanticActionBackground by animateColorAsState(
                     targetValue = targetActionBackground,
@@ -703,7 +724,7 @@ fun ClassicChatInputSection(
                         canSendMessage ->
                             if (isOverTokenLimit) MaterialTheme.colorScheme.onSecondary
                             else MaterialTheme.colorScheme.onPrimary
-                        else -> MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
                     }
                 val iconTint by animateColorAsState(
                     targetValue = targetIconTint,
@@ -714,7 +735,7 @@ fun ClassicChatInputSection(
                 Box(
                     modifier =
                     Modifier
-                        .size(uiTokens.touchTarget)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(semanticActionBackground)
                         .clickable(

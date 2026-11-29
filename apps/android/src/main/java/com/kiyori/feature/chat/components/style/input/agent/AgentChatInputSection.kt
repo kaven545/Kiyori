@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -88,6 +89,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.lerp
@@ -820,46 +822,7 @@ fun AgentChatInputSection(
                     )
                 }
 
-            if (chatInputTransparent) {
-                // 透明模式：玻璃材质自带阴影与边缘高光，避免再叠加容器外阴影或顶部高光产生重影。
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = if (chatInputFloating) 2.dp else 4.dp)
-                            .then(
-                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
-                                    Modifier
-                                } else {
-                                    inputContainerEffectModifier
-                                }
-                            )
-                            .waterGlass(
-                                enabled = inputWaterGlassEnabled,
-                                shape = inputCardShape,
-                                containerColor = inputLiquidGlassTint,
-                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
-                                borderWidth = 0.7.dp,
-                                overlayAlphaBoost = if (chatInputFloating) 0.04f else 0.08f,
-                            )
-                            .liquidGlass(
-                                enabled = inputLiquidGlassEnabled,
-                                shape = inputCardShape,
-                                containerColor = inputLiquidGlassTint,
-                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
-                                borderWidth = 0.42.dp,
-                                blurRadius = if (chatInputFloating) 16.dp else 20.dp,
-                                overlayAlphaBoost = if (chatInputFloating) 0.06f else 0.10f,
-                            )
-                            .clip(inputCardShape)
-                            .background(
-                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
-                                    Color.Transparent
-                                } else {
-                                    inputContainerColor
-                                }
-                            ),
-                ) {
+            val inputCardContent: @Composable () -> Unit = {
                 Column(
                     modifier =
                         Modifier
@@ -915,11 +878,15 @@ fun AgentChatInputSection(
                                 disabledContainerColor = Color.Transparent,
                             ),
                         trailingIcon = {
-                            IconButton(onClick = { showFullscreenInput.value = true }) {
+                            IconButton(
+                                onClick = { showFullscreenInput.value = true },
+                                modifier = Modifier.size(36.dp).clip(CircleShape),
+                            ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Fullscreen,
                                     contentDescription = stringResource(R.string.chat_fullscreen_input),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
                         },
@@ -927,6 +894,32 @@ fun AgentChatInputSection(
                     )
 
                     Spacer(modifier = Modifier.height(8.dp))
+
+                    val modelChipBg by animateColorAsState(
+                        targetValue =
+                            when {
+                                showModelSelectorPopup.value -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                inputLiquidGlassEnabled || inputWaterGlassEnabled -> Color.Transparent
+                                else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f)
+                            },
+                        animationSpec = tween(durationMillis = 180),
+                        label = "agentModelChipBg",
+                    )
+                    val modelChipBorder by animateColorAsState(
+                        targetValue =
+                            if (showModelSelectorPopup.value) {
+                                MaterialTheme.colorScheme.primary.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                            },
+                        animationSpec = tween(durationMillis = 180),
+                        label = "agentModelChipBorder",
+                    )
+                    val modelChevronRotation by animateFloatAsState(
+                        targetValue = if (showModelSelectorPopup.value) 180f else 0f,
+                        animationSpec = tween(durationMillis = 180),
+                        label = "agentModelChevronRotation",
+                    )
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -938,13 +931,14 @@ fun AgentChatInputSection(
                         ) {
                             Surface(
                                 shape = KiyoriUiShapes.control,
-                                color = Color.Transparent,
+                                color = modelChipBg,
                                 modifier =
                                     Modifier
                                         .widthIn(min = 0.dp, max = 220.dp)
+                                        .heightIn(min = 36.dp)
                                         .border(
-                                            width = 1.dp,
-                                            color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
+                                            width = 0.75.dp,
+                                            color = modelChipBorder,
                                             shape = KiyoriUiShapes.control,
                                         )
                                         .clip(KiyoriUiShapes.control)
@@ -957,397 +951,130 @@ fun AgentChatInputSection(
                                     Text(
                                         text = modelLabel,
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        color =
+                                            if (showModelSelectorPopup.value) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurface
+                                            },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.widthIn(max = 160.dp),
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
-                                        imageVector =
-                                            if (showModelSelectorPopup.value) {
-                                                Icons.Outlined.KeyboardArrowUp
-                                            } else {
-                                                Icons.Outlined.KeyboardArrowDown
-                                            },
+                                        imageVector = Icons.Outlined.KeyboardArrowDown,
                                         contentDescription = localizedResources.getString(R.string.select_model_config),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
+                                        tint =
+                                            if (showModelSelectorPopup.value) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = modelChevronRotation },
                                     )
                                 }
                             }
                         }
 
-                        Box(
-                            modifier =
-                                Modifier
-                                    .padding(start = 6.dp)
-                                    .size(uiTokens.touchTarget)
-                                    .clickable(
-                                        enabled = true,
-                                        onClick = {
-                                            showModelSelectorPopup.value = false
-                                            showExtraSettingsPopup.value = !showExtraSettingsPopup.value
-                                        },
-                                    ),
-                            contentAlignment = Alignment.Center,
+                        // 右下角三个工具按钮统一采用 40dp 圆形裁剪与 Outlined 图标家族，
+                        // 静默态保持一致的清爽无底风格，仅在展开面板或发送/排队/取消时平滑过渡为高亮圆底。
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier.padding(start = 6.dp),
                         ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Tune,
-                                contentDescription = localizedResources.getString(R.string.settings_options),
-                                tint =
+                            val settingsBg by animateColorAsState(
+                                targetValue =
+                                    if (showExtraSettingsPopup.value) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentSettingsBg",
+                            )
+                            val settingsTint by animateColorAsState(
+                                targetValue =
                                     if (showExtraSettingsPopup.value) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                modifier = Modifier.size(20.dp),
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentSettingsTint",
                             )
-                        }
-
-                        Box(
-                            modifier =
-                                Modifier
-                                    .padding(start = 8.dp)
-                                    .size(uiTokens.touchTarget)
-                                    .clickable(
-                                        enabled = true,
-                                        onClick = {
-                                            showModelSelectorPopup.value = false
-                                            showExtraSettingsPopup.value = false
-                                            setShowAttachmentPanel(!showAttachmentPanel)
-                                        },
-                                    ),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Add,
-                                contentDescription = localizedResources.getString(R.string.add_attachment),
-                                tint =
-                                    if (showAttachmentPanel) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
-                                    },
-                                modifier = Modifier.size(24.dp),
-                            )
-                        }
-
-                        Spacer(modifier = Modifier.width(6.dp))
-
-                        val isVoiceAction = !showCancelAction && !showQueueAction && !canSendMessage
-                        val actionKey =
-                            when {
-                                showCancelAction -> 0
-                                showQueueAction -> 1
-                                canSendMessage -> 2
-                                else -> 3
-                            }
-                        val targetActionBackground =
-                            when {
-                                showCancelAction -> MaterialTheme.colorScheme.error
-                                showQueueAction -> MaterialTheme.colorScheme.tertiary
-                                canSendMessage ->
-                                    if (isOverTokenLimit) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.primary
-                                    }
-                                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            }
-                        val actionButtonBackground by animateColorAsState(
-                            targetValue = targetActionBackground,
-                            animationSpec = tween(durationMillis = 180),
-                            label = "agentTransparentActionBg",
-                        )
-
-                        val targetActionIconTint =
-                            when {
-                                showCancelAction -> MaterialTheme.colorScheme.onError
-                                showQueueAction -> MaterialTheme.colorScheme.onTertiary
-                                canSendMessage ->
-                                    if (isOverTokenLimit) {
-                                        MaterialTheme.colorScheme.onSecondary
-                                    } else {
-                                        MaterialTheme.colorScheme.onPrimary
-                                    }
-                                else -> MaterialTheme.colorScheme.primary
-                            }
-                        val actionButtonIconTint by animateColorAsState(
-                            targetValue = targetActionIconTint,
-                            animationSpec = tween(durationMillis = 180),
-                            label = "agentTransparentActionTint",
-                        )
-
-                        Box(
-                            modifier = Modifier.size(40.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (showProcessingStatus) {
-                                CircularProgressIndicator(
-                                    progress = { processingProgressValue },
-                                    modifier = Modifier.fillMaxSize(),
-                                    color = processingProgressColor,
-                                    trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                    strokeWidth = 2.dp,
-                                )
-                            }
-
                             Box(
                                 modifier =
                                     Modifier
                                         .size(40.dp)
                                         .clip(CircleShape)
-                                        .background(actionButtonBackground)
+                                        .background(settingsBg)
                                         .clickable(
-                                            enabled = sendButtonEnabled,
+                                            enabled = true,
                                             onClick = {
-                                                when {
-                                                    showCancelAction -> onCancelMessage()
-                                                    showQueueAction -> {
-                                                        onQueueMessage()
-                                                        setShowAttachmentPanel(false)
-                                                    }
-                                                    canSendMessage -> {
-                                                        if (isOverTokenLimit) {
-                                                            showTokenLimitDialog.value = true
-                                                        } else {
-                                                            onSendMessage()
-                                                            setShowAttachmentPanel(false)
-                                                        }
-                                                    }
-                                                    else -> {
-                                                        actualViewModel.onFloatingButtonClick(
-                                                            FloatingMode.FULLSCREEN,
-                                                            voicePermissionLauncher,
-                                                            colorScheme,
-                                                            typography,
-                                                        )
-                                                    }
-                                                }
+                                                showModelSelectorPopup.value = false
+                                                showExtraSettingsPopup.value = !showExtraSettingsPopup.value
                                             },
                                         ),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                AnimatedContent(
-                                    targetState = actionKey,
-                                    transitionSpec = {
-                                        (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
-                                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
-                                    },
-                                    label = "agentTransparentActionIcon",
-                                ) { key ->
-                                    Icon(
-                                        imageVector =
-                                            when (key) {
-                                                0 -> Icons.Outlined.Close
-                                                1 -> Icons.Outlined.Add
-                                                2 -> Icons.AutoMirrored.Outlined.Send
-                                                else -> Icons.Outlined.Mic
-                                            },
-                                        contentDescription =
-                                            when (key) {
-                                                0 -> localizedResources.getString(R.string.cancel)
-                                                1 -> localizedResources.getString(R.string.chat_queue_add_message)
-                                                2 -> localizedResources.getString(R.string.send)
-                                                else -> localizedResources.getString(R.string.voice_input)
-                                            },
-                                        tint = actionButtonIconTint,
-                                        modifier = Modifier.size(if (key == 3) 20.dp else 18.dp),
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    tokenLimitWarning()
-                }
-            }
-            } else {
-                // 非透明模式：暗色顶部高光，亮色保持原阴影
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(top = if (chatInputFloating) 2.dp else 4.dp)
-                            .then(inputContainerEffectModifier)
-                            .clip(inputCardShape)
-                            .background(inputContainerColor),
-                ) {
-                    Column(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                        KiyoriOutlinedTextField(
-                            value = userMessage,
-                            onValueChange = onUserMessageChange,
-                            visualTransformation = mentionVisualTransformation,
-                            placeholder = {
-                                Text(
-                                    if (isWorkspaceOpen) {
-                                        localizedResources.getString(R.string.input_question_with_workspace)
-                                    } else {
-                                        localizedResources.getString(R.string.input_question_hint)
-                                    },
-                                    style = inputTextStyle,
-                                )
-                            },
-                            modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .heightIn(min = 44.dp)
-                                    .focusRequester(inputFocusRequester)
-                                    .onPreviewKeyEvent(onEnterToSendKeyEvent),
-                            textStyle = inputTextStyle,
-                            maxLines = 6,
-                            minLines = 1,
-                            singleLine = false,
-                            keyboardOptions =
-                                KeyboardOptions(
-                                    imeAction = if (enableEnterToSend) ImeAction.Send else ImeAction.Default
-                                ),
-                            keyboardActions =
-                                if (enableEnterToSend) {
-                                    KeyboardActions(onSend = { handleEnterSendAction() })
-                                } else {
-                                    KeyboardActions()
-                                },
-                            colors =
-                                OutlinedTextFieldDefaults.colors(
-                                    // Keep the draft and fullscreen action legible during tool
-                                    // calls; disabled state controls editing, not visibility.
-                                    disabledTextColor = MaterialTheme.colorScheme.onSurface,
-                                    disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    disabledTrailingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    focusedBorderColor = Color.Transparent,
-                                    unfocusedBorderColor = Color.Transparent,
-                                    disabledBorderColor = Color.Transparent,
-                                    focusedContainerColor = Color.Transparent,
-                                    unfocusedContainerColor = Color.Transparent,
-                                    disabledContainerColor = Color.Transparent,
-                                ),
-                            trailingIcon = {
-                                IconButton(onClick = { showFullscreenInput.value = true }) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Fullscreen,
-                                        contentDescription = stringResource(R.string.chat_fullscreen_input),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                            },
-                            enabled = !isProcessing || allowTextInputWhileProcessing,
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Box(
-                                modifier = Modifier.weight(1f),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                Surface(
-                                    shape = KiyoriUiShapes.control,
-                                    color = Color.Transparent,
-                                    modifier =
-                                        Modifier
-                                            .widthIn(min = 0.dp, max = 220.dp)
-                                            .border(
-                                                width = 1.dp,
-                                                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f),
-                                                shape = KiyoriUiShapes.control,
-                                            )
-                                            .clip(KiyoriUiShapes.control)
-                                            .clickable(onClick = onModelSelectorClick),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Text(
-                                            text = modelLabel,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.widthIn(max = 160.dp),
-                                        )
-                                        Spacer(modifier = Modifier.width(4.dp))
-                                        Icon(
-                                            imageVector =
-                                                if (showModelSelectorPopup.value) {
-                                                    Icons.Outlined.KeyboardArrowUp
-                                                } else {
-                                                    Icons.Outlined.KeyboardArrowDown
-                                                },
-                                            contentDescription = localizedResources.getString(R.string.select_model_config),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
-                            }
-
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .padding(start = 6.dp)
-                                            .size(uiTokens.touchTarget)
-                                            .clickable(
-                                                enabled = true,
-                                                onClick = {
-                                                    showModelSelectorPopup.value = false
-                                                    showExtraSettingsPopup.value = !showExtraSettingsPopup.value
-                                                },
-                                            ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Tune,
                                     contentDescription = localizedResources.getString(R.string.settings_options),
-                                    tint =
-                                        if (showExtraSettingsPopup.value) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
+                                    tint = settingsTint,
                                     modifier = Modifier.size(20.dp),
                                 )
                             }
 
-                                Box(
-                                    modifier =
-                                        Modifier
-                                            .padding(start = 8.dp)
-                                            .size(uiTokens.touchTarget)
-                                            .clickable(
-                                                enabled = true,
-                                                onClick = {
-                                                    showModelSelectorPopup.value = false
-                                                    showExtraSettingsPopup.value = false
-                                                    setShowAttachmentPanel(!showAttachmentPanel)
-                                                },
-                                            ),
+                            val attachmentBg by animateColorAsState(
+                                targetValue =
+                                    if (showAttachmentPanel) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentAttachmentBg",
+                            )
+                            val attachmentTint by animateColorAsState(
+                                targetValue =
+                                    if (showAttachmentPanel) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentAttachmentTint",
+                            )
+                            val attachmentRotation by animateFloatAsState(
+                                targetValue = if (showAttachmentPanel) 45f else 0f,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentAttachmentRotation",
+                            )
+                            Box(
+                                modifier =
+                                    Modifier
+                                        .size(40.dp)
+                                        .clip(CircleShape)
+                                        .background(attachmentBg)
+                                        .clickable(
+                                            enabled = true,
+                                            onClick = {
+                                                showModelSelectorPopup.value = false
+                                                showExtraSettingsPopup.value = false
+                                                setShowAttachmentPanel(!showAttachmentPanel)
+                                            },
+                                        ),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Add,
                                     contentDescription = localizedResources.getString(R.string.add_attachment),
-                                    tint =
-                                        if (showAttachmentPanel) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
-                                        },
-                                    modifier = Modifier.size(24.dp),
+                                    tint = attachmentTint,
+                                    modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = attachmentRotation },
                                 )
                             }
-
-                            Spacer(modifier = Modifier.width(6.dp))
 
                             val actionKey =
                                 when {
@@ -1366,12 +1093,12 @@ fun AgentChatInputSection(
                                         } else {
                                             MaterialTheme.colorScheme.primary
                                         }
-                                    else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    else -> Color.Transparent
                                 }
                             val actionButtonBackground by animateColorAsState(
                                 targetValue = targetActionBackground,
                                 animationSpec = tween(durationMillis = 180),
-                                label = "agentSolidActionBg",
+                                label = "agentActionBg",
                             )
 
                             val targetActionIconTint =
@@ -1384,12 +1111,12 @@ fun AgentChatInputSection(
                                         } else {
                                             MaterialTheme.colorScheme.onPrimary
                                         }
-                                    else -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
                                 }
                             val actionButtonIconTint by animateColorAsState(
                                 targetValue = targetActionIconTint,
                                 animationSpec = tween(durationMillis = 180),
-                                label = "agentSolidActionTint",
+                                label = "agentActionTint",
                             )
 
                             Box(
@@ -1448,7 +1175,7 @@ fun AgentChatInputSection(
                                             (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
                                                 (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
                                         },
-                                        label = "agentSolidActionIcon",
+                                        label = "agentActionIcon",
                                     ) { key ->
                                         Icon(
                                             imageVector =
@@ -1472,9 +1199,66 @@ fun AgentChatInputSection(
                                 }
                             }
                         }
-
-                        tokenLimitWarning()
                     }
+
+                    tokenLimitWarning()
+                }
+            }
+
+            if (chatInputTransparent) {
+                // 透明模式：玻璃材质自带阴影与边缘高光，避免再叠加容器外阴影或顶部高光产生重影。
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (chatInputFloating) 2.dp else 4.dp)
+                            .then(
+                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
+                                    Modifier
+                                } else {
+                                    inputContainerEffectModifier
+                                }
+                            )
+                            .waterGlass(
+                                enabled = inputWaterGlassEnabled,
+                                shape = inputCardShape,
+                                containerColor = inputLiquidGlassTint,
+                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
+                                borderWidth = 0.7.dp,
+                                overlayAlphaBoost = if (chatInputFloating) 0.04f else 0.08f,
+                            )
+                            .liquidGlass(
+                                enabled = inputLiquidGlassEnabled,
+                                shape = inputCardShape,
+                                containerColor = inputLiquidGlassTint,
+                                shadowElevation = if (chatInputFloating) 12.dp else 18.dp,
+                                borderWidth = 0.42.dp,
+                                blurRadius = if (chatInputFloating) 16.dp else 20.dp,
+                                overlayAlphaBoost = if (chatInputFloating) 0.06f else 0.10f,
+                            )
+                            .clip(inputCardShape)
+                            .background(
+                                if (inputLiquidGlassEnabled || inputWaterGlassEnabled) {
+                                    Color.Transparent
+                                } else {
+                                    inputContainerColor
+                                }
+                            ),
+                ) {
+                    inputCardContent()
+                }
+            } else {
+                // 非透明模式：暗色顶部高光，亮色保持原阴影
+                Box(
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(top = if (chatInputFloating) 2.dp else 4.dp)
+                            .then(inputContainerEffectModifier)
+                            .clip(inputCardShape)
+                            .background(inputContainerColor),
+                ) {
+                    inputCardContent()
                 }
             }
 
