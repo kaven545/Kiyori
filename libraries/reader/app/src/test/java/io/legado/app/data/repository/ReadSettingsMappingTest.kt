@@ -112,7 +112,7 @@ class ReadSettingsMappingTest {
 
         assertEquals("0", settings.showBrightnessView)
         assertEquals(1, settings.readBarStyle)
-        assertFalse(settings.readMenuIconShowText)
+        assertTrue(settings.readMenuIconShowText)
         assertTrue(settings.readMenuFloatingBottomBar)
         assertEquals(ReadMenuBlurStyle.Solid, settings.readMenuTopBarBlurStyle)
         assertEquals(85, settings.readMenuBlurAlpha)

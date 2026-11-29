@@ -2,6 +2,7 @@ package com.kiyori.feature.toolbox.screens.logcat
 
 import android.content.Context
 import com.ai.assistance.operit.R
+import com.kiyori.platform.logging.KiyoriDiagnosticRedactor
 import com.kiyori.platform.storage.KiyoriPublicLocation
 import com.kiyori.platform.storage.KiyoriStorageService
 import com.kiyori.platform.util.AppLogger
@@ -26,6 +27,79 @@ object LogcatExportHelper {
 
     suspend fun exportLogs(context: Context): LogcatExportResult = exportSnapshot(context, false)
     suspend fun exportExtensionLogs(context: Context): LogcatExportResult = exportSnapshot(context, true)
+    suspend fun exportReaderLogs(context: Context): LogcatExportResult =
+        exportDirectoryFiles(context, readerLogsDir(context), "reader_log")
+    suspend fun exportReaderCrashLogs(context: Context): LogcatExportResult =
+        exportDirectoryFiles(context, readerCrashDir(context), "reader_crash")
+
+    private suspend fun exportDirectoryFiles(
+        context: Context,
+        directory: File?,
+        filePrefix: String,
+    ): LogcatExportResult = withContext(Dispatchers.IO) {
+        try {
+            val files = directory
+                ?.takeIf { it.isDirectory }
+                ?.listFiles { file -> file.isFile && file.length() > 0L }
+                ?.sortedBy { it.lastModified() }
+                .orEmpty()
+            if (files.isEmpty()) {
+                return@withContext LogcatExportResult(
+                    message = context.getString(R.string.logcat_no_logs_to_save),
+                    success = false,
+                )
+            }
+            val operationContext = currentCoroutineContext()
+            val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.getDefault()).format(Date())
+            val fileName = "kiyori_${filePrefix}_$timestamp.txt"
+            val filePath = KiyoriStorageService.getInstance(context)
+                .publicStore
+                .write(
+                    location = KiyoriPublicLocation.EXPORT_TOOLBOX,
+                    requestedFileName = fileName,
+                    mimeType = "text/plain",
+                ) { output ->
+                    output.bufferedWriter().use { writer ->
+                        val exportTime = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+                        writer.appendLine(context.getString(R.string.logcat_header))
+                        writer.appendLine(context.getString(R.string.logcat_date, exportTime))
+                        writer.appendLine("文件数量：${files.size}")
+                        writer.appendLine("===================================")
+                        writer.appendLine()
+                        files.forEach { file ->
+                            operationContext.ensureActive()
+                            writer.appendLine("----- ${file.name} -----")
+                            file.bufferedReader().useLines { lines ->
+                                lines.forEach { line ->
+                                    operationContext.ensureActive()
+                                    if (line.isNotBlank()) {
+                                        writer.appendLine(KiyoriDiagnosticRedactor.redact(line))
+                                    }
+                                }
+                            }
+                            writer.appendLine()
+                        }
+                    }
+                }
+                .displayPath
+
+            LogcatExportResult(
+                message = context.getString(R.string.logcat_saved_to, filePath),
+                success = true,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (e: Exception) {
+            AppLogger.e("LogcatExportHelper", "Failed to export $filePrefix", e)
+            LogcatExportResult(
+                message = context.getString(
+                    R.string.logcat_save_failed,
+                    e.message ?: context.getString(R.string.logcat_unknown_error),
+                ),
+                success = false,
+            )
+        }
+    }
 
     private suspend fun exportSnapshot(context: Context, extensions: Boolean): LogcatExportResult = withContext(Dispatchers.IO) {
         val logFile = File.createTempFile("kiyori_log_", ".snapshot", context.cacheDir)
@@ -120,7 +194,7 @@ object LogcatExportHelper {
             lines.forEach { line ->
                 checkCancelled()
                 if (line.isNotBlank()) {
-                    writer.appendLine(com.kiyori.platform.logging.KiyoriDiagnosticRedactor.redact(line))
+                    writer.appendLine(KiyoriDiagnosticRedactor.redact(line))
                 }
             }
         }

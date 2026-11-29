@@ -238,7 +238,7 @@ private fun openSourceCategoryDescription(category: String): String =
         "媒体与图形" -> "视频播放、图像、3D 与实时渲染组件"
         "AI 与本地推理" -> "文字识别、语音识别和端侧模型运行时"
         "网络与数据" -> "网络连接、代理、序列化、数据库和安全组件"
-        "文档与文件" -> "文档、压缩包、PDF 与 APK 处理组件"
+        "文档与文件" -> "阅读引擎、文档、压缩包、PDF 与 APK 处理组件"
         "开发工具" -> "脚本引擎、终端、日志与开发辅助组件"
         else -> "随 Kiyori 使用的开源组件"
     }
@@ -268,6 +268,7 @@ internal fun openSourceLibraryCategory(library: OpenSourceLibrary): String =
             "SnakeYAML Engine", "ObjectBox", "Room", "Bouncy Castle", "Kotlin Coroutines", "SLF4J", "kotlin-logging", "ZXing",
         ) -> "网络与数据"
         library.name in setOf(
+            "Legado", "Legado with MD3",
             "Apache Commons Compress", "Apache Commons IO", "junrar", "ZIP4J", "Apache PDFBox", "Apache POI",
             "iText (v5)", "XMLBeans", "CurvesAPI", "apk-parser", "apksig", "axml", "zipalign-java", "FlatBuffers", "RapidJSON", "java-diff-utils", "Android desugar library",
         ) -> "文档与文件"

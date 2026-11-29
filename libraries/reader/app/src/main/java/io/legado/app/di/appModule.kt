@@ -658,6 +658,7 @@ val appModule = module {
             downloadCacheSettingsGateway = get(),
             directLinkSettingsGateway = get(),
             systemGateway = get(),
+            backupSettingsGateway = get(),
         )
     }
     viewModelOf(::PrivateConfigViewModel)

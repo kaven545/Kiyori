@@ -11,6 +11,7 @@ enum class KiyoriSettingsRoute {
     MORE_FEATURES,
     ONBOARDING_REVIEW,
     NETWORK_PROXY,
+    LOG_CONSOLE,
     PERMISSIONS,
     AGREEMENT,
     OPEN_SOURCE_LICENSES,

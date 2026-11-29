@@ -244,7 +244,7 @@ private fun ReaderBookSheet(
 
     val density = LocalDensity.current
     val maxHeight = with(density) {
-        LocalWindowInfo.current.containerSize.height.toDp() * 0.72f
+        LocalWindowInfo.current.containerSize.height.toDp() * 0.80f
     }
 
     LaunchedEffect(show, initialPage) {
@@ -259,10 +259,11 @@ private fun ReaderBookSheet(
         onDismissRequest = onDismissRequest,
         animateContentSize = false,
         contentPaddingEnabled = false,
+        showHeader = false,
         modifier = Modifier
             .heightIn(max = maxHeight),
     ) {
-        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+        Box(modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp)) {
             ReaderBookHeader(
                 book = state.book,
                 bookSource = bookSource,
@@ -295,7 +296,7 @@ private fun ReaderBookSheet(
             },
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 16.dp, top = 8.dp, end = 16.dp),
+                .padding(start = 16.dp, top = 6.dp, end = 16.dp),
         )
         HorizontalPager(
             state = pagerState,
@@ -566,14 +567,62 @@ private fun InformationRow(label: String, value: String) {
 
 
 @Composable
-private fun CompactToolIconBox(
+private fun CompactToolActionChip(
     selected: Boolean,
     icon: ImageVector,
+    label: String,
     contentDescription: String,
     onClick: () -> Unit,
-) = io.legado.app.ui.widget.components.button.series.SmallTonalButton(
-    selected = selected, icon = icon, contentDescription = contentDescription, onClick = onClick,
-)
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(10.dp)
+    val containerColor = if (selected) {
+        LegadoTheme.colorScheme.primaryContainer
+    } else {
+        LegadoTheme.colorScheme.surfaceContainerHigh
+    }
+    val contentColor = if (selected) {
+        LegadoTheme.colorScheme.onPrimaryContainer
+    } else {
+        LegadoTheme.colorScheme.onSurfaceVariant
+    }
+    val borderColor = if (selected) {
+        LegadoTheme.colorScheme.primary.copy(alpha = 0.35f)
+    } else {
+        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+    }
+    androidx.compose.material3.Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 34.dp),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, borderColor),
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIcon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp),
+            )
+            AppText(
+                text = label,
+                style = LegadoTheme.typography.labelSmallEmphasized,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
 
 
 @Composable
@@ -644,6 +693,7 @@ private fun ReaderBookTocPage(
         action.items.isNotEmpty(),
         currentChapterIndex,
     ) {
+        if (action.searchKey.isNotBlank()) return@LaunchedEffect
         val currentIndex = action.items.indexOfFirst {
             it.id == (currentChapterIndex ?: state.book?.durChapterIndex)
         }
@@ -651,12 +701,11 @@ private fun ReaderBookTocPage(
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        androidx.compose.foundation.layout.FlowRow(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(top = 6.dp, bottom = 6.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             CompactSearchField(
                 query = action.searchKey,
@@ -664,52 +713,77 @@ private fun ReaderBookTocPage(
                 placeholder = stringResource(R.string.search_chapters),
                 modifier = Modifier.fillMaxWidth(),
             )
-            CompactToolIconBox(
-                selected = action.useReplace,
-                icon = Icons.Default.FindReplace,
-                contentDescription = stringResource(R.string.use_replace_rule),
-                onClick = { onIntent(TocIntent.ToggleUseReplace) },
-            )
-            CompactToolIconBox(
-                selected = action.showWordCount,
-                icon = Icons.Default.Numbers,
-                contentDescription = stringResource(R.string.show_word_count),
-                onClick = { onIntent(TocIntent.ToggleShowWordCount) },
-            )
-            CompactToolIconBox(
-                selected = state.isReverse,
-                icon = Icons.Default.SwapVert,
-                contentDescription = stringResource(R.string.reverse_toc),
-                onClick = { onIntent(TocIntent.ReverseToc) },
-            )
-            Box {
-                CompactToolIconBox(
-                    selected = menuExpanded,
-                    icon = Icons.Default.MoreVert,
-                    contentDescription = stringResource(R.string.more_menu),
-                    onClick = { menuExpanded = !menuExpanded },
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompactToolActionChip(
+                    selected = action.useReplace,
+                    icon = Icons.Default.FindReplace,
+                    label = "净化",
+                    contentDescription = stringResource(R.string.use_replace_rule),
+                    onClick = { onIntent(TocIntent.ToggleUseReplace) },
+                    modifier = Modifier.weight(1f),
                 )
-                RoundDropdownMenu(
-                    expanded = menuExpanded,
-                    onDismissRequest = { menuExpanded = false },
-                ) {
-                    ReaderBookTocMenu(
-                        state = state,
-                        onIntent = onIntent,
-                        onDismiss = { menuExpanded = false },
-                        onEditLocalTocRule = onEditLocalTocRule,
+                CompactToolActionChip(
+                    selected = action.showWordCount,
+                    icon = Icons.Default.Numbers,
+                    label = "字数",
+                    contentDescription = stringResource(R.string.show_word_count),
+                    onClick = { onIntent(TocIntent.ToggleShowWordCount) },
+                    modifier = Modifier.weight(1f),
+                )
+                CompactToolActionChip(
+                    selected = state.isReverse,
+                    icon = Icons.Default.SwapVert,
+                    label = if (state.isReverse) "正序" else "倒序",
+                    contentDescription = stringResource(R.string.reverse_toc),
+                    onClick = { onIntent(TocIntent.ReverseToc) },
+                    modifier = Modifier.weight(1f),
+                )
+                Box(modifier = Modifier.weight(1f)) {
+                    CompactToolActionChip(
+                        selected = menuExpanded,
+                        icon = Icons.Default.MoreVert,
+                        label = "更多",
+                        contentDescription = stringResource(R.string.more_menu),
+                        onClick = { menuExpanded = !menuExpanded },
+                        modifier = Modifier.fillMaxWidth(),
                     )
+                    RoundDropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        ReaderBookTocMenu(
+                            state = state,
+                            onIntent = onIntent,
+                            onDismiss = { menuExpanded = false },
+                            onEditLocalTocRule = onEditLocalTocRule,
+                        )
+                    }
                 }
             }
         }
         Box(modifier = Modifier.weight(1f)) {
-            ReaderSheetChapterList(
-                state = state,
-                listState = listState,
-                onIntent = onIntent,
-                onChapterClick = onChapterClick,
-                currentChapterIndex = currentChapterIndex,
-            )
+            if (state.action.items.isEmpty()) {
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    EmptyMessage(
+                        message = if (action.searchKey.isNotBlank()) "未找到匹配的章节" else stringResource(R.string.empty),
+                    )
+                }
+            } else {
+                ReaderSheetChapterList(
+                    state = state,
+                    listState = listState,
+                    onIntent = onIntent,
+                    onChapterClick = onChapterClick,
+                    currentChapterIndex = currentChapterIndex,
+                )
+            }
             AppFloatingActionButtonMenu(
                 expanded = fabExpanded,
                 onExpandedChange = { fabExpanded = it },
@@ -843,7 +917,7 @@ private fun ReaderSheetChapterItem(
             .padding(start = (item.tocLevel.coerceIn(0, 6) * 10).dp),
     ) {
         Column(
-            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 12.dp, bottom = 12.dp),
+            modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 9.dp, bottom = 9.dp),
         ) {
             // 尾部状态图标跟随标题行居中，而不是跟随「标题 + 附加信息」整列居中，
             // 否则有 tag 时图标会落在两行之间，且没有 tag 时还会被标题行的底部留白顶偏。
@@ -1064,11 +1138,13 @@ private fun ReaderBookBookmarksPage(
                 modifier = Modifier.weight(1f),
             )
             Box {
-                CompactToolIconBox(
+                CompactToolActionChip(
                     selected = menuExpanded,
                     icon = Icons.Default.MoreVert,
+                    label = "导出",
                     contentDescription = stringResource(R.string.more_menu),
                     onClick = { menuExpanded = !menuExpanded },
+                    modifier = Modifier.width(68.dp),
                 )
                 RoundDropdownMenu(
                     expanded = menuExpanded,

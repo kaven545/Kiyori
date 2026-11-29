@@ -80,13 +80,14 @@ class ReaderPresentationTest {
             R.string.book_source_manage, R.string.replace_purify, R.string.txt_toc_rule,
             R.string.dict_rule, R.string.highlight_tag_config).forEach { click(label(it)) }
         click(label(R.string.setting)); click(label(R.string.ai_chat))
-        click(label(R.string.web_service)); click("关于阅读"); click("返回 Kiyori")
+        click(label(R.string.web_service)); click("返回 Kiyori")
+        compose.onNodeWithText("关于阅读").assertDoesNotExist()
         assertEquals(1, settings); assertEquals(1, chat)
         assertEquals(listOf(MyIntent.ToggleWebService), intents)
         assertEquals(listOf(PrefClickEvent.OpenAllBookmark, PrefClickEvent.OpenReadRecord,
             PrefClickEvent.OpenBookCacheManage, PrefClickEvent.OpenFileManager,
             PrefClickEvent.OpenBookSourceManage, PrefClickEvent.OpenReplaceRules, PrefClickEvent.OpenTxtTocRule,
-            PrefClickEvent.OpenDictRule, PrefClickEvent.OpenHighlightTagRule, PrefClickEvent.OpenAbout, PrefClickEvent.ExitApp), events)
+            PrefClickEvent.OpenDictRule, PrefClickEvent.OpenHighlightTagRule, PrefClickEvent.ExitApp), events)
     }
 
     @Test fun aboutRemovesUpstreamProductLinksAndKeepsLicensesAndDiagnosticsAtLargeFont() {

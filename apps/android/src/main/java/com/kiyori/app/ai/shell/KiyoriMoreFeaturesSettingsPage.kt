@@ -4,6 +4,7 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Folder
@@ -22,6 +23,7 @@ internal enum class KiyoriMoreFeaturesSettingsAction {
     OPEN_STORAGE_PATHS,
     OPEN_ONBOARDING_REVIEW,
     OPEN_NETWORK_PROXY,
+    OPEN_LOG_CONSOLE,
     OPEN_OPEN_SOURCE,
     OPEN_USER_AGREEMENT,
     OPEN_PRIVACY_POLICY,
@@ -68,6 +70,13 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                         icon = Icons.Default.VpnKey,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
+                    ),
+                    KiyoriMoreFeaturesSettingsEntrySpec(
+                        title = "日志控制台",
+                        description = "集中查看、筛选与导出应用、扩展及阅读诊断日志",
+                        icon = Icons.Default.BugReport,
+                        iconTone = KiyoriSemanticTone.CYAN,
+                        action = KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE,
                     ),
                 ),
         ),
@@ -122,6 +131,7 @@ internal fun KiyoriMoreFeaturesSettingsPage(
     onOpenStoragePaths: () -> Unit,
     onOpenOnboardingReview: () -> Unit,
     onOpenNetworkProxy: () -> Unit,
+    onOpenLogConsole: () -> Unit = {},
     onOpenOpenSource: () -> Unit,
     onOpenUserAgreement: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
@@ -157,6 +167,8 @@ internal fun KiyoriMoreFeaturesSettingsPage(
                                     onOpenOnboardingReview()
                                 KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY ->
                                     onOpenNetworkProxy()
+                                KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE ->
+                                    onOpenLogConsole()
                                 KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE ->
                                     onOpenOpenSource()
                                 KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT ->

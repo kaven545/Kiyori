@@ -456,7 +456,7 @@ class ReadSettingsRepository(
             readMenuTextColor = compatDsValue(Keys.ReadMenuTextColor, 0),
             readMenuTextColorNight = compatDsValue(Keys.ReadMenuTextColorNight, 0),
             readMenuColorMode = compatDsValue(Keys.ReadMenuColorMode, 1),
-            readMenuIconShowText = compatDsValue(Keys.ReadMenuIconShowText, false),
+            readMenuIconShowText = compatDsValue(Keys.ReadMenuIconShowText, true),
             readMenuIconStyle = compatDsValue(Keys.ReadMenuIconStyle, 0),
             titleBarIconStyle = compatDsValue(Keys.TitleBarIconStyle, 0),
             readMenuIconItemsPerRow = compatDsValue(Keys.ReadMenuIconItemsPerRow, 5),

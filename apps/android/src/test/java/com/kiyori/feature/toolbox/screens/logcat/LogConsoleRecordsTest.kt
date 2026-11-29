@@ -20,6 +20,20 @@ class LogConsoleRecordsTest {
         assertEquals(records, filterLogConsoleRecords(records, "", null, "全部"))
     }
 
+    @Test fun readerLogLinesParseModuleAndInferSeverity() {
+        val records = parseLogConsoleRecords(listOf(
+            "2026-11-29 20:10:00.123 BookSource: 请求章节失败 java.net.SocketTimeoutException",
+            "    at io.legado.app.model.WebBook.getContent(WebBook.kt:42)",
+            "2026-11-29 20:10:01.000 [I] Reader: 章节加载完成",
+        ))
+        assertEquals(2, records.size)
+        assertEquals("E", records[0].level)
+        assertEquals("BookSource", records[0].module)
+        assertTrue(records[0].text.contains("WebBook.kt:42"))
+        assertEquals("I", records[1].level)
+        assertEquals("Reader", records[1].module)
+    }
+
     @Test fun commonCredentialsAreRedactedWithoutRemovingOrdinaryDiagnostics() {
         val raw = "Authorization: Bearer fake.header.value\nCookie: session=fixture\n" +
             "{\"api_key\":\"fixture-key\",\"password\":\"fixture-password\"}\n" +

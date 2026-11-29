@@ -31,7 +31,7 @@ private fun ReaderSettingsTopBar(
     Row(
         Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .heightIn(min = 60.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
+            .heightIn(min = 52.dp).padding(start = if (onBack == null) 16.dp else 4.dp, end = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (onBack != null) IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
@@ -39,7 +39,7 @@ private fun ReaderSettingsTopBar(
         }
         Text(
             title,
-            Modifier.weight(1f).padding(vertical = 12.dp).semantics { heading() },
+            Modifier.weight(1f).padding(vertical = 8.dp).semantics { heading() },
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             fontWeight = FontWeight.SemiBold,

@@ -135,6 +135,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
             KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS -> KiyoriSettingsRoute.STORAGE_PATHS
             KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW -> KiyoriSettingsRoute.ONBOARDING_REVIEW
             KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY -> KiyoriSettingsRoute.NETWORK_PROXY
+            KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE -> KiyoriSettingsRoute.LOG_CONSOLE
             KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE -> KiyoriSettingsRoute.OPEN_SOURCE_LICENSES
             KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT -> KiyoriSettingsRoute.USER_AGREEMENT
             KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY -> KiyoriSettingsRoute.PRIVACY_POLICY

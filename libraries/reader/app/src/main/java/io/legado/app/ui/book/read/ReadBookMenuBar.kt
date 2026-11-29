@@ -80,6 +80,13 @@ fun ReadBookMenuBar(
     backdrop: Backdrop? = null,
     hazeState: HazeState? = null,
     seekState: StateFlow<ReadSeekUiState>,
+    onOpenTextSelectMenuConfig: () -> Unit = {
+        onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.TextSelectMenuConfig))
+    },
+    onPickBookmarkBadgeImage: () -> Unit = {},
+    onResetBookmarkBadge: () -> Unit = {
+        onIntent(ReadBookIntent.ClearBookmarkBadgeImage)
+    },
 ) {
     val chromeState = state.copy(menuConfig = state.menuConfig.fixedReaderChrome())
     val route = state.menuState.currentRoute
@@ -132,7 +139,7 @@ fun ReadBookMenuBar(
                                     onIntent, null)
                             }
                             MenuBottomBar(chromeState, eyeProtectionActive, colors, onIntent, context,
-                                bottomPadding = 8.dp, progressBarBehavior = preferences.progressBarBehavior,
+                                bottomPadding = 4.dp, progressBarBehavior = preferences.progressBarBehavior,
                                 onBrightnessPreview = onBrightnessPreview, seekState = seekState)
                         }
                     }
@@ -166,6 +173,9 @@ fun ReadBookMenuBar(
                     route = if (route == ReadBookMenuRoute.Main) lastDrawerRoute else route,
                     state = chromeState, preferences = preferences, eyeProtectionActive = eyeProtectionActive,
                     onIntent = onIntent, maxHeight = maxHeight, onShowTimerSettings = { timerOpen = true },
+                    onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+                    onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+                    onResetBookmarkBadge = onResetBookmarkBadge,
                 )
             }
         }
@@ -203,6 +213,9 @@ private fun ReadBookMenuSurface(
     onIntent: (ReadBookIntent) -> Unit,
     maxHeight: Dp,
     onShowTimerSettings: () -> Unit,
+    onOpenTextSelectMenuConfig: () -> Unit,
+    onPickBookmarkBadgeImage: () -> Unit,
+    onResetBookmarkBadge: () -> Unit,
 ) {
     AnimatedContent(
         targetState = route,
@@ -250,6 +263,10 @@ private fun ReadBookMenuSurface(
                         eyeProtectionEnabled = eyeProtectionActive,
                         onIntent = onIntent,
                         styleConfig = state.styleConfig,
+                        sheetConfig = state.sheetConfig,
+                        onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+                        onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+                        onResetBookmarkBadge = onResetBookmarkBadge,
                     )
                 }
             }
@@ -428,12 +445,13 @@ private fun ReadBookMenuRoutePage(
             .fillMaxWidth()
             .heightIn(max = maxHeight)
             .let { if (animateSize) it.animateContentSize() else it }
-            .padding(top = 4.dp, bottom = 16.dp + bottomPadding),
+            .padding(top = 0.dp, bottom = 8.dp + bottomPadding),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 8.dp, end = 16.dp, bottom = 8.dp),
+                .heightIn(min = 40.dp)
+                .padding(start = 6.dp, end = 16.dp, bottom = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             androidx.compose.material3.IconButton(onClick = onBack) {
@@ -447,16 +465,16 @@ private fun ReadBookMenuRoutePage(
                 text = title,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(start = 4.dp),
+                    .padding(start = 2.dp),
                 style = LegadoTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Spacer(Modifier.width(48.dp))
+            Spacer(Modifier.width(40.dp))
         }
         androidx.compose.material3.HorizontalDivider(
             color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
-            modifier = Modifier.padding(bottom = 8.dp),
+            modifier = Modifier.padding(bottom = 4.dp),
         )
 
         if (scrollContent) {

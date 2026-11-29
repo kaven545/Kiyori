@@ -286,6 +286,12 @@ internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
         OpenSourceLibrary("KiyoriTerminalCore", "Kiyori 终端子模块及其运行时组件", "LGPL-3.0-or-later", "https://github.com/Kiyori-CN/KiyoriTerminalCore"),
         OpenSourceLibrary("Kiyori", "Kiyori 应用源码与产品层", "GPL-3.0-or-later", "https://github.com/Kiyori-CN/Kiyori"),
         OpenSourceLibrary("Operit", "Kiyori 继续开发所基于的上游应用源码", "LGPL-3.0-only", "https://github.com/AAswordman/Operit"),
+        OpenSourceLibrary("Legado", "上游开源电子书阅读器项目（阅读 3.0）", "GPL-3.0-or-later", "https://github.com/gedoor/legado"),
+        OpenSourceLibrary("Legado with MD3", "Kiyori 内置阅读运行时所基于的 Material 3 上游分支", "GPL-3.0-or-later", "https://github.com/HapeLee/legado-with-MD3"),
+        OpenSourceLibrary("Mozilla Rhino", "内置阅读书源与规则解析使用的 JavaScript 引擎", "MPL-2.0", "https://github.com/mozilla/rhino"),
+        OpenSourceLibrary("Koin", "内置阅读模块使用的 Kotlin 依赖注入框架", "Apache-2.0", "https://github.com/InsertKoinIO/koin"),
+        OpenSourceLibrary("Timber", "内置阅读模块使用的 Android 日志工具库", "Apache-2.0", "https://github.com/JakeWharton/timber"),
+        OpenSourceLibrary("AboutLibraries", "Android 第三方开源依赖许可信息读取组件", "Apache-2.0", "https://github.com/mikepenz/AboutLibraries"),
         OpenSourceLibrary("hikerView", "浏览器规则解析、插件与播放器参考项目", "未声明许可证", "https://github.com/qiusunshine/hikerView", licenseUrl = "https://github.com/qiusunshine/hikerView"),
         OpenSourceLibrary("OperitTerminal", "Operit 与 Kiyori 集成的 Android Ubuntu 终端项目", "GPL-3.0", "https://github.com/AAswordman/OperitTerminal"),
         OpenSourceLibrary(

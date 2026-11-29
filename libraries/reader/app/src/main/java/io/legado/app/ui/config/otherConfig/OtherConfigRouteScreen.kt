@@ -17,6 +17,9 @@ import io.legado.app.R
 import io.legado.app.service.WebService
 import io.legado.app.ui.widget.components.alert.AppAlertDialog
 import io.legado.app.ui.widget.components.filePicker.FilePickerSheet
+import io.legado.app.ui.widget.components.log.AppLogSheet
+import io.legado.app.ui.widget.components.log.CrashLogSheet
+import io.legado.app.ui.widget.components.log.LogDetailSheet
 import io.legado.app.utils.BatteryOptimizationUtils
 import io.legado.app.utils.restart
 import io.legado.app.utils.takePersistablePermissionSafely
@@ -125,6 +128,26 @@ fun OtherConfigRouteScreen(
         },
         dismissText = stringResource(R.string.legado_md3_cancel),
         onDismiss = { viewModel.onIntent(OtherConfigIntent.DismissOverlay) },
+    )
+
+    AppLogSheet(
+        show = state.activeOverlay == OtherConfigOverlay.AppLog,
+        onDismissRequest = { viewModel.onIntent(OtherConfigIntent.DismissOverlay) },
+    )
+
+    CrashLogSheet(
+        show = state.activeOverlay == OtherConfigOverlay.CrashLogs,
+        logFiles = state.crashLogFiles,
+        onDismissRequest = { viewModel.onIntent(OtherConfigIntent.DismissOverlay) },
+        onReadFile = { viewModel.onIntent(OtherConfigIntent.ReadCrashLog(it)) },
+        onClear = { viewModel.onIntent(OtherConfigIntent.ClearCrashLogs) },
+    )
+
+    LogDetailSheet(
+        show = state.activeOverlay == OtherConfigOverlay.CrashLogDetail,
+        title = state.crashDetailTitle.ifBlank { stringResource(R.string.crash_log) },
+        content = state.crashDetailContent,
+        onDismissRequest = { viewModel.onIntent(OtherConfigIntent.ShowCrashLogs) },
     )
 
 }

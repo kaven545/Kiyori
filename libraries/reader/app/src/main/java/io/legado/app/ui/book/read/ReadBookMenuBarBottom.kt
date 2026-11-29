@@ -133,7 +133,7 @@ internal fun MenuBottomBar(
             .windowInsetsPadding(
                 WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
             )
-            .padding(top = 8.dp, bottom = contentBottomPadding)
+            .padding(top = 4.dp, bottom = contentBottomPadding)
             .animateContentSize(),
     ) {
         if (state.menuConfig.showBrightnessView == "1") {
@@ -155,7 +155,7 @@ internal fun MenuBottomBar(
                 glassThumbEnabled = buttonGlassEnabled,
                 onBrightnessPreview = onBrightnessPreview,
             )
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(2.dp))
         }
 
         // Seek bar row: prev + slider + next
@@ -163,7 +163,7 @@ internal fun MenuBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = 2.dp)
                     .padding(horizontal = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -209,7 +209,7 @@ internal fun MenuBottomBar(
             }
         }
 
-        Spacer(Modifier.height(12.dp))
+        Spacer(Modifier.height(if (state.menuConfig.readMenuIconShowText) 4.dp else 8.dp))
 
         // Tool buttons
         // isActive 是这里的快照，开关态必须进 key 列表，否则点击后高亮不刷新
@@ -258,7 +258,7 @@ internal fun MenuBottomBar(
             ) { page ->
                 val pageButtons = toolButtons.drop(page * pageSize).take(pageSize)
                 Column(
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = toolButtonsBottomPadding),

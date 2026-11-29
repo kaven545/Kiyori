@@ -767,6 +767,11 @@ internal fun KiyoriAppShell(
                                         state.openSettingsRoute(KiyoriSettingsRoute.NETWORK_PROXY),
                                     )
                                 },
+                                onOpenLogConsole = {
+                                    onStateChange(
+                                        state.openSettingsRoute(KiyoriSettingsRoute.LOG_CONSOLE),
+                                    )
+                                },
                                 onOpenOpenSource = {
                                     onStateChange(
                                         state.openSettingsRoute(KiyoriSettingsRoute.OPEN_SOURCE_LICENSES),
@@ -786,6 +791,11 @@ internal fun KiyoriAppShell(
                             )
                         KiyoriSettingsRoute.NETWORK_PROXY ->
                             KiyoriNetworkProxySettingsPage(
+                                onBack = { onStateChange(state.closeSettingsRoute()) },
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        KiyoriSettingsRoute.LOG_CONSOLE ->
+                            com.kiyori.feature.toolbox.screens.logcat.LogConsoleSettingsPage(
                                 onBack = { onStateChange(state.closeSettingsRoute()) },
                                 modifier = Modifier.fillMaxSize(),
                             )

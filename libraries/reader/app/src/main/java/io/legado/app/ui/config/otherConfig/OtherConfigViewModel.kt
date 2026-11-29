@@ -1,11 +1,14 @@
 package io.legado.app.ui.config.otherConfig
 
+import android.net.Uri
 import androidx.annotation.StringRes
+import androidx.core.net.toUri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.legado.app.R
 import io.legado.app.constant.AppLog
 import io.legado.app.domain.gateway.AppLocaleGateway
+import io.legado.app.domain.gateway.BackupSettingsGateway
 import io.legado.app.domain.gateway.DirectLinkRule
 import io.legado.app.domain.gateway.DirectLinkSettingsGateway
 import io.legado.app.domain.gateway.DownloadCacheSettingsGateway
@@ -14,14 +17,33 @@ import io.legado.app.domain.gateway.OtherSettingsGateway
 import io.legado.app.domain.gateway.ReadAloudSettingsGateway
 import io.legado.app.domain.model.settings.OtherSettings
 import io.legado.app.domain.model.settings.ReadAloudSettings
+import io.legado.app.embedded.appCtx
+import io.legado.app.help.CrashHandler
+import io.legado.app.utils.FileDoc
+import io.legado.app.utils.FileUtils
+import io.legado.app.utils.compress.ZipUtils
+import io.legado.app.utils.createFileIfNotExist
+import io.legado.app.utils.createFolderIfNotExist
+import io.legado.app.utils.delete
+import io.legado.app.utils.externalCache
+import io.legado.app.utils.find
+import io.legado.app.utils.getFile
+import io.legado.app.utils.list
+import io.legado.app.utils.openInputStream
+import io.legado.app.utils.openOutputStream
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileFilter
 
 class OtherConfigViewModel(
     private val appLocaleGateway: AppLocaleGateway,
@@ -31,6 +53,7 @@ class OtherConfigViewModel(
     private val directLinkSettingsGateway: DirectLinkSettingsGateway,
     private val systemGateway: OtherConfigSystemGateway,
     initialState: OtherConfigUiState = OtherConfigUiState(),
+    private val backupSettingsGateway: BackupSettingsGateway? = null,
 ) : ViewModel() {
 
     private var clearWebViewDataJob: Job? = null
@@ -165,6 +188,11 @@ class OtherConfigViewModel(
                 _uiState.update { it.copy(activeOverlay = null) }
                 clearWebViewData()
             }
+            OtherConfigIntent.ShowCrashLogs -> showCrashLogs()
+            is OtherConfigIntent.ReadCrashLog -> readCrashLog(intent.fileDoc)
+            OtherConfigIntent.ClearCrashLogs -> clearCrashLogs()
+            OtherConfigIntent.SaveLog -> saveLog()
+            OtherConfigIntent.CreateHeapDump -> createHeapDump()
 
             is OtherConfigIntent.MessageShown -> {
                 _uiState.update { state ->
@@ -331,6 +359,162 @@ class OtherConfigViewModel(
                 ).toImmutableList()
             )
         }
+    }
+
+    private fun showCrashLogs() {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { loadCrashLogFiles() } }
+                .onSuccess { files ->
+                    _uiState.update {
+                        it.copy(
+                            crashLogFiles = files,
+                            activeOverlay = OtherConfigOverlay.CrashLogs,
+                        )
+                    }
+                }
+                .onFailure { showMessage(it.localizedMessage ?: "读取崩溃日志失败") }
+        }
+    }
+
+    private fun readCrashLog(fileDoc: FileDoc) {
+        viewModelScope.launch {
+            runCatching { withContext(Dispatchers.IO) { String(fileDoc.readBytes()) } }
+                .onSuccess { content ->
+                    _uiState.update {
+                        it.copy(
+                            crashDetailTitle = fileDoc.name,
+                            crashDetailContent = content,
+                            activeOverlay = OtherConfigOverlay.CrashLogDetail,
+                        )
+                    }
+                }
+                .onFailure { showMessage(it.localizedMessage ?: "读取日志失败") }
+        }
+    }
+
+    private fun clearCrashLogs() {
+        viewModelScope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    appCtx.externalCacheDir
+                        ?.getFile("crash")
+                        ?.let { FileUtils.delete(it, false) }
+                    val backupPath = backupSettingsGateway?.currentSettings?.backupPath
+                    if (!backupPath.isNullOrEmpty()) {
+                        FileDoc.fromUri(Uri.parse(backupPath), true)
+                            .find("crash")
+                            ?.delete()
+                    }
+                }
+            }.onFailure {
+                showMessage(it.localizedMessage ?: "清理崩溃日志失败")
+            }
+            runCatching { withContext(Dispatchers.IO) { loadCrashLogFiles() } }
+                .onSuccess { files ->
+                    _uiState.update { it.copy(crashLogFiles = files) }
+                }
+        }
+    }
+
+    private fun loadCrashLogFiles(): List<FileDoc> {
+        val list = arrayListOf<FileDoc>()
+        appCtx.externalCacheDir
+            ?.getFile("crash")
+            ?.listFiles(FileFilter { it.isFile })
+            ?.forEach { list.add(FileDoc.fromFile(it)) }
+        val backupPath = backupSettingsGateway?.currentSettings?.backupPath
+        if (!backupPath.isNullOrEmpty()) {
+            FileDoc.fromUri(Uri.parse(backupPath), true)
+                .find("crash")
+                ?.list { !it.isDir }
+                ?.let { list.addAll(it) }
+        }
+        return list.sortedByDescending { it.name }.distinctBy { it.name }
+    }
+
+    private fun saveLog() {
+        viewModelScope.launch {
+            runCatching {
+                val backupPath = backupSettingsGateway?.currentSettings?.backupPath ?: run {
+                    showMessage(R.string.about_backup_dir_not_set)
+                    return@launch
+                }
+                if (!otherSettingsGateway.currentSettings.recordLog) {
+                    showMessage(R.string.about_log_recording_disabled)
+                    delay(1500)
+                }
+                withContext(Dispatchers.IO) {
+                    val doc = FileDoc.fromUri(backupPath.toUri(), true)
+                    copyLogs(doc)
+                    copyHeapDump(doc)
+                }
+                showMessage(R.string.about_saved_to_backup_dir)
+            }.onFailure {
+                AppLog.put("保存日志出错\n${it.localizedMessage}", it, true)
+                showMessage(it.localizedMessage ?: "保存日志失败")
+            }
+        }
+    }
+
+    private fun createHeapDump() {
+        viewModelScope.launch {
+            runCatching {
+                val backupPath = backupSettingsGateway?.currentSettings?.backupPath ?: run {
+                    showMessage(R.string.about_backup_dir_not_set)
+                    return@launch
+                }
+                if (!otherSettingsGateway.currentSettings.recordHeapDump) {
+                    showMessage(R.string.about_heap_dump_recording_disabled)
+                    delay(1500)
+                }
+                showMessage(R.string.about_heap_dump_creating)
+                val saved = withContext(Dispatchers.IO) {
+                    System.gc()
+                    CrashHandler.doHeapDump(true)
+                    val doc = FileDoc.fromUri(backupPath.toUri(), true)
+                    copyHeapDump(doc)
+                }
+                if (saved) {
+                    showMessage(R.string.about_saved_to_backup_dir)
+                } else {
+                    showMessage(R.string.about_heap_dump_not_found)
+                }
+            }.onFailure {
+                AppLog.put("保存堆转储失败\n${it.localizedMessage}", it)
+                showMessage(it.localizedMessage ?: "创建堆转储失败")
+            }
+        }
+    }
+
+    private fun copyLogs(doc: FileDoc) {
+        val cacheDir = appCtx.externalCache
+        val logFiles = File(cacheDir, "logs")
+        val crashFiles = File(cacheDir, "crash")
+        val logcatFile = File(cacheDir, "logcat.txt")
+        runCatching {
+            val process = Runtime.getRuntime().exec("logcat -d")
+            logcatFile.outputStream().use { process.inputStream.copyTo(it) }
+        }
+        val zipFile = File(cacheDir, "logs.zip")
+        ZipUtils.zipFiles(arrayListOf(logFiles, crashFiles, logcatFile), zipFile)
+        doc.find("logs.zip")?.delete()
+        zipFile.inputStream().use { input ->
+            doc.createFileIfNotExist("logs.zip").openOutputStream().getOrNull()
+                ?.use { input.copyTo(it) }
+        }
+        zipFile.delete()
+    }
+
+    private fun copyHeapDump(doc: FileDoc): Boolean {
+        val heapFile = FileDoc.fromFile(File(appCtx.externalCache, "heapDump")).list()
+            ?.firstOrNull() ?: return false
+        doc.find("heapDump")?.delete()
+        val heapDumpDoc = doc.createFolderIfNotExist("heapDump")
+        heapFile.openInputStream().getOrNull()?.use { input ->
+            heapDumpDoc.createFileIfNotExist(heapFile.name).openOutputStream().getOrNull()
+                ?.use { input.copyTo(it) }
+        }
+        return true
     }
 }
 

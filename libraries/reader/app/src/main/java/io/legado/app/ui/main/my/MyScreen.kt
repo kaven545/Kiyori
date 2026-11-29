@@ -184,8 +184,6 @@ fun MyScreen(
             SplicedColumnGroup(title = "连接与维护") {
                 WebServiceSettingBlock(uiState = state,
                     onToggleWebService = { onIntent(MyIntent.ToggleWebService) }, onNavigate = onNavigate)
-                ClickableSettingItem(title = "关于阅读", description = "开源来源、许可与诊断",
-                    imageVector = Icons.Default.Info, onClick = { onNavigate(PrefClickEvent.OpenAbout) })
                 ClickableSettingItem(title = "返回 Kiyori", description = "关闭阅读窗口并回到 Kiyori 主界面",
                     imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                     onClick = { onNavigate(PrefClickEvent.ExitApp) })

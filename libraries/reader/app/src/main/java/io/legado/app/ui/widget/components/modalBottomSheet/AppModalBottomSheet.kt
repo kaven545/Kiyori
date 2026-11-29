@@ -81,9 +81,10 @@ fun AppModalBottomSheet(
             // 宿主已提供拉柄、可见视口及导航/IME inset；正文只负责自身布局与滚动。
             ProvideAppDensity {
                 Column(Modifier.fillMaxWidth().weight(1f).then(modifier)) {
-                    if (showHeader) {
+                    val hasHeader = showHeader && (!title.isNullOrEmpty() || startAction != null || endAction != null)
+                    if (hasHeader) {
                         Row(
-                            Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                            Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 20.dp, end = 8.dp, bottom = 2.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {

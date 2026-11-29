@@ -1,8 +1,15 @@
 package io.legado.app.ui.book.read
 
 import android.content.Context
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -10,11 +17,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -322,6 +335,7 @@ private fun ReadMenuLiquidSlider(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ToolButtonItem(
     button: ToolButtonDef,
@@ -338,6 +352,88 @@ internal fun ToolButtonItem(
         else -> 0
     }
     var expandedMenu by remember { mutableStateOf(false) }
+    val showText = state.menuConfig.readMenuIconShowText
+    val onLongClickAction: (() -> Unit)? = when {
+        button.longPressMenu != null -> ({ expandedMenu = true })
+        else -> button.onLongClick
+    }
+
+    if (showText && !glassEnabled) {
+        // 图标+文字一体化整格触控：既保持底栏总高度不增高，又让图标和文字都可响应点击与长按。
+        val tint = if (button.isActive) {
+            LegadoTheme.colorScheme.primary
+        } else {
+            LegadoTheme.colorScheme.onSurfaceVariant
+        }
+        val iconStyle = state.menuConfig.readMenuIconStyle
+        val pillColor = when {
+            button.isActive -> LegadoTheme.colorScheme.primaryContainer
+            iconStyle == 1 -> LegadoTheme.colorScheme.surfaceContainerHigh
+            else -> Color.Transparent
+        }
+        val pillBorder = when {
+            button.isActive -> BorderStroke(1.dp, LegadoTheme.colorScheme.primary.copy(alpha = 0.35f))
+            iconStyle == 2 -> BorderStroke(1.dp, tint.copy(alpha = 0.38f))
+            else -> null
+        }
+        val slotShape = RoundedCornerShape(10.dp)
+        val pillShape = RoundedCornerShape(13.dp)
+
+        Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .clip(slotShape)
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = LocalIndication.current,
+                        role = Role.Button,
+                        onClick = button.onClick,
+                        onLongClick = onLongClickAction,
+                    )
+                    .semantics { contentDescription = button.description }
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .width(36.dp)
+                        .height(26.dp)
+                        .clip(pillShape)
+                        .background(pillColor, pillShape)
+                        .then(if (pillBorder != null) Modifier.border(pillBorder, pillShape) else Modifier),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    ToolButtonContent(
+                        button = button,
+                        tint = if (button.isActive) LegadoTheme.colorScheme.onPrimaryContainer else tint,
+                        badgeCount = badgeCount,
+                        compactCustomIcon = true,
+                    )
+                }
+                Spacer(Modifier.height(2.dp))
+                AppText(
+                    text = button.description,
+                    style = LegadoTheme.typography.labelSmall,
+                    fontWeight = if (button.isActive) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (button.isActive) LegadoTheme.colorScheme.primary else labelColor.copy(alpha = 0.88f),
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            ReadMenuLongPressDropdown(
+                menu = button.longPressMenu,
+                expanded = expandedMenu,
+                onDismissRequest = { expandedMenu = false },
+                onIntent = onIntent,
+            )
+        }
+        return
+    }
 
     Column(
         modifier = modifier,
@@ -351,10 +447,7 @@ internal fun ToolButtonItem(
                 menuConfig = state.menuConfig,
                 glassEnabled = glassEnabled,
                 selected = button.isActive,
-                onLongClick = when {
-                    button.longPressMenu != null -> ({ expandedMenu = true })
-                    else -> button.onLongClick
-                },
+                onLongClick = onLongClickAction,
                 contentDescription = button.description,
             ) { tint ->
                 ToolButtonContent(
@@ -370,7 +463,7 @@ internal fun ToolButtonItem(
                 onIntent = onIntent,
             )
         }
-        if (state.menuConfig.readMenuIconShowText) {
+        if (showText) {
             Spacer(Modifier.height(2.dp))
             AppText(
                 text = button.description,
@@ -379,8 +472,8 @@ internal fun ToolButtonItem(
                 ),
                 color = labelColor,
                 maxLines = 2,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                textAlign = TextAlign.Center,
+                overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.fillMaxWidth(),
             )
         }
@@ -392,6 +485,7 @@ private fun ToolButtonContent(
     button: ToolButtonDef,
     tint: Color,
     badgeCount: Int,
+    compactCustomIcon: Boolean = false,
 ) {
     Box(
         contentAlignment = Alignment.Center,
@@ -410,7 +504,7 @@ private fun ToolButtonContent(
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(if (compactCustomIcon) 24.dp else 36.dp)
                     .clip(CircleShape),
             )
         }

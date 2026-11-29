@@ -2,6 +2,7 @@ package io.legado.app.ui.config.otherConfig
 
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Stable
+import io.legado.app.utils.FileDoc
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.persistentListOf
 
@@ -37,6 +38,9 @@ data class OtherConfigUiState(
     val directRulePresets: ImmutableList<DirectLinkRuleUi> = persistentListOf(),
     val directTestResult: String? = null,
     val isBatteryIgnored: Boolean = false,
+    val crashLogFiles: List<FileDoc> = emptyList(),
+    val crashDetailTitle: String = "",
+    val crashDetailContent: String = "",
     val activeOverlay: OtherConfigOverlay? = null,
     val pendingMessages: ImmutableList<OtherConfigMessage> = persistentListOf(),
 )
@@ -75,6 +79,9 @@ sealed interface OtherConfigOverlay {
     data object DirectLinkUpload : OtherConfigOverlay
     data object ClearWebViewConfirmation : OtherConfigOverlay
     data object BatteryOptimizationGuide : OtherConfigOverlay
+    data object AppLog : OtherConfigOverlay
+    data object CrashLogs : OtherConfigOverlay
+    data object CrashLogDetail : OtherConfigOverlay
 }
 
 sealed interface OtherConfigIntent {
@@ -119,6 +126,11 @@ sealed interface OtherConfigIntent {
     data object DismissOverlay : OtherConfigIntent
     data object RequestSystemDirectory : OtherConfigIntent
     data object ConfirmClearWebViewData : OtherConfigIntent
+    data object ShowCrashLogs : OtherConfigIntent
+    data class ReadCrashLog(val fileDoc: FileDoc) : OtherConfigIntent
+    data object ClearCrashLogs : OtherConfigIntent
+    data object SaveLog : OtherConfigIntent
+    data object CreateHeapDump : OtherConfigIntent
     data class MessageShown(val id: Long) : OtherConfigIntent
 }
 

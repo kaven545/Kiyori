@@ -88,14 +88,14 @@ fun SplicedColumnGroup(
         )
     }
 
-    Column(modifier = modifier.padding(top = 8.dp, bottom = 8.dp)) {
+    Column(modifier = modifier.padding(top = 6.dp, bottom = 6.dp)) {
         if (title.isNotEmpty()) {
             Text(
                 text = title,
                 color = LegadoTheme.colorScheme.primary,
                 style = LegadoTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(start = 16.dp, bottom = 8.dp).semantics { heading() },
+                modifier = Modifier.padding(start = 14.dp, bottom = 6.dp).semantics { heading() },
             )
         }
 

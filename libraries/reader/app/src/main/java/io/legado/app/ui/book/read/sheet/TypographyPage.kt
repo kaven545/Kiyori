@@ -160,8 +160,8 @@ fun TypographyPage(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(IntrinsicSize.Min)
-                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 CardTabRow(
                     tabTitles = tabTitles,
@@ -180,24 +180,28 @@ fun TypographyPage(
                     modifier = Modifier.weight(1f),
                 )
                 if (section != TypographySection.Padding && onOpenPaddingConfig != null) {
-                    NormalCard(
-                        containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
+                    androidx.compose.material3.Surface(
                         onClick = onOpenPaddingConfig,
-                        modifier = Modifier
-                            .padding(start = 8.dp)
-                            .fillMaxHeight()
-                            .aspectRatio(1f),
-                        cornerRadius = 12.dp,
+                        modifier = Modifier.padding(start = 8.dp),
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp),
+                        color = LegadoTheme.colorScheme.surfaceContainerHigh,
+                        contentColor = LegadoTheme.colorScheme.onSurfaceVariant,
+                        tonalElevation = 0.dp,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .fillMaxHeight(),
-                            contentAlignment = Alignment.Center,
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(4.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Default.SpaceBar,
                                 contentDescription = stringResource(R.string.padding),
+                                modifier = Modifier.padding(0.dp),
+                            )
+                            io.legado.app.ui.widget.components.text.AppText(
+                                text = stringResource(R.string.padding),
+                                style = LegadoTheme.typography.labelSmallEmphasized,
+                                color = LegadoTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }

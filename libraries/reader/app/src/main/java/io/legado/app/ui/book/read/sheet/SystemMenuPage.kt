@@ -1,45 +1,36 @@
 package io.legado.app.ui.book.read.sheet
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.pager.HorizontalPager
-import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
-import io.legado.app.constant.ReadMenuBlurMode
-import io.legado.app.constant.ReadMenuBlurStyle
 import io.legado.app.data.repository.ReadPreferences
 import io.legado.app.ui.book.read.ConfigUpdate
 import io.legado.app.ui.book.read.ReadBookButtonConfigItem
@@ -49,9 +40,6 @@ import io.legado.app.ui.book.read.ReadBookStyleConfig
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.widget.components.SectionTitle
 import io.legado.app.ui.widget.components.dialog.ColorPickerSheet
-import io.legado.app.ui.widget.components.pager.pagerHeight
-import io.legado.app.ui.widget.components.pager.rememberPagerAnimatedHeight
-import io.legado.app.ui.widget.components.pager.rememberPagerFlingPassThroughConnection
 import io.legado.app.ui.widget.components.settingItem.TinyClearColorModeSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyColorModeSettingItem
@@ -62,7 +50,6 @@ import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import io.legado.app.ui.widget.components.text.AppText
 import io.legado.app.utils.GSON
 import io.legado.app.utils.fromJsonObject
-import kotlinx.coroutines.launch
 
 private const val COLOR_BG = 5
 private const val COLOR_MENU_ACCENT = 6
@@ -86,18 +73,7 @@ internal fun SystemMenuPage(
     modifier: Modifier = Modifier,
     onIntent: (ReadBookIntent) -> Unit,
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val pagerState = rememberPagerState(pageCount = { 3 })
-    var selectedTab by remember { mutableIntStateOf(0) }
-    var clickScrollCount by remember { mutableIntStateOf(0) }
-    val childPagerNestedScrollConnection = rememberPagerFlingPassThroughConnection(
-        state = pagerState,
-        orientation = Orientation.Horizontal,
-    )
-
-    val pageHeights = remember { mutableStateMapOf<Int, Int>() }
-    val animatedHeight by rememberPagerAnimatedHeight(pagerState, pageHeights)
+    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     // Shared state for sheets
     var showColorPicker by remember { mutableStateOf(false) }
@@ -105,84 +81,54 @@ internal fun SystemMenuPage(
     var colorPickerInitial by remember { mutableIntStateOf(0) }
     var showIconSheet by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState) {
-        snapshotFlow { pagerState.currentPage }.collect { page ->
-            if (clickScrollCount == 0) {
-                selectedTab = page
-            }
-        }
-    }
-
     Column(
         modifier = modifier.fillMaxWidth(),
     ) {
         val tabTitles = listOf(
-            stringResource(R.string.read_config_menu_system),
+            "常规",
             stringResource(R.string.read_menu_bottom_bar_layout),
             stringResource(R.string.title_bar_layout),
         )
         CardTabRow(
             tabTitles = tabTitles,
             selectedTabIndex = selectedTab,
-            onTabSelected = { index ->
-                selectedTab = index
-                clickScrollCount++
-                scope.launch {
-                    try {
-                        pagerState.animateScrollToPage(
-                            page = index,
-                            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing)
-                        )
-                    } finally {
-                        clickScrollCount = (clickScrollCount - 1).coerceAtLeast(0)
-                    }
-                }
-            },
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+            onTabSelected = { index -> selectedTab = index },
+            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp),
         )
 
-        HorizontalPager(
-            state = pagerState,
-            verticalAlignment = Alignment.Top,
-            pageNestedScrollConnection = childPagerNestedScrollConnection,
+        AnimatedContent(
+            targetState = selectedTab,
+            transitionSpec = { fadeIn() togetherWith fadeOut() },
             modifier = Modifier
-                .weight(1f, fill = false)
-                .clipToBounds()
-                .pagerHeight(animatedHeight),
+                .fillMaxWidth()
+                .weight(1f, fill = false),
+            label = "SystemMenuSubTab",
         ) { page ->
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { size ->
-                        pageHeights[page] = size.height
-                    }
-            ) {
-                when (page) {
-                    0 -> GlobalMenuTab(
-                        preferences = preferences,
-                        styleConfig = styleConfig,
-                        onIntent = onIntent,
-                        onShowColorPicker = { id, initial ->
-                            colorPickerId = id
-                            colorPickerInitial = initial
-                            showColorPicker = true
-                        },
-                    )
+            when (page) {
+                0 -> GlobalMenuTab(
+                    preferences = preferences,
+                    styleConfig = styleConfig,
+                    onIntent = onIntent,
+                    onShowColorPicker = { id, initial ->
+                        colorPickerId = id
+                        colorPickerInitial = initial
+                        showColorPicker = true
+                    },
+                )
 
-                    1 -> BottomBarTab(
-                        preferences = preferences,
-                        customIcons = customIcons,
-                        onIntent = onIntent,
-                        onShowIconSheet = { showIconSheet = true },
-                        onShowColorPicker = { id, initial ->
-                            colorPickerId = id
-                            colorPickerInitial = initial
-                            showColorPicker = true
-                        },
-                    )
+                1 -> BottomBarTab(
+                    preferences = preferences,
+                    customIcons = customIcons,
+                    onIntent = onIntent,
+                    onShowIconSheet = { showIconSheet = true },
+                    onShowColorPicker = { id, initial ->
+                        colorPickerId = id
+                        colorPickerInitial = initial
+                        showColorPicker = true
+                    },
+                )
 
-                    2 -> TopBarTab(preferences = preferences, onIntent = onIntent)
-                }
+                2 -> TopBarTab(preferences = preferences, onIntent = onIntent)
             }
         }
     }
@@ -261,14 +207,7 @@ private fun GlobalMenuTab(
             .padding(horizontal = 16.dp)
             .verticalScroll(rememberScrollState()),
     ) {
-        if (embeddedKiyori) {
-            io.legado.app.ui.widget.components.text.AppText(
-                text = "阅读菜单栏配色与表面材质已统一跟随 Kiyori 主题，以下仅保留当前生效的交互与快捷项设置。",
-                style = io.legado.app.ui.theme.LegadoTheme.typography.bodySmall,
-                color = io.legado.app.ui.theme.LegadoTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-        } else {
+        if (!embeddedKiyori) {
         TinyDropdownSettingItem(
             title = stringResource(R.string.tool_bar_style),
             selectedValue = bottomMode.toString(),

@@ -3,14 +3,22 @@ package io.legado.app.ui.widget.components.tabRow
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -21,17 +29,25 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
-import io.legado.app.ui.widget.components.card.NormalCard
 import io.legado.app.ui.widget.components.text.AppText
 
+/**
+ * 紧凑型分段选项卡：统一缩窄垂直高度（最小 34dp，大字体时随文字自然增高不裁切），
+ * 用柔和轨道包裹选项以提升层次感，替代原先受 48dp 最小卡片高度撑高的笨重方块。
+ */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CardTabRow(
     tabTitles: List<String>,
@@ -44,7 +60,7 @@ fun CardTabRow(
 ) {
     val scrollState = rememberScrollState()
     val tabWidths = remember(tabTitles) { mutableStateMapOf<Int, Int>() }
-    val gap = with(LocalDensity.current) { 8.dp.roundToPx() }
+    val gap = with(LocalDensity.current) { 4.dp.roundToPx() }
     // 只有全部 tab 完成测量后的偏移才是准确的，否则会先按缺失宽度为 0 居中再回弹。
     val selectedPosition = tabWidths[selectedTabIndex]
         ?.takeIf { tabWidths.size == tabTitles.size }
@@ -67,81 +83,98 @@ fun CardTabRow(
         lastSelectedTabIndex = selectedTabIndex
     }
 
-    val animSpec = if (isSelectionChanged) tween<Color>(durationMillis = 200) else snap()
+    val animSpec = if (isSelectionChanged) tween<Color>(durationMillis = 180) else snap()
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+    val trackShape = RoundedCornerShape(12.dp)
+    val itemShape = RoundedCornerShape(9.dp)
 
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (scrollable) Modifier.horizontalScroll(scrollState) else Modifier
-            ),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = trackShape,
+        color = if (embeddedKiyori) {
+            LegadoTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f)
+        } else {
+            LegadoTheme.colorScheme.surfaceContainerLow
+        },
+        border = if (embeddedKiyori) {
+            BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        } else {
+            null
+        },
+        tonalElevation = 0.dp,
     ) {
-        val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
-        tabTitles.forEachIndexed { index, title ->
-            val selected = selectedTabIndex == index
-            val containerColor by animateColorAsState(
-                targetValue = if (selected) {
-                    if (embeddedKiyori) LegadoTheme.colorScheme.primaryContainer else LegadoTheme.colorScheme.secondaryContainer
-                } else {
-                    if (embeddedKiyori) LegadoTheme.colorScheme.surfaceContainerHigh else LegadoTheme.colorScheme.surfaceContainerLow
-                },
-                animationSpec = animSpec,
-                label = "tabColor",
-            )
-            val contentColor by animateColorAsState(
-                targetValue = if (selected) {
-                    if (embeddedKiyori) LegadoTheme.colorScheme.onPrimaryContainer else LegadoTheme.colorScheme.onSecondaryContainer
-                } else {
-                    LegadoTheme.colorScheme.onSurfaceVariant
-                },
-                animationSpec = animSpec,
-                label = "tabContentColor",
-            )
-            val tabBorder = if (embeddedKiyori) {
-                androidx.compose.foundation.BorderStroke(
-                    width = if (selected) 1.dp else 0.5.dp,
-                    color = if (selected) {
-                        LegadoTheme.colorScheme.primary.copy(alpha = 0.3f)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(if (scrollable) Modifier.horizontalScroll(scrollState) else Modifier)
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            tabTitles.forEachIndexed { index, title ->
+                val isSelected = selectedTabIndex == index
+                val containerColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        if (embeddedKiyori) LegadoTheme.colorScheme.primaryContainer else LegadoTheme.colorScheme.secondaryContainer
                     } else {
-                        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        Color.Transparent
                     },
+                    animationSpec = animSpec,
+                    label = "tabColor",
                 )
-            } else {
-                null
-            }
-
-            NormalCard(
-                onClick = { onTabSelected(index) },
-                onLongClick = onTabLongClick?.let { { it(index) } },
-                modifier = if (scrollable) {
+                val contentColor by animateColorAsState(
+                    targetValue = if (isSelected) {
+                        if (embeddedKiyori) LegadoTheme.colorScheme.onPrimaryContainer else LegadoTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        LegadoTheme.colorScheme.onSurfaceVariant
+                    },
+                    animationSpec = animSpec,
+                    label = "tabContentColor",
+                )
+                val borderModifier = if (embeddedKiyori && isSelected) {
+                    Modifier.border(
+                        width = 0.5.dp,
+                        color = LegadoTheme.colorScheme.primary.copy(alpha = 0.28f),
+                        shape = itemShape,
+                    )
+                } else {
                     Modifier
-                        .widthIn(min = 48.dp, max = 180.dp)
-                        .onSizeChanged {
-                            tabWidths[index] = it.width
-                        }
-                } else Modifier.weight(1f),
-                containerColor = containerColor,
-                contentColor = contentColor,
-                border = tabBorder,
-                cornerRadius = 12.dp
-            ) {
+                }
+
                 Box(
-                    modifier = Modifier
-                        .then(if (scrollable) Modifier else Modifier.fillMaxWidth())
-                        .padding(horizontal = if (scrollable) 16.dp else 8.dp, vertical = 8.dp),
+                    modifier = (if (scrollable) {
+                        Modifier
+                            .widthIn(min = 48.dp, max = 180.dp)
+                            .onSizeChanged { tabWidths[index] = it.width }
+                    } else {
+                        Modifier.weight(1f)
+                    })
+                        .heightIn(min = 32.dp)
+                        .clip(itemShape)
+                        .background(containerColor, itemShape)
+                        .then(borderModifier)
+                        .semantics { selected = isSelected }
+                        .combinedClickable(
+                            role = Role.Tab,
+                            onClick = { onTabSelected(index) },
+                            onLongClick = onTabLongClick?.let { { it(index) } },
+                        )
+                        .padding(
+                            horizontal = if (scrollable) 12.dp else 6.dp,
+                            vertical = 6.dp,
+                        ),
                     contentAlignment = Alignment.Center,
                 ) {
                     AppText(
                         text = title,
                         style = LegadoTheme.typography.labelMediumEmphasized,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                         color = contentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
                             .then(if (scrollable) Modifier else Modifier.fillMaxWidth())
-                            .padding(horizontal = if (tabEndContent == null) 0.dp else 20.dp),
+                            .padding(horizontal = if (tabEndContent == null) 0.dp else 18.dp),
                         textAlign = TextAlign.Center,
                     )
                     if (tabEndContent != null) {

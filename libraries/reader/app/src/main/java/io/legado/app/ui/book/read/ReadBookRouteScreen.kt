@@ -841,6 +841,13 @@ fun ReadBookRouteScreen(
                 backdrop = menuBackdrop,
                 hazeState = if (useMenuHazeSource) menuHazeState else null,
                 seekState = viewModel.seekState,
+                onOpenTextSelectMenuConfig = {
+                    viewModel.onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.TextSelectMenuConfig))
+                },
+                onPickBookmarkBadgeImage = { bookmarkBadgeImagePicker.launch("image/*") },
+                onResetBookmarkBadge = {
+                    viewModel.onIntent(ReadBookIntent.ClearBookmarkBadgeImage)
+                },
             )
             ReadBookSearchBar(state = state, onIntent = viewModel::onIntent)
             ReadBookFloatingActionBar(

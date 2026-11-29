@@ -7,6 +7,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
@@ -24,6 +27,7 @@ import io.legado.app.ui.widget.components.settingItem.TinyClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinyDropdownSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
+import io.legado.app.ui.widget.components.tabRow.CardTabRow
 import org.koin.compose.koinInject
 import kotlin.math.roundToInt
 
@@ -48,133 +52,169 @@ fun MoreConfigSheet(
         onDismissRequest = onDismissRequest,
         title = stringResource(R.string.more_setting),
     ) {
+        MoreConfigContent(
+            preferences = preferences,
+            onIntent = onIntent,
+            onOpenClickRegionalConfig = onOpenClickRegionalConfig,
+            onOpenPageKeyConfig = onOpenPageKeyConfig,
+            onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+            onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+            onResetBookmarkBadge = onResetBookmarkBadge,
+        )
+    }
+}
+
+@Composable
+internal fun MoreConfigContent(
+    preferences: ReadPreferences,
+    onIntent: (ReadBookIntent) -> Unit,
+    onOpenClickRegionalConfig: () -> Unit,
+    onOpenPageKeyConfig: () -> Unit,
+    onOpenTextSelectMenuConfig: () -> Unit,
+    onPickBookmarkBadgeImage: () -> Unit,
+    onResetBookmarkBadge: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var category by rememberSaveable { mutableIntStateOf(0) }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        CardTabRow(
+            tabTitles = listOf("全部", "屏幕", "翻页", "交互"),
+            selectedTabIndex = category,
+            onTabSelected = { category = it },
+            modifier = Modifier.padding(bottom = 6.dp),
+        )
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 16.dp)
+                .weight(1f, fill = false)
+                .padding(bottom = 12.dp)
                 .verticalScroll(rememberScrollState()),
         ) {
-            // Screen settings
-            SectionTitle(stringResource(R.string.screen_settings))
-            ScreenSettings(
-                preferences = preferences,
-                onScreenOrientationChange = {
-                    onIntent(ReadBookIntent.SetOrientation(it))
-                },
-                onKeepLightChange = {
-                    onIntent(ReadBookIntent.KeepLightChanged(it))
-                },
-                onHideStatusBarChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.HideStatusBar(it)))
-                },
-                onHideNavigationBarChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.HideNavigationBar(it)))
-                },
-                onPaddingDisplayCutoutsChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingDisplayCutouts(it)))
-                },
-                onReadBodyToLhChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadBodyToLh(it)))
-                },
-                onAdaptSpecialStyleChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.AdaptSpecialStyle(it)))
-                },
-                onUseZhLayoutChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.UseZhLayout(it)))
-                },
-                onOpenEyeProtectionConfig = {
-                    onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.EyeProtection))
-                }
-            )
+            if (category == 0 || category == 1) {
+                SectionTitle(stringResource(R.string.screen_settings))
+                ScreenSettings(
+                    preferences = preferences,
+                    onScreenOrientationChange = {
+                        onIntent(ReadBookIntent.SetOrientation(it))
+                    },
+                    onKeepLightChange = {
+                        onIntent(ReadBookIntent.KeepLightChanged(it))
+                    },
+                    onHideStatusBarChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.HideStatusBar(it)))
+                    },
+                    onHideNavigationBarChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.HideNavigationBar(it)))
+                    },
+                    onPaddingDisplayCutoutsChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.PaddingDisplayCutouts(it)))
+                    },
+                    onReadBodyToLhChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadBodyToLh(it)))
+                    },
+                    onAdaptSpecialStyleChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.AdaptSpecialStyle(it)))
+                    },
+                    onUseZhLayoutChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.UseZhLayout(it)))
+                    },
+                    onOpenEyeProtectionConfig = {
+                        onIntent(ReadBookIntent.ShowSheet(ReadBookSheet.EyeProtection))
+                    }
+                )
+            }
 
-            // Page control
-            SectionTitle(stringResource(R.string.page_control))
-            PageControlSettings(
-                preferences = preferences,
-                onDoubleHorizontalPageChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DoubleHorizontalPage(it)))
-                },
-                onProgressBarBehaviorChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ProgressBarBehavior(it)))
-                },
-                onMouseWheelPageChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MouseWheelPage(it)))
-                },
-                onVolumeKeyPageChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.VolumeKeyPage(it)))
-                },
-                onVolumeKeyPageOnPlayChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.VolumeKeyPageOnPlay(it)))
-                },
-                onKeyPageOnLongPressChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.KeyPageOnLongPress(it)))
-                },
-                onSwipeToAddBookmarkChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SwipeToAddBookmark(it)))
-                },
-                onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
-                onResetBookmarkBadge = onResetBookmarkBadge,
-                onBookmarkBadgeSizeChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeSize(it)))
-                },
-            )
+            if (category == 0 || category == 2) {
+                SectionTitle(stringResource(R.string.page_control))
+                PageControlSettings(
+                    preferences = preferences,
+                    onDoubleHorizontalPageChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DoubleHorizontalPage(it)))
+                    },
+                    onProgressBarBehaviorChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ProgressBarBehavior(it)))
+                    },
+                    onMouseWheelPageChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MouseWheelPage(it)))
+                    },
+                    onVolumeKeyPageChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.VolumeKeyPage(it)))
+                    },
+                    onVolumeKeyPageOnPlayChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.VolumeKeyPageOnPlay(it)))
+                    },
+                    onKeyPageOnLongPressChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.KeyPageOnLongPress(it)))
+                    },
+                    onSwipeToAddBookmarkChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SwipeToAddBookmark(it)))
+                    },
+                    onPickBookmarkBadgeImage = onPickBookmarkBadgeImage,
+                    onResetBookmarkBadge = onResetBookmarkBadge,
+                    onBookmarkBadgeSizeChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.BookmarkBadgeSize(it)))
+                    },
+                )
+            }
 
-            // Other
-            SectionTitle(stringResource(R.string.other))
-            OtherSettings(
-                preferences = preferences,
-                onSliderVibratorChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SliderVibrator(it)))
-                },
-                onUseNewTocSheetChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.UseNewTocSheet(it)))
-                },
-                onMaxLengthWithNoTocChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MaxLengthWithNoToc(it)))
-                },
-                onSelectVibratorChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SelectVibrator(it)))
-                },
-                onAutoChangeSourceChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.AutoChangeSource(it)))
-                },
-                onDefaultSourceChangeAllChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DefaultSourceChangeAll(it)))
-                },
-                onAutoSuggestDayNightChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.AutoSuggestDayNight(it)))
-                },
-                onReadingAnchorEnabledChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadingAnchorEnabled(it)))
-                },
-                onReadAloudDetachReminderEnabledChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadAloudDetachReminderEnabled(it)))
-                },
-                onSelectTextChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SelectText(it)))
-                },
-                onNoAnimScrollPageChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.NoAnimScrollPage(it)))
-                },
-                onOptimizeRenderChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.OptimizeRender(it)))
-                },
-                onClickImgWayChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ClickImgWay(it)))
-                },
-                onOpenClickRegionalConfig = onOpenClickRegionalConfig,
-                onOpenPageKeyConfig = onOpenPageKeyConfig,
-                onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
-                onDisableReturnKeyChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DisableReturnKey(it)))
-                },
-                onShowReadTitleAdditionChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ShowReadTitleAddition(it)))
-                },
-                onShowMenuIconChange = {
-                    onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ShowMenuIcon(it)))
-                },
-            )
+            if (category == 0 || category == 3) {
+                SectionTitle(stringResource(R.string.other))
+                OtherSettings(
+                    preferences = preferences,
+                    onSliderVibratorChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SliderVibrator(it)))
+                    },
+                    onUseNewTocSheetChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.UseNewTocSheet(it)))
+                    },
+                    onMaxLengthWithNoTocChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.MaxLengthWithNoToc(it)))
+                    },
+                    onSelectVibratorChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SelectVibrator(it)))
+                    },
+                    onAutoChangeSourceChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.AutoChangeSource(it)))
+                    },
+                    onDefaultSourceChangeAllChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DefaultSourceChangeAll(it)))
+                    },
+                    onAutoSuggestDayNightChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.AutoSuggestDayNight(it)))
+                    },
+                    onReadingAnchorEnabledChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadingAnchorEnabled(it)))
+                    },
+                    onReadAloudDetachReminderEnabledChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ReadAloudDetachReminderEnabled(it)))
+                    },
+                    onSelectTextChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.SelectText(it)))
+                    },
+                    onNoAnimScrollPageChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.NoAnimScrollPage(it)))
+                    },
+                    onOptimizeRenderChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.OptimizeRender(it)))
+                    },
+                    onClickImgWayChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ClickImgWay(it)))
+                    },
+                    onOpenClickRegionalConfig = onOpenClickRegionalConfig,
+                    onOpenPageKeyConfig = onOpenPageKeyConfig,
+                    onOpenTextSelectMenuConfig = onOpenTextSelectMenuConfig,
+                    onDisableReturnKeyChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.DisableReturnKey(it)))
+                    },
+                    onShowReadTitleAdditionChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ShowReadTitleAddition(it)))
+                    },
+                    onShowMenuIconChange = {
+                        onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.ShowMenuIcon(it)))
+                    },
+                )
+            }
         }
     }
 }

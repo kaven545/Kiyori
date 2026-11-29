@@ -90,7 +90,7 @@ data class ReadSettings(
     val readMenuTextColor: Int = 0,
     val readMenuTextColorNight: Int = 0,
     val readMenuColorMode: Int = 1,
-    val readMenuIconShowText: Boolean = false,
+    val readMenuIconShowText: Boolean = true,
     val readMenuIconStyle: Int = 0,
     val titleBarIconStyle: Int = 0,
     val readMenuIconItemsPerRow: Int = 5,

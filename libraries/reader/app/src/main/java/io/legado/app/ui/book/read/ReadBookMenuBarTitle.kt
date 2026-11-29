@@ -1012,7 +1012,7 @@ private fun readMenuTopBarHazeEnabled(
 }
 
 @Composable
-private fun readMenuIconButtonContainerColor(selected: Boolean, iconStyle: Int): Color {
+internal fun readMenuIconButtonContainerColor(selected: Boolean, iconStyle: Int): Color {
     return when {
         selected -> LegadoTheme.colorScheme.secondaryContainer
         iconStyle == 1 -> LegadoTheme.colorScheme.surfaceContainerLow

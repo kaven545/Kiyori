@@ -468,13 +468,14 @@ class KiyoriSettingsPagesTest {
             kiyoriMoreFeaturesSettingsGroups
                 .flatMap(KiyoriMoreFeaturesSettingsGroupSpec::entries)
         assertEquals(
-            listOf("权限管理", "存储与路径", "网络代理", "开源协议", "用户协议", "隐私政策", "重新查看首次引导"),
+            listOf("权限管理", "存储与路径", "网络代理", "日志控制台", "开源协议", "用户协议", "隐私政策", "重新查看首次引导"),
             entries.map(KiyoriMoreFeaturesSettingsEntrySpec::title),
         )
         assertEquals(
             listOf(
                 KiyoriSemanticTone.GREEN,
                 KiyoriSemanticTone.PURPLE,
+                KiyoriSemanticTone.CYAN,
                 KiyoriSemanticTone.CYAN,
                 KiyoriSemanticTone.ORANGE,
                 KiyoriSemanticTone.BLUE,
@@ -1635,6 +1636,7 @@ class KiyoriSettingsPagesTest {
                 KiyoriSettingsRoute.PERMISSIONS,
                 KiyoriSettingsRoute.STORAGE_PATHS,
                 KiyoriSettingsRoute.NETWORK_PROXY,
+                KiyoriSettingsRoute.LOG_CONSOLE,
                 KiyoriSettingsRoute.OPEN_SOURCE_LICENSES,
                 KiyoriSettingsRoute.USER_AGREEMENT,
                 KiyoriSettingsRoute.PRIVACY_POLICY,
@@ -1650,6 +1652,8 @@ class KiyoriSettingsPagesTest {
                             KiyoriSettingsRoute.STORAGE_PATHS
                         KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY ->
                             KiyoriSettingsRoute.NETWORK_PROXY
+                        KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE ->
+                            KiyoriSettingsRoute.LOG_CONSOLE
                         KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE ->
                             KiyoriSettingsRoute.OPEN_SOURCE_LICENSES
                         KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT ->

@@ -122,7 +122,7 @@ fun OtherConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = "存储、系统与诊断") {
+        SplicedColumnGroup(title = "存储与系统") {
             SwitchSettingItem(
                 title = stringResource(R.string.auto_clear_expired),
                 description = stringResource(R.string.auto_clear_expired_summary),
@@ -154,6 +154,19 @@ fun OtherConfigScreen(
                 checked = state.processText,
                 onCheckedChange = { onIntent(OtherConfigIntent.ProcessTextChanged(it)) }
             )
+        }
+
+        SplicedColumnGroup(title = "阅读日志与诊断") {
+            ClickableSettingItem(
+                title = "查看阅读运行日志",
+                description = "实时查看、搜索、复制与清空书源与阅读运行日志",
+                onClick = { onIntent(OtherConfigIntent.ShowOverlay(OtherConfigOverlay.AppLog)) }
+            )
+            ClickableSettingItem(
+                title = stringResource(R.string.crash_log),
+                description = "查看或清理阅读进程的崩溃日志记录",
+                onClick = { onIntent(OtherConfigIntent.ShowCrashLogs) }
+            )
             SwitchSettingItem(
                 title = stringResource(R.string.record_log),
                 description = stringResource(R.string.record_debug_log),
@@ -165,6 +178,16 @@ fun OtherConfigScreen(
                 description = stringResource(R.string.record_heap_dump_s),
                 checked = state.recordHeapDump,
                 onCheckedChange = { onIntent(OtherConfigIntent.RecordHeapDumpChanged(it)) }
+            )
+            ClickableSettingItem(
+                title = stringResource(R.string.save_log),
+                description = "打包导出阅读日志、崩溃记录与堆转储到备份目录",
+                onClick = { onIntent(OtherConfigIntent.SaveLog) }
+            )
+            ClickableSettingItem(
+                title = stringResource(R.string.create_heap_dump),
+                description = "触发内存快照并保存到备份目录用于排查内存问题",
+                onClick = { onIntent(OtherConfigIntent.CreateHeapDump) }
             )
         }
     }
