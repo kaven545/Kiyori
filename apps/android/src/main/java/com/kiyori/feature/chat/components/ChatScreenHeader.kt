@@ -135,7 +135,7 @@ fun ChatScreenHeader(
 
     val launchFloatingWindow = useFloatingWindowLauncher(actualViewModel, permissionLauncher)
 
-    Box(
+    Row(
             modifier =
                     modifier
                             .fillMaxWidth()
@@ -145,11 +145,13 @@ fun ChatScreenHeader(
                             )
                             // 保留内部按钮的 40dp 触摸目标，只收紧栏本身的上下留白，避免挤占消息区。
                             .padding(horizontal = 16.dp, vertical = KIYORI_SECONDARY_BAR_VERTICAL_PADDING_DP.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         ChatHeader(
                 showChatHistorySelector = showChatHistorySelector,
                 onToggleChatHistorySelector = { actualViewModel.toggleChatHistorySelector() },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 isFloatingMode = isFloatingMode,
                 onLaunchFloatingWindow = launchFloatingWindow,
                 historyIconColor = chatHeaderHistoryIconColor,
@@ -157,16 +159,15 @@ fun ChatScreenHeader(
                 runningTaskCount = activeStreamingChatIds.size,
                 activeCharacterName = activeCharacterGroup?.name ?: activeCharacterCard?.name ?: "",
                 activeCharacterAvatarUri = activeCharacterAvatarUri,
-                onCharacterClick = onCharacterSwitcherClick,
-                trailingContent = {
-                    ChatStatisticsButton(
-                        chatId = currentChatId,
-                        currentTokens = currentWindowSize,
-                        maxTokens = maxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L,
-                        usage = providerUsageAggregate,
-                        speedFlow = actualViewModel.generationSpeed,
-                    )
-                },
+                onCharacterClick = onCharacterSwitcherClick
+        )
+
+        ChatStatisticsButton(
+            chatId = currentChatId,
+            currentTokens = currentWindowSize,
+            maxTokens = maxWindowSizeInK.toLong().coerceAtLeast(0L) * 1024L,
+            usage = providerUsageAggregate,
+            speedFlow = actualViewModel.generationSpeed,
         )
     }
 }

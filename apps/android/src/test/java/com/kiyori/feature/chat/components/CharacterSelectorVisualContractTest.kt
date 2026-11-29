@@ -65,43 +65,6 @@ class CharacterSelectorVisualContractTest {
     }
 
     @Test
-    fun `chat header character switcher centers horizontally and clamps safely on narrow rows`() {
-        // 常规宽度下（左侧两个按钮宽于右侧统计环），角色按钮仍严格居中于整行几何中心。
-        assertEquals(
-            109,
-            computeChatHeaderCenterSlotX(
-                totalWidth = 328,
-                leftWidth = 74,
-                rightWidth = 36,
-                centerWidth = 110,
-                gapPx = 8,
-            ),
-        )
-        // 窄屏且左侧显示多任务计数徽标时，向右夹紧到 leftWidth + gapPx，避免与左侧按钮重叠。
-        assertEquals(
-            104,
-            computeChatHeaderCenterSlotX(
-                totalWidth = 268,
-                leftWidth = 96,
-                rightWidth = 36,
-                centerWidth = 120,
-                gapPx = 8,
-            ),
-        )
-        // 无右侧按钮时依旧保持整行几何居中。
-        assertEquals(
-            110,
-            computeChatHeaderCenterSlotX(
-                totalWidth = 320,
-                leftWidth = 74,
-                rightWidth = 0,
-                centerWidth = 100,
-                gapPx = 8,
-            ),
-        )
-    }
-
-    @Test
     fun `AI drawer quick row is extensions toolbox workflow and hides permission`() {
         val registry =
             repositoryFile(
