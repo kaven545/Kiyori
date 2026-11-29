@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -28,7 +29,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.feature.chat.components.rememberChatMessageHeightMemory
@@ -66,22 +70,35 @@ fun MessageDisplay(
             .asReversed()
     val messageHeightMemory = rememberChatMessageHeightMemory(displayMessages)
 
-    LaunchedEffect(displayMessages.size) {
-        if (displayMessages.isNotEmpty()) {
+    val latestMessageKey = displayMessages.firstOrNull()?.let { "${it.timestamp}:${it.content.length}" }
+    LaunchedEffect(displayMessages.size, latestMessageKey) {
+        if (displayMessages.isNotEmpty() && listState.firstVisibleItemIndex <= 1) {
             listState.animateScrollToItem(0)
         }
     }
 
     val userMessageColor = MaterialTheme.colorScheme.primaryContainer
-    val aiMessageColor = MaterialTheme.colorScheme.surface
+    val aiMessageColor = MaterialTheme.colorScheme.surfaceContainerHigh
     val userTextColor = MaterialTheme.colorScheme.onPrimaryContainer
     val aiTextColor = MaterialTheme.colorScheme.onSurface
     val systemMessageColor = MaterialTheme.colorScheme.surfaceVariant
     val systemTextColor = MaterialTheme.colorScheme.onSurfaceVariant
 
-    val listAlpha by animateFloatAsState(targetValue = 1f)
+    val listAlpha by animateFloatAsState(targetValue = 1f, label = "message_list_alpha")
 
     Box(modifier = modifier) {
+        if (displayMessages.isEmpty() && !showSpeechOverlay) {
+            Text(
+                text = stringResource(R.string.voice_call_empty_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Color.White.copy(alpha = 0.68f),
+                textAlign = TextAlign.Center,
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .padding(horizontal = 32.dp)
+            )
+        }
+
         LazyColumn(
             state = listState,
             reverseLayout = true,
@@ -90,8 +107,8 @@ fun MessageDisplay(
                 .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                 .drawWithContent {
                     drawContent()
-                    val topFadePx = 96.dp.toPx()
-                    val bottomFadePx = 72.dp.toPx()
+                    val topFadePx = 64.dp.toPx()
+                    val bottomFadePx = 36.dp.toPx()
                     val heightPx = size.height.coerceAtLeast(1f)
                     val topFrac = (topFadePx / heightPx).coerceIn(0f, 1f)
                     val bottomFrac = (bottomFadePx / heightPx).coerceIn(0f, 1f)
@@ -111,10 +128,10 @@ fun MessageDisplay(
                     )
                 }
                 .graphicsLayer(alpha = listAlpha),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 16.dp)
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp)
         ) {
             item(key = "bottomSpacer") {
-                Spacer(modifier = Modifier.height(60.dp))
+                Spacer(modifier = Modifier.height(16.dp))
             }
 
             itemsIndexed(

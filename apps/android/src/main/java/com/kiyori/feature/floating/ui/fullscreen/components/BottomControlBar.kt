@@ -13,16 +13,12 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -41,17 +38,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Crop
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Phone
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,9 +51,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -82,7 +72,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
@@ -93,7 +82,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
@@ -108,8 +96,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * 底部控制栏组件
- * 包含返回按钮、麦克风按钮和缩小按钮
+ * 全屏文字/按住说话模式底部控制栏
  */
 @Composable
 @OptIn(ExperimentalComposeUiApi::class)
@@ -146,7 +133,6 @@ fun BottomControlBar(
     var isHoldToSpeakMode by remember { mutableStateOf(false) }
     var isCancelRegion by remember { mutableStateOf(false) }
     var isPressed by remember { mutableStateOf(false) }
-    // 简单的音量历史，用于在长按时绘制一个从右往左移动的波形条
     val volumeHistory = remember {
         mutableStateListOf<Float>().apply {
             repeat(24) { add(0f) }
@@ -164,10 +150,9 @@ fun BottomControlBar(
     val pillHeight = 48.dp
     val holdToSpeakTriggerMs = 450L
     val iconRegionWidth = 72.dp
-    // 取消区域：大致拖出胶囊高度（56dp）之外才算取消
     val cancelThresholdPx = with(density) { pillHeight.toPx() }
+    val colorScheme = MaterialTheme.colorScheme
 
-    // 在长按语音时，根据当前音量持续更新历史，用于绘制音量波形
     LaunchedEffect(volumeLevel, isPressed, isRecording) {
         if (isPressed && isRecording && volumeHistory.isNotEmpty()) {
             volumeHistory.removeAt(0)
@@ -190,33 +175,34 @@ fun BottomControlBar(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 24.dp, start = 32.dp, end = 32.dp),
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp, start = 20.dp, end = 20.dp),
             contentAlignment = Alignment.Center
         ) {
             val pillColor = when {
-                isCancelRegion && isHoldToSpeakMode -> MaterialTheme.colorScheme.error
-                isHoldToSpeakMode && isPressed -> MaterialTheme.colorScheme.surfaceContainerHighest
-                else -> MaterialTheme.colorScheme.surfaceContainerHigh
+                isCancelRegion && isHoldToSpeakMode -> colorScheme.error
+                isHoldToSpeakMode && isPressed -> colorScheme.surfaceContainerHighest
+                else -> colorScheme.surfaceContainerHigh
             }
 
             val canSend = !isPreparingMessage && (userMessage.isNotBlank() || attachScreenContent || attachNotifications || attachLocation || hasOcrSelection)
-            val glowPadding = 10.dp
+            val glowPadding = 8.dp
             val glowBaseColors = listOf(
-                Color(0xFF42A5F5),
-                Color(0xFF26C6DA),
-                Color(0xFF66BB6A)
+                colorScheme.primary,
+                colorScheme.secondary,
+                colorScheme.tertiary
             )
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(attachmentTabsScrollState)
-                        .padding(horizontal = 12.dp)
-                        .offset(y = 6.dp),
+                        .padding(horizontal = 8.dp)
+                        .offset(y = 4.dp),
                     horizontalArrangement = Arrangement.Start,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -281,7 +267,6 @@ fun BottomControlBar(
                         showIcon = true,
                         onClick = {
                             if (hasOcrSelection) {
-                                // 已有圈选内容，点击清除
                                 onHasOcrSelectionChange(false)
                             } else if (isScreenOcrMode) {
                                 floatContext.onModeChange(floatContext.previousMode)
@@ -306,8 +291,8 @@ fun BottomControlBar(
                                 elevation = 10.dp,
                                 shape = CircleShape,
                                 clip = false,
-                                ambientColor = Color.Black.copy(alpha = 0.06f),
-                                spotColor = Color.Black.copy(alpha = 0.10f)
+                                ambientColor = Color.Black.copy(alpha = 0.08f),
+                                spotColor = Color.Black.copy(alpha = 0.14f)
                             )
                             .clip(CircleShape)
                             .background(pillColor)
@@ -321,8 +306,7 @@ fun BottomControlBar(
                                 .focusRequester(focusRequester)
                                 .focusProperties {
                                     canFocus = userMessage.isNotBlank() || allowBlankFocus
-                                }
-                            ,
+                                },
                             textStyle = MaterialTheme.typography.bodyMedium,
                             singleLine = true,
                             readOnly = isHoldToSpeakMode,
@@ -330,24 +314,24 @@ fun BottomControlBar(
                                 if (!isHoldToSpeakMode) {
                                     Text(
                                         text = stringResource(R.string.floating_input_or_hold_voice),
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        color = colorScheme.onSurfaceVariant,
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             },
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                                focusedTextColor = colorScheme.onSurface,
+                                unfocusedTextColor = colorScheme.onSurface,
                                 focusedBorderColor = Color.Transparent,
                                 unfocusedBorderColor = Color.Transparent,
-                                cursorColor = MaterialTheme.colorScheme.primary
+                                cursorColor = colorScheme.primary
                             ),
                             leadingIcon = {
                                 IconButton(onClick = onToggleWaveMode) {
                                     Icon(
                                         imageVector = Icons.Default.Phone,
                                         contentDescription = stringResource(R.string.floating_voice_call),
-                                        tint = if (isWaveActive) MaterialTheme.colorScheme.primary else Color.Gray,
+                                        tint = if (isWaveActive) colorScheme.primary else colorScheme.onSurfaceVariant,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -367,11 +351,11 @@ fun BottomControlBar(
                                             imageVector = Icons.AutoMirrored.Filled.Send,
                                             contentDescription = stringResource(R.string.floating_send),
                                             tint = if (canSend) {
-                                                MaterialTheme.colorScheme.primary
+                                                colorScheme.primary
                                             } else {
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                                colorScheme.onSurfaceVariant.copy(alpha = 0.45f)
                                             },
-                                            modifier = Modifier.size(22.dp)
+                                            modifier = Modifier.size(20.dp)
                                         )
                                     }
                                 }
@@ -488,6 +472,7 @@ fun BottomControlBar(
                     }
 
                     if (isHoldToSpeakMode) {
+                        val barColor = colorScheme.primary
                         Box(
                             modifier = Modifier
                                 .matchParentSize()
@@ -502,21 +487,23 @@ fun BottomControlBar(
                                 ) {
                                     val barCount = volumeHistory.size
                                     if (barCount > 0) {
-                                        val horizontalMargin = size.width * 0.28f
+                                        val horizontalMargin = size.width * 0.24f
                                         val availableWidth = size.width - horizontalMargin * 2f
-                                        val barWidth = availableWidth / (barCount * 1.4f)
-                                        val gap = barWidth * 0.4f
-                                        val maxHeight = size.height * 0.3f
+                                        val barWidth = (availableWidth / (barCount * 1.45f)).coerceAtLeast(2.dp.toPx())
+                                        val gap = barWidth * 0.45f
+                                        val maxHeight = size.height * 0.48f
+                                        val minHeight = 3.dp.toPx()
                                         val centerY = size.height / 2f
 
                                         volumeHistory.forEachIndexed { index: Int, value: Float ->
                                             val xRight = size.width - horizontalMargin - (barWidth + gap) * (barCount - 1 - index).toFloat()
-                                            val barHeight = (value.coerceIn(0f, 1f)) * maxHeight
+                                            val barHeight = (minHeight + value.coerceIn(0f, 1f) * (maxHeight - minHeight))
                                             val top = centerY - barHeight / 2f
-                                            drawRect(
-                                                color = Color.Black,
+                                            drawRoundRect(
+                                                color = barColor,
                                                 topLeft = Offset(xRight - barWidth, top),
-                                                size = androidx.compose.ui.geometry.Size(barWidth, barHeight)
+                                                size = Size(barWidth, barHeight),
+                                                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
                                             )
                                         }
                                     }
@@ -524,8 +511,8 @@ fun BottomControlBar(
                             } else {
                                 Text(
                                     text = if (isCancelRegion) stringResource(R.string.floating_release_to_cancel) else stringResource(R.string.floating_release_to_finish),
-                                    color = if (isCancelRegion) Color.White else Color.Black,
-                                    style = MaterialTheme.typography.bodySmall
+                                    color = if (isCancelRegion) colorScheme.onError else colorScheme.onSurface,
+                                    style = MaterialTheme.typography.labelLarge
                                 )
                             }
                         }
@@ -589,9 +576,9 @@ private fun AnimatedGlowBorder(
                 bottom = size.height - paddingPx
             )
             val baseRadius = innerRect.height / 2f
-            val outerSpread = paddingPx * 1.2f
+            val outerSpread = paddingPx * 1.15f
             val layers = 8
-            val boostedColors = colors.map { boostColor(it, saturationBoost = 1.45f, valueBoost = 1.35f) }
+            val boostedColors = colors.map { boostColor(it, saturationBoost = 1.35f, valueBoost = 1.25f) }
 
             val roundRectPath = AndroidPath().apply {
                 addRoundRect(
@@ -622,13 +609,12 @@ private fun AnimatedGlowBorder(
                 val gradientEnd =
                     Offset(center.x - cos(angle) * size.width, center.y - sin(angle) * size.height)
 
-                // Base glowing ring layers
                 for (i in 0 until layers) {
                     val progress = i / (layers - 1f)
                     val spread = outerSpread * (1f - progress)
                     val radius = baseRadius + spread
-                    val alpha = 0.03f + 0.30f * (progress * progress)
-                    val whiteFactor = progress * progress * 0.55f
+                    val alpha = 0.03f + 0.26f * (progress * progress)
+                    val whiteFactor = progress * progress * 0.45f
 
                     val layerColors = boostedColors.map { color ->
                         lerp(color, Color.White, whiteFactor).copy(alpha = alpha)
@@ -653,13 +639,12 @@ private fun AnimatedGlowBorder(
                     )
                 }
 
-                // Single local bulge: expands outward then returns
                 if (anchors.isNotEmpty()) {
                     val t = anchors[activeAnchorIndex.coerceIn(0, anchors.lastIndex)]
-                    val pulse = kotlin.math.sin(PI.toFloat() * bulgePhase)
-                    val alpha = 0.12f + 0.30f * pulse
+                    val pulse = sin(PI.toFloat() * bulgePhase)
+                    val alpha = 0.10f + 0.26f * pulse
                     val baseBulge = 3.0.dp.toPx()
-                    val bulgeAmp = 7.0.dp.toPx()
+                    val bulgeAmp = 6.5.dp.toPx()
                     val baseOut = 2.0.dp.toPx()
                     val radius = baseBulge + bulgeAmp * pulse
 
@@ -675,7 +660,7 @@ private fun AnimatedGlowBorder(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                boostColor(colorAt(t), saturationBoost = 1.55f, valueBoost = 1.45f)
+                                boostColor(colorAt(t), saturationBoost = 1.45f, valueBoost = 1.35f)
                                     .copy(alpha = alpha),
                                 Color.Transparent
                             ),
@@ -686,332 +671,7 @@ private fun AnimatedGlowBorder(
                         center = centerPos
                     )
                 }
-
             }
         }
     ) {}
-}
-
-/**
- * 返回按钮
- */
-@Composable
-private fun BackButton(
-    floatContext: FloatContext,
-    modifier: Modifier = Modifier
-) {
-    IconButton(
-        onClick = {
-            floatContext.onModeChange(FloatingMode.WINDOW)
-        },
-        modifier = modifier.size(42.dp)
-    ) {
-        Icon(
-            imageVector = Icons.Default.KeyboardArrowDown,
-            contentDescription = stringResource(R.string.floating_back_to_window),
-            tint = Color.White,
-            modifier = Modifier.size(28.dp)
-        )
-    }
-}
-
-/**
- * 缩小成语音球按钮
- */
-@Composable
-private fun MinimizeToVoiceBallButton(
-    floatContext: FloatContext,
-    modifier: Modifier = Modifier
-) {
-    IconButton(
-        onClick = { floatContext.onModeChange(FloatingMode.VOICE_BALL) },
-        modifier = modifier.size(42.dp)
-    ) {
-        Icon(
-            imageVector = Icons.AutoMirrored.Filled.Chat,
-            contentDescription = stringResource(R.string.floating_shrink_to_ball),
-            tint = Color.White,
-            modifier = Modifier.size(24.dp)
-        )
-    }
-}
-
-/**
- * 麦克风按钮和拖动提示
- */
-@Composable
-private fun MicrophoneButtonWithHints(
-    isRecording: Boolean,
-    isProcessingSpeech: Boolean,
-    showDragHints: Boolean,
-    onStartVoiceCapture: () -> Unit,
-    onStopVoiceCapture: (Boolean) -> Unit,
-    onEnterWaveMode: () -> Unit,
-    onEnterEditMode: (String) -> Unit,
-    onShowDragHintsChange: (Boolean) -> Unit,
-    userMessage: String,
-    modifier: Modifier = Modifier
-) {
-    var dragOffset by remember { mutableFloatStateOf(0f) }
-    val isDraggingToCancel = remember { mutableStateOf(false) }
-    val isDraggingToEdit = remember { mutableStateOf(false) }
-
-    Box(modifier = modifier) {
-        // 左侧编辑提示
-        DragHint(
-            visible = showDragHints,
-            icon = Icons.Outlined.Edit,
-            iconColor = MaterialTheme.colorScheme.primary,
-            description = stringResource(R.string.floating_edit),
-            isLeft = true,
-            modifier = Modifier
-                .align(Alignment.CenterStart)
-                .offset(x = (-80).dp)
-        )
-
-        // 右侧取消提示
-        DragHint(
-            visible = showDragHints,
-            icon = Icons.Outlined.Delete,
-            iconColor = MaterialTheme.colorScheme.error,
-            description = stringResource(R.string.floating_cancel),
-            isLeft = false,
-            modifier = Modifier
-                .align(Alignment.CenterEnd)
-                .offset(x = 80.dp)
-        )
-
-        // 麦克风按钮
-        MicrophoneButton(
-            isRecording = isRecording,
-            isProcessingSpeech = isProcessingSpeech,
-            isDraggingToCancel = isDraggingToCancel,
-            isDraggingToEdit = isDraggingToEdit,
-            onStartVoiceCapture = onStartVoiceCapture,
-            onStopVoiceCapture = onStopVoiceCapture,
-            onEnterWaveMode = onEnterWaveMode,
-            onEnterEditMode = onEnterEditMode,
-            onShowDragHintsChange = onShowDragHintsChange,
-            onDragOffsetChange = { dragOffset = it },
-            onDraggingToCancelChange = { isDraggingToCancel.value = it },
-            onDraggingToEditChange = { isDraggingToEdit.value = it },
-            userMessage = userMessage,
-            modifier = Modifier.align(Alignment.Center)
-        )
-    }
-}
-
-/**
- * 拖动提示组件
- */
-@Composable
-private fun DragHint(
-    visible: Boolean,
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    iconColor: Color,
-    description: String,
-    isLeft: Boolean,
-    modifier: Modifier = Modifier
-) {
-    AnimatedVisibility(
-        visible = visible,
-        enter = fadeIn() + slideInHorizontally(initialOffsetX = { if (isLeft) -it else it }),
-        exit = fadeOut() + slideOutHorizontally(targetOffsetX = { if (isLeft) -it else it }),
-        modifier = modifier
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (isLeft) {
-                // 编辑图标在左
-                Icon(
-                    imageVector = icon,
-                    contentDescription = description,
-                    tint = iconColor,
-                    modifier = Modifier.size(24.dp)
-                )
-                DashedLine()
-            } else {
-                // 取消图标在右
-                DashedLine()
-                Icon(
-                    imageVector = icon,
-                    contentDescription = description,
-                    tint = iconColor,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-        }
-    }
-}
-
-/**
- * 虚线组件
- */
-@Composable
-private fun DashedLine() {
-    Canvas(
-        modifier = Modifier
-            .width(40.dp)
-            .height(2.dp)
-    ) {
-        val pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 4f), 0f)
-        drawLine(
-            color = Color.White.copy(alpha = 0.7f),
-            start = Offset(0f, size.height / 2),
-            end = Offset(size.width, size.height / 2),
-            strokeWidth = 2.dp.toPx(),
-            pathEffect = pathEffect
-        )
-    }
-}
-
-/**
- * 麦克风按钮
- */
-@Composable
-private fun MicrophoneButton(
-    isRecording: Boolean,
-    isProcessingSpeech: Boolean,
-    isDraggingToCancel: MutableState<Boolean>,
-    isDraggingToEdit: MutableState<Boolean>,
-    onStartVoiceCapture: () -> Unit,
-    onStopVoiceCapture: (Boolean) -> Unit,
-    onEnterWaveMode: () -> Unit,
-    onEnterEditMode: (String) -> Unit,
-    onShowDragHintsChange: (Boolean) -> Unit,
-    onDragOffsetChange: (Float) -> Unit,
-    onDraggingToCancelChange: (Boolean) -> Unit,
-    onDraggingToEditChange: (Boolean) -> Unit,
-    userMessage: String,
-    modifier: Modifier = Modifier
-) {
-    Box(
-        modifier = modifier
-            .size(80.dp)
-            .shadow(elevation = 8.dp, shape = CircleShape)
-            .clip(CircleShape)
-            .background(
-                brush = Brush.radialGradient(
-                    colors = if (isRecording || isProcessingSpeech) {
-                        listOf(
-                            MaterialTheme.colorScheme.secondary,
-                            MaterialTheme.colorScheme.secondaryContainer
-                        )
-                    } else {
-                        listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
-                            MaterialTheme.colorScheme.primary
-                        )
-                    }
-                )
-            )
-            .clickable(enabled = false, onClick = {})
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = {
-                        onEnterWaveMode()
-                    },
-                    onLongPress = {
-                        onDragOffsetChange(0f)
-                        onDraggingToCancelChange(false)
-                        onDraggingToEditChange(false)
-                        onShowDragHintsChange(true)
-                        onStartVoiceCapture()
-                    }
-                )
-            }
-            .pointerInput(isRecording) {
-                // 仅在录音时追踪拖动和释放
-                if (!isRecording) return@pointerInput
-                
-                awaitPointerEventScope {
-                    var previousPosition: Offset? = null
-                    var currentOffset = 0f
-                    
-                    while (true) {
-                        val event = awaitPointerEvent(PointerEventPass.Main)
-                        val change = event.changes.firstOrNull()
-                        
-                        if (change == null) break
-                        
-                        // 检查是否手指抬起
-                        if (!change.pressed) {
-                            // 释放时的 处理
-                            onShowDragHintsChange(false)
-                            when {
-                                isDraggingToCancel.value -> {
-                                    onStopVoiceCapture(true)
-                                }
-                                isDraggingToEdit.value -> {
-                                    onEnterEditMode(userMessage)
-                                }
-                                else -> {
-                                    onStopVoiceCapture(false)
-                                }
-                            }
-                            break
-                        }
-                        
-                        val position = change.position
-                        
-                        if (previousPosition == null) {
-                            previousPosition = position
-                        } else {
-                            // 计算拖动偏移
-                            val horizontalDrag = position.x - previousPosition.x
-                            currentOffset += horizontalDrag
-                            onDragOffsetChange(currentOffset)
-
-                            val dragThreshold = 60f
-                            when {
-                                currentOffset > dragThreshold -> {
-                                    onDraggingToCancelChange(true)
-                                    onDraggingToEditChange(false)
-                                }
-                                currentOffset < -dragThreshold -> {
-                                    onDraggingToEditChange(true)
-                                    onDraggingToCancelChange(false)
-                                }
-                                else -> {
-                                    onDraggingToCancelChange(false)
-                                    onDraggingToEditChange(false)
-                                }
-                            }
-                            
-                            previousPosition = position
-                        }
-                    }
-                }
-            },
-        contentAlignment = Alignment.Center
-    ) {
-        // 图标显示
-        when {
-            isRecording && isDraggingToCancel.value -> {
-                Icon(
-                    imageVector = Icons.Outlined.Delete,
-                    contentDescription = stringResource(R.string.floating_cancel_recording),
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-            isRecording && isDraggingToEdit.value -> {
-                Icon(
-                    imageVector = Icons.Outlined.Edit,
-                    contentDescription = stringResource(R.string.floating_edit_recording),
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-            else -> {
-                Icon(
-                    imageVector = Icons.Default.Mic,
-                    contentDescription = stringResource(R.string.floating_hold_to_speak),
-                    tint = Color.White,
-                    modifier = Modifier.size(40.dp)
-                )
-            }
-        }
-    }
 }

@@ -1,28 +1,44 @@
 package com.kiyori.ui.common
 
-import androidx.compose.animation.core.*
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.StartOffset
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.unit.dp
+import kotlin.math.PI
 import kotlin.math.sin
 import kotlinx.coroutines.flow.Flow
 
 /**
- * 波浪可视化组件
- * 用于显示静态波浪或根据音量动态变化的波浪
+ * 现代化多层次声波可视化组件
+ * 支持实时麦克风音量响应、AI 朗读律动、暂停态以及静默待机态。
  */
 @Composable
 fun WaveVisualizer(
@@ -31,196 +47,231 @@ fun WaveVisualizer(
     volumeFlow: Flow<Float>? = null,
     waveColor: Color = Color.White,
     activeWaveColor: Color = Color(0xFF00B0FF),
+    accentColor: Color = activeWaveColor.copy(alpha = 0.72f),
+    isPaused: Boolean = false,
+    isSpeaking: Boolean = false,
     onToggleActive: () -> Unit = {}
 ) {
-    // 波浪状态
     var currentVolume by remember { mutableFloatStateOf(0f) }
-    // isExpanded is no longer used, remove it.
-    
-    // 从音量流收集数据，这是离散的
+
     LaunchedEffect(volumeFlow) {
-        volumeFlow?.collect { volume ->
-            // 音量值通常在0-1之间，可以根据需要调整
-            currentVolume = volume
+        if (volumeFlow == null) {
+            currentVolume = 0f
+        } else {
+            volumeFlow.collect { volume ->
+                currentVolume = volume.coerceIn(0f, 1f)
+            }
         }
     }
-    
-    // 创建一个平滑的、经过补间动画处理的音量值，以解决数据离散导致的卡顿问题
+
     val animatedVolume by animateFloatAsState(
-        targetValue = currentVolume,
-        animationSpec = tween(durationMillis = 100, easing = LinearEasing), // 快速响应的补间动画
+        targetValue = if (isPaused) 0f else currentVolume,
+        animationSpec = spring(dampingRatio = 0.72f, stiffness = 360f),
         label = "animated_volume"
     )
-    
-    // 静态波浪动画
+
     val infiniteTransition = rememberInfiniteTransition(label = "wave_animation")
-    val animatedProgress = infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
+    val pulseAnimation by infiniteTransition.animateFloat(
+        initialValue = 0.94f,
+        targetValue = 1.06f,
         animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "wave_progress"
-    )
-    
-    // 脉冲动画 - 用于非活跃模式中的脉冲效果
-    val pulseAnimation = infiniteTransition.animateFloat(
-        initialValue = 0.9f,
-        targetValue = 1.1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1500, easing = FastOutSlowInEasing),
+            animation = tween(1800, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "pulse_animation"
     )
-    
-    // 呼吸光效动画 - 用于控制非活跃模式的光晕效果
-    val glowAnimation = infiniteTransition.animateFloat(
-        initialValue = 0.2f,
-        targetValue = 0.6f, 
+
+    val speakingWave by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
         animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = FastOutSlowInEasing),
+            animation = tween(1100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "speaking_wave"
+    )
+
+    val glowAnimation by infiniteTransition.animateFloat(
+        initialValue = 0.25f,
+        targetValue = 0.65f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "glow_animation"
     )
-    
-    // For the active state rotation
-    val rotation = infiniteTransition.animateFloat(
+
+    val rotation by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
-        animationSpec = infiniteRepeatable(tween(2000, easing = LinearEasing), RepeatMode.Restart),
+        animationSpec = infiniteRepeatable(tween(4200, easing = LinearEasing), RepeatMode.Restart),
         label = "rotation"
     )
-    
-    // 波浪扩散动画 - 减少波浪数量使其更稀疏
-    val waves = listOf(0.2f, 0.6f, 1.0f)
-    val animatedScales = waves.map { initialScale ->
-        val animSpec = infiniteRepeatable<Float>(
-            animation = tween(2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-            initialStartOffset = StartOffset((initialScale * 1000).toInt())
-        )
+
+    val counterRotation by infiniteTransition.animateFloat(
+        initialValue = 360f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(tween(5600, easing = LinearEasing), RepeatMode.Restart),
+        label = "counter_rotation"
+    )
+
+    val waves = listOf(0.0f, 0.33f, 0.66f)
+    val animatedScales = waves.map { offset ->
         infiniteTransition.animateFloat(
-            initialValue = 0.1f,
+            initialValue = 0.28f,
             targetValue = 1f,
-            animationSpec = animSpec,
-            label = "wave_scale_$initialScale"
+            animationSpec = infiniteRepeatable(
+                animation = tween(2400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset((offset * 2400).toInt())
+            ),
+            label = "wave_scale_$offset"
         )
     }
-    
+
     Box(
         modifier = modifier
-            .size(if (isActive) 200.dp else 120.dp)
+            .size(if (isActive) 220.dp else 120.dp)
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
-                indication = null, // Disable the ripple effect to prevent visual artifacts
+                indication = null,
                 onClick = { onToggleActive() }
             )
     ) {
         if (isActive) {
-            // New Active State: Rotating Arcs
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val centerX = size.width / 2
-                val centerY = size.height / 2
-                val maxRadius = size.width.coerceAtMost(size.height) / 2
-
-                // 使用平滑处理后的 animatedVolume 来驱动动画，而不是直接使用离散的 currentVolume
-                val radius = maxRadius * (0.4f + animatedVolume * 0.6f)
-
-                // Center circle
-                drawCircle(
-                    color = activeWaveColor,
-                    radius = radius * 0.4f, // A bit smaller central circle
-                    center = Offset(centerX, centerY),
-                    alpha = 0.8f
-                )
-
-                // Two rotating arcs, their thickness also pulses with volume.
-                // Increase the impact of volume for a more noticeable effect.
-                // 使用平滑处理后的 animatedVolume 来驱动动画
-                val strokeWidth = (2f + animatedVolume * 12f).dp.toPx()
-                drawArc(
-                    color = activeWaveColor,
-                    startAngle = rotation.value,
-                    sweepAngle = 120f,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidth),
-                    size = Size(radius * 2, radius * 2),
-                    topLeft = Offset(centerX - radius, centerY - radius)
-                )
-                drawArc(
-                    color = activeWaveColor,
-                    startAngle = rotation.value + 180f,
-                    sweepAngle = 120f,
-                    useCenter = false,
-                    style = Stroke(width = strokeWidth),
-                    size = Size(radius * 2, radius * 2),
-                    topLeft = Offset(centerX - radius, centerY - radius)
-                )
+            val speakingEnergy = if (isSpeaking && !isPaused) {
+                0.28f + 0.22f * ((sin(speakingWave * 2f * PI).toFloat() + 1f) * 0.5f)
+            } else {
+                0f
             }
-        } else {
-            // 非活跃状态 - 全新的更现代的设计
-            
-            // 背景光晕 (最底层)
-            Canvas(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                val center = Offset(size.width / 2, size.height / 2)
-                val outerRadius = size.minDimension * 0.5f * pulseAnimation.value
-                
-                // 外部光晕效果
+            val energy = maxOf(animatedVolume, speakingEnergy).coerceIn(0f, 1f)
+
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val maxRadius = size.minDimension / 2f
+                val baseRadius = maxRadius * (0.48f + energy * 0.24f) * pulseAnimation
+
+                // 底层柔和光晕
+                val auraRadius = (maxRadius * (0.76f + energy * 0.24f)).coerceAtMost(maxRadius)
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            activeWaveColor.copy(alpha = glowAnimation.value * 0.3f),
+                            activeWaveColor.copy(alpha = if (isPaused) 0.14f else 0.30f + energy * 0.22f),
+                            accentColor.copy(alpha = if (isPaused) 0.06f else 0.14f + energy * 0.12f),
+                            Color.Transparent
+                        ),
+                        center = center,
+                        radius = auraRadius
+                    ),
+                    radius = auraRadius,
+                    center = center
+                )
+
+                // 能量扩散涟漪（说话或朗读时呈现律动感）
+                if (!isPaused && energy > 0.06f) {
+                    animatedScales.forEach { ripple ->
+                        val t = ripple.value
+                        val rippleRadius = maxRadius * (0.42f + t * 0.54f)
+                        val rippleAlpha = ((1f - t) * (0.18f + energy * 0.36f)).coerceIn(0f, 0.55f)
+                        drawCircle(
+                            color = activeWaveColor.copy(alpha = rippleAlpha),
+                            radius = rippleRadius,
+                            center = center,
+                            style = Stroke(width = (1.5f + (1f - t) * 2.5f).dp.toPx())
+                        )
+                    }
+                }
+
+                // 主旋转梯度圆环
+                val primaryStroke = (2.5f + energy * 6.5f).dp.toPx()
+                rotate(rotation, center) {
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                activeWaveColor.copy(alpha = if (isPaused) 0.30f else 0.78f),
+                                accentColor.copy(alpha = if (isPaused) 0.22f else 0.90f),
+                                Color.Transparent
+                            ),
+                            center = center
+                        ),
+                        startAngle = 0f,
+                        sweepAngle = 210f,
+                        useCenter = false,
+                        style = Stroke(width = primaryStroke, cap = StrokeCap.Round),
+                        size = Size(baseRadius * 2f, baseRadius * 2f),
+                        topLeft = Offset(center.x - baseRadius, center.y - baseRadius)
+                    )
+                }
+
+                // 反向副圆环
+                val secondaryRadius = baseRadius * (0.86f + energy * 0.08f)
+                val secondaryStroke = (1.8f + energy * 3.8f).dp.toPx()
+                rotate(counterRotation, center) {
+                    drawArc(
+                        brush = Brush.sweepGradient(
+                            colors = listOf(
+                                Color.Transparent,
+                                waveColor.copy(alpha = if (isPaused) 0.18f else 0.52f),
+                                activeWaveColor.copy(alpha = if (isPaused) 0.20f else 0.68f),
+                                Color.Transparent
+                            ),
+                            center = center
+                        ),
+                        startAngle = 120f,
+                        sweepAngle = 150f,
+                        useCenter = false,
+                        style = Stroke(width = secondaryStroke, cap = StrokeCap.Round),
+                        size = Size(secondaryRadius * 2f, secondaryRadius * 2f),
+                        topLeft = Offset(center.x - secondaryRadius, center.y - secondaryRadius)
+                    )
+                }
+            }
+        } else {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val outerRadius = size.minDimension * 0.5f * pulseAnimation
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            activeWaveColor.copy(alpha = glowAnimation * 0.32f),
                             activeWaveColor.copy(alpha = 0f)
                         ),
                         center = center,
-                        radius = outerRadius * 1.2f
+                        radius = outerRadius * 1.15f
                     ),
                     center = center,
                     radius = outerRadius
                 )
             }
 
-            // 静态扩散波浪 - 现在使用渐变色 (中间层)
             animatedScales.forEach { animatedScale ->
                 Canvas(
                     modifier = Modifier
                         .fillMaxSize()
-                        .alpha((1f - animatedScale.value) * 0.4f)
+                        .alpha((1f - animatedScale.value) * 0.42f)
                 ) {
-                    val center = Offset(size.width / 2, size.height / 2)
-                    val radius = size.minDimension / 2 * animatedScale.value
-                    
+                    val center = Offset(size.width / 2f, size.height / 2f)
+                    val radius = size.minDimension / 2f * animatedScale.value
                     drawCircle(
-                        color = activeWaveColor.copy(alpha = 0.7f), // 使用主题颜色而不是灰色
+                        color = activeWaveColor.copy(alpha = 0.72f),
                         center = center,
                         radius = radius,
-                        style = Stroke(width = (1.5f + animatedScale.value * 1.5f).dp.toPx()) // 动态调整线宽
+                        style = Stroke(width = (1.5f + animatedScale.value * 1.5f).dp.toPx())
                     )
                 }
             }
-            
-            // 中心圆 - 现在是线框样式 (最顶层)
-            Canvas(
-                modifier = Modifier.fillMaxSize()
-            ) {
-                val center = Offset(size.width / 2, size.height / 2)
-                val innerRadius = size.minDimension * 0.18f * pulseAnimation.value
-                
-                // 主圆体 - 线框样式
+
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(size.width / 2f, size.height / 2f)
+                val innerRadius = size.minDimension * 0.19f * pulseAnimation
                 drawCircle(
                     color = activeWaveColor.copy(alpha = 0.9f),
                     style = Stroke(width = 2.dp.toPx()),
                     center = center,
                     radius = innerRadius
                 )
-                
-                // The highlight is removed as it doesn't fit the wireframe style.
             }
         }
     }
-} 
+}

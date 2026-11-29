@@ -144,6 +144,10 @@ class FloatingChatService : Service(), FloatingWindowCallback {
         return value
     }
 
+    fun requestAutoEnterVoiceChat() {
+        autoEnterVoiceChat.value = true
+    }
+
     fun isWakeLaunched(): Boolean = wakeLaunched.value
 
     private fun scheduleAutoExit(timeoutMs: Long?) {

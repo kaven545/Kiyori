@@ -33,6 +33,7 @@ internal enum class TranscriptionPhase { IDLE, PREPARING, RECORDING, DECODING, T
 internal data class TranscriptionState(
     val phase: TranscriptionPhase = TranscriptionPhase.IDLE,
     val text: String = "",
+    val interimText: String = "",
     val error: String? = null,
     val elapsedMillis: Long = 0,
     val volume: Float = 0f,
@@ -75,7 +76,7 @@ internal class SpeechToTextViewModel internal constructor(
         if (mutableState.value.busy) return
         stopped = AtomicBoolean(false)
         mutableState.update { it.copy(phase = if (uri == null) TranscriptionPhase.PREPARING else TranscriptionPhase.DECODING,
-            activeProfile = profile, error = null, elapsedMillis = 0, volume = 0f, progress = null) }
+            activeProfile = profile, interimText = "", error = null, elapsedMillis = 0, volume = 0f, progress = null) }
         val stopSignal = stopped
         // 立即进入 try/finally；紧接 start 的导航取消也必须完成清理并恢复 IDLE。
         task = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -90,13 +91,23 @@ internal class SpeechToTextViewModel internal constructor(
                     val engine = operations.createService(getApplication(), profile)
                     service = engine
                     if (uri == null && engine.supportsStreamingPcm) {
-                        return@withContext engine.transcribePcmStream(flow {
+                        val pcmFlow = flow {
                             operations.recordStream(File(root, "audio.pcm"), stopSignal, { emit(it) }) { level, elapsed ->
                                 mutableState.update { it.copy(volume = level, elapsedMillis = elapsed,
                                     phase = if (it.phase == TranscriptionPhase.PREPARING) TranscriptionPhase.RECORDING else it.phase) }
                             }
                             mutableState.update { it.copy(phase = TranscriptionPhase.TRANSCRIBING, volume = 0f) }
-                        }.buffer(8), language)
+                        }.buffer(8)
+                        return@withContext if (engine.supportsStreamingPcmPartial) {
+                            engine.transcribePcmStream(pcmFlow, language) { partial ->
+                                // 仅用于实时预览区展示，严禁写入最终正文 state.text。
+                                mutableState.update { current ->
+                                    if (current.busy) current.copy(interimText = partial) else current
+                                }
+                            }
+                        } else {
+                            engine.transcribePcmStream(pcmFlow, language)
+                        }
                     }
                     val pcm = if (uri == null) {
                         File(root, "audio.pcm").also { output ->
@@ -133,7 +144,7 @@ internal class SpeechToTextViewModel internal constructor(
                     // 保持主线程清理尾声不可取消；否则 IO 返回时的取消检查会跳过 IDLE 发布。
                     withContext(NonCancellable) {
                         try { withContext(io) { directory?.deleteRecursively() } }
-                        finally { mutableState.update { it.copy(phase = TranscriptionPhase.IDLE, volume = 0f, progress = null, activeProfile = null) } }
+                        finally { mutableState.update { it.copy(phase = TranscriptionPhase.IDLE, interimText = "", volume = 0f, progress = null, activeProfile = null) } }
                     }
                 }
             }

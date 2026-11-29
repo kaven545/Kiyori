@@ -199,15 +199,19 @@ class FloatingWindowDelegate(
         mode: FloatingMode,
         colorScheme: ColorScheme? = null,
         typography: Typography? = null,
-        moveTaskToBackOnReady: Boolean = false
+        moveTaskToBackOnReady: Boolean = false,
+        autoEnterVoiceChat: Boolean = false
     ) {
         if (_isFloatingMode.value && floatingService != null) {
-            // 如果服务已在运行，直接切换模式
+            // 如果服务已在运行，先写入语音自动进入标记，再直接切换模式
+            if (autoEnterVoiceChat && mode == FloatingMode.FULLSCREEN) {
+                floatingService?.requestAutoEnterVoiceChat()
+            }
             floatingService?.switchToMode(mode)
             if (moveTaskToBackOnReady) {
                 _moveTaskToBackEvents.tryEmit(Unit)
             }
-            AppLogger.d(TAG, "悬浮窗已在运行，直接切换到模式: $mode")
+            AppLogger.d(TAG, "悬浮窗已在运行，直接切换到模式: $mode (autoEnterVoiceChat=$autoEnterVoiceChat)")
             return
         }
 
@@ -218,6 +222,9 @@ class FloatingWindowDelegate(
         val intent = Intent(context, FloatingChatService::class.java)
         // 添加初始模式参数
         intent.putExtra("INITIAL_MODE", mode.name)
+        if (autoEnterVoiceChat && mode == FloatingMode.FULLSCREEN) {
+            intent.putExtra(FloatingChatService.EXTRA_AUTO_ENTER_VOICE_CHAT, true)
+        }
 
         colorScheme?.let {
             intent.putExtra("COLOR_SCHEME", it.toSerializable())

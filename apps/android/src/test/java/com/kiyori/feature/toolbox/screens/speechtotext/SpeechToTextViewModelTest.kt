@@ -183,4 +183,40 @@ class SpeechToTextViewModelTest {
         assertEquals(1, releases)
         assertTrue(root.listFiles()!!.isEmpty())
     }
+
+    @Test fun liveInterimPreviewUpdatesInterimFieldWithoutPollutingTranscript() = runTest(dispatcher) {
+        val finish = CompletableDeferred<Unit>()
+        val delegate: SpeechService = mock()
+        val engine = object : SpeechService by delegate {
+            override val supportsStreamingPcm = true
+            override val supportsStreamingPcmPartial = true
+            override suspend fun transcribePcmStream(
+                audio: kotlinx.coroutines.flow.Flow<ByteArray>,
+                languageCode: String,
+                onPartial: (String) -> Unit,
+            ): String {
+                audio.collect { onPartial("中间预览") }
+                return "最终确认"
+            }
+            override fun shutdown() { releases++ }
+        }
+        val model = SpeechToTextViewModel(application, SpeechTranscriptionOperations(
+            recordStream = { _, _, audio, level ->
+                level(0.4f, 200)
+                audio(ByteArray(3200))
+                finish.await()
+            }, createService = { _, _ -> engine },
+        ), dispatcher).also { store.put("live-preview", it) }
+        model.editText("已有")
+        model.start(profile, "zh")
+        runCurrent()
+        assertEquals("中间预览", model.state.value.interimText)
+        assertEquals("已有", model.state.value.text)
+        model.finishRecording()
+        finish.complete(Unit)
+        runCurrent()
+        assertEquals("", model.state.value.interimText)
+        assertEquals("已有\n\n最终确认", model.state.value.text)
+        assertFalse(model.state.value.busy)
+    }
 }

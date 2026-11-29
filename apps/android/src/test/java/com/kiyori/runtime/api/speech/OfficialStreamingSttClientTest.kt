@@ -97,6 +97,27 @@ class OfficialStreamingSttClientTest {
         }
     }
 
+    @Test fun volcengineTreatsBlankLanguageAsAutoWithoutForcingChinese() = runBlocking {
+        var sawLanguageField = false
+        var packets = 0
+        fixture(object : WebSocketListener() {
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                val raw = bytes.toByteArray(); packets++
+                if (packets == 1) {
+                    val json = JSONObject(String(raw.copyOfRange(8, raw.size)))
+                    sawLanguageField = json.getJSONObject("audio").has("language")
+                    webSocket.send(response("{}", 1).toByteString())
+                } else {
+                    webSocket.send(response("""{"result":{"text":"auto ok"}}""").toByteString())
+                }
+            }
+        }) { _, client, file ->
+            val type = SpeechServiceType.VOLCENGINE_STT
+            assertEquals("auto ok", OfficialStreamingSttClient(client).transcribe(type, config(type), file, "") {})
+            assertFalse(sawLanguageField)
+        }
+    }
+
     @Test fun xfyunSendsFirstAndEndFramesAndReturnsCompleteText() = runBlocking {
         var first = false
         fixture(object : WebSocketListener() {

@@ -21,7 +21,8 @@ internal object SpeechHttpTranscription {
         language: String?,
         deepgram: Boolean,
     ): String {
-        val lang = language?.trim()?.takeIf(String::isNotBlank)?.substringBefore('-')?.lowercase()
+        // 空字符串或 "auto" 表示交由服务端自动检测语言，不能将字面量 "auto" 发送给 OpenAI/Deepgram。
+        val lang = language?.trim()?.takeIf(String::isNotBlank)?.substringBefore('-')?.lowercase()?.takeIf { it != "auto" }
         val request = if (deepgram) {
             val url = endpoint.toHttpUrl().newBuilder().addQueryParameter("model", model)
                 .addQueryParameter("smart_format", "true").addQueryParameter("punctuate", "true")

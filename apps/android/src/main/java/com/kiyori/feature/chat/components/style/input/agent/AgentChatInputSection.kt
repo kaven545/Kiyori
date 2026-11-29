@@ -4,6 +4,14 @@ import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -461,7 +469,7 @@ fun AgentChatInputSection(
             contract = ActivityResultContracts.RequestPermission(),
         ) { isGranted ->
             if (isGranted) {
-                actualViewModel.launchFloatingModeIn(FloatingMode.FULLSCREEN, colorScheme, typography)
+                actualViewModel.launchFullscreenVoiceModeAfterMicPermissionGranted(colorScheme, typography)
             } else {
                 actualViewModel.showToast(localizedResources.getString(R.string.microphone_permission_denied_toast))
             }
@@ -1027,7 +1035,15 @@ fun AgentChatInputSection(
 
                         Spacer(modifier = Modifier.width(6.dp))
 
-                        val actionButtonBackground =
+                        val isVoiceAction = !showCancelAction && !showQueueAction && !canSendMessage
+                        val actionKey =
+                            when {
+                                showCancelAction -> 0
+                                showQueueAction -> 1
+                                canSendMessage -> 2
+                                else -> 3
+                            }
+                        val targetActionBackground =
                             when {
                                 showCancelAction -> MaterialTheme.colorScheme.error
                                 showQueueAction -> MaterialTheme.colorScheme.tertiary
@@ -1037,12 +1053,15 @@ fun AgentChatInputSection(
                                     } else {
                                         MaterialTheme.colorScheme.primary
                                     }
-                                else -> MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
+                                else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                             }
+                        val actionButtonBackground by animateColorAsState(
+                            targetValue = targetActionBackground,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "agentTransparentActionBg",
+                        )
 
-                        val isVoiceAction = !showCancelAction && !showQueueAction && !canSendMessage
-
-                        val actionButtonIconTint =
+                        val targetActionIconTint =
                             when {
                                 showCancelAction -> MaterialTheme.colorScheme.onError
                                 showQueueAction -> MaterialTheme.colorScheme.onTertiary
@@ -1052,8 +1071,13 @@ fun AgentChatInputSection(
                                     } else {
                                         MaterialTheme.colorScheme.onPrimary
                                     }
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.9f)
+                                else -> MaterialTheme.colorScheme.primary
                             }
+                        val actionButtonIconTint by animateColorAsState(
+                            targetValue = targetActionIconTint,
+                            animationSpec = tween(durationMillis = 180),
+                            label = "agentTransparentActionTint",
+                        )
 
                         Box(
                             modifier = Modifier.size(40.dp),
@@ -1073,15 +1097,8 @@ fun AgentChatInputSection(
                                 modifier =
                                     Modifier
                                         .size(40.dp)
-                                        .then(
-                                            if (isVoiceAction) {
-                                                Modifier
-                                            } else {
-                                                Modifier
-                                                    .clip(CircleShape)
-                                                    .background(actionButtonBackground)
-                                            }
-                                        )
+                                        .clip(CircleShape)
+                                        .background(actionButtonBackground)
                                         .clickable(
                                             enabled = sendButtonEnabled,
                                             onClick = {
@@ -1112,24 +1129,33 @@ fun AgentChatInputSection(
                                         ),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    imageVector =
-                                        when {
-                                            showCancelAction -> Icons.Outlined.Close
-                                            showQueueAction -> Icons.Outlined.Add
-                                            canSendMessage -> Icons.AutoMirrored.Outlined.Send
-                                            else -> Icons.Outlined.Mic
-                                        },
-                                    contentDescription =
-                                        when {
-                                            showCancelAction -> localizedResources.getString(R.string.cancel)
-                                            showQueueAction -> localizedResources.getString(R.string.chat_queue_add_message)
-                                            canSendMessage -> localizedResources.getString(R.string.send)
-                                            else -> localizedResources.getString(R.string.voice_input)
-                                        },
-                                    tint = actionButtonIconTint,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                AnimatedContent(
+                                    targetState = actionKey,
+                                    transitionSpec = {
+                                        (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
+                                            (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
+                                    },
+                                    label = "agentTransparentActionIcon",
+                                ) { key ->
+                                    Icon(
+                                        imageVector =
+                                            when (key) {
+                                                0 -> Icons.Outlined.Close
+                                                1 -> Icons.Outlined.Add
+                                                2 -> Icons.AutoMirrored.Outlined.Send
+                                                else -> Icons.Outlined.Mic
+                                            },
+                                        contentDescription =
+                                            when (key) {
+                                                0 -> localizedResources.getString(R.string.cancel)
+                                                1 -> localizedResources.getString(R.string.chat_queue_add_message)
+                                                2 -> localizedResources.getString(R.string.send)
+                                                else -> localizedResources.getString(R.string.voice_input)
+                                            },
+                                        tint = actionButtonIconTint,
+                                        modifier = Modifier.size(if (key == 3) 20.dp else 18.dp),
+                                    )
+                                }
                             }
                         }
                     }
@@ -1323,7 +1349,14 @@ fun AgentChatInputSection(
 
                             Spacer(modifier = Modifier.width(6.dp))
 
-                            val actionButtonBackground =
+                            val actionKey =
+                                when {
+                                    showCancelAction -> 0
+                                    showQueueAction -> 1
+                                    canSendMessage -> 2
+                                    else -> 3
+                                }
+                            val targetActionBackground =
                                 when {
                                     showCancelAction -> MaterialTheme.colorScheme.error
                                     showQueueAction -> MaterialTheme.colorScheme.tertiary
@@ -1333,12 +1366,15 @@ fun AgentChatInputSection(
                                         } else {
                                             MaterialTheme.colorScheme.primary
                                         }
-                                    else -> MaterialTheme.colorScheme.primary
+                                    else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 }
+                            val actionButtonBackground by animateColorAsState(
+                                targetValue = targetActionBackground,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentSolidActionBg",
+                            )
 
-                            val isVoiceAction = !showCancelAction && !showQueueAction && !canSendMessage
-
-                            val actionButtonIconTint =
+                            val targetActionIconTint =
                                 when {
                                     showCancelAction -> MaterialTheme.colorScheme.onError
                                     showQueueAction -> MaterialTheme.colorScheme.onTertiary
@@ -1348,8 +1384,13 @@ fun AgentChatInputSection(
                                         } else {
                                             MaterialTheme.colorScheme.onPrimary
                                         }
-                                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    else -> MaterialTheme.colorScheme.primary
                                 }
+                            val actionButtonIconTint by animateColorAsState(
+                                targetValue = targetActionIconTint,
+                                animationSpec = tween(durationMillis = 180),
+                                label = "agentSolidActionTint",
+                            )
 
                             Box(
                                 modifier = Modifier.size(40.dp),
@@ -1369,15 +1410,8 @@ fun AgentChatInputSection(
                                     modifier =
                                         Modifier
                                             .size(40.dp)
-                                            .then(
-                                                if (isVoiceAction) {
-                                                    Modifier
-                                                } else {
-                                                    Modifier
-                                                        .clip(CircleShape)
-                                                        .background(actionButtonBackground)
-                                                }
-                                            )
+                                            .clip(CircleShape)
+                                            .background(actionButtonBackground)
                                             .clickable(
                                                 enabled = sendButtonEnabled,
                                                 onClick = {
@@ -1408,24 +1442,33 @@ fun AgentChatInputSection(
                                             ),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    Icon(
-                                        imageVector =
-                                            when {
-                                                showCancelAction -> Icons.Outlined.Close
-                                                showQueueAction -> Icons.Outlined.Add
-                                                canSendMessage -> Icons.AutoMirrored.Outlined.Send
-                                                else -> Icons.Outlined.Mic
-                                            },
-                                        contentDescription =
-                                            when {
-                                                showCancelAction -> localizedResources.getString(R.string.cancel)
-                                                showQueueAction -> localizedResources.getString(R.string.chat_queue_add_message)
-                                                canSendMessage -> localizedResources.getString(R.string.send)
-                                                else -> localizedResources.getString(R.string.voice_input)
-                                            },
-                                        tint = actionButtonIconTint,
-                                        modifier = Modifier.size(18.dp),
-                                    )
+                                    AnimatedContent(
+                                        targetState = actionKey,
+                                        transitionSpec = {
+                                            (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
+                                                (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
+                                        },
+                                        label = "agentSolidActionIcon",
+                                    ) { key ->
+                                        Icon(
+                                            imageVector =
+                                                when (key) {
+                                                    0 -> Icons.Outlined.Close
+                                                    1 -> Icons.Outlined.Add
+                                                    2 -> Icons.AutoMirrored.Outlined.Send
+                                                    else -> Icons.Outlined.Mic
+                                                },
+                                            contentDescription =
+                                                when (key) {
+                                                    0 -> localizedResources.getString(R.string.cancel)
+                                                    1 -> localizedResources.getString(R.string.chat_queue_add_message)
+                                                    2 -> localizedResources.getString(R.string.send)
+                                                    else -> localizedResources.getString(R.string.voice_input)
+                                                },
+                                            tint = actionButtonIconTint,
+                                            modifier = Modifier.size(if (key == 3) 20.dp else 18.dp),
+                                        )
+                                    }
                                 }
                             }
                         }

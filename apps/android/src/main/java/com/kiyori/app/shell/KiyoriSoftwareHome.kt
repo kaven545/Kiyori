@@ -475,6 +475,7 @@ private fun KiyoriHomeSearchFrame(
                         icon = Icons.Outlined.Mic,
                         contentDescription = stringResource(R.string.voice_input),
                         onClick = { onAiQuickAction(AiHomeQuickAction.START_VOICE_SESSION) },
+                        emphasized = true,
                     )
                     KiyoriHomeToolButton(
                         icon = Icons.Outlined.PhotoCamera,
@@ -603,11 +604,26 @@ private fun KiyoriHomeToolButton(
     onClick: () -> Unit,
     iconSizeDp: Int = KIYORI_HOME_TOOL_ICON_SIZE_DP,
     tintAlpha: Float = 1f,
+    emphasized: Boolean = false,
 ) {
+    val containerColor =
+        if (emphasized) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+        } else {
+            Color.Transparent
+        }
+    val iconTint =
+        if (emphasized) {
+            MaterialTheme.colorScheme.primary
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = tintAlpha)
+        }
     Box(
         modifier =
             Modifier
                 .size(40.dp)
+                .clip(CircleShape)
+                .background(containerColor)
                 .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -615,7 +631,7 @@ private fun KiyoriHomeToolButton(
             imageVector = icon,
             contentDescription = contentDescription,
             modifier = Modifier.size(iconSizeDp.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = tintAlpha),
+            tint = iconTint,
         )
     }
 }

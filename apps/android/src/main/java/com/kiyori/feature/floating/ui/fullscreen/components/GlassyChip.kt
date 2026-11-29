@@ -35,24 +35,22 @@ fun GlassyChip(
     iconContentDescription: String? = null,
     onClick: () -> Unit
 ) {
-    // Brighter, high-contrast cyan for better visibility
-    val accentColor = Color(0xFF00E5FF) 
-    
+    val colors = MaterialTheme.colorScheme
     val backgroundColor by animateColorAsState(
-        targetValue = if (selected) Color.Black.copy(alpha = 0.6f) else Color.Black.copy(alpha = 0.25f),
-        animationSpec = tween(300), 
+        targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.36f),
+        animationSpec = tween(220),
         label = "chipBg"
     )
     
     val borderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = 0.8f) else Color.White.copy(alpha = 0.15f),
-        animationSpec = tween(300),
+        targetValue = if (selected) colors.primary.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
+        animationSpec = tween(220),
         label = "chipBorder"
     )
     
     val contentColor by animateColorAsState(
-        targetValue = if (selected) accentColor else Color.White.copy(alpha = 0.8f),
-        animationSpec = tween(300),
+        targetValue = if (selected) colors.onPrimaryContainer else Color.White.copy(alpha = 0.92f),
+        animationSpec = tween(220),
         label = "chipContent"
     )
 

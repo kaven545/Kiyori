@@ -75,7 +75,7 @@ internal class DoubaoAsrClient(
         })
     }
 
-    suspend fun transcribeStream(audio: Flow<ByteArray>): String {
+    suspend fun transcribeStream(audio: Flow<ByteArray>, onPartial: (String) -> Unit = {}): String {
         val cookie = cookieProvider()
         val html = withTimeout(stageTimeoutMillis) {
             SpeechHttpTranscription.readText(client, Request.Builder().url(homepage)
@@ -138,14 +138,25 @@ internal class DoubaoAsrClient(
                 val payload = if (raw is JSONObject) raw else JSONObject(raw.toString())
                 val results = payload.optJSONArray("results")
                 check(!payload.has("results") || results != null) { "豆包识别结果格式无效" }
-                if (results != null) repeat(results.length()) { index ->
-                    val result = results.getJSONObject(index)
-                    if (result.opt("is_interim") == false) {
-                        val text = result.get("text")
-                        check(text is String) { "豆包最终文字格式无效" }
-                        check(finals.length + text.length <= 250_000) { "转写文字超过大小上限" }
-                        finals.append(text)
+                if (results != null) {
+                    var interimPreview: String? = null
+                    repeat(results.length()) { index ->
+                        val result = results.getJSONObject(index)
+                        val isInterim = result.opt("is_interim")
+                        if (isInterim == false) {
+                            val text = result.get("text")
+                            check(text is String) { "豆包最终文字格式无效" }
+                            check(finals.length + text.length <= 250_000) { "转写文字超过大小上限" }
+                            finals.append(text)
+                            interimPreview = finals.toString()
+                        } else if (isInterim == true) {
+                            val partial = result.opt("text") as? String
+                            if (!partial.isNullOrBlank()) {
+                                interimPreview = if (finals.isEmpty()) partial else finals.toString() + partial
+                            }
+                        }
                     }
+                    interimPreview?.takeIf(String::isNotBlank)?.let(onPartial)
                 }
             }
             return event

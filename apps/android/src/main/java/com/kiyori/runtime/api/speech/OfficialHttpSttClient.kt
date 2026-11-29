@@ -36,7 +36,7 @@ internal class OfficialHttpSttClient(private val client: OkHttpClient, private v
     }
 
     private fun chatRequest(type: SpeechServiceType, config: SttHttpConfig, wav: File, language: String): Request {
-        val lang = language.substringBefore('-').lowercase()
+        val lang = language.trim().ifBlank { "auto" }.substringBefore('-').lowercase()
         require(lang in setOf("auto", "zh", "en")) { "当前预设仅提供自动、中英文语言选项" }
         val audio = JSONObject().put("data", "data:audio/wav;base64," + Base64.getEncoder().encodeToString(wav.readBytes()))
         val message = JSONObject().put("role", "user").put("content", JSONArray().put(

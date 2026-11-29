@@ -124,8 +124,8 @@ class OpenAISttProvider(
         } catch (e: Exception) {
             AppLogger.e(TAG, "OpenAI STT initialize failed", e)
             _isInitialized.value = false
-            _recognitionState.value = SpeechService.RecognitionState.ERROR
             _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "Unknown error")
+            _recognitionState.value = SpeechService.RecognitionState.ERROR
             false
         }
     }
@@ -163,6 +163,10 @@ class OpenAISttProvider(
                     AUDIO_FORMAT,
                     minBufferSize * 2,
                 )
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    runCatching { record.release() }
+                    throw IOException("AudioRecord init failed")
+                }
 
                 val file = File(context.cacheDir, "openai_stt_${UUID.randomUUID()}.wav")
                 val stream = FileOutputStream(file)
@@ -306,8 +310,8 @@ class OpenAISttProvider(
                         } catch (e: Exception) {
                             AppLogger.e(TAG, "Recording loop failed", e)
                             withContext(Dispatchers.Main) {
-                                _recognitionState.value = SpeechService.RecognitionState.ERROR
                                 _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "Recording failed")
+                                _recognitionState.value = SpeechService.RecognitionState.ERROR
                             }
                         }
                     }
@@ -316,8 +320,15 @@ class OpenAISttProvider(
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "OpenAI STT startRecognition failed", e)
-            _recognitionState.value = SpeechService.RecognitionState.ERROR
+            // 启动阶段中途异常时释放已分配的录音句柄与临时文件，避免麦克风泄漏。
+            runCatching { audioRecord?.release() }
+            audioRecord = null
+            runCatching { outputStream?.close() }
+            outputStream = null
+            runCatching { outputFile?.delete() }
+            outputFile = null
             _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "startRecognition failed")
+            _recognitionState.value = SpeechService.RecognitionState.ERROR
             false
         }
     }
@@ -330,16 +341,16 @@ class OpenAISttProvider(
         return try {
             val file = withContext(Dispatchers.IO) { stopRecordingInternal(deleteFile = false) }
                 ?: run {
-                    _recognitionState.value = SpeechService.RecognitionState.ERROR
                     _recognitionError.value = SpeechService.RecognitionError(-1, "No audio recorded")
+                    _recognitionState.value = SpeechService.RecognitionState.ERROR
                     return false
                 }
 
             if (file.length() > MAX_FILE_BYTES) {
                 val fileSizeMB = MAX_FILE_BYTES / 1024 / 1024
                 file.delete()
-                _recognitionState.value = SpeechService.RecognitionState.ERROR
                 _recognitionError.value = SpeechService.RecognitionError(-1, context.getString(R.string.openai_stt_error_file_too_large, fileSizeMB))
+                _recognitionState.value = SpeechService.RecognitionState.ERROR
                 return false
             }
 
@@ -355,8 +366,8 @@ class OpenAISttProvider(
             true
         } catch (e: Exception) {
             AppLogger.e(TAG, "OpenAI STT stopRecognition failed", e)
-            _recognitionState.value = SpeechService.RecognitionState.ERROR
             _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "stopRecognition failed")
+            _recognitionState.value = SpeechService.RecognitionState.ERROR
             false
         }
     }
@@ -391,7 +402,7 @@ class OpenAISttProvider(
 
     override suspend fun getSupportedLanguages(): List<String> =
         withContext(Dispatchers.IO) {
-            return@withContext listOf("zh", "en")
+            return@withContext listOf("auto", "zh", "en", "ja", "ko")
         }
 
     override suspend fun recognize(audioData: FloatArray) {

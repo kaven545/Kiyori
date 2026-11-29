@@ -3,36 +3,68 @@ package com.kiyori.feature.floating.ui.fullscreen.screen
 import android.graphics.Bitmap
 import android.graphics.Color as AndroidColor
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
+import androidx.compose.material.icons.automirrored.filled.Send
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AddComment
+import androidx.compose.material.icons.filled.CallEnd
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.Mic
+import androidx.compose.material.icons.filled.MicOff
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -44,15 +76,20 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ai.assistance.operit.R
@@ -67,12 +104,14 @@ import com.kiyori.data.repository.AvatarRepository
 import com.kiyori.data.repository.AvatarSettings
 import com.kiyori.data.repository.getEmotionAnimationMapping
 import com.kiyori.data.repository.getMoodAnimationMapping
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.feature.floating.ui.fullscreen.components.BottomControlBar
 import com.kiyori.feature.floating.ui.fullscreen.components.EditPanel
 import com.kiyori.feature.floating.ui.fullscreen.components.MessageDisplay
 import com.kiyori.feature.floating.ui.fullscreen.components.WaveVisualizerSection
+import com.kiyori.feature.floating.ui.fullscreen.viewmodel.VoiceSessionPhase
 import com.kiyori.feature.floating.ui.fullscreen.viewmodel.rememberFloatingFullscreenModeViewModel
 import com.kiyori.runtime.avatar.common.control.AvatarSettingKeys
 import com.kiyori.runtime.avatar.common.state.AvatarEmotion
@@ -84,10 +123,9 @@ import java.util.Random
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.launch
 
 /**
- * 全屏模式主屏幕
+ * 全屏语音对话主屏幕
  */
 @Composable
 fun FloatingFullscreenMode(floatContext: FloatContext) {
@@ -97,7 +135,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
     val autoEnterVoiceChat = remember(service) { service?.consumeAutoEnterVoiceChat() == true }
     var autoEnteringVoice by remember(autoEnterVoiceChat) { mutableStateOf(autoEnterVoiceChat) }
     val viewModel = rememberFloatingFullscreenModeViewModel(context, floatContext, coroutineScope, initialWaveActive = autoEnterVoiceChat)
-    
+
     // 偏好设置
     val preferencesManager = UserPreferencesManager.getInstance(context)
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
@@ -179,14 +217,14 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             currentAvatarModel != null &&
             voiceAvatarController != null
 
-    val speechServicesPrefs = SpeechServicesPreferences(context)
+    val speechServicesPrefs = remember { SpeechServicesPreferences(context) }
     val ttsCleanerRegexs by speechServicesPrefs.ttsCleanerRegexsFlow.collectAsState(initial = emptyList())
-    
+
     val wakePrefs = remember { WakeWordPreferences(context.applicationContext) }
     val autoNewChatGroup by wakePrefs.autoNewChatGroupFlow.collectAsState(initial = WakeWordPreferences.DEFAULT_AUTO_NEW_CHAT_GROUP)
-    
+
     val volumeLevel by viewModel.volumeLevelFlow.collectAsState()
-    
+
     var pendingSpeechPreview by remember { mutableStateOf<String?>(null) }
     var lastUserMessageTimestampBeforeSpeech by remember { mutableStateOf<Long?>(null) }
 
@@ -221,14 +259,14 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             pendingSpeechPreview = null
         }
     }
-    
+
     // 监听语音识别结果
     LaunchedEffect(Unit) {
         viewModel.recognitionResultFlow.collectLatest { result ->
             viewModel.handleRecognitionResult(result.text, result.isFinal)
         }
     }
-    
+
     // 初始化
     LaunchedEffect(Unit) {
         viewModel.initialize(
@@ -312,14 +350,14 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             controller.setEmotion(request.emotion)
         }
     }
-    
+
     // 清理资源
     DisposableEffect(Unit) {
         onDispose {
             viewModel.cleanup()
         }
     }
-    
+
     // 监听是否需要自动勾选"圈选识别" (来自圈选识别返回)
     LaunchedEffect(floatContext.currentMode, floatContext.pendingScreenSelection) {
         if (floatContext.currentMode == FloatingMode.FULLSCREEN && floatContext.pendingScreenSelection) {
@@ -328,88 +366,84 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
         }
     }
 
-    // UI 布局
+    // ===== 现代化暗色毛玻璃背景 =====
     val effectiveWaveActive = viewModel.isWaveActive || autoEnteringVoice
-    val fullscreenBgAlpha by animateFloatAsState(
-        targetValue = if (autoEnteringVoice) 0f else 0.22f,
-        animationSpec = tween(durationMillis = 260),
-        label = "fullscreen_bg_alpha"
-    )
+    val voicePhase = viewModel.voicePhase
+    val colorScheme = MaterialTheme.colorScheme
     val systemBlurActive = floatContext.windowState?.fullscreenSystemBlurActive?.value ?: false
-    val fallbackBlurEnabled = !systemBlurActive
-    val fallbackOverlayAlpha by animateFloatAsState(
-        targetValue = if (fallbackBlurEnabled && !autoEnteringVoice) 0.30f else 0f,
-        animationSpec = tween(durationMillis = 260),
-        label = "fullscreen_fallback_alpha"
+
+    val backdropScrimAlpha by animateFloatAsState(
+        targetValue = when {
+            autoEnteringVoice -> 0.56f
+            systemBlurActive -> 0.64f
+            else -> 0.84f
+        },
+        animationSpec = tween(durationMillis = 280),
+        label = "fullscreen_scrim_alpha"
     )
-    val fallbackBlurRadius by animateFloatAsState(
-        targetValue = if (fallbackBlurEnabled && !autoEnteringVoice) 22f else 0f,
-        animationSpec = tween(durationMillis = 260),
-        label = "fullscreen_fallback_blur"
+
+    val ambientTint by animateColorAsState(
+        targetValue = when (voicePhase) {
+            VoiceSessionPhase.LISTENING -> colorScheme.primary
+            VoiceSessionPhase.SPEAKING -> colorScheme.secondary
+            VoiceSessionPhase.THINKING, VoiceSessionPhase.RECOGNIZING, VoiceSessionPhase.PREPARING -> colorScheme.tertiary
+            VoiceSessionPhase.ERROR -> colorScheme.error
+            VoiceSessionPhase.PAUSED, VoiceSessionPhase.IDLE -> colorScheme.surfaceVariant
+        },
+        animationSpec = tween(durationMillis = 420),
+        label = "voice_ambient_tint"
     )
-    val fallbackNoiseAlpha by animateFloatAsState(
-        targetValue = if (fallbackBlurEnabled && !autoEnteringVoice) 0.06f else 0f,
-        animationSpec = tween(durationMillis = 260),
-        label = "fullscreen_fallback_noise"
-    )
-    val fullscreenScrimColor = MaterialTheme.colorScheme.scrim.copy(alpha = fullscreenBgAlpha)
+
     val noiseBitmap = rememberNoiseBitmap()
     val topInsetPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    val isBottomBarVisible = viewModel.showBottomControls && !viewModel.isEditMode && !effectiveWaveActive
+    val liveCaptionText = if (viewModel.isRecording) viewModel.userMessage else pendingSpeechPreview.orEmpty()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(fullscreenScrimColor)
+            .background(Color(0xFF0A0D14).copy(alpha = backdropScrimAlpha))
     ) {
-        if (fallbackBlurEnabled) {
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = fallbackOverlayAlpha }
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.40f to Color.Transparent,
-                                0.68f to MaterialTheme.colorScheme.surface.copy(alpha = 0.22f),
-                                1.0f to MaterialTheme.colorScheme.surface.copy(alpha = 0.40f)
-                            )
+        // 顶部柔和氛围径向光晕
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0.0f to ambientTint.copy(alpha = if (effectiveWaveActive) 0.24f else 0.14f),
+                            0.42f to Color.Transparent,
+                            0.85f to Color(0xFF05070C).copy(alpha = 0.42f),
+                            1.0f to Color(0xFF05070C).copy(alpha = 0.72f)
                         )
                     )
-                    .blur(fallbackBlurRadius.dp)
-            )
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .graphicsLayer { alpha = fallbackOverlayAlpha }
-                    .background(
-                        brush = Brush.verticalGradient(
-                            colorStops = arrayOf(
-                                0.0f to Color.Transparent,
-                                0.35f to Color.Transparent,
-                                0.70f to Color.White.copy(alpha = 0.08f),
-                                1.0f to Color.White.copy(alpha = 0.16f)
-                            )
-                        )
-                    )
-            )
+                )
+        )
+
+        if (!systemBlurActive) {
             Image(
                 bitmap = noiseBitmap,
                 contentDescription = null,
                 modifier = Modifier
                     .matchParentSize()
-                    .graphicsLayer { alpha = fallbackNoiseAlpha },
+                    .graphicsLayer { alpha = 0.045f },
                 contentScale = ContentScale.Crop
             )
         }
+
+        // 顶部毛玻璃导航栏：左新建对话 / 中实时状态与引擎胶囊 / 右窗口切换与关闭
         Row(
             modifier = Modifier
-                .align(Alignment.TopStart)
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
                 .zIndex(10f)
-                .padding(start = 16.dp, top = topInsetPadding + 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                .padding(start = 16.dp, end = 16.dp, top = topInsetPadding + 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
-    ) {
-            IconButton(
+        ) {
+            GlassHeaderIconButton(
+                icon = Icons.Default.AddComment,
+                contentDescription = stringResource(R.string.new_chat),
                 onClick = {
                     val group = autoNewChatGroup.trim().ifBlank {
                         WakeWordPreferences.DEFAULT_AUTO_NEW_CHAT_GROUP
@@ -418,171 +452,252 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                         group = group,
                         inheritGroupFromCurrent = false
                     )
+                    viewModel.onNewChatStarted()
                 }
+            )
+
+            VoiceStatusHeaderPill(
+                phase = voicePhase,
+                profileName = viewModel.activeSttProfileName,
+                accentColor = ambientTint,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .padding(horizontal = 8.dp)
+            )
+
+            // 右侧胶囊分组按钮
+            Surface(
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = 0.34f),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f))
             ) {
-                Icon(
-                    imageVector = Icons.Default.AddComment,
-                    contentDescription = stringResource(R.string.new_chat),
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 2.dp)
+                ) {
+                    IconButton(
+                        onClick = { floatContext.onModeChange(FloatingMode.WINDOW) },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.floating_back_to_window),
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = { floatContext.onModeChange(FloatingMode.VOICE_BALL) },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Chat,
+                            contentDescription = stringResource(R.string.floating_shrink_to_ball),
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    IconButton(
+                        onClick = {
+                            viewModel.cleanup()
+                            floatContext.onClose()
+                        },
+                        modifier = Modifier.size(38.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.floating_close_floating_window),
+                            tint = Color.White.copy(alpha = 0.92f),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                }
             }
         }
 
-        // 顶部控制区域：返回窗口 / 语音模式 / 缩成语音球 / 关闭
-        Row(
-            modifier = Modifier
-                .align(Alignment.TopEnd)
-                .zIndex(10f)
-                .padding(end = 16.dp, top = topInsetPadding + 12.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 返回窗口模式
-            IconButton(onClick = {
-                floatContext.onModeChange(FloatingMode.WINDOW)
-            }) {
-                Icon(
-                    imageVector = Icons.Default.KeyboardArrowDown,
-                    contentDescription = stringResource(R.string.floating_back_to_window),
-                    tint = Color.White,
-                    modifier = Modifier.size(24.dp)
-                )
-            }
-
-            // 缩小成语音球
-            IconButton(onClick = { floatContext.onModeChange(FloatingMode.VOICE_BALL) }) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.Chat,
-                    contentDescription = stringResource(R.string.floating_shrink_to_ball),
-                    tint = Color.White,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-
-            // 关闭悬浮窗
-            IconButton(
-                onClick = {
-                    viewModel.cleanup()
-                    floatContext.onClose()
-                }
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.floating_close_floating_window),
-                    tint = Color.White,
-                    modifier = Modifier.size(28.dp)
-                )
-            }
-        }
-        
-        // 主内容区域
-        val isBottomBarVisible = viewModel.showBottomControls && !viewModel.isEditMode && !effectiveWaveActive
-        Box(
+        // 主内容区（语音通话模式 vs 文本/按住说话模式）
+        AnimatedContent(
+            targetState = effectiveWaveActive,
+            transitionSpec = {
+                fadeIn(animationSpec = tween(260)) togetherWith fadeOut(animationSpec = tween(200))
+            },
+            label = "FullscreenModeContent",
             modifier = Modifier
                 .fillMaxSize()
-                .padding(bottom = if (isBottomBarVisible) 120.dp else 32.dp)
-        ) {
-            // 波浪可视化和头像：仅在语音模式下显示
-            if (effectiveWaveActive) {
-                val waveOffsetY = (-64).dp
-                val activeWaveSize = if (isVoiceAvatarEnabled) 420.dp else 300.dp
-                val activeAvatarSize = if (isVoiceAvatarEnabled) 320.dp else 120.dp
-                val centerTapTargetSize = if (isVoiceAvatarEnabled) 220.dp else 140.dp
-                WaveVisualizerSection(
-                    isWaveActive = viewModel.isWaveActive,
-                    isRecording = viewModel.isRecording,
-                    showAiLoadingEffect = viewModel.isVoiceCapturePausedForAi && !viewModel.isRecording,
-                    volumeLevelFlow = if (viewModel.isWaveActive && viewModel.isRecording)
-                        viewModel.volumeLevelFlow else null,
-                    aiAvatarUri = aiAvatarUri,
-                    avatarContent =
-                        if (isVoiceAvatarEnabled) {
-                            {
-                                AvatarView(
-                                    modifier = Modifier.fillMaxSize(),
-                                    model = currentAvatarModel!!,
-                                    controller = voiceAvatarController,
-                                    rendererFactory = avatarRendererFactory
-                                )
-                            }
-                        } else {
-                            null
-                        },
-                    clipAvatarContent = false,
-                    avatarShape = CircleShape,
-                    activeWaveSize = activeWaveSize,
-                    activeAvatarSize = activeAvatarSize,
-                    onToggleActive = {
-                        if (viewModel.isWaveActive) {
-                            viewModel.exitWaveMode()
-                        } else {
-                            viewModel.enterWaveMode(enableAutoTimeout = false)
-                        }
-                    },
+                .padding(top = topInsetPadding + 62.dp)
+        ) { targetIsWaveActive ->
+            if (targetIsWaveActive) {
+                Column(
                     modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = waveOffsetY)
-                        .zIndex(1f)
-                )
+                        .fillMaxSize()
+                        .navigationBarsPadding(),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    // 错误提示卡片（出现识别失败、麦克风异常或配置问题时明确展示并给出操作出口）
+                    VoiceErrorBanner(
+                        errorMessage = viewModel.voiceErrorMessage,
+                        onRetry = { viewModel.retryVoiceCapture() },
+                        onSwitchToKeyboard = { viewModel.exitWaveMode() },
+                        onDismiss = { viewModel.dismissVoiceError() },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
 
-                // 语音态：头像区域提供一个最高层的点击出口，确保“点头像退出语音态”不被其它层拦截
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.Center)
-                        .offset(y = waveOffsetY)
-                        .size(centerTapTargetSize)
-                        .zIndex(4f)
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null
-                        ) {
-                            viewModel.onCenterAvatarClick()
-                        }
-                )
-            }
-            
-            // 消息显示区域 - 根据模式切换位置
-            AnimatedContent(
-                targetState = effectiveWaveActive,
-                transitionSpec = {
-                    fadeIn(animationSpec = tween(300, 150)) togetherWith
-                    fadeOut(animationSpec = tween(300))
-                },
-                label = "MessageTransition",
-                modifier = Modifier
-                    .fillMaxSize()
-                    .zIndex(3f)
-            ) { targetIsWaveActive ->
-                Box(modifier = Modifier.fillMaxSize()) {
-                    val modifier = if (targetIsWaveActive) {
-                        // 波浪模式：文本在底部
-                        Modifier
-                            .align(Alignment.BottomCenter)
+                    // 上半部分：动态声波球与虚拟形象
+                    Box(
+                        modifier = Modifier
                             .fillMaxWidth()
-                            .fillMaxHeight(0.52f)
-                            .padding(horizontal = 16.dp)
-                            .padding(bottom = 16.dp)
-                    } else {
-                        // 正常模式：文本在波浪下方
-                        Modifier
-                            .align(Alignment.Center)
-                            .offset(y = 72.dp)
-                            .fillMaxWidth()
-                            .padding(top = 40.dp, bottom = 60.dp) // Timon: 依照顶部和底部组件距离估算
-                            .padding(horizontal = 16.dp)
+                            .weight(if (isVoiceAvatarEnabled) 0.50f else 0.42f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        val activeWaveSize = if (isVoiceAvatarEnabled) 320.dp else 236.dp
+                        val activeAvatarSize = if (isVoiceAvatarEnabled) 250.dp else 112.dp
+                        val centerTapTargetSize = if (isVoiceAvatarEnabled) 200.dp else 136.dp
+
+                        WaveVisualizerSection(
+                            isWaveActive = viewModel.isWaveActive,
+                            isRecording = viewModel.isRecording,
+                            showAiLoadingEffect = viewModel.isVoiceCapturePausedForAi && !viewModel.isRecording,
+                            volumeLevelFlow = if (viewModel.isWaveActive && viewModel.isRecording) {
+                                viewModel.volumeLevelFlow
+                            } else {
+                                null
+                            },
+                            aiAvatarUri = aiAvatarUri,
+                            avatarContent = if (isVoiceAvatarEnabled) {
+                                {
+                                    AvatarView(
+                                        modifier = Modifier.fillMaxSize(),
+                                        model = currentAvatarModel!!,
+                                        controller = voiceAvatarController,
+                                        rendererFactory = avatarRendererFactory
+                                    )
+                                }
+                            } else {
+                                null
+                            },
+                            clipAvatarContent = false,
+                            avatarShape = CircleShape,
+                            activeWaveSize = activeWaveSize,
+                            activeAvatarSize = activeAvatarSize,
+                            voicePhase = voicePhase,
+                            onToggleActive = { viewModel.onCenterAvatarClick() },
+                            modifier = Modifier.align(Alignment.Center)
+                        )
+
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .size(centerTapTargetSize)
+                                .zIndex(4f)
+                                .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null
+                                ) {
+                                    viewModel.onCenterAvatarClick()
+                                }
+                        )
+
+                        Text(
+                            text = stringResource(R.string.voice_call_tap_orb_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.56f),
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = 4.dp)
+                        )
                     }
+
+                    // 中下部：对话消息流
+                    MessageDisplay(
+                        messages = floatContext.messages,
+                        speechPreviewText = "",
+                        showSpeechOverlay = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(if (isVoiceAvatarEnabled) 0.50f else 0.58f)
+                            .padding(horizontal = 12.dp)
+                    )
+
+                    // 独立非遮挡实时识别字幕条
+                    AnimatedVisibility(
+                        visible = liveCaptionText.isNotBlank(),
+                        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                        exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+                    ) {
+                        LiveSpeechCaptionCard(
+                            text = liveCaptionText,
+                            canFinishNow = viewModel.isRecording,
+                            onFinishNow = { viewModel.finishCurrentUtterance() },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
+
+                    // 语音通话底部控制坞
+                    VoiceCallBottomDock(
+                        phase = voicePhase,
+                        isTtsMuted = viewModel.isStreamingTtsMuted,
+                        isMicPaused = viewModel.isMicPaused,
+                        onToggleTtsMute = { viewModel.toggleStreamingTtsMuted() },
+                        onPrimaryMicAction = {
+                            when (voicePhase) {
+                                VoiceSessionPhase.ERROR -> viewModel.retryVoiceCapture()
+                                VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> viewModel.interruptAiAndListen()
+                                else -> viewModel.toggleMicPause()
+                            }
+                        },
+                        onSwitchToKeyboard = { viewModel.exitWaveMode() },
+                        onEndCall = {
+                            viewModel.cleanup()
+                            floatContext.onClose()
+                        },
+                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp)
+                    )
+                }
+            } else {
+                // 文本 / 按住说话模式
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(bottom = if (isBottomBarVisible) 128.dp else 16.dp)
+                ) {
+                    VoiceErrorBanner(
+                        errorMessage = viewModel.voiceErrorMessage,
+                        onRetry = { viewModel.enterWaveMode(enableAutoTimeout = false) },
+                        onSwitchToKeyboard = null,
+                        onDismiss = { viewModel.dismissVoiceError() },
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                    )
 
                     MessageDisplay(
                         messages = floatContext.messages,
-                        speechPreviewText = if (viewModel.isRecording) viewModel.userMessage else (pendingSpeechPreview ?: ""),
-                        showSpeechOverlay = viewModel.isRecording || pendingSpeechPreview != null,
-                        modifier = modifier
+                        speechPreviewText = "",
+                        showSpeechOverlay = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f)
+                            .padding(horizontal = 12.dp)
                     )
+
+                    AnimatedVisibility(
+                        visible = liveCaptionText.isNotBlank(),
+                        enter = fadeIn(tween(160)) + slideInVertically { it / 2 },
+                        exit = fadeOut(tween(140)) + slideOutVertically { it / 2 }
+                    ) {
+                        LiveSpeechCaptionCard(
+                            text = liveCaptionText,
+                            canFinishNow = false,
+                            onFinishNow = {},
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp)
+                        )
+                    }
                 }
             }
         }
-        
+
         // 编辑面板
         EditPanel(
             visible = viewModel.isEditMode,
@@ -592,15 +707,15 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             onSend = { viewModel.sendEditedMessage() },
             modifier = Modifier.align(Alignment.BottomCenter)
         )
-        
-        // 底部控制栏
+
+        // 底部控制栏（文本 / 按住说话模式）
         BottomControlBar(
             visible = isBottomBarVisible,
             isRecording = viewModel.isRecording,
             isProcessingSpeech = viewModel.isProcessingSpeech,
             showDragHints = viewModel.showDragHints,
             floatContext = floatContext,
-            onStartVoiceCapture = { viewModel.startVoiceCapture() },
+            onStartVoiceCapture = { viewModel.startVoiceCapture(autoEndOnSilence = false) },
             onStopVoiceCapture = { isCancel -> viewModel.stopVoiceCapture(isCancel) },
             isWaveActive = viewModel.isWaveActive,
             onToggleWaveMode = {
@@ -629,6 +744,382 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             volumeLevel = volumeLevel,
             modifier = Modifier.align(Alignment.BottomCenter)
         )
+    }
+}
+
+@Composable
+private fun GlassHeaderIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.34f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        modifier = modifier.size(42.dp)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun VoiceStatusHeaderPill(
+    phase: VoiceSessionPhase,
+    profileName: String,
+    accentColor: Color,
+    modifier: Modifier = Modifier
+) {
+    val label = when (phase) {
+        VoiceSessionPhase.IDLE -> stringResource(R.string.voice_call_phase_idle)
+        VoiceSessionPhase.PREPARING -> stringResource(R.string.voice_call_phase_preparing)
+        VoiceSessionPhase.LISTENING -> stringResource(R.string.voice_call_phase_listening)
+        VoiceSessionPhase.RECOGNIZING -> stringResource(R.string.voice_call_phase_recognizing)
+        VoiceSessionPhase.THINKING -> stringResource(R.string.voice_call_phase_thinking)
+        VoiceSessionPhase.SPEAKING -> stringResource(R.string.voice_call_phase_speaking)
+        VoiceSessionPhase.PAUSED -> stringResource(R.string.voice_call_phase_paused)
+        VoiceSessionPhase.ERROR -> stringResource(R.string.voice_call_phase_error)
+    }
+
+    val isLivePulse = phase == VoiceSessionPhase.LISTENING ||
+        phase == VoiceSessionPhase.SPEAKING ||
+        phase == VoiceSessionPhase.THINKING ||
+        phase == VoiceSessionPhase.PREPARING ||
+        phase == VoiceSessionPhase.RECOGNIZING
+
+    val transition = rememberInfiniteTransition(label = "voice_status_dot")
+    val dotAlpha by transition.animateFloat(
+        initialValue = 0.45f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "status_dot_alpha"
+    )
+
+    Surface(
+        shape = CircleShape,
+        color = Color.Black.copy(alpha = 0.40f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.16f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .alpha(if (isLivePulse) dotAlpha else 0.85f)
+                    .clip(CircleShape)
+                    .background(accentColor)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Medium,
+                color = Color.White.copy(alpha = 0.94f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.widthIn(max = 132.dp)
+            )
+            if (profileName.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .width(1.dp)
+                        .height(10.dp)
+                        .background(Color.White.copy(alpha = 0.22f))
+                )
+                Text(
+                    text = profileName,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Color.White.copy(alpha = 0.68f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 88.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceErrorBanner(
+    errorMessage: String?,
+    onRetry: () -> Unit,
+    onSwitchToKeyboard: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = !errorMessage.isNullOrBlank(),
+        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+        exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+        modifier = modifier
+    ) {
+        val colors = MaterialTheme.colorScheme
+        Surface(
+            shape = KiyoriUiShapes.card,
+            color = colors.errorContainer.copy(alpha = 0.94f),
+            border = BorderStroke(1.dp, colors.error.copy(alpha = 0.35f)),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.ErrorOutline,
+                        contentDescription = null,
+                        tint = colors.onErrorContainer,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = errorMessage.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onErrorContainer,
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(28.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.speech_stt_error_dismiss),
+                            tint = colors.onErrorContainer,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                ) {
+                    if (onSwitchToKeyboard != null) {
+                        TextButton(onClick = onSwitchToKeyboard) {
+                            Text(
+                                text = stringResource(R.string.voice_call_action_keyboard),
+                                color = colors.onErrorContainer
+                            )
+                        }
+                    }
+                    FilledTonalButton(onClick = onRetry, shape = KiyoriUiShapes.control) {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.voice_call_action_retry))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveSpeechCaptionCard(
+    text: String,
+    canFinishNow: Boolean,
+    onFinishNow: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = Color.Black.copy(alpha = 0.46f),
+        border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.voice_call_live_caption),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.primary
+                )
+                Text(
+                    text = text,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Color.White.copy(alpha = 0.96f),
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (canFinishNow) {
+                Surface(
+                    onClick = onFinishNow,
+                    shape = CircleShape,
+                    color = colors.primary,
+                    modifier = Modifier.size(36.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.Send,
+                            contentDescription = stringResource(R.string.voice_call_action_done_speaking),
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun VoiceCallBottomDock(
+    phase: VoiceSessionPhase,
+    isTtsMuted: Boolean,
+    isMicPaused: Boolean,
+    onToggleTtsMute: () -> Unit,
+    onPrimaryMicAction: () -> Unit,
+    onSwitchToKeyboard: () -> Unit,
+    onEndCall: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val colors = MaterialTheme.colorScheme
+
+    val primaryBg by animateColorAsState(
+        targetValue = when (phase) {
+            VoiceSessionPhase.ERROR -> colors.errorContainer
+            VoiceSessionPhase.PAUSED -> Color.White.copy(alpha = 0.16f)
+            VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> colors.secondaryContainer
+            else -> colors.primary
+        },
+        animationSpec = tween(220),
+        label = "voice_dock_primary_bg"
+    )
+    val primaryTint by animateColorAsState(
+        targetValue = when (phase) {
+            VoiceSessionPhase.ERROR -> colors.onErrorContainer
+            VoiceSessionPhase.PAUSED -> Color.White.copy(alpha = 0.90f)
+            VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> colors.onSecondaryContainer
+            else -> colors.onPrimary
+        },
+        animationSpec = tween(220),
+        label = "voice_dock_primary_tint"
+    )
+    val primaryIcon = when (phase) {
+        VoiceSessionPhase.ERROR -> Icons.Default.Refresh
+        VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> Icons.Default.Stop
+        VoiceSessionPhase.PAUSED -> Icons.Default.MicOff
+        else -> Icons.Default.Mic
+    }
+    val primaryLabel = when (phase) {
+        VoiceSessionPhase.ERROR -> stringResource(R.string.voice_call_action_retry)
+        VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> stringResource(R.string.voice_call_action_interrupt)
+        VoiceSessionPhase.PAUSED -> stringResource(R.string.voice_call_action_resume_mic)
+        else -> stringResource(R.string.voice_call_action_pause_mic)
+    }
+
+    Surface(
+        shape = RoundedCornerShape(36.dp),
+        color = Color.Black.copy(alpha = 0.44f),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // 1. 静音/开启 AI 播报
+            DockCircularAction(
+                icon = if (isTtsMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                contentDescription = stringResource(
+                    if (isTtsMuted) R.string.voice_call_action_unmute_tts else R.string.voice_call_action_mute_tts
+                ),
+                containerColor = if (isTtsMuted) colors.primaryContainer else Color.White.copy(alpha = 0.12f),
+                contentColor = if (isTtsMuted) colors.onPrimaryContainer else Color.White.copy(alpha = 0.92f),
+                size = 48.dp,
+                onClick = onToggleTtsMute
+            )
+
+            // 2. 切换文字/按住说话输入
+            DockCircularAction(
+                icon = Icons.Default.Keyboard,
+                contentDescription = stringResource(R.string.voice_call_action_keyboard),
+                containerColor = Color.White.copy(alpha = 0.12f),
+                contentColor = Color.White.copy(alpha = 0.92f),
+                size = 48.dp,
+                onClick = onSwitchToKeyboard
+            )
+
+            // 3. 核心语音主控按钮（收音 / 暂停 / 打断 / 重试）
+            DockCircularAction(
+                icon = primaryIcon,
+                contentDescription = primaryLabel,
+                containerColor = primaryBg,
+                contentColor = primaryTint,
+                size = 58.dp,
+                iconSize = 26.dp,
+                borderColor = if (isMicPaused) Color.White.copy(alpha = 0.25f) else Color.Transparent,
+                onClick = onPrimaryMicAction
+            )
+
+            // 4. 挂断并关闭语音对话
+            DockCircularAction(
+                icon = Icons.Default.CallEnd,
+                contentDescription = stringResource(R.string.voice_call_action_end_call),
+                containerColor = colors.error,
+                contentColor = colors.onError,
+                size = 48.dp,
+                onClick = onEndCall
+            )
+        }
+    }
+}
+
+@Composable
+private fun DockCircularAction(
+    icon: ImageVector,
+    contentDescription: String,
+    containerColor: Color,
+    contentColor: Color,
+    size: androidx.compose.ui.unit.Dp,
+    iconSize: androidx.compose.ui.unit.Dp = 22.dp,
+    borderColor: Color = Color.Transparent,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        shape = CircleShape,
+        color = containerColor,
+        border = if (borderColor != Color.Transparent) BorderStroke(1.dp, borderColor) else null,
+        modifier = Modifier.size(size)
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = icon,
+                contentDescription = contentDescription,
+                tint = contentColor,
+                modifier = Modifier.size(iconSize)
+            )
+        }
     }
 }
 

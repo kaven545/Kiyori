@@ -120,8 +120,8 @@ class DeepgramSttProvider(
         } catch (e: Exception) {
             AppLogger.e(TAG, "Deepgram STT initialize failed", e)
             _isInitialized.value = false
-            _recognitionState.value = SpeechService.RecognitionState.ERROR
             _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "Unknown error")
+            _recognitionState.value = SpeechService.RecognitionState.ERROR
             false
         }
     }
@@ -159,6 +159,10 @@ class DeepgramSttProvider(
                     AUDIO_FORMAT,
                     minBufferSize * 2,
                 )
+                if (record.state != AudioRecord.STATE_INITIALIZED) {
+                    runCatching { record.release() }
+                    throw IOException("AudioRecord init failed")
+                }
 
                 val file = File(context.cacheDir, "deepgram_stt_${UUID.randomUUID()}.wav")
                 val stream = FileOutputStream(file)
@@ -290,8 +294,8 @@ class DeepgramSttProvider(
                         } catch (e: Exception) {
                             AppLogger.e(TAG, "Recording loop failed", e)
                             withContext(Dispatchers.Main) {
-                                _recognitionState.value = SpeechService.RecognitionState.ERROR
                                 _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "Recording failed")
+                                _recognitionState.value = SpeechService.RecognitionState.ERROR
                             }
                         }
                     }
@@ -300,8 +304,15 @@ class DeepgramSttProvider(
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "Deepgram STT startRecognition failed", e)
-            _recognitionState.value = SpeechService.RecognitionState.ERROR
+            // 启动阶段中途异常时释放已分配的录音句柄与临时文件，避免麦克风泄漏。
+            runCatching { audioRecord?.release() }
+            audioRecord = null
+            runCatching { outputStream?.close() }
+            outputStream = null
+            runCatching { outputFile?.delete() }
+            outputFile = null
             _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "startRecognition failed")
+            _recognitionState.value = SpeechService.RecognitionState.ERROR
             false
         }
     }
@@ -314,16 +325,16 @@ class DeepgramSttProvider(
         return try {
             val file = withContext(Dispatchers.IO) { stopRecordingInternal(deleteFile = false) }
                 ?: run {
-                    _recognitionState.value = SpeechService.RecognitionState.ERROR
                     _recognitionError.value = SpeechService.RecognitionError(-1, "No audio recorded")
+                    _recognitionState.value = SpeechService.RecognitionState.ERROR
                     return false
                 }
 
             if (file.length() > MAX_FILE_BYTES) {
                 file.delete()
                 val maxSizeMB = MAX_FILE_BYTES / 1024 / 1024
-                _recognitionState.value = SpeechService.RecognitionState.ERROR
                 _recognitionError.value = SpeechService.RecognitionError(-1, context.getString(R.string.deepgram_stt_file_too_large, maxSizeMB))
+                _recognitionState.value = SpeechService.RecognitionState.ERROR
                 return false
             }
 
@@ -339,8 +350,8 @@ class DeepgramSttProvider(
             true
         } catch (e: Exception) {
             AppLogger.e(TAG, "Deepgram STT stopRecognition failed", e)
-            _recognitionState.value = SpeechService.RecognitionState.ERROR
             _recognitionError.value = SpeechService.RecognitionError(-1, e.message ?: "stopRecognition failed")
+            _recognitionState.value = SpeechService.RecognitionState.ERROR
             false
         }
     }
@@ -375,7 +386,7 @@ class DeepgramSttProvider(
 
     override suspend fun getSupportedLanguages(): List<String> =
         withContext(Dispatchers.IO) {
-            return@withContext listOf("zh", "en")
+            return@withContext listOf("auto", "zh", "en", "ja", "ko")
         }
 
     override suspend fun recognize(audioData: FloatArray) {

@@ -57,6 +57,11 @@ class OfficialHttpSttClientTest {
                     .getJSONObject("input_audio").getString("data")
                 assertArrayEquals(SpeechPcmAudio.wavHeader(4) + file.readBytes(), Base64.getDecoder().decode(uri.substringAfter(',')))
                 assertEquals(type == SpeechServiceType.XIAOMI_STT, json.getJSONObject("asr_options").has("language"))
+
+                server.enqueue(MockResponse().setBody("""{"choices":[{"finish_reason":"stop","message":{"content":"blank-auto"}}]}"""))
+                assertEquals("blank-auto", OfficialHttpSttClient(client).transcribe(type, config, file, ""))
+                val blankJson = JSONObject(server.takeRequest().body.readUtf8())
+                assertEquals(type == SpeechServiceType.XIAOMI_STT, blankJson.getJSONObject("asr_options").has("language"))
             }
         }
     }

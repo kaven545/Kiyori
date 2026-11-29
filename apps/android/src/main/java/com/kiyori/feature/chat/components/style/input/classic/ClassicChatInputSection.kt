@@ -3,6 +3,14 @@ package com.kiyori.feature.chat.components.style.input.classic
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -212,8 +220,7 @@ fun ClassicChatInputSection(
             contract = ActivityResultContracts.RequestPermission()
         ) { isGranted ->
             if (isGranted) {
-                actualViewModel.launchFloatingModeIn(
-                    FloatingMode.FULLSCREEN,
+                actualViewModel.launchFullscreenVoiceModeAfterMicPermissionGranted(
                     colorScheme,
                     typography
                 )
@@ -668,29 +675,48 @@ fun ClassicChatInputSection(
 
                 Spacer(modifier = Modifier.width(8.dp))
 
-                val isVoiceAction = !showCancelAction && !showQueueAction && !canSendMessage
-                val semanticActionBackground =
+                val actionKey =
+                    when {
+                        showCancelAction -> 0
+                        showQueueAction -> 1
+                        canSendMessage -> 2
+                        else -> 3
+                    }
+                val targetActionBackground =
                     when {
                         showCancelAction -> MaterialTheme.colorScheme.error
                         showQueueAction -> MaterialTheme.colorScheme.tertiary
-                        isOverTokenLimit -> MaterialTheme.colorScheme.secondary
+                        canSendMessage ->
+                            if (isOverTokenLimit) MaterialTheme.colorScheme.secondary
+                            else MaterialTheme.colorScheme.primary
+                        else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                    }
+                val semanticActionBackground by animateColorAsState(
+                    targetValue = targetActionBackground,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "classicActionBg",
+                )
+                val targetIconTint =
+                    when {
+                        showCancelAction -> MaterialTheme.colorScheme.onError
+                        showQueueAction -> MaterialTheme.colorScheme.onTertiary
+                        canSendMessage ->
+                            if (isOverTokenLimit) MaterialTheme.colorScheme.onSecondary
+                            else MaterialTheme.colorScheme.onPrimary
                         else -> MaterialTheme.colorScheme.primary
                     }
+                val iconTint by animateColorAsState(
+                    targetValue = targetIconTint,
+                    animationSpec = tween(durationMillis = 180),
+                    label = "classicActionTint",
+                )
 
-                // Idle voice is a peer tool action; only send/cancel/queue receives a filled container.
                 Box(
                     modifier =
                     Modifier
                         .size(uiTokens.touchTarget)
-                        .then(
-                            if (isVoiceAction) {
-                                Modifier
-                            } else {
-                                Modifier
-                                    .clip(CircleShape)
-                                    .background(semanticActionBackground)
-                            }
-                        )
+                        .clip(CircleShape)
+                        .background(semanticActionBackground)
                         .clickable(
                             enabled = sendButtonEnabled,
                             onClick = {
@@ -727,36 +753,33 @@ fun ClassicChatInputSection(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    val iconTint =
-                        when {
-                            showCancelAction -> MaterialTheme.colorScheme.onError
-                            showQueueAction -> MaterialTheme.colorScheme.onTertiary
-                            canSendMessage ->
-                                if (isOverTokenLimit)
-                                    MaterialTheme.colorScheme.onSecondary
-                                else
-                                    MaterialTheme.colorScheme.onPrimary
-
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    Icon(
-                        imageVector =
-                        when {
-                            showCancelAction -> Icons.Outlined.Close
-                            showQueueAction -> Icons.Outlined.Add
-                            canSendMessage -> Icons.AutoMirrored.Outlined.Send
-                            else -> Icons.Outlined.Mic
+                    AnimatedContent(
+                        targetState = actionKey,
+                        transitionSpec = {
+                            (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
+                                (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
                         },
-                        contentDescription =
-                        when {
-                            showCancelAction -> localizedResources.getString(R.string.cancel)
-                            showQueueAction -> localizedResources.getString(R.string.chat_queue_add_message)
-                            canSendMessage -> localizedResources.getString(R.string.send)
-                            else -> localizedResources.getString(R.string.voice_input)
-                        },
-                        tint = iconTint,
-                        modifier = Modifier.size(18.dp)
-                    )
+                        label = "classicActionIcon",
+                    ) { key ->
+                        Icon(
+                            imageVector =
+                            when (key) {
+                                0 -> Icons.Outlined.Close
+                                1 -> Icons.Outlined.Add
+                                2 -> Icons.AutoMirrored.Outlined.Send
+                                else -> Icons.Outlined.Mic
+                            },
+                            contentDescription =
+                            when (key) {
+                                0 -> localizedResources.getString(R.string.cancel)
+                                1 -> localizedResources.getString(R.string.chat_queue_add_message)
+                                2 -> localizedResources.getString(R.string.send)
+                                else -> localizedResources.getString(R.string.voice_input)
+                            },
+                            tint = iconTint,
+                            modifier = Modifier.size(if (key == 3) 20.dp else 18.dp)
+                        )
+                    }
                 }
 
             }

@@ -1803,8 +1803,9 @@ class ChatViewModel(
         moveTaskToBackOnReady: Boolean = false
     ) {
         viewModelScope.launch {
-            // 如果悬浮窗已经开启，则关闭它
-            if (isFloatingMode.value) {
+            // 全屏语音入口：即使悬浮窗已开启（例如在窗口或语音球模式），点击话筒也直接切入全屏语音对话，
+            // 仅在其它非全屏悬浮窗按钮重复点击时切换关闭。
+            if (isFloatingMode.value && mode != FloatingMode.FULLSCREEN) {
                 toggleFloatingMode()
                 return@launch
             }
@@ -1818,7 +1819,12 @@ class ChatViewModel(
                         moveTaskToBackOnReady = moveTaskToBackOnReady
                     )
                 }
-                FloatingMode.FULLSCREEN -> launchFullscreenVoiceModeWithPermissionCheck(permissionLauncher, colorScheme, typography)
+                FloatingMode.FULLSCREEN -> launchFullscreenVoiceModeWithPermissionCheck(
+                    permissionLauncher,
+                    colorScheme,
+                    typography,
+                    autoEnterVoiceChat = true
+                )
                 FloatingMode.SCREEN_OCR -> launchFloatingWindowWithPermissionCheck(permissionLauncher) {
                     launchFloatingModeIn(
                         mode = FloatingMode.WINDOW,
@@ -2520,9 +2526,16 @@ class ChatViewModel(
             mode: FloatingMode,
             colorScheme: ColorScheme? = null,
             typography: Typography? = null,
-            moveTaskToBackOnReady: Boolean = false
+            moveTaskToBackOnReady: Boolean = false,
+            autoEnterVoiceChat: Boolean = false
     ) {
-        floatingWindowDelegate.launchInMode(mode, colorScheme, typography, moveTaskToBackOnReady)
+        floatingWindowDelegate.launchInMode(
+            mode = mode,
+            colorScheme = colorScheme,
+            typography = typography,
+            moveTaskToBackOnReady = moveTaskToBackOnReady,
+            autoEnterVoiceChat = autoEnterVoiceChat
+        )
     }
     
     /**
@@ -2550,6 +2563,25 @@ class ChatViewModel(
         )
     }
 
+    fun launchFullscreenVoiceModeAfterMicPermissionGranted(
+            colorScheme: ColorScheme? = null,
+            typography: Typography? = null,
+            autoEnterVoiceChat: Boolean = true
+    ) {
+        // 麦克风授权回调后同样必须校验悬浮窗权限，避免无权限时直接 addView 崩溃。
+        if (!Settings.canDrawOverlays(context)) {
+            openOverlayPermissionSettings()
+            return
+        }
+
+        launchFloatingModeIn(
+            mode = FloatingMode.FULLSCREEN,
+            colorScheme = colorScheme,
+            typography = typography,
+            autoEnterVoiceChat = autoEnterVoiceChat
+        )
+    }
+
     fun launchFloatingWindowWithPermissionCheck(
             launcher: ActivityResultLauncher<String>,
             onPermissionGranted: () -> Unit
@@ -2571,7 +2603,8 @@ class ChatViewModel(
     fun launchFullscreenVoiceModeWithPermissionCheck(
             launcher: ActivityResultLauncher<String>,
             colorScheme: ColorScheme? = null,
-            typography: Typography? = null
+            typography: Typography? = null,
+            autoEnterVoiceChat: Boolean = true
     ) {
         val hasMicPermission =
                 android.content.pm.PackageManager.PERMISSION_GRANTED ==
@@ -2584,7 +2617,12 @@ class ChatViewModel(
             openOverlayPermissionSettings()
         } else {
             // Directly launch fullscreen voice mode
-            launchFloatingModeIn(FloatingMode.FULLSCREEN, colorScheme, typography)
+            launchFloatingModeIn(
+                mode = FloatingMode.FULLSCREEN,
+                colorScheme = colorScheme,
+                typography = typography,
+                autoEnterVoiceChat = autoEnterVoiceChat
+            )
         }
     }
 

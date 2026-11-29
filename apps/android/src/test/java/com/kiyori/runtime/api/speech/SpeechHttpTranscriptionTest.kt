@@ -39,6 +39,22 @@ class SpeechHttpTranscriptionTest {
         }
     }
 
+    @Test fun autoAndBlankLanguageOmitLanguageParameterForOpenAiAndDeepgram() = runBlocking {
+        fixture { server, client, file ->
+            for (lang in listOf("auto", "AUTO", "", "   ")) {
+                server.enqueue(MockResponse().setBody("{\"text\":\"ok\"}"))
+                assertEquals("ok", SpeechHttpTranscription.transcribe(client, file, server.url("/audio/transcriptions").toString(), "fixture", "whisper", lang, false))
+                val openaiBody = server.takeRequest().body.readUtf8()
+                assertFalse("language=$lang must be omitted for OpenAI", openaiBody.contains("name=\"language\""))
+
+                server.enqueue(MockResponse().setBody("{\"results\":{\"channels\":[{\"alternatives\":[{\"transcript\":\"ok\"}]}]}}"))
+                assertEquals("ok", SpeechHttpTranscription.transcribe(client, file, server.url("/listen").toString(), "fixture", "nova", lang, true))
+                val deepgramReq = server.takeRequest()
+                assertNull("language=$lang must be omitted for Deepgram", deepgramReq.requestUrl!!.queryParameter("language"))
+            }
+        }
+    }
+
     @Test fun httpFailureAndRedirectAreNotRetriedOrReturnedAsTranscript() = runBlocking {
         fixture { server, client, file ->
             for (code in listOf(401, 429, 500, 307)) {

@@ -11,20 +11,96 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.layout.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Mic
+import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material.icons.outlined.Stop
+import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -33,18 +109,22 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
+import com.kiyori.runtime.api.speech.SpeechPcmAudio
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.SpeechCapabilityBadges
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
 import com.kiyori.ui.speech.SpeechProfilesViewModel
 import com.kiyori.ui.speech.descriptionRes
+import com.kiyori.ui.speech.languageLabelRes
+import com.kiyori.ui.speech.supportedLanguages
 import com.kiyori.ui.speech.titleRes
 import com.kiyori.ui.speech.validateSpeechProfile
+import java.util.Locale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,7 +132,7 @@ import kotlinx.coroutines.withContext
 
 private enum class TranscriptionStopAction { STOP, STOP_AND_RETURN }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 internal fun SpeechToTextScreen(
     onSettings: () -> Unit,
@@ -71,12 +151,27 @@ internal fun SpeechToTextScreen(
     var fileMode by rememberSaveable { mutableStateOf(false) }
     var uri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var fileName by rememberSaveable { mutableStateOf("") }
+    var fileSizeBytes by rememberSaveable { mutableLongStateOf(-1L) }
     var language by rememberSaveable { mutableStateOf("zh") }
     var clearDialog by rememberSaveable { mutableStateOf(false) }
     var stopAction by rememberSaveable { mutableStateOf<TranscriptionStopAction?>(null) }
     var exitAfterCancel by remember { mutableStateOf(false) }
     var pendingPermissionProfile by remember { mutableStateOf<String?>(null) }
     var exporting by remember { mutableStateOf(false) }
+
+    val supportedLanguages = remember(profile?.serviceType) {
+        profile?.serviceType?.supportedLanguages().orEmpty()
+    }
+    LaunchedEffect(supportedLanguages) {
+        if (supportedLanguages.isNotEmpty() && language !in supportedLanguages) {
+            language = if ("zh" in supportedLanguages) "zh" else supportedLanguages.first()
+        }
+    }
+
+    val profileValidationRes = remember(profile) {
+        profile?.let { validateSpeechProfile(it.serviceType, it.httpConfig) }
+    }
+    val fileExceedsLimit = fileMode && fileSizeBytes > SpeechPcmAudio.MAX_BYTES
 
     DisposableEffect(lifecycleOwner, model) {
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) model.cancel() }
@@ -107,19 +202,38 @@ internal fun SpeechToTextScreen(
         if (selected != null && !state.busy) {
             uri = selected
             fileName = ""
+            fileSizeBytes = -1L
             scope.launch {
-                val resolvedName = withContext(Dispatchers.IO) {
+                val metadata = withContext(Dispatchers.IO) {
                     try {
-                        context.contentResolver.query(selected, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-                            if (cursor.moveToFirst()) cursor.getString(0) else null
-                        }.orEmpty()
-                    } catch (error: Exception) { "" }
+                        context.contentResolver.query(
+                            selected,
+                            arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                            null,
+                            null,
+                            null
+                        )?.use { cursor ->
+                            if (cursor.moveToFirst()) {
+                                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                                val resolvedName = if (nameIdx >= 0) cursor.getString(nameIdx).orEmpty() else ""
+                                val resolvedSize = if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) cursor.getLong(sizeIdx) else -1L
+                                resolvedName to resolvedSize
+                            } else {
+                                "" to -1L
+                            }
+                        } ?: ("" to -1L)
+                    } catch (_: Exception) {
+                        "" to -1L
+                    }
                 }
-                if (uri == selected) fileName = resolvedName
+                if (uri == selected) {
+                    fileName = metadata.first
+                    fileSizeBytes = metadata.second
+                }
             }
         }
     }
-    // 简短反馈走页面自己的 Snackbar 宿主，不用脱离页面层级的 Toast。
     val feedback = rememberKiyoriSnackbarFeedback()
     val exporter = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { target ->
         val text = model.takeExport()
@@ -132,7 +246,7 @@ internal fun SpeechToTextScreen(
                     }
                     feedback.show(localizedResources.getString(R.string.speech_stt_saved))
                 } catch (cancelled: CancellationException) { throw cancelled
-                } catch (error: Exception) { model.reportError(localizedResources.getString(R.string.speech_stt_export_failed))
+                } catch (_: Exception) { model.reportError(localizedResources.getString(R.string.speech_stt_export_failed))
                 } finally { exporting = false }
             }
         }
@@ -151,135 +265,593 @@ internal fun SpeechToTextScreen(
             }
         },
     ) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).imePadding(), horizontalAlignment = Alignment.CenterHorizontally) {
-            Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth()
-                .verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !fileMode, onClick = { fileMode = false }, enabled = !state.busy,
-                        label = { Text(stringResource(R.string.speech_stt_record_tab)) })
-                    FilterChip(selected = fileMode, onClick = { fileMode = true }, enabled = !state.busy,
-                        label = { Text(stringResource(R.string.speech_stt_file_tab)) })
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                // 模式分段切换（录音听写 / 文件转写）
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    SegmentedButton(
+                        selected = !fileMode,
+                        onClick = { fileMode = false },
+                        enabled = !state.busy,
+                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Outlined.Mic,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    ) {
+                        Text(stringResource(R.string.speech_stt_record_tab))
+                    }
+                    SegmentedButton(
+                        selected = fileMode,
+                        onClick = { fileMode = true },
+                        enabled = !state.busy,
+                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
+                        icon = {
+                            Icon(
+                                imageVector = Icons.Outlined.AudioFile,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    ) {
+                        Text(stringResource(R.string.speech_stt_file_tab))
+                    }
                 }
+
+                // 识别配置卡片
                 SpeechConfigCard {
-                    Text(stringResource(R.string.speech_stt_service), style = MaterialTheme.typography.titleMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.speech_stt_service),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        profile?.let {
+                            SpeechCapabilityBadges(type = it.serviceType)
+                        }
+                    }
+
                     SpeechProfileDropdown(
                         value = profile?.name ?: stringResource(R.string.speech_stt_loading),
                         enabled = !state.busy && !profiles.saving,
-                        options = profiles.snapshot?.profiles.orEmpty().map { it.id to (it.name + " · " + stringResource(it.serviceType.titleRes())) },
+                        selectedId = profile?.id,
+                        options = profiles.snapshot?.profiles.orEmpty().map {
+                            it.id to (it.name + " · " + stringResource(it.serviceType.titleRes()))
+                        },
                         onSelect = profilesModel::select,
                     )
-                    profile?.let {
-                        Text(stringResource(it.serviceType.titleRes()), style = MaterialTheme.typography.titleSmall)
-                        Text(stringResource(it.serviceType.descriptionRes()), style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        if (com.kiyori.runtime.api.speech.OfficialSttPresets.needsConfiguration(it.serviceType) &&
-                            it.serviceType != SpeechServiceType.TENCENT_STT) {
+
+                    profile?.let { selected ->
+                        Text(
+                            text = stringResource(selected.serviceType.descriptionRes()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        // 配置不完整内联提醒 + 快速跳转设置
+                        if (profileValidationRes != null) {
+                            Surface(
+                                shape = KiyoriUiShapes.control,
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.WarningAmber,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = stringResource(profileValidationRes),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(
+                                        onClick = onSettings,
+                                        enabled = !state.busy && !profiles.saving
+                                    ) {
+                                        Text(stringResource(R.string.speech_stt_configure_now))
+                                    }
+                                }
+                            }
+                        }
+
+                        // 动态语言选项（仅展示所选引擎实际支持的语种）
+                        if (supportedLanguages.isNotEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text(stringResource(R.string.speech_stt_language), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    FilterChip(language == "zh", { language = "zh" }, label = { Text(stringResource(R.string.speech_stt_zh)) }, enabled = !state.busy)
-                                    FilterChip(language == "en", { language = "en" }, label = { Text(stringResource(R.string.speech_stt_en)) }, enabled = !state.busy)
-                                    FilterChip(language == "ja", { language = "ja" }, label = { Text("日本語") }, enabled = !state.busy)
-                                    FilterChip(language == "ko", { language = "ko" }, label = { Text("한국어") }, enabled = !state.busy)
-                                    FilterChip(language == "", { language = "" }, label = { Text("自动识别") }, enabled = !state.busy)
+                                Text(
+                                    text = stringResource(R.string.speech_stt_language),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    supportedLanguages.forEach { code ->
+                                        FilterChip(
+                                            selected = language == code,
+                                            onClick = { language = code },
+                                            enabled = !state.busy,
+                                            label = { Text(stringResource(languageLabelRes(code))) }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
-                    if (fileMode) {
-                        OutlinedButton(onClick = { picker.launch(arrayOf("audio/*")) }, enabled = !state.busy, modifier = Modifier.fillMaxWidth()) {
-                            Text(fileName.ifBlank { stringResource(R.string.speech_stt_select_file) })
-                        }
-                        Text(stringResource(R.string.speech_stt_no_file), style = MaterialTheme.typography.bodySmall)
-                    } else Text(stringResource(R.string.speech_stt_input_limits), style = MaterialTheme.typography.bodySmall)
 
+                    // 音频文件选择器卡片 / 录音提示
+                    if (fileMode) {
+                        if (uri != null) {
+                            Surface(
+                                shape = KiyoriUiShapes.control,
+                                color = if (fileExceedsLimit) {
+                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (fileExceedsLimit) {
+                                        MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                                    } else {
+                                        MaterialTheme.colorScheme.outlineVariant
+                                    }
+                                ),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = MaterialTheme.colorScheme.primaryContainer,
+                                            modifier = Modifier.size(38.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Icon(
+                                                    imageVector = Icons.Outlined.AudioFile,
+                                                    contentDescription = null,
+                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.size(20.dp)
+                                                )
+                                            }
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = fileName.ifBlank { stringResource(R.string.speech_stt_file_tab) },
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                fontWeight = FontWeight.Medium,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            if (fileSizeBytes >= 0L) {
+                                                Text(
+                                                    text = formatAudioFileSize(fileSizeBytes),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (fileExceedsLimit) {
+                                                        MaterialTheme.colorScheme.error
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    }
+                                                )
+                                            }
+                                        }
+                                        TextButton(
+                                            onClick = { picker.launch(arrayOf("audio/*")) },
+                                            enabled = !state.busy
+                                        ) {
+                                            Text(stringResource(R.string.speech_stt_change_file))
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                uri = null
+                                                fileName = ""
+                                                fileSizeBytes = -1L
+                                            },
+                                            enabled = !state.busy,
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = stringResource(R.string.speech_stt_clear_file),
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                    }
+                                    if (fileExceedsLimit) {
+                                        Text(
+                                            text = stringResource(R.string.speech_stt_file_too_large),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.error
+                                        )
+                                    }
+                                }
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { picker.launch(arrayOf("audio/*")) },
+                                enabled = !state.busy,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AudioFile,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(R.string.speech_stt_select_file))
+                            }
+                            Text(
+                                text = stringResource(R.string.speech_stt_no_file),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.speech_stt_input_limits),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
 
+                // 错误提示横幅
                 (state.error ?: profiles.error)?.let { message ->
-                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = KiyoriUiShapes.card) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(message, Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer)
-                            IconButton(onClick = { model.dismissError(); profilesModel.dismissError() }) {
-                                Icon(Icons.Outlined.Close, stringResource(R.string.speech_stt_error_dismiss))
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = KiyoriUiShapes.card,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = message,
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            IconButton(
+                                onClick = { model.dismissError(); profilesModel.dismissError() },
+                                modifier = Modifier.size(32.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = stringResource(R.string.speech_stt_error_dismiss),
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
-                if (profiles.snapshot == null && profiles.error != null) TextButton(onClick = profilesModel::reload) {
-                    Text(stringResource(R.string.speech_stt_reload))
+                if (profiles.snapshot == null && profiles.error != null) {
+                    TextButton(onClick = profilesModel::reload) {
+                        Text(stringResource(R.string.speech_stt_reload))
+                    }
                 }
-                SpeechConfigCard {
-                    SettingsTextField(title = stringResource(R.string.speech_stt_document), value = state.text,
-                        onValueChange = model::editText, readOnly = state.busy, singleLine = false,
-                        placeholder = stringResource(R.string.speech_stt_placeholder), minLines = 5, maxLines = 12)
-                    Text(stringResource(R.string.speech_stt_characters, state.text.length), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextButton(onClick = { clearDialog = true }, enabled = !state.busy && (state.text.isNotEmpty() || state.elapsedMillis > 0)) {
-                            Text(stringResource(R.string.speech_stt_clear))
+
+                // 实时流式中间预览条（仅预览，最终确认后才追加到下方正文）
+                AnimatedVisibility(
+                    visible = state.interimText.isNotBlank(),
+                    enter = fadeIn(tween(180)) + expandVertically(tween(200)),
+                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+                ) {
+                    Surface(
+                        shape = KiyoriUiShapes.card,
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.GraphicEq,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.speech_stt_live_preview),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Text(
+                                text = state.interimText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
-                        TextButton(enabled = state.text.isNotBlank(), onClick = {
-                            (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
-                                .setPrimaryClip(ClipData.newPlainText(localizedResources.getString(R.string.speech_stt_document), state.text))
-                            feedback.show("已复制转录文本")
-                        }) { Text(stringResource(R.string.speech_stt_copy)) }
-                        TextButton(enabled = state.text.isNotBlank() && !state.busy, onClick = {
-                            context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.text), null))
-                        }) { Text(stringResource(R.string.speech_stt_share)) }
-                        TextButton(enabled = state.text.isNotBlank() && !state.busy && !exporting, onClick = { model.prepareExport(); exporter.launch("transcription.txt") }) {
+                    }
+                }
+
+                // 转写正文卡片
+                SpeechConfigCard {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.speech_stt_document),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHighest
+                        ) {
+                            Text(
+                                text = stringResource(R.string.speech_stt_characters, state.text.length),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                            )
+                        }
+                    }
+
+                    SettingsTextField(
+                        title = "",
+                        value = state.text,
+                        onValueChange = model::editText,
+                        readOnly = state.busy,
+                        singleLine = false,
+                        placeholder = stringResource(R.string.speech_stt_placeholder),
+                        minLines = 5,
+                        maxLines = 12
+                    )
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        TextButton(
+                            enabled = state.text.isNotBlank(),
+                            onClick = {
+                                (context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                                    .setPrimaryClip(
+                                        ClipData.newPlainText(
+                                            localizedResources.getString(R.string.speech_stt_document),
+                                            state.text
+                                        )
+                                    )
+                                feedback.show(localizedResources.getString(R.string.speech_stt_copied))
+                            }
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.speech_stt_copy))
+                        }
+                        TextButton(
+                            enabled = state.text.isNotBlank() && !state.busy,
+                            onClick = {
+                                context.startActivity(
+                                    Intent.createChooser(
+                                        Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, state.text),
+                                        null
+                                    )
+                                )
+                            }
+                        ) {
+                            Icon(Icons.Outlined.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.speech_stt_share))
+                        }
+                        TextButton(
+                            enabled = state.text.isNotBlank() && !state.busy && !exporting,
+                            onClick = { model.prepareExport(); exporter.launch("transcription.txt") }
+                        ) {
+                            Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
                             Text(stringResource(R.string.speech_stt_save))
+                        }
+                        TextButton(
+                            onClick = { clearDialog = true },
+                            enabled = !state.busy && (state.text.isNotEmpty() || state.elapsedMillis > 0),
+                            colors = ButtonDefaults.textButtonColors(
+                                contentColor = MaterialTheme.colorScheme.error
+                            )
+                        ) {
+                            Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.speech_stt_clear))
                         }
                     }
                 }
             }
-            Surface(tonalElevation = 2.dp, modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.widthIn(max = 840.dp).padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(when (state.phase) {
-                            TranscriptionPhase.IDLE -> R.string.speech_stt_ready
-                            TranscriptionPhase.PREPARING -> R.string.speech_stt_preparing
-                            TranscriptionPhase.RECORDING -> R.string.speech_stt_recording
-                            TranscriptionPhase.DECODING -> R.string.speech_stt_decoding
-                            TranscriptionPhase.TRANSCRIBING -> R.string.speech_stt_transcribing
-                            TranscriptionPhase.CANCELLING -> R.string.speech_stt_cancelling
-                        }), style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
-                        Text("%02d:%02d".format(state.elapsedMillis / 60000, state.elapsedMillis / 1000 % 60), style = MaterialTheme.typography.labelMedium)
-                    }
-                    if (state.phase == TranscriptionPhase.RECORDING) LinearProgressIndicator(progress = { state.volume }, modifier = Modifier.fillMaxWidth())
-                    else if (state.busy) {
+
+            // 底部常驻工作台操作坞
+            Surface(
+                tonalElevation = 3.dp,
+                shadowElevation = 6.dp,
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    Modifier
+                        .navigationBarsPadding()
+                        .widthIn(max = 840.dp)
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    WorkbenchPhaseStatusRow(
+                        phase = state.phase,
+                        elapsedMillis = state.elapsedMillis
+                    )
+
+                    if (state.phase == TranscriptionPhase.RECORDING) {
+                        RecordingWaveformBar(
+                            volume = state.volume,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(30.dp)
+                        )
+                    } else if (state.busy) {
                         val progress = state.progress
-                        if (progress != null && progress < 1f) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
-                        else LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                        if (progress != null && progress < 1f) {
+                            LinearProgressIndicator(
+                                progress = { progress },
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        } else {
+                            LinearProgressIndicator(
+                                strokeCap = StrokeCap.Round,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(CircleShape)
+                            )
+                        }
                     }
-                    Button(modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
-                        enabled = profile != null && !profiles.saving && (!state.busy || state.phase == TranscriptionPhase.RECORDING) && (!fileMode || uri != null),
-                        onClick = {
-                            if (state.phase == TranscriptionPhase.RECORDING) model.finishRecording()
-                            else profile?.let { selected ->
-                                val problem = validateSpeechProfile(selected.serviceType, selected.httpConfig)
-                                if (problem != null) model.reportError(localizedResources.getString(problem))
-                                else if (fileMode) model.start(selected, language, uri)
-                                else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) model.start(selected, language)
-                                else { pendingPermissionProfile = selected.id; permission.launch(Manifest.permission.RECORD_AUDIO) }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        val isRecordingPhase = state.phase == TranscriptionPhase.RECORDING
+                        val primaryEnabled = profile != null &&
+                            !profiles.saving &&
+                            (!state.busy || isRecordingPhase) &&
+                            (!fileMode || (uri != null && !fileExceedsLimit))
+
+                        Button(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp),
+                            shape = KiyoriUiShapes.control,
+                            colors = if (isRecordingPhase) {
+                                ButtonDefaults.buttonColors(
+                                    containerColor = MaterialTheme.colorScheme.error,
+                                    contentColor = MaterialTheme.colorScheme.onError
+                                )
+                            } else {
+                                ButtonDefaults.buttonColors()
+                            },
+                            enabled = primaryEnabled,
+                            onClick = {
+                                if (isRecordingPhase) model.finishRecording()
+                                else profile?.let { selected ->
+                                    val problem = validateSpeechProfile(selected.serviceType, selected.httpConfig)
+                                    if (problem != null) model.reportError(localizedResources.getString(problem))
+                                    else if (fileMode) model.start(selected, language, uri)
+                                    else if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                                        model.start(selected, language)
+                                    } else {
+                                        pendingPermissionProfile = selected.id
+                                        permission.launch(Manifest.permission.RECORD_AUDIO)
+                                    }
+                                }
                             }
-                        }) {
-                        Text(stringResource(if (state.phase == TranscriptionPhase.RECORDING) R.string.speech_stt_finish_record else if (fileMode) R.string.speech_stt_start_file else R.string.speech_stt_start_record))
+                        ) {
+                            Icon(
+                                imageVector = when {
+                                    isRecordingPhase -> Icons.Outlined.Stop
+                                    fileMode -> Icons.Outlined.GraphicEq
+                                    else -> Icons.Outlined.Mic
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(
+                                    if (isRecordingPhase) R.string.speech_stt_finish_record
+                                    else if (fileMode) R.string.speech_stt_start_file
+                                    else R.string.speech_stt_start_record
+                                )
+                            )
+                        }
+
+                        if (state.busy) {
+                            OutlinedButton(
+                                onClick = { stopAction = TranscriptionStopAction.STOP },
+                                enabled = state.phase != TranscriptionPhase.CANCELLING,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.height(48.dp)
+                            ) {
+                                Text(stringResource(R.string.speech_stt_cancel))
+                            }
+                        }
                     }
-                    if (state.busy) TextButton(onClick = { stopAction = TranscriptionStopAction.STOP }, enabled = state.phase != TranscriptionPhase.CANCELLING,
-                        modifier = Modifier.align(Alignment.CenterHorizontally)) { Text(stringResource(R.string.speech_stt_cancel)) }
                 }
             }
         }
     }
+
     if (clearDialog) KiyoriConfirmDialog(
-        title = stringResource(R.string.speech_stt_clear_confirm), message = stringResource(R.string.speech_stt_clear_detail),
-        confirmText = stringResource(R.string.speech_stt_clear), destructive = true, busy = state.busy,
-        onConfirm = { model.clear(); clearDialog = false }, onDismiss = { clearDialog = false },
+        title = stringResource(R.string.speech_stt_clear_confirm),
+        message = stringResource(R.string.speech_stt_clear_detail),
+        confirmText = stringResource(R.string.speech_stt_clear),
+        destructive = true,
+        busy = state.busy,
+        onConfirm = { model.clear(); clearDialog = false },
+        onDismiss = { clearDialog = false },
     )
     stopAction?.let { action ->
         KiyoriConfirmDialog(
-            title = stringResource(R.string.speech_stt_cancel_confirm), message = stringResource(R.string.speech_stt_cancel_detail),
-            confirmText = stringResource(R.string.speech_stt_cancel_confirm), dismissText = stringResource(R.string.speech_stt_keep_working),
+            title = stringResource(R.string.speech_stt_cancel_confirm),
+            message = stringResource(R.string.speech_stt_cancel_detail),
+            confirmText = stringResource(R.string.speech_stt_cancel_confirm),
+            dismissText = stringResource(R.string.speech_stt_keep_working),
             onConfirm = {
                 stopAction = null
                 // 识别可能在弹窗打开时完成，只有确认后才允许自动返回。
@@ -289,4 +861,125 @@ internal fun SpeechToTextScreen(
             onDismiss = { stopAction = null },
         )
     }
+}
+
+@Composable
+private fun WorkbenchPhaseStatusRow(
+    phase: TranscriptionPhase,
+    elapsedMillis: Long
+) {
+    val colors = MaterialTheme.colorScheme
+    val dotColor by animateColorAsState(
+        targetValue = when (phase) {
+            TranscriptionPhase.RECORDING -> colors.error
+            TranscriptionPhase.PREPARING, TranscriptionPhase.DECODING, TranscriptionPhase.TRANSCRIBING -> colors.primary
+            TranscriptionPhase.CANCELLING -> colors.tertiary
+            TranscriptionPhase.IDLE -> colors.outline
+        },
+        animationSpec = tween(200),
+        label = "workbench_phase_dot"
+    )
+    val transition = rememberInfiniteTransition(label = "workbench_status_pulse")
+    val pulseAlpha by transition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(850, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "workbench_pulse_alpha"
+    )
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .alpha(if (phase != TranscriptionPhase.IDLE) pulseAlpha else 0.7f)
+                    .clip(CircleShape)
+                    .background(dotColor)
+            )
+            Text(
+                text = stringResource(
+                    when (phase) {
+                        TranscriptionPhase.IDLE -> R.string.speech_stt_ready
+                        TranscriptionPhase.PREPARING -> R.string.speech_stt_preparing
+                        TranscriptionPhase.RECORDING -> R.string.speech_stt_recording
+                        TranscriptionPhase.DECODING -> R.string.speech_stt_decoding
+                        TranscriptionPhase.TRANSCRIBING -> R.string.speech_stt_transcribing
+                        TranscriptionPhase.CANCELLING -> R.string.speech_stt_cancelling
+                    }
+                ),
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        Text(
+            text = String.format(Locale.US, "%02d:%02d", elapsedMillis / 60000, elapsedMillis / 1000 % 60),
+            style = MaterialTheme.typography.labelLarge.copy(fontFamily = FontFamily.Monospace),
+            color = colors.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun RecordingWaveformBar(
+    volume: Float,
+    modifier: Modifier = Modifier
+) {
+    val barCount = 32
+    val samples = remember {
+        mutableStateListOf<Float>().apply {
+            repeat(barCount) { add(0.08f) }
+        }
+    }
+    LaunchedEffect(volume) {
+        if (samples.isNotEmpty()) {
+            samples.removeAt(0)
+            samples.add(volume.coerceIn(0.06f, 1f))
+        }
+    }
+    val activeColor = MaterialTheme.colorScheme.primary
+    val subtleColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)
+
+    Canvas(modifier = modifier) {
+        val gap = 3.dp.toPx()
+        val barWidth = ((size.width - gap * (barCount - 1)) / barCount).coerceAtLeast(2.dp.toPx())
+        val minBarHeight = 4.dp.toPx()
+        val maxBarHeight = size.height
+        val centerY = size.height / 2f
+
+        samples.forEachIndexed { index, amp ->
+            val x = index * (barWidth + gap)
+            val height = (minBarHeight + amp * (maxBarHeight - minBarHeight)).coerceIn(minBarHeight, maxBarHeight)
+            val top = centerY - height / 2f
+            val isRecent = index >= barCount - 8
+            drawRoundRect(
+                color = if (isRecent) activeColor else subtleColor,
+                topLeft = Offset(x, top),
+                size = Size(barWidth, height),
+                cornerRadius = CornerRadius(barWidth / 2f, barWidth / 2f)
+            )
+        }
+    }
+}
+
+private fun formatAudioFileSize(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format(Locale.US, "%.1f KB", kb)
+    val mb = kb / 1024.0
+    return String.format(Locale.US, "%.2f MB", mb)
 }

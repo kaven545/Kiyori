@@ -18,8 +18,12 @@ class SpeechInteractionManagerTest {
     private class Engine(private val delegate: SpeechService = mock()) : SpeechService by delegate {
         val state = MutableStateFlow(RecognitionState.IDLE)
         val result = MutableStateFlow(RecognitionResult(""))
+        val error = MutableStateFlow(SpeechService.RecognitionError(0, ""))
+        val volume = MutableStateFlow(0f)
         override val recognitionStateFlow = state
         override val recognitionResultFlow = result
+        override val recognitionErrorFlow = error
+        override val volumeLevelFlow = volume
         override val currentState get() = state.value
         var finish: suspend () -> Unit = {}
         var cancellations = 0
@@ -102,12 +106,70 @@ class SpeechInteractionManagerTest {
     @Test fun asynchronousServiceErrorClearsRecordingState() = runTest {
         val engine = Engine()
         val results = mutableListOf<String>()
-        val manager = fixture(backgroundScope, engine, results)
+        val errors = mutableListOf<String>()
+        val context: Context = mock()
+        val keyboard: InputMethodManager = mock()
+        whenever(context.getSystemService(Context.INPUT_METHOD_SERVICE)).thenReturn(keyboard)
+        whenever(context.getString(any())).thenReturn("state")
+        val manager = SpeechInteractionManager(
+            context = context,
+            coroutineScope = backgroundScope,
+            onSpeechResult = { text, _ -> results += text },
+            onStateChange = {},
+            speechService = engine,
+            prepareMicrophone = {},
+            onError = { errors += it },
+        )
+        manager.requestFocus(mock<View>())
+        manager.startListening()
         runCurrent()
+        engine.error.value = SpeechService.RecognitionError(-1, "网络连接超时")
         engine.state.value = RecognitionState.ERROR
         runCurrent()
         assertFalse(manager.isRecording)
         assertFalse(manager.isProcessingSpeech)
         assertTrue(results.isEmpty())
+        assertEquals(listOf("网络连接超时"), errors)
+    }
+
+    @Test fun sileroVadAutoStopSubmitsFinalResultImmediatelyWithoutSilenceDelay() = runTest {
+        val engine = Engine()
+        val results = mutableListOf<String>()
+        val manager = fixture(backgroundScope, engine, results)
+        runCurrent()
+        engine.result.value = RecognitionResult("你好世界", true)
+        engine.state.value = RecognitionState.IDLE
+        runCurrent()
+        assertEquals(listOf("你好世界"), results)
+        assertEquals(0L, currentTime)
+        assertFalse(manager.isRecording)
+        assertFalse(manager.isProcessingSpeech)
+    }
+
+    @Test fun emptyFinalResultInvokesNoSpeechCallback() = runTest {
+        val engine = Engine()
+        val results = mutableListOf<String>()
+        var noSpeechCount = 0
+        val context: Context = mock()
+        val keyboard: InputMethodManager = mock()
+        whenever(context.getSystemService(Context.INPUT_METHOD_SERVICE)).thenReturn(keyboard)
+        whenever(context.getString(any())).thenReturn("state")
+        val manager = SpeechInteractionManager(
+            context = context,
+            coroutineScope = backgroundScope,
+            onSpeechResult = { text, _ -> results += text },
+            onStateChange = {},
+            speechService = engine,
+            prepareMicrophone = {},
+            onNoSpeech = { noSpeechCount++ },
+        )
+        manager.requestFocus(mock<View>())
+        manager.startListening()
+        runCurrent()
+        engine.finish = { engine.result.value = RecognitionResult("", true) }
+        manager.stopListening(false)
+        runCurrent()
+        assertTrue(results.isEmpty())
+        assertEquals(1, noSpeechCount)
     }
 }

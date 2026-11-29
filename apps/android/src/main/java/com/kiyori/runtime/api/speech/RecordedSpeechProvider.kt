@@ -57,12 +57,21 @@ internal abstract class RecordedSpeechProvider(private val context: Context) : S
             try {
                 val audio = File.createTempFile("speech-recording-", ".pcm", context.cacheDir).also { pcm = it }
                 val text = if (supportsStreamingPcm) {
-                    transcribePcmStream(flow {
+                    val pcmFlow = flow {
                         state.value = SpeechService.RecognitionState.RECOGNIZING
                         SpeechAudioInput.record(audio, stopped, audioSource, onAudio = { emit(it) }) { level, _ -> volume.value = level }
                         volume.value = 0f
                         state.value = SpeechService.RecognitionState.PROCESSING
-                    }.buffer(8), languageCode)
+                    }.buffer(8)
+                    if (supportsStreamingPcmPartial) {
+                        transcribePcmStream(pcmFlow, languageCode) { partial ->
+                            if (partialResults && state.value == SpeechService.RecognitionState.RECOGNIZING && partial.isNotBlank()) {
+                                result.value = SpeechService.RecognitionResult(partial, isFinal = false)
+                            }
+                        }
+                    } else {
+                        transcribePcmStream(pcmFlow, languageCode)
+                    }
                 } else {
                     state.value = SpeechService.RecognitionState.RECOGNIZING
                     SpeechAudioInput.record(audio, stopped, audioSource) { level, _ -> volume.value = level }
@@ -73,13 +82,14 @@ internal abstract class RecordedSpeechProvider(private val context: Context) : S
                 result.value = SpeechService.RecognitionResult(text, isFinal = true)
                 state.value = SpeechService.RecognitionState.IDLE
             } catch (timeout: TimeoutCancellationException) {
-                state.value = SpeechService.RecognitionState.ERROR
+                // 先写错误详情再发布 ERROR 态，避免状态监听者读到旧的空错误文本。
                 error.value = SpeechService.RecognitionError(-1, "语音服务响应超时")
+                state.value = SpeechService.RecognitionState.ERROR
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                state.value = SpeechService.RecognitionState.ERROR
                 error.value = SpeechService.RecognitionError(-1, failure.message ?: "在线语音识别失败")
+                state.value = SpeechService.RecognitionState.ERROR
             } finally {
                 pcm?.delete()
                 volume.value = 0f

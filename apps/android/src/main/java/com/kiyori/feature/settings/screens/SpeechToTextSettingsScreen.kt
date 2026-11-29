@@ -1,30 +1,74 @@
 package com.kiyori.feature.settings.screens
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.AccountCircle
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.DeleteOutline
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.GraphicEq
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.platform.accounts.doubao.DoubaoAccountRepository
 import com.kiyori.runtime.api.speech.OfficialSttPresets
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.SpeechCapabilityBadges
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
 import com.kiyori.ui.speech.SpeechProfilesViewModel
@@ -36,155 +80,535 @@ import com.kiyori.ui.speech.validateSpeechProfile
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> Unit) {
+    val context = LocalContext.current
+    val localizedResources = LocalResources.current
     val model: SpeechProfilesViewModel = viewModel(key = "speech-profiles")
     val uriHandler = LocalUriHandler.current
     val state by model.state.collectAsState()
     val currentScreen = LocalIsCurrentScreen.current
+    val feedback = rememberKiyoriSnackbarFeedback()
+    val doubaoAccountRepo = remember(context) { DoubaoAccountRepository.getInstance(context) }
+    val doubaoAccount by doubaoAccountRepo.account.collectAsState()
     val snapshot = state.snapshot
     val draft = state.draft
     var addDialog by rememberSaveable { mutableStateOf(false) }
     var newName by rememberSaveable { mutableStateOf("") }
     var newType by remember { mutableStateOf(SpeechServiceType.SHERPA_NCNN) }
     var revealKey by remember { mutableStateOf(false) }
+    var revealSecondarySecret by remember { mutableStateOf(false) }
     var deleteId by rememberSaveable { mutableStateOf<String?>(null) }
     var leaving by remember { mutableStateOf<(() -> Unit)?>(null) }
     var savedNotice by remember { mutableStateOf(false) }
     val edited = draft?.edited
     val validation = edited?.let { validateSpeechProfile(it.serviceType, it.httpConfig) }
     val dirty = draft?.dirty == true
-    LaunchedEffect(snapshot?.current?.id, edited?.serviceType) { revealKey = false }
+
+    LaunchedEffect(snapshot?.current?.id, edited?.serviceType) {
+        revealKey = false
+        revealSecondarySecret = false
+    }
 
     fun guarded(action: () -> Unit) {
         if (state.saving) return
         if (dirty) leaving = action else action()
     }
     BackHandler(enabled = currentScreen) { guarded(onBack) }
-    KiyoriSettingsWorkspacePage(title = stringResource(R.string.screen_title_speech_to_text), onBack = { guarded(onBack) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding), horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally) {
-            Column(Modifier.weight(1f).widthIn(max = 840.dp).fillMaxWidth().verticalScroll(rememberScrollState())
-                .padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text(stringResource(R.string.speech_stt_settings_description), style = MaterialTheme.typography.bodyMedium)
+
+    KiyoriSettingsWorkspacePage(
+        title = stringResource(R.string.screen_title_speech_to_text),
+        snackbarHostState = feedback.hostState,
+        onBack = { guarded(onBack) }
+    ) { padding ->
+        Column(
+            Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .imePadding(),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Column(
+                Modifier
+                    .weight(1f)
+                    .widthIn(max = 840.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.speech_stt_settings_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
                 state.error?.let { message ->
-                    Surface(color = MaterialTheme.colorScheme.errorContainer, shape = KiyoriUiShapes.card) {
-                        Text(message, Modifier.padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        shape = KiyoriUiShapes.card,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.ErrorOutline,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Text(
+                                text = message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
-                if (snapshot == null && state.error != null) TextButton(onClick = model::reload) {
-                    Text(stringResource(R.string.speech_stt_reload))
+                if (snapshot == null && state.error != null) {
+                    TextButton(onClick = model::reload) {
+                        Text(stringResource(R.string.speech_stt_reload))
+                    }
                 }
+
+                // 配置切换与管理卡片
                 SpeechConfigCard {
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(stringResource(R.string.speech_stt_service), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                        OutlinedButton(onClick = { guarded { addDialog = true } }, enabled = !state.saving && snapshot != null,
-                            shape = KiyoriUiShapes.control) { Text(stringResource(R.string.new_action)) }
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = stringResource(R.string.speech_stt_service),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.weight(1f)
+                        )
+                        OutlinedButton(
+                            onClick = { guarded { addDialog = true } },
+                            enabled = !state.saving && snapshot != null,
+                            shape = KiyoriUiShapes.control
+                        ) {
+                            Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text(stringResource(R.string.new_action))
+                        }
                     }
                     SpeechProfileDropdown(
                         value = snapshot?.current?.name ?: stringResource(R.string.speech_stt_loading),
                         enabled = !state.saving,
-                        options = snapshot?.profiles.orEmpty().map { it.id to (it.name + " · " + stringResource(it.serviceType.titleRes())) },
+                        selectedId = snapshot?.current?.id,
+                        options = snapshot?.profiles.orEmpty().map {
+                            it.id to (it.name + " · " + stringResource(it.serviceType.titleRes()))
+                        },
                         onSelect = { id -> guarded { savedNotice = false; model.select(id) } },
                     )
-                    // 只在选择菜单中管理非当前配置，避免每个配置占据一整行挤走表单。
                     var deleting by remember { mutableStateOf(false) }
-                    Box {
-                        TextButton(onClick = { deleting = true }, enabled = !state.saving && snapshot?.profiles.orEmpty().size > 1) {
-                            Text(stringResource(R.string.speech_stt_delete_profile))
-                        }
-                        DropdownMenu(deleting, onDismissRequest = { deleting = false }) {
-                            snapshot?.profiles?.filter { it.id != snapshot.current.id }?.forEach { profile ->
-                                DropdownMenuItem(text = { Text(profile.name) }, onClick = { deleting = false; deleteId = profile.id })
+                    if (snapshot?.profiles.orEmpty().size > 1) {
+                        Box {
+                            TextButton(
+                                onClick = { deleting = true },
+                                enabled = !state.saving,
+                                colors = ButtonDefaults.textButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
+                                )
+                            ) {
+                                Icon(Icons.Outlined.DeleteOutline, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(stringResource(R.string.speech_stt_delete_profile))
+                            }
+                            DropdownMenu(deleting, onDismissRequest = { deleting = false }) {
+                                snapshot?.profiles?.filter { it.id != snapshot.current.id }?.forEach { profile ->
+                                    DropdownMenuItem(
+                                        text = { Text(profile.name) },
+                                        onClick = { deleting = false; deleteId = profile.id }
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                // 引擎详情与凭据表单卡片
                 if (edited != null) SpeechConfigCard {
-                    Text(stringResource(R.string.speech_stt_engine), style = MaterialTheme.typography.titleMedium)
-                    SettingsTextField(value = edited.name, onValueChange = { value -> savedNotice = false; model.edit { it.copy(name = value) } },
-                        title = stringResource(R.string.speech_stt_profile_name), singleLine = true, enabled = !state.saving)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.speech_stt_engine),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        SpeechCapabilityBadges(type = edited.serviceType)
+                    }
+
+                    SettingsTextField(
+                        value = edited.name,
+                        onValueChange = { value -> savedNotice = false; model.edit { it.copy(name = value) } },
+                        title = stringResource(R.string.speech_stt_profile_name),
+                        singleLine = true,
+                        enabled = !state.saving
+                    )
+
                     SpeechEnginePicker(edited.serviceType, !state.saving) { type ->
                         savedNotice = false
-                        model.edit { if (it.serviceType == type) it else it.copy(serviceType = type,
-                            httpConfig = OfficialSttPresets.defaultConfig(type)) }
+                        model.edit {
+                            if (it.serviceType == type) it
+                            else it.copy(serviceType = type, httpConfig = OfficialSttPresets.defaultConfig(type))
+                        }
                     }
-                    Text(stringResource(edited.serviceType.descriptionRes()), style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    OfficialSttPresets.presets[edited.serviceType]?.let { preset ->
-                        TextButton(onClick = { uriHandler.openUri(preset.documentation) }) { Text(stringResource(R.string.speech_stt_official_docs)) }
-                        Text(stringResource(R.string.speech_stt_paid_notice), style = MaterialTheme.typography.bodySmall)
-                    }
-                    if (OfficialSttPresets.needsConfiguration(edited.serviceType)) {
-                        SettingsTextField(value = edited.httpConfig.endpointUrl, onValueChange = { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(endpointUrl = value)) } },
-                            title = stringResource(R.string.speech_stt_endpoint), singleLine = true,
-                            enabled = !state.saving)
-                        SettingsTextField(value = edited.httpConfig.apiKey, onValueChange = { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(apiKey = value)) } },
-                            title = if (edited.serviceType == SpeechServiceType.TENCENT_STT) "SecretKey" else "API Key", singleLine = true, enabled = !state.saving,
-                            visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
-                            trailingContent = { IconButton(onClick = { revealKey = !revealKey }) {
-                                Icon(if (revealKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                                    stringResource(if (revealKey) R.string.hide_api_key else R.string.show_api_key))
-                            } })
-                        if (edited.serviceType == SpeechServiceType.XFYUN_STT || edited.serviceType == SpeechServiceType.TENCENT_STT) {
-                            SettingsTextField(value = edited.httpConfig.appId, onValueChange = { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(appId = value)) } },
-                                title = "AppID", singleLine = true,
-                                enabled = !state.saving)
-                            if (edited.serviceType == SpeechServiceType.TENCENT_STT) {
-                                SettingsTextField(value = edited.httpConfig.accessKey, onValueChange = { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(accessKey = value)) } },
-                                    title = "SecretID", singleLine = true, enabled = !state.saving,
-                                    visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation())
+
+                    Text(
+                        text = stringResource(edited.serviceType.descriptionRes()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    // 豆包网页版账号状态说明
+                    if (edited.serviceType == SpeechServiceType.DOUBAO_WEB_STT) {
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = if (doubaoAccount != null) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
                             } else {
-                                SettingsTextField(value = edited.httpConfig.apiSecret, onValueChange = { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(apiSecret = value)) } },
-                                    title = "APISecret", singleLine = true, enabled = !state.saving,
-                                    visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation())
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.AccountCircle,
+                                    contentDescription = null,
+                                    tint = if (doubaoAccount != null) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(
+                                        if (doubaoAccount != null) R.string.speech_stt_doubao_account_signed_in
+                                        else R.string.speech_stt_doubao_account_guest
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurface
+                                )
                             }
                         }
-                        SettingsTextField(value = edited.httpConfig.modelName, onValueChange = { value -> savedNotice = false; model.edit { it.copy(httpConfig = it.httpConfig.copy(modelName = value)) } },
-                            title = stringResource(when (edited.serviceType) {
-                                SpeechServiceType.VOLCENGINE_STT -> R.string.speech_stt_resource_id
-                                SpeechServiceType.XFYUN_STT -> R.string.speech_stt_domain
-                                SpeechServiceType.TENCENT_STT -> R.string.speech_stt_engine_name
-                                else -> R.string.speech_stt_model
-                            }), singleLine = true,
-                            enabled = !state.saving)
                     }
-                    validation?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                    if (edited.name.isBlank()) Text(stringResource(R.string.speech_stt_profile_required), color = MaterialTheme.colorScheme.error)
-                    Button(onClick = { model.save { savedNotice = true } }, enabled = dirty && !state.saving && validation == null && edited.name.isNotBlank(),
-                        modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control) { Text(stringResource(R.string.speech_stt_save_config)) }
-                    if (dirty) Text(stringResource(R.string.speech_stt_unsaved), style = MaterialTheme.typography.bodySmall)
-                    else if (savedNotice) Text(stringResource(R.string.speech_stt_saved_config), style = MaterialTheme.typography.bodySmall)
+
+                    OfficialSttPresets.presets[edited.serviceType]?.let { preset ->
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            TextButton(onClick = { uriHandler.openUri(preset.documentation) }) {
+                                Text(stringResource(R.string.speech_stt_official_docs))
+                                Spacer(Modifier.width(4.dp))
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(R.string.speech_stt_paid_notice),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    if (OfficialSttPresets.needsConfiguration(edited.serviceType)) {
+                        SettingsTextField(
+                            value = edited.httpConfig.endpointUrl,
+                            onValueChange = { value ->
+                                savedNotice = false
+                                model.edit { it.copy(httpConfig = it.httpConfig.copy(endpointUrl = value)) }
+                            },
+                            title = stringResource(R.string.speech_stt_endpoint),
+                            singleLine = true,
+                            enabled = !state.saving
+                        )
+                        SettingsTextField(
+                            value = edited.httpConfig.apiKey,
+                            onValueChange = { value ->
+                                savedNotice = false
+                                model.edit { it.copy(httpConfig = it.httpConfig.copy(apiKey = value)) }
+                            },
+                            title = if (edited.serviceType == SpeechServiceType.TENCENT_STT) "SecretKey" else "API Key",
+                            singleLine = true,
+                            enabled = !state.saving,
+                            visualTransformation = if (revealKey) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingContent = {
+                                IconButton(onClick = { revealKey = !revealKey }) {
+                                    Icon(
+                                        if (revealKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                        stringResource(if (revealKey) R.string.hide_api_key else R.string.show_api_key)
+                                    )
+                                }
+                            }
+                        )
+                        if (edited.serviceType == SpeechServiceType.XFYUN_STT || edited.serviceType == SpeechServiceType.TENCENT_STT) {
+                            SettingsTextField(
+                                value = edited.httpConfig.appId,
+                                onValueChange = { value ->
+                                    savedNotice = false
+                                    model.edit { it.copy(httpConfig = it.httpConfig.copy(appId = value)) }
+                                },
+                                title = "AppID",
+                                singleLine = true,
+                                enabled = !state.saving
+                            )
+                            if (edited.serviceType == SpeechServiceType.TENCENT_STT) {
+                                SettingsTextField(
+                                    value = edited.httpConfig.accessKey,
+                                    onValueChange = { value ->
+                                        savedNotice = false
+                                        model.edit { it.copy(httpConfig = it.httpConfig.copy(accessKey = value)) }
+                                    },
+                                    title = "SecretID",
+                                    singleLine = true,
+                                    enabled = !state.saving,
+                                    visualTransformation = if (revealSecondarySecret) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingContent = {
+                                        IconButton(onClick = { revealSecondarySecret = !revealSecondarySecret }) {
+                                            Icon(
+                                                if (revealSecondarySecret) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                stringResource(if (revealSecondarySecret) R.string.speech_stt_hide_secret else R.string.speech_stt_show_secret)
+                                            )
+                                        }
+                                    }
+                                )
+                            } else {
+                                SettingsTextField(
+                                    value = edited.httpConfig.apiSecret,
+                                    onValueChange = { value ->
+                                        savedNotice = false
+                                        model.edit { it.copy(httpConfig = it.httpConfig.copy(apiSecret = value)) }
+                                    },
+                                    title = "APISecret",
+                                    singleLine = true,
+                                    enabled = !state.saving,
+                                    visualTransformation = if (revealSecondarySecret) VisualTransformation.None else PasswordVisualTransformation(),
+                                    trailingContent = {
+                                        IconButton(onClick = { revealSecondarySecret = !revealSecondarySecret }) {
+                                            Icon(
+                                                if (revealSecondarySecret) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                                                stringResource(if (revealSecondarySecret) R.string.speech_stt_hide_secret else R.string.speech_stt_show_secret)
+                                            )
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                        SettingsTextField(
+                            value = edited.httpConfig.modelName,
+                            onValueChange = { value ->
+                                savedNotice = false
+                                model.edit { it.copy(httpConfig = it.httpConfig.copy(modelName = value)) }
+                            },
+                            title = stringResource(
+                                when (edited.serviceType) {
+                                    SpeechServiceType.VOLCENGINE_STT -> R.string.speech_stt_resource_id
+                                    SpeechServiceType.XFYUN_STT -> R.string.speech_stt_domain
+                                    SpeechServiceType.TENCENT_STT -> R.string.speech_stt_engine_name
+                                    else -> R.string.speech_stt_model
+                                }
+                            ),
+                            singleLine = true,
+                            enabled = !state.saving
+                        )
+                    }
+
+                    val inlineErrorRes = when {
+                        edited.name.isBlank() -> R.string.speech_stt_profile_required
+                        validation != null -> validation
+                        else -> null
+                    }
+                    if (inlineErrorRes != null) {
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.72f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.ErrorOutline,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Text(
+                                    text = stringResource(inlineErrorRes),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            model.save {
+                                savedNotice = true
+                                feedback.show(localizedResources.getString(R.string.speech_stt_saved_config))
+                            }
+                        },
+                        enabled = dirty && !state.saving && validation == null && edited.name.isNotBlank(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp),
+                        shape = KiyoriUiShapes.control
+                    ) {
+                        Text(stringResource(R.string.speech_stt_save_config))
+                    }
+                    if (dirty) {
+                        Text(
+                            text = stringResource(R.string.speech_stt_unsaved),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    } else if (savedNotice) {
+                        Text(
+                            text = stringResource(R.string.speech_stt_saved_config),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                 }
-                OutlinedButton(onClick = { guarded(onWorkbench) }, enabled = snapshot != null && !state.saving,
-                    modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control) {
+
+                // 打开工作台试用
+                OutlinedButton(
+                    onClick = { guarded(onWorkbench) },
+                    enabled = snapshot != null && !state.saving,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = KiyoriUiShapes.control
+                ) {
+                    Icon(Icons.Outlined.GraphicEq, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(stringResource(R.string.speech_stt_try_workbench))
                 }
-                Text(stringResource(R.string.speech_stt_try_detail), style = MaterialTheme.typography.bodySmall)
+                Text(
+                    text = stringResource(R.string.speech_stt_try_detail),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
                 Spacer(Modifier.height(8.dp))
             }
         }
     }
-    if (addDialog) KiyoriAlertDialog(onDismissRequest = { if (!state.saving) addDialog = false }, title = { Text(stringResource(R.string.speech_stt_add_profile)) },
-        text = { Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SettingsTextField(value = newName, onValueChange = { newName = it }, title = stringResource(R.string.speech_stt_profile_name), singleLine = true, enabled = !state.saving)
-            SpeechEnginePicker(newType, !state.saving) { newType = it }
-            Text(stringResource(newType.descriptionRes()), style = MaterialTheme.typography.bodySmall)
-        } }, confirmButton = { TextButton(enabled = newName.isNotBlank() && !state.saving, onClick = {
-            model.create(newName, newType) { newName = ""; addDialog = false; savedNotice = false }
-        }) { Text(stringResource(R.string.speech_stt_add_profile)) } }, dismissButton = { TextButton(enabled = !state.saving, onClick = { addDialog = false }) { Text(stringResource(android.R.string.cancel)) } })
-    if (leaving != null) KiyoriAlertDialog(onDismissRequest = { leaving = null }, title = { Text(stringResource(R.string.speech_stt_unsaved)) },
-        text = { Text(stringResource(R.string.speech_stt_discard_detail)) }, confirmButton = { TextButton(onClick = {
-            val action = leaving; leaving = null; model.discard(); action?.invoke()
-        }) { Text(stringResource(R.string.speech_stt_discard)) } }, dismissButton = { TextButton(onClick = { leaving = null }) { Text(stringResource(android.R.string.cancel)) } })
-    if (deleteId != null) KiyoriAlertDialog(onDismissRequest = { deleteId = null }, title = { Text(stringResource(R.string.speech_stt_delete_profile)) },
-        text = { Text(stringResource(R.string.speech_stt_delete_detail)) }, confirmButton = { TextButton(enabled = !state.saving, onClick = {
-            deleteId?.let(model::delete); deleteId = null
-        }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.speech_stt_delete_profile)) } }, dismissButton = { TextButton(onClick = { deleteId = null }) { Text(stringResource(android.R.string.cancel)) } })
+
+    if (addDialog) {
+        KiyoriAlertDialog(
+            onDismissRequest = { if (!state.saving) addDialog = false },
+            title = { Text(stringResource(R.string.speech_stt_add_profile)) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    SettingsTextField(
+                        value = newName,
+                        onValueChange = { newName = it },
+                        title = stringResource(R.string.speech_stt_profile_name),
+                        singleLine = true,
+                        enabled = !state.saving
+                    )
+                    SpeechEnginePicker(newType, !state.saving) { newType = it }
+                    SpeechCapabilityBadges(type = newType)
+                    Text(
+                        text = stringResource(newType.descriptionRes()),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = newName.isNotBlank() && !state.saving,
+                    onClick = {
+                        model.create(newName, newType) {
+                            newName = ""
+                            addDialog = false
+                            savedNotice = false
+                            feedback.show(localizedResources.getString(R.string.speech_stt_profile_created))
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.speech_stt_add_profile))
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !state.saving, onClick = { addDialog = false }) {
+                    Text(stringResource(android.R.string.cancel))
+                }
+            }
+        )
+    }
+
+    if (leaving != null) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.speech_stt_unsaved),
+            message = stringResource(R.string.speech_stt_discard_detail),
+            confirmText = stringResource(R.string.speech_stt_discard),
+            dismissText = stringResource(android.R.string.cancel),
+            destructive = true,
+            onConfirm = {
+                val action = leaving
+                leaving = null
+                model.discard()
+                action?.invoke()
+            },
+            onDismiss = { leaving = null }
+        )
+    }
+
+    if (deleteId != null) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.speech_stt_delete_profile),
+            message = stringResource(R.string.speech_stt_delete_detail),
+            confirmText = stringResource(R.string.speech_stt_delete_profile),
+            dismissText = stringResource(android.R.string.cancel),
+            destructive = true,
+            busy = state.saving,
+            onConfirm = {
+                deleteId?.let { id ->
+                    model.delete(id)
+                    feedback.show(localizedResources.getString(R.string.speech_stt_profile_deleted))
+                }
+                deleteId = null
+            },
+            onDismiss = { deleteId = null }
+        )
+    }
 }
 
 @Composable
 private fun SpeechEnginePicker(value: SpeechServiceType, enabled: Boolean, onChange: (SpeechServiceType) -> Unit) {
-    Text(stringResource(R.string.speech_stt_engine), style = MaterialTheme.typography.bodyMedium)
-    SpeechProfileDropdown(value = stringResource(value.titleRes()), enabled = enabled,
+    Text(
+        text = stringResource(R.string.speech_stt_engine),
+        style = MaterialTheme.typography.labelLarge,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    SpeechProfileDropdown(
+        value = stringResource(value.titleRes()),
+        enabled = enabled,
+        selectedId = value.name,
         options = SpeechServiceType.entries.map { it.name to stringResource(it.titleRes()) },
-        onSelect = { onChange(SpeechServiceType.valueOf(it)) })
+        onSelect = { onChange(SpeechServiceType.valueOf(it)) }
+    )
 }

@@ -13,6 +13,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -23,6 +24,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Assistant
+import androidx.compose.material.icons.filled.MicOff
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -41,6 +43,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.kiyori.feature.floating.ui.fullscreen.viewmodel.VoiceSessionPhase
 import com.kiyori.ui.common.WaveVisualizer
 import kotlin.math.cos
 import kotlin.math.sin
@@ -63,27 +66,49 @@ fun WaveVisualizerSection(
     inactiveWaveSize: Dp = 120.dp,
     activeAvatarSize: Dp = 120.dp,
     inactiveAvatarSize: Dp = 80.dp,
+    voicePhase: VoiceSessionPhase = VoiceSessionPhase.LISTENING,
     onToggleActive: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
     val waveSize by animateDpAsState(
         targetValue = if (isWaveActive) activeWaveSize else inactiveWaveSize,
-        animationSpec = tween(500),
+        animationSpec = tween(420),
         label = "waveSize"
     )
 
     val waveOffsetY by animateDpAsState(
         targetValue = if (isWaveActive) 0.dp else (-100).dp,
-        animationSpec = tween(500),
+        animationSpec = tween(420),
         label = "waveOffsetY"
     )
 
     val avatarSize by animateDpAsState(
         targetValue = if (isWaveActive) activeAvatarSize else inactiveAvatarSize,
-        animationSpec = tween(500),
+        animationSpec = tween(420),
         label = "avatarSize"
     )
+
+    val isPaused = voicePhase == VoiceSessionPhase.PAUSED
+    val isSpeaking = voicePhase == VoiceSessionPhase.SPEAKING
+    val isError = voicePhase == VoiceSessionPhase.ERROR
+    val primaryRingColor = when (voicePhase) {
+        VoiceSessionPhase.ERROR -> colors.error
+        VoiceSessionPhase.PAUSED -> colors.outline
+        VoiceSessionPhase.SPEAKING -> colors.secondary
+        VoiceSessionPhase.THINKING, VoiceSessionPhase.PREPARING, VoiceSessionPhase.RECOGNIZING -> colors.tertiary
+        else -> colors.primary
+    }
+    val accentRingColor = when (voicePhase) {
+        VoiceSessionPhase.ERROR -> colors.errorContainer
+        VoiceSessionPhase.PAUSED -> colors.outlineVariant
+        VoiceSessionPhase.SPEAKING -> colors.primary
+        else -> colors.tertiary
+    }
+    val shouldShowOrbitalOverlay = showAiLoadingEffect ||
+        voicePhase == VoiceSessionPhase.THINKING ||
+        voicePhase == VoiceSessionPhase.PREPARING ||
+        voicePhase == VoiceSessionPhase.RECOGNIZING
 
     Box(
         modifier = modifier.offset { IntOffset(0, waveOffsetY.roundToPx()) },
@@ -93,25 +118,24 @@ fun WaveVisualizerSection(
             modifier = Modifier.size(waveSize),
             isActive = isWaveActive,
             volumeFlow = if (isWaveActive && isRecording) volumeLevelFlow else null,
-            waveColor = if (showAiLoadingEffect) {
-                Color.White.copy(alpha = 0.32f)
+            waveColor = if (shouldShowOrbitalOverlay) {
+                Color.White.copy(alpha = 0.36f)
             } else {
-                Color.White.copy(alpha = 0.7f)
+                Color.White.copy(alpha = 0.72f)
             },
-            activeWaveColor = if (showAiLoadingEffect) {
-                colors.tertiary
-            } else {
-                colors.primary
-            },
+            activeWaveColor = primaryRingColor,
+            accentColor = accentRingColor,
+            isPaused = isPaused,
+            isSpeaking = isSpeaking,
             onToggleActive = onToggleActive
         )
 
-        if (showAiLoadingEffect) {
+        if (shouldShowOrbitalOverlay) {
             AiLoadingWaveOverlay(
                 modifier = Modifier.size(avatarSize * 1.72f),
                 avatarDiameterRatio = 1f / 1.72f,
-                primaryColor = colors.primary,
-                accentColor = colors.tertiary
+                primaryColor = primaryRingColor,
+                accentColor = accentRingColor
             )
         }
 
@@ -120,7 +144,17 @@ fun WaveVisualizerSection(
                 .size(avatarSize)
                 .then(
                     if (avatarContent == null || clipAvatarContent) {
-                        Modifier.clip(avatarShape)
+                        Modifier
+                            .clip(avatarShape)
+                            .border(
+                                width = 2.dp,
+                                color = if (isError) {
+                                    colors.error.copy(alpha = 0.85f)
+                                } else {
+                                    Color.White.copy(alpha = if (isPaused) 0.25f else 0.42f)
+                                },
+                                shape = avatarShape
+                            )
                     } else {
                         Modifier
                     }
@@ -143,8 +177,28 @@ fun WaveVisualizerSection(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.secondaryContainer)
-                        .padding(12.dp),
+                        .padding(16.dp),
                     tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
+        }
+
+        if (isPaused && avatarContent == null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .offset(x = (-18).dp, y = (-18).dp)
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceContainerHigh)
+                    .border(1.5.dp, colors.outlineVariant, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MicOff,
+                    contentDescription = null,
+                    tint = colors.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }

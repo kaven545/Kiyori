@@ -120,6 +120,16 @@ interface SpeechService {
     /** 实时 PCM 与文件共用最终确认规则；只有主动录音任务才能收集音频流。 */
     val supportsStreamingPcm: Boolean get() = false
 
+    /** 是否支持在实时 PCM 流转写期间提供仅用于展示的中间预览回调。 */
+    val supportsStreamingPcmPartial: Boolean get() = false
+
     suspend fun transcribePcmStream(audio: Flow<ByteArray>, languageCode: String = "zh"): String =
         throw UnsupportedOperationException("当前引擎不支持实时 PCM 转写")
+
+    /** 带实时中间预览回调的 PCM 流转写；中间文本仅用于展示，最终结果仍须走完整终态确认。 */
+    suspend fun transcribePcmStream(
+        audio: Flow<ByteArray>,
+        languageCode: String = "zh",
+        onPartial: (String) -> Unit,
+    ): String = transcribePcmStream(audio, languageCode)
 }

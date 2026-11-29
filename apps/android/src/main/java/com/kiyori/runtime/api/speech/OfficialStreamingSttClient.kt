@@ -99,7 +99,7 @@ internal class OfficialStreamingSttClient(private val client: OkHttpClient, priv
                 }
                 if (volc) {
                     val audio = JSONObject().put("format", "pcm").put("codec", "raw").put("rate", 16000).put("bits", 16).put("channel", 1)
-                    val lang = language.substringBefore('-')
+                    val lang = language.trim().ifBlank { "auto" }.substringBefore('-').lowercase()
                     if (lang != "auto") audio.put("language", if (lang == "en") "en-US" else "zh-CN")
                     val payload = JSONObject().put("audio", audio).put("request", JSONObject()
                         .put("model_name", "bigmodel").put("result_type", "full").put("enable_punc", true).put("enable_itn", true))
@@ -128,7 +128,7 @@ internal class OfficialStreamingSttClient(private val client: OkHttpClient, priv
                                 .put("audio", Base64.getEncoder().encodeToString(bytes))
                             val frame = JSONObject().put("data", data)
                             if (sent == 0L) frame.put("common", JSONObject().put("app_id", config.appId))
-                                .put("business", JSONObject().put("language", if (language.startsWith("en")) "en_us" else "zh_cn")
+                                .put("business", JSONObject().put("language", if (language.trim().lowercase().startsWith("en")) "en_us" else "zh_cn")
                                     .put("domain", config.modelName).put("accent", "mandarin").put("eos", 10000))
                             check(socket.send(frame.toString()))
                         }

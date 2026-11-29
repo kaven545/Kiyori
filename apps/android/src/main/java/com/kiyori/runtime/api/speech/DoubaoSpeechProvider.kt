@@ -25,6 +25,13 @@ internal class DoubaoSpeechProvider(context: Context) : RecordedSpeechProvider(c
     override suspend fun getSupportedLanguages(): List<String> = listOf("auto")
 
     override val supportsStreamingPcm = true
+    override val supportsStreamingPcmPartial = true
     override suspend fun transcribePcmStream(audio: Flow<ByteArray>, languageCode: String): String =
-        withContext(Dispatchers.IO) { client.transcribeStream(audio) }
+        transcribePcmStream(audio, languageCode) {}
+
+    override suspend fun transcribePcmStream(
+        audio: Flow<ByteArray>,
+        languageCode: String,
+        onPartial: (String) -> Unit,
+    ): String = withContext(Dispatchers.IO) { client.transcribeStream(audio, onPartial) }
 }
