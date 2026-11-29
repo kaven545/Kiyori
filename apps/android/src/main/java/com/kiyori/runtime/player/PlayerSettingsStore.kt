@@ -189,6 +189,34 @@ internal class PlayerSettingsStore private constructor(context: Context) {
             )
     }
 
+    /** 原子应用整套画质预设（解码方式、超分、光流插帧与画面色彩），确保单次持久化与状态发布。 */
+    fun applyVisualPreset(
+        decoderBackend: PlayerDecoderBackend?,
+        rememberAnime4KMode: Boolean,
+        anime4KMode: Anime4KMode,
+        rememberFrameInterpolation: Boolean,
+        frameInterpolation: PlayerFrameInterpolationSettings,
+        videoColor: PlayerVideoColorSettings,
+    ) {
+        preferences.edit {
+            if (decoderBackend != null) putString(KEY_DECODER_BACKEND, decoderBackend.persistedId)
+            putBoolean(KEY_REMEMBER_ANIME4K_MODE, rememberAnime4KMode)
+            putString(KEY_ANIME4K_MODE, anime4KMode.persistedId)
+            putBoolean(KEY_REMEMBER_FRAME_INTERPOLATION, rememberFrameInterpolation)
+            putString(KEY_FRAME_INTERPOLATION, frameInterpolation.toJson())
+            putString(KEY_VIDEO_COLOR, videoColor.toJson())
+        }
+        _state.value =
+            _state.value.copy(
+                decoderBackend = decoderBackend ?: _state.value.decoderBackend,
+                rememberAnime4KMode = rememberAnime4KMode,
+                anime4KMode = anime4KMode,
+                rememberFrameInterpolation = rememberFrameInterpolation,
+                frameInterpolation = frameInterpolation,
+                videoColor = videoColor,
+            )
+    }
+
     fun setVolumeBoostEnabled(enabled: Boolean) {
         preferences.edit { putBoolean(KEY_VOLUME_BOOST_ENABLED, enabled) }
         _state.value = _state.value.copy(volumeBoostEnabled = enabled)

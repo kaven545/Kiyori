@@ -1,21 +1,33 @@
 package com.kiyori.app.ai.shell
 
 import android.os.Environment
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -31,7 +43,10 @@ import com.ai.assistance.operit.data.preferences.*
 import com.ai.assistance.operit.data.preferences.FileManagerHomeShortcut
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.ai.assistance.operit.data.preferences.homeItemColor
 import com.ai.assistance.operit.data.preferences.homeLayout
+import com.ai.assistance.operit.data.preferences.withHomeItemColor
+import com.ai.assistance.operit.data.preferences.withHomeLayout
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -48,9 +63,12 @@ import com.kiyori.feature.files.models.fileManagerShortcutRoots
 import com.kiyori.feature.files.prepareFileManagerWorkspace
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.kiyoriIconColors
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.kiyori.ui.components.settings.KiyoriSettingsNavigationIcon
@@ -91,6 +109,10 @@ internal fun KiyoriFileManagementPage(
     var error by remember { mutableStateOf<String?>(null) }
     var opening by remember { mutableStateOf(false) }
     var configureApplication by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
+    var editingShortcut by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
+    var removingShortcut by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
+    var menuTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    var colorTarget by rememberSaveable { mutableStateOf<String?>(null) }
     var capacityRefresh by remember { mutableIntStateOf(0) }
     val root = remember { Environment.getExternalStorageDirectory().absolutePath }
     val capacity = rememberDeviceStorageCapacity(root, capacityRefresh,
@@ -171,7 +193,7 @@ internal fun KiyoriFileManagementPage(
     }
     fun openLocation(id: String) {
         if (opening) return
-        val item = storage.first { it.kind.name == id }
+        val item = storage.firstOrNull { it.kind.name == id } ?: return
         opening = true
         scope.launch {
             try {
@@ -180,6 +202,25 @@ internal fun KiyoriFileManagementPage(
             } catch (cancelled: CancellationException) { throw cancelled
             } catch (failure: Exception) { error = failure.message ?: "无法打开位置"
             } finally { opening = false }
+        }
+    }
+    fun resolveGroupEntries(group: String): List<KiyoriFileHomeEntry> = when (group) {
+        "types" -> types
+        "quick" -> quick
+        else -> locations
+    }
+    fun resolveGroupTitle(group: String): String = when (group) {
+        "types" -> "文件类型"
+        "quick" -> "快捷访问"
+        else -> "存储位置"
+    }
+    fun resolveGroupSettings(group: String): FileManagerSettings =
+        if (group == "storage") homeSettings else settings
+    fun openEntry(group: String, entry: KiyoriFileHomeEntry) {
+        when (group) {
+            "types" -> onOpenCategory(FileManagerCategory.valueOf(entry.id))
+            "quick" -> entry.shortcut?.let(::openQuick)
+            else -> openLocation(entry.id)
         }
     }
     KiyoriSettingsTheme {
@@ -243,19 +284,261 @@ internal fun KiyoriFileManagementPage(
                             frame = calculateKiyoriSettingsHeaderFrame(1f), navigationIconVisible = false)
                         LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 96.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
-                            item("types") { FileHomeSection("文件类型", "types", types, settings, 8, onPage,
-                                { onOpenCategory(FileManagerCategory.valueOf(it.id)) }) }
-                            item("quick") { FileHomeSection("快捷访问", "quick", quick, settings, 8, onPage,
-                                { it.shortcut?.let(::openQuick) }, !opening) }
-                            item("storage") { FileHomeSection("存储位置", "storage", locations, homeSettings, Int.MAX_VALUE, onPage,
-                                { openLocation(it.id) }, !opening, listLayout = true) }
-                            manager?.categoryCatalog?.error?.let { message -> item("error") {
-                                Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                                TextButton(onClick = manager.categoryCatalog::refresh) { Text("重新统计") }
-                            } }
+                            item("types") {
+                                FileHomeSection(
+                                    title = "文件类型",
+                                    group = "types",
+                                    entries = types,
+                                    settings = settings,
+                                    limit = 8,
+                                    onPage = onPage,
+                                    onOpen = { onOpenCategory(FileManagerCategory.valueOf(it.id)) },
+                                    onLongClick = { menuTarget = "types:${it.id}" },
+                                )
+                            }
+                            item("quick") {
+                                FileHomeSection(
+                                    title = "快捷访问",
+                                    group = "quick",
+                                    entries = quick,
+                                    settings = settings,
+                                    limit = 8,
+                                    onPage = onPage,
+                                    onOpen = { it.shortcut?.let(::openQuick) },
+                                    onLongClick = { menuTarget = "quick:${it.id}" },
+                                    enabled = !opening,
+                                )
+                            }
+                            item("storage") {
+                                FileHomeSection(
+                                    title = "存储位置",
+                                    group = "storage",
+                                    entries = locations,
+                                    settings = homeSettings,
+                                    limit = Int.MAX_VALUE,
+                                    onPage = onPage,
+                                    onOpen = { openLocation(it.id) },
+                                    onLongClick = { menuTarget = "storage:${it.id}" },
+                                    enabled = !opening,
+                                    listLayout = true,
+                                )
+                            }
+                            manager?.categoryCatalog?.error?.let { message ->
+                                item("error") {
+                                    KiyoriSettingsGroupCard(Modifier.fillMaxWidth()) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            Icon(
+                                                Icons.Outlined.ErrorOutline,
+                                                contentDescription = null,
+                                                tint = MaterialTheme.colorScheme.error,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                            Text(
+                                                message,
+                                                color = MaterialTheme.colorScheme.error,
+                                                style = MaterialTheme.typography.bodySmall,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            TextButton(onClick = manager.categoryCatalog::refresh) {
+                                                Text("重新统计")
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
+            }
+        }
+        menuTarget?.takeIf { active && page == null }?.let { targetKey ->
+            val group = targetKey.substringBefore(':')
+            val entryId = targetKey.substringAfter(':')
+            val groupEntries = resolveGroupEntries(group)
+            val entry = groupEntries.firstOrNull { it.id == entryId }
+            if (entry == null) {
+                menuTarget = null
+            } else {
+                val groupSettings = resolveGroupSettings(group)
+                val groupTitle = resolveGroupTitle(group)
+                val allIds = groupEntries.map { it.id }
+                val layout = groupSettings.homeLayout(group)
+                val visibleIds = layout.visible(allIds)
+                val visibleIndex = visibleIds.indexOf(entry.id)
+                val isCustomShortcut = group == "quick" && settings.homeShortcuts.any { it.id == entry.id }
+                val supportsColor = entry.shortcut?.application != true
+                var afterDismiss by remember(targetKey) { mutableStateOf<(() -> Unit)?>(null) }
+                KiyoriModalBottomDrawer(
+                    onDismissRequest = {
+                        menuTarget = null
+                        afterDismiss?.invoke()
+                    },
+                ) { dismiss ->
+                    Column(
+                        Modifier
+                            .fillMaxSize()
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        Row(
+                            Modifier.padding(bottom = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            FileHomeEntryIcon(
+                                entry = entry,
+                                containerSize = 40.dp,
+                                iconSize = 22.dp,
+                                customColorName = groupSettings.homeItemColor(group, entry.id),
+                            )
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(entry.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                                val positionHint = if (visibleIndex >= 0) "第 ${visibleIndex + 1}/${visibleIds.size} 位" else "排序范围"
+                                val detailSuffix = entry.detail.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                                Text(
+                                    "$groupTitle · $positionHint$detailSuffix",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        FileHomeMenuAction(
+                            label = "打开${entry.title}",
+                            icon = Icons.AutoMirrored.Outlined.OpenInNew,
+                            onClick = {
+                                afterDismiss = { openEntry(group, entry) }
+                                dismiss()
+                            },
+                        )
+                        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                        val canMoveFirst = visibleIndex > 0
+                        val canMoveLast = visibleIndex >= 0 && visibleIndex < visibleIds.lastIndex
+                        FileHomeMenuAction(
+                            label = "置顶",
+                            icon = Icons.Outlined.VerticalAlignTop,
+                            enabled = canMoveFirst,
+                            onClick = {
+                                preferences.update { current ->
+                                    current.withHomeLayout(group) { it.moveVisibleToEdge(allIds, entry.id, first = true) }
+                                }
+                                dismiss()
+                            },
+                        )
+                        FileHomeMenuAction(
+                            label = "置底",
+                            icon = Icons.Outlined.VerticalAlignBottom,
+                            enabled = canMoveLast,
+                            onClick = {
+                                preferences.update { current ->
+                                    current.withHomeLayout(group) { it.moveVisibleToEdge(allIds, entry.id, first = false) }
+                                }
+                                dismiss()
+                            },
+                        )
+                        FileHomeMenuAction(
+                            label = "前移",
+                            icon = Icons.Outlined.ArrowUpward,
+                            enabled = canMoveFirst,
+                            onClick = {
+                                preferences.update { current ->
+                                    current.withHomeLayout(group) { it.moveVisible(allIds, entry.id, -1) }
+                                }
+                                dismiss()
+                            },
+                        )
+                        FileHomeMenuAction(
+                            label = "后移",
+                            icon = Icons.Outlined.ArrowDownward,
+                            enabled = canMoveLast,
+                            onClick = {
+                                preferences.update { current ->
+                                    current.withHomeLayout(group) { it.moveVisible(allIds, entry.id, 1) }
+                                }
+                                dismiss()
+                            },
+                        )
+                        HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                        if (supportsColor) {
+                            FileHomeMenuAction(
+                                label = "设置图标颜色",
+                                icon = Icons.Outlined.Palette,
+                                onClick = {
+                                    afterDismiss = { colorTarget = targetKey }
+                                    dismiss()
+                                },
+                            )
+                        }
+                        if (isCustomShortcut) {
+                            val custom = settings.homeShortcuts.firstOrNull { it.id == entry.id }
+                            if (custom != null) {
+                                FileHomeMenuAction(
+                                    label = "编辑快捷入口",
+                                    icon = Icons.Outlined.Edit,
+                                    onClick = {
+                                        afterDismiss = { editingShortcut = custom }
+                                        dismiss()
+                                    },
+                                )
+                                FileHomeMenuAction(
+                                    label = "移除快捷入口",
+                                    icon = Icons.Outlined.DeleteOutline,
+                                    destructive = true,
+                                    onClick = {
+                                        afterDismiss = { removingShortcut = custom }
+                                        dismiss()
+                                    },
+                                )
+                            }
+                        }
+                        FileHomeMenuAction(
+                            label = "从首页隐藏",
+                            icon = Icons.Outlined.VisibilityOff,
+                            onClick = {
+                                preferences.update { current ->
+                                    current.withHomeLayout(group) { it.copy(hidden = it.hidden + entry.id) }
+                                }
+                                dismiss()
+                            },
+                        )
+                        FileHomeMenuAction(
+                            label = "管理$groupTitle",
+                            icon = Icons.Outlined.Tune,
+                            onClick = {
+                                afterDismiss = { onPage(group) }
+                                dismiss()
+                            },
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = dismiss,
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onSurface),
+                        ) { Text("取消") }
+                    }
+                }
+            }
+        }
+        colorTarget?.takeIf { active && page == null }?.let { targetKey ->
+            val group = targetKey.substringBefore(':')
+            val entryId = targetKey.substringAfter(':')
+            val entry = resolveGroupEntries(group).firstOrNull { it.id == entryId }
+            if (entry == null) {
+                colorTarget = null
+            } else {
+                FileHomeColorPickerDrawer(
+                    entry = entry,
+                    selectedColorName = resolveGroupSettings(group).homeItemColor(group, entry.id),
+                    onSelectColor = { paletteName ->
+                        preferences.update { it.withHomeItemColor(group, entry.id, paletteName) }
+                    },
+                    onDismiss = { colorTarget = null },
+                )
             }
         }
         configureApplication?.let { entry -> FileHomeShortcutEditor(entry, shortcuts,
@@ -264,16 +547,178 @@ internal fun KiyoriFileManagementPage(
             configureApplication = null
             openQuick(updated)
         } }
+        editingShortcut?.let { entry -> FileHomeShortcutEditor(entry, shortcuts,
+            { editingShortcut = null }) { updated ->
+            preferences.update { current -> current.copy(homeShortcuts = current.homeShortcuts.map { if (it.id == updated.id) updated else it }) }
+            editingShortcut = null
+        } }
+        removingShortcut?.let { shortcut ->
+            KiyoriAlertDialog(
+                onDismissRequest = { removingShortcut = null },
+                title = { Text("移除快捷入口？") },
+                text = { Text("仅移除“${shortcut.title}”的快捷入口，不删除文件或卸载应用。") },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            preferences.update { current ->
+                                current.copy(homeShortcuts = current.homeShortcuts.filterNot { it.id == shortcut.id })
+                                    .withHomeLayout("quick") { it.copy(order = it.order - shortcut.id, hidden = it.hidden - shortcut.id) }
+                                    .withHomeItemColor("quick", shortcut.id, null)
+                            }
+                            removingShortcut = null
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("移除") }
+                },
+                dismissButton = { TextButton({ removingShortcut = null }) { Text("取消") } },
+            )
+        }
         error?.let { message -> KiyoriAlertDialog(onDismissRequest = { error = null }, title = { Text("无法打开") },
             text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("知道了") } }) }
     }
 }
 
+private val fileHomeColorLabels = mapOf(
+    KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION to "绿色",
+    KiyoriSettingsHomeIconPalette.AI_ASSISTANT to "紫色",
+    KiyoriSettingsHomeIconPalette.MINI_APP to "青绿",
+    KiyoriSettingsHomeIconPalette.BROWSER to "蓝色",
+    KiyoriSettingsHomeIconPalette.DOWNLOADS to "橙色",
+    KiyoriSettingsHomeIconPalette.FILE_MANAGER to "橄榄绿",
+    KiyoriSettingsHomeIconPalette.VIDEO_PLAYER to "红色",
+    KiyoriSettingsHomeIconPalette.MUSIC_PLAYER to "金色",
+    KiyoriSettingsHomeIconPalette.AD_BLOCKER to "棕色",
+    KiyoriSettingsHomeIconPalette.APPEARANCE to "粉色",
+    KiyoriSettingsHomeIconPalette.DATA_BACKUP to "靛蓝",
+    KiyoriSettingsHomeIconPalette.MORE_FEATURES to "青色",
+)
+
 @Composable
-private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFileHomeEntry>, settings: FileManagerSettings,
-    limit: Int, onPage: (String?) -> Unit, onOpen: (KiyoriFileHomeEntry) -> Unit, enabled: Boolean = true,
-    listLayout: Boolean = false) {
-    val shown = settings.homeLayout(group).visible(entries.map { it.id }, limit).map { id -> entries.first { it.id == id } }
+internal fun FileHomeColorPickerDrawer(
+    entry: KiyoriFileHomeEntry,
+    selectedColorName: String?,
+    onSelectColor: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
+        KiyoriDrawerScaffold(title = "设置图标颜色", onClose = dismiss, scrollableContent = false) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                FileHomeEntryIcon(entry, containerSize = 36.dp, iconSize = 20.dp, customColorName = selectedColorName)
+                Column(Modifier.weight(1f)) {
+                    Text(entry.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        text = KiyoriSettingsHomeIconPalette.entries.firstOrNull { it.name == selectedColorName }
+                            ?.let { "当前：${fileHomeColorLabels[it]}" }
+                            ?: "当前：默认 · 功能配色",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            HorizontalDivider(color = LocalKiyoriSettingsColors.current.divider, thickness = 0.6.dp)
+            LazyColumn(
+                Modifier.weight(1f).selectableGroup(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+            ) {
+                items(
+                    items = listOf<KiyoriSettingsHomeIconPalette?>(null) + KiyoriSettingsHomeIconPalette.entries,
+                    key = { it?.name ?: "default" },
+                ) { color ->
+                    val selected = selectedColorName == color?.name
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 52.dp)
+                            .clip(KiyoriUiShapes.control)
+                            .selectable(
+                                selected = selected,
+                                role = Role.RadioButton,
+                                onClick = {
+                                    onSelectColor(color?.name)
+                                    dismiss()
+                                },
+                            )
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        FileHomeEntryIcon(entry, containerSize = 34.dp, iconSize = 18.dp, customColorName = color?.name)
+                        Text(
+                            text = color?.let(fileHomeColorLabels::getValue) ?: "默认 · 功能配色",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            modifier = Modifier.weight(1f),
+                        )
+                        RadioButton(selected = selected, onClick = null)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileHomeMenuAction(
+    label: String,
+    icon: ImageVector,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val iconColors = kiyoriIconColors(icon)
+    val container = if (destructive) MaterialTheme.colorScheme.errorContainer else iconColors.container
+    val tint = if (destructive) MaterialTheme.colorScheme.error else iconColors.icon
+    val textColor = if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface
+    TextButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+        colors = ButtonDefaults.textButtonColors(contentColor = textColor),
+        shape = KiyoriUiShapes.control,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+    ) {
+        Surface(
+            shape = KiyoriUiShapes.small,
+            color = container.copy(alpha = if (enabled) 1f else 0.38f),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                modifier = Modifier.padding(6.dp).size(20.dp),
+                tint = tint.copy(alpha = if (enabled) 1f else 0.38f),
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(
+            label,
+            Modifier.weight(1f),
+            style = MaterialTheme.typography.bodyMedium,
+            color = textColor.copy(alpha = if (enabled) 1f else 0.38f),
+        )
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun FileHomeSection(
+    title: String,
+    group: String,
+    entries: List<KiyoriFileHomeEntry>,
+    settings: FileManagerSettings,
+    limit: Int,
+    onPage: (String?) -> Unit,
+    onOpen: (KiyoriFileHomeEntry) -> Unit,
+    onLongClick: (KiyoriFileHomeEntry) -> Unit,
+    enabled: Boolean = true,
+    listLayout: Boolean = false,
+) {
+    val haptic = LocalHapticFeedback.current
+    val entryById = remember(entries) { entries.associateBy { it.id } }
+    val shown = settings.homeLayout(group).visible(entries.map { it.id }, limit).mapNotNull(entryById::get)
     KiyoriSettingsGroupCard {
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
             Row(Modifier.fillMaxWidth().heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -287,41 +732,88 @@ private fun FileHomeSection(title: String, group: String, entries: List<KiyoriFi
             }
             if (shown.isEmpty()) TextButton({ onPage(group) }, Modifier.fillMaxWidth()) { Text("添加或显示$title") }
             else if (listLayout) Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                shown.forEach { entry -> Row(Modifier.fillMaxWidth().clip(KiyoriUiShapes.card)
-                    .clickable(enabled = enabled, role = Role.Button, onClickLabel = "打开${entry.title}") { onOpen(entry) }
-                    .heightIn(min = 48.dp).padding(horizontal = 4.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    FileHomeEntryIcon(entry, 32.dp, 20.dp)
-                    Text(entry.title, Modifier.weight(1f).padding(start = 12.dp, end = 4.dp),
-                        style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    if (entry.detail.isNotEmpty()) Text(entry.detail, Modifier.weight(1.8f).padding(end = 4.dp),
-                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                } }
+                shown.forEach { entry ->
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .clip(KiyoriUiShapes.card)
+                            .combinedClickable(
+                                enabled = enabled,
+                                role = Role.Button,
+                                onClickLabel = "打开${entry.title}",
+                                onClick = { onOpen(entry) },
+                                onLongClickLabel = "管理${entry.title}",
+                                onLongClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onLongClick(entry)
+                                },
+                            )
+                            .heightIn(min = 48.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        FileHomeEntryIcon(entry, 32.dp, 20.dp, customColorName = settings.homeItemColor(group, entry.id))
+                        Text(entry.title, Modifier.weight(1f).padding(start = 12.dp, end = 4.dp),
+                            style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (entry.detail.isNotEmpty()) Text(entry.detail, Modifier.weight(1.8f).padding(end = 4.dp),
+                            style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
             }
-            else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                shown.chunked(4).forEach { row -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    row.forEach { entry -> Column(Modifier.weight(1f).clip(KiyoriUiShapes.card)
-                        .clickable(enabled = enabled, role = Role.Button) { onOpen(entry) },
-                        horizontalAlignment = Alignment.CenterHorizontally) {
-                        FileHomeEntryIcon(entry, 36.dp, 16.dp)
-                        Spacer(Modifier.height(5.dp))
-                        Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                        if (entry.detail.isNotEmpty()) Text(entry.detail, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    } }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
-                } }
+            else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                shown.chunked(4).forEach { row ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        row.forEach { entry ->
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .clip(KiyoriUiShapes.control)
+                                    .combinedClickable(
+                                        enabled = enabled,
+                                        role = Role.Button,
+                                        onClickLabel = "打开${entry.title}",
+                                        onClick = { onOpen(entry) },
+                                        onLongClickLabel = "管理${entry.title}",
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            onLongClick(entry)
+                                        },
+                                    )
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                            ) {
+                                FileHomeEntryIcon(entry, 38.dp, 18.dp, customColorName = settings.homeItemColor(group, entry.id))
+                                Spacer(Modifier.height(5.dp))
+                                Text(entry.title, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                if (entry.detail.isNotEmpty()) Text(
+                                    entry.detail,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 32.dp, iconSize: Dp = 20.dp) {
+internal fun FileHomeEntryIcon(
+    entry: KiyoriFileHomeEntry,
+    containerSize: Dp = 32.dp,
+    iconSize: Dp = 20.dp,
+    customColorName: String? = null,
+) {
     val context = LocalContext.current
     val shortcut = entry.shortcut
     // 内置目录使用统一功能图形；只有用户添加的应用快捷入口显示原始品牌图。
@@ -336,6 +828,9 @@ internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 3
             }
         }
     }
+    val customColors = KiyoriSettingsHomeIconPalette.entries
+        .firstOrNull { it.name == customColorName }
+        ?.resolveSettingsHomeIconColors()
     val icon = bitmap
     if (icon != null) androidx.compose.foundation.Image(icon, null, Modifier.size(containerSize).clip(KiyoriUiShapes.card))
     else KiyoriSemanticIconBadge(
@@ -345,5 +840,6 @@ internal fun FileHomeEntryIcon(entry: KiyoriFileHomeEntry, containerSize: Dp = 3
         containerSize = containerSize,
         iconSize = iconSize,
         toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
+        colorsOverride = customColors,
     )
 }

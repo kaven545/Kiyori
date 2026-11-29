@@ -3,8 +3,11 @@ package com.kiyori.data.preferences
 import com.ai.assistance.operit.data.preferences.FileManagerHomeLayout
 import com.ai.assistance.operit.data.preferences.FileManagerHomeShortcut
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.ai.assistance.operit.data.preferences.clearHomeGroupColors
+import com.ai.assistance.operit.data.preferences.homeItemColor
 import com.ai.assistance.operit.data.preferences.homeLayout
 import com.ai.assistance.operit.data.preferences.resetBrowsing
+import com.ai.assistance.operit.data.preferences.withHomeItemColor
 import com.ai.assistance.operit.data.preferences.withHomeLayout
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -67,5 +70,29 @@ class FileManagerHomeLayoutTest {
         assertEquals(configured.homeLayouts, configured.resetBrowsing().homeLayouts)
         val legacy = Json.decodeFromString<FileManagerHomeShortcut>("""{"id":"app:old","title":"旧入口","target":"org.example","application":true}""")
         assertTrue(legacy.directories.isEmpty())
+    }
+
+    @Test fun `visible reorder skips hidden items and home item colors roundtrip cleanly`() {
+        val ids = listOf("IMAGE", "VIDEO", "AUDIO", "DOCUMENT")
+        val layout = FileManagerHomeLayout(hidden = setOf("VIDEO"))
+        val movedPrev = layout.moveVisible(ids, "AUDIO", -1)
+        assertEquals(listOf("AUDIO", "IMAGE", "DOCUMENT"), movedPrev.visible(ids))
+        assertEquals(setOf("VIDEO"), movedPrev.hidden)
+        val movedEnd = movedPrev.moveVisibleToEdge(ids, "AUDIO", first = false)
+        assertEquals(listOf("IMAGE", "DOCUMENT", "AUDIO"), movedEnd.visible(ids))
+        val movedFirst = movedEnd.moveVisibleToEdge(ids, "AUDIO", first = true)
+        assertEquals(listOf("AUDIO", "IMAGE", "DOCUMENT"), movedFirst.visible(ids))
+
+        val colored = FileManagerSettings()
+            .withHomeItemColor("types", "IMAGE", "BROWSER")
+            .withHomeItemColor("quick", "downloads", "DOWNLOADS")
+        assertEquals("BROWSER", colored.homeItemColor("types", "IMAGE"))
+        assertEquals("DOWNLOADS", colored.homeItemColor("quick", "downloads"))
+        val restored = Json.decodeFromString<FileManagerSettings>(Json.encodeToString(colored))
+        assertEquals(colored.homeColors, restored.homeColors)
+        assertEquals(colored.homeColors, colored.resetBrowsing().homeColors)
+        val cleared = colored.clearHomeGroupColors("types")
+        assertNull(cleared.homeItemColor("types", "IMAGE"))
+        assertEquals("DOWNLOADS", cleared.homeItemColor("quick", "downloads"))
     }
 }

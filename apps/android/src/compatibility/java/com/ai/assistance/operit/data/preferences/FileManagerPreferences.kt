@@ -52,6 +52,7 @@ data class FileManagerSettings(
     /** 仅供旧首页 WORKSPACE 布局迁移；新首页分别展示两个工作区。 */
     val homeWorkspaceEnvironment: String = "android",
     val homeLayouts: Map<String, FileManagerHomeLayout> = emptyMap(),
+    val homeColors: Map<String, String> = emptyMap(),
     val homeShortcuts: List<FileManagerHomeShortcut> = emptyList(),
     val folderSorts: List<FileManagerFolderSort> = emptyList(),
     val categoryViews: Map<String, FileManagerCategoryView> = emptyMap(),

@@ -70,49 +70,56 @@ internal fun LogConsoleSettingsPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background),
-    ) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
+    com.kiyori.design.theme.KiyoriSettingsTheme {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background),
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-                    .heightIn(min = 52.dp)
-                    .padding(start = 4.dp, end = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
             ) {
-                IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
-                        contentDescription = "返回",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                        .heightIn(min = 52.dp)
+                        .padding(start = 4.dp, end = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                            contentDescription = "返回",
+                            tint = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = "日志控制台",
+                        style = MaterialTheme.typography.titleLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f)
+                            .semantics { heading() },
                     )
                 }
-                Text(
-                    text = "日志控制台",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier
-                        .weight(1f)
-                        .semantics { heading() },
-                )
             }
-        }
-        HorizontalDivider(
-            thickness = 0.5.dp,
-            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
-        )
-        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            LogConsoleScreen()
+            HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+            )
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            ) {
+                LogConsoleScreen()
+            }
         }
     }
 }
@@ -208,74 +215,37 @@ internal fun LogConsoleScreen() {
                         },
                     )
 
-                    // 2. 搜索框 + 紧凑快捷操作栏（同行排列）
-                    Row(
+                    // 2. 全宽搜索框（保证窄屏与大字号下输入体验完整不被挤压）
+                    KiyoriSearchField(
+                        value = query,
+                        onValueChange = { query = it },
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        KiyoriSearchField(
-                            value = query,
-                            onValueChange = { query = it },
-                            modifier = Modifier.weight(1f),
-                            singleLine = true,
-                            placeholder = {
-                                Text(
-                                    text = if (source == LogConsoleSource.READER_CRASH) "搜索崩溃文件名" else "搜索模块、消息或异常",
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
-                            trailingIcon = if (query.isNotEmpty()) {
-                                {
-                                    IconButton(onClick = { query = "" }) {
-                                        Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
-                                    }
-                                }
-                            } else null,
-                        )
-                        if (source != LogConsoleSource.READER_CRASH) {
-                            ConsoleToolbarIcon(
-                                icon = if (live) Icons.Outlined.PauseCircleOutline else Icons.Outlined.PlayCircleOutline,
-                                contentDescription = if (live) "暂停实时刷新" else "开启实时刷新",
-                                highlighted = live,
-                                enabled = !clearing,
-                                onClick = { live = !live },
+                        singleLine = true,
+                        placeholder = {
+                            Text(
+                                text = if (source == LogConsoleSource.READER_CRASH) "搜索崩溃文件名" else "搜索模块、消息或异常",
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                        ConsoleToolbarIcon(
-                            icon = Icons.Outlined.Refresh,
-                            contentDescription = "刷新",
-                            enabled = !reading && !clearing,
-                            onClick = model::refreshPreview,
-                        )
-                        ConsoleToolbarIcon(
-                            icon = Icons.Outlined.SaveAlt,
-                            contentDescription = "完整导出",
-                            enabled = !saving && !clearing,
-                            onClick = model::saveLogsToFile,
-                        )
-                        ConsoleToolbarIcon(
-                            icon = Icons.Outlined.DeleteOutline,
-                            contentDescription = "清理此来源",
-                            enabled = !saving && !clearing,
-                            destructive = true,
-                            onClick = {
-                                model.dismissResult()
-                                confirmClear = true
-                            },
-                        )
-                    }
+                        },
+                        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
+                        trailingIcon = if (query.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { query = "" }) {
+                                    Icon(Icons.Outlined.Close, "清空搜索", Modifier.size(18.dp))
+                                }
+                            }
+                        } else null,
+                    )
 
                     // 3. 扩展日志开关（仅在扩展来源下展示一行紧凑条）
                     if (source == LogConsoleSource.EXTENSIONS) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(KiyoriUiShapes.control)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .padding(horizontal = 10.dp, vertical = 4.dp),
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
@@ -306,7 +276,7 @@ internal fun LogConsoleScreen() {
                         }
                     }
 
-                    // 4. 级别 & 模块横向紧凑筛选条 + 实时统计（崩溃模式仅展示计数）
+                    // 4. 级别 & 模块横向紧凑筛选条（崩溃模式跳过）
                     if (source != LogConsoleSource.READER_CRASH) {
                         Row(
                             modifier = Modifier
@@ -315,7 +285,7 @@ internal fun LogConsoleScreen() {
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            listOf("全部" to "全部", "I" to "I+", "W" to "W+", "E" to "E+").forEach { (value, label) ->
+                            listOf("全部" to "全部", "D" to "D+", "I" to "I+", "W" to "W+", "E" to "E+").forEach { (value, label) ->
                                 CompactConsoleChip(
                                     label = label,
                                     selected = level == value,
@@ -342,47 +312,98 @@ internal fun LogConsoleScreen() {
                                 }
                             }
                         }
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                text = "${filtered.size}/${records.size} 条 · ${modules.size} 模块" +
-                                    if (live) " · 实时" else "",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (errorCount > 0) {
-                                Surface(
-                                    onClick = { level = if (level == "E") "全部" else "E" },
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = MaterialTheme.colorScheme.errorContainer,
-                                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                                ) {
-                                    Text(
-                                        text = "$errorCount 错误",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                    )
+                    }
+
+                    // 5. 状态摘要与快捷操作栏（实时/刷新/复制当前/导出/清理）
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Text(
+                                    text = if (source == LogConsoleSource.READER_CRASH) {
+                                        "共 ${filteredCrashes.size} 份崩溃记录"
+                                    } else {
+                                        "${filtered.size}/${records.size} 条 · ${modules.size} 模块" +
+                                            if (live) " · 实时" else ""
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (source != LogConsoleSource.READER_CRASH && errorCount > 0) {
+                                    Surface(
+                                        onClick = { level = if (level == "E") "全部" else "E" },
+                                        shape = KiyoriUiShapes.small,
+                                        color = MaterialTheme.colorScheme.errorContainer,
+                                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                                    ) {
+                                        Text(
+                                            text = "$errorCount 错误",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
                             }
-                            if (module != null && module !in modules) {
+                            if (source != LogConsoleSource.READER_CRASH && module != null && module !in modules) {
                                 Text(
-                                    text = "清除模块",
+                                    text = "当前模块无记录 · 点此清除",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.clickable { module = null },
                                 )
                             }
                         }
-                    } else {
-                        Text(
-                            text = "共 ${filteredCrashes.size} 份阅读崩溃记录 · 点击查看完整堆栈",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        if (source != LogConsoleSource.READER_CRASH) {
+                            ConsoleToolbarIcon(
+                                icon = if (live) Icons.Outlined.PauseCircleOutline else Icons.Outlined.PlayCircleOutline,
+                                contentDescription = if (live) "暂停实时刷新" else "开启实时刷新",
+                                highlighted = live,
+                                enabled = !clearing,
+                                onClick = { live = !live },
+                            )
+                            ConsoleToolbarIcon(
+                                icon = Icons.Outlined.ContentCopy,
+                                contentDescription = "复制当前筛选日志",
+                                enabled = filtered.isNotEmpty() && !clearing,
+                                onClick = {
+                                    val snapshotText = filtered.joinToString("\n") { it.text }
+                                    scope.launch {
+                                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("KiyoriLogs", snapshotText)))
+                                        feedback.show("已复制当前 ${filtered.size} 条日志")
+                                    }
+                                },
+                            )
+                        }
+                        ConsoleToolbarIcon(
+                            icon = Icons.Outlined.Refresh,
+                            contentDescription = "刷新",
+                            enabled = !reading && !clearing,
+                            onClick = model::refreshPreview,
+                        )
+                        ConsoleToolbarIcon(
+                            icon = Icons.Outlined.SaveAlt,
+                            contentDescription = "完整导出",
+                            enabled = !saving && !clearing,
+                            onClick = model::saveLogsToFile,
+                        )
+                        ConsoleToolbarIcon(
+                            icon = Icons.Outlined.DeleteOutline,
+                            contentDescription = "清理此来源",
+                            enabled = !saving && !clearing,
+                            destructive = true,
+                            onClick = {
+                                model.dismissResult()
+                                confirmClear = true
+                            },
                         )
                     }
 
@@ -499,7 +520,10 @@ internal fun LogConsoleScreen() {
                             }
                         }
                     }
-                    itemsIndexed(filtered) { _, record ->
+                    itemsIndexed(
+                        items = filtered,
+                        key = { index, record -> "$index:${record.time}:${record.module}" },
+                    ) { _, record ->
                         val colors = resolveLogLevelColors(logConsoleLevel(record.level), isDark)
                         Surface(
                             onClick = { selected = record },
@@ -617,59 +641,29 @@ internal fun LogConsoleScreen() {
 
     if (active) {
         selected?.let { record ->
-            KiyoriAlertDialog(
-                onDismissRequest = { selected = null },
-                title = { Text("${record.module} · ${record.level}") },
-                text = { SelectionContainer { ToolboxTextOutput(record.text) } },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", record.text)))
-                                feedback.show("已复制完整日志记录")
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("复制完整记录")
-                    }
+            KiyoriDetailDialog(
+                title = "${record.module} · ${record.level}",
+                detail = buildString {
+                    if (record.time.isNotBlank()) appendLine("时间：${record.time}")
+                    appendLine("模块：${record.module} (${record.level})")
+                    appendLine()
+                    append(record.text)
                 },
-                dismissButton = {
-                    TextButton(onClick = { selected = null }) { Text("关闭") }
-                },
+                onDismiss = { selected = null },
+                monospace = true,
+                copyLabel = "Kiyori 日志",
             )
         }
         selectedCrashContent?.let { crashText ->
-            KiyoriAlertDialog(
-                onDismissRequest = {
+            KiyoriDetailDialog(
+                title = selectedCrashTitle ?: "崩溃日志",
+                detail = crashText,
+                onDismiss = {
                     selectedCrashTitle = null
                     selectedCrashContent = null
                 },
-                title = { Text(selectedCrashTitle ?: "崩溃日志") },
-                text = { SelectionContainer { ToolboxTextOutput(crashText) } },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            scope.launch {
-                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("KiyoriCrash", crashText)))
-                                feedback.show("已复制崩溃堆栈")
-                            }
-                        },
-                    ) {
-                        Icon(Icons.Outlined.ContentCopy, null, Modifier.size(16.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("复制堆栈")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        onClick = {
-                            selectedCrashTitle = null
-                            selectedCrashContent = null
-                        },
-                    ) { Text("关闭") }
-                },
+                monospace = true,
+                copyLabel = "Kiyori 崩溃堆栈",
             )
         }
     }
@@ -681,8 +675,8 @@ private fun LogSourceSegmentedBar(
     enabled: Boolean,
     onSelect: (LogConsoleSource) -> Unit,
 ) {
-    val trackShape = RoundedCornerShape(12.dp)
-    val itemShape = RoundedCornerShape(9.dp)
+    val trackShape = KiyoriUiShapes.control
+    val itemShape = KiyoriUiShapes.small
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = trackShape,
@@ -762,8 +756,8 @@ private fun ConsoleToolbarIcon(
     Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.size(38.dp),
-        shape = RoundedCornerShape(10.dp),
+        modifier = Modifier.size(40.dp),
+        shape = KiyoriUiShapes.control,
         color = containerColor,
         contentColor = contentColor,
         tonalElevation = 0.dp,
@@ -785,7 +779,7 @@ private fun CompactConsoleChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val shape = RoundedCornerShape(8.dp)
+    val shape = KiyoriUiShapes.small
     Surface(
         onClick = onClick,
         shape = shape,

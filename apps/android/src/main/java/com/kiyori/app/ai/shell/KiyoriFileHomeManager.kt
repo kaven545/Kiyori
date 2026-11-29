@@ -32,7 +32,10 @@ import com.ai.assistance.operit.data.preferences.FileManagerHomeLayout
 import com.ai.assistance.operit.data.preferences.FileManagerHomeShortcut
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.ai.assistance.operit.data.preferences.FileManagerSettings
+import com.ai.assistance.operit.data.preferences.clearHomeGroupColors
+import com.ai.assistance.operit.data.preferences.homeItemColor
 import com.ai.assistance.operit.data.preferences.homeLayout
+import com.ai.assistance.operit.data.preferences.withHomeItemColor
 import com.ai.assistance.operit.data.preferences.withHomeLayout
 import com.kiyori.data.preferences.*
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -73,6 +76,7 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     var editing by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
     var addFolder by rememberSaveable { mutableStateOf(false) }
     var removing by remember { mutableStateOf<FileManagerHomeShortcut?>(null) }
+    var coloringEntryId by rememberSaveable { mutableStateOf<String?>(null) }
     var reset by remember { mutableStateOf(false) }
     // 白色/深色表面先绘制，安全区再进入内容，状态栏与 48dp 紧凑顶栏形成完整背景。
     Surface(color = MaterialTheme.colorScheme.surface) {
@@ -116,7 +120,7 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                     .padding(start = 8.dp, end = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).clickable(enabled = !dragging, role = Role.Button, onClickLabel = "打开${entry.title}") { onOpen(entry) }
                         .heightIn(min = 56.dp).padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        FileHomeEntryIcon(entry)
+                        FileHomeEntryIcon(entry, customColorName = settings.homeItemColor(group, entry.id))
                         Column(Modifier.weight(1f).padding(start = 8.dp, end = 4.dp)) {
                             Text(entry.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold,
                                 maxLines = 2, overflow = TextOverflow.Ellipsis)
@@ -140,6 +144,16 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
                                     menu = false
                                     preferences.update { it.withHomeLayout(group) { value -> value.move(ids, entry.id, 1) } }
                                 })
+                            if (entry.shortcut?.application != true) {
+                                DropdownMenuItem(
+                                    text = { Text("设置图标颜色") },
+                                    leadingIcon = { Icon(Icons.Outlined.Palette, null) },
+                                    onClick = {
+                                        menu = false
+                                        coloringEntryId = entry.id
+                                    },
+                                )
+                            }
                             settings.homeShortcuts.firstOrNull { group == "quick" && it.id == entry.id }?.let { custom ->
                                 HorizontalDivider()
                                 DropdownMenuItem(text = { Text("编辑") }, leadingIcon = { Icon(Icons.Outlined.Edit, null) },
@@ -168,11 +182,27 @@ internal fun KiyoriFileHomeManager(group: String, entries: List<KiyoriFileHomeEn
     removing?.let { shortcut -> KiyoriAlertDialog(onDismissRequest = { removing = null }, title = { Text("移除快捷入口？") },
         text = { Text("仅移除“${shortcut.title}”的快捷入口，不删除文件或卸载应用。") },
         confirmButton = { TextButton({ preferences.update { current -> current.copy(homeShortcuts = current.homeShortcuts.filterNot { it.id == shortcut.id })
-            .withHomeLayout(group) { it.copy(order = it.order - shortcut.id, hidden = it.hidden - shortcut.id) } }; removing = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },
+            .withHomeLayout(group) { it.copy(order = it.order - shortcut.id, hidden = it.hidden - shortcut.id) }
+            .withHomeItemColor(group, shortcut.id, null) }; removing = null }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },
         dismissButton = { TextButton({ removing = null }) { Text("取消") } }) }
+    coloringEntryId?.let { id ->
+        val entry = entries.firstOrNull { it.id == id }
+        if (entry == null) {
+            coloringEntryId = null
+        } else {
+            FileHomeColorPickerDrawer(
+                entry = entry,
+                selectedColorName = settings.homeItemColor(group, entry.id),
+                onSelectColor = { paletteName ->
+                    preferences.update { it.withHomeItemColor(group, entry.id, paletteName) }
+                },
+                onDismiss = { coloringEntryId = null },
+            )
+        }
+    }
     if (reset) KiyoriAlertDialog(onDismissRequest = { reset = false }, title = { Text("重置${title}布局？") },
-        text = { Text("恢复默认排列并显示全部入口，保留已添加的应用和目录。") },
-        confirmButton = { TextButton({ preferences.update { it.withHomeLayout(group) { FileManagerHomeLayout() } }; reset = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("重置") } },
+        text = { Text("恢复默认排列、图标颜色并显示全部入口，保留已添加的应用和目录。") },
+        confirmButton = { TextButton({ preferences.update { it.withHomeLayout(group) { FileManagerHomeLayout() }.clearHomeGroupColors(group) }; reset = false }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("重置") } },
         dismissButton = { TextButton({ reset = false }) { Text("取消") } })
 }
 

@@ -5,6 +5,8 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -21,13 +24,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Sort
@@ -43,9 +44,12 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FilterAltOff
 import androidx.compose.material.icons.outlined.Info
@@ -57,15 +61,18 @@ import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.WarningAmber
+import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -84,8 +91,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -101,6 +110,7 @@ import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.screens.ScriptPackageCatalogEntry
 import com.kiyori.feature.extensions.screens.buildScriptPackageCatalog
 import com.kiyori.feature.extensions.screens.resolvePackageCategoryVisual
@@ -138,6 +148,8 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriDetailDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriTopBarIconButton
@@ -307,6 +319,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
     var nodeSort by remember { mutableStateOf(NetworkProxyNodeSort.DEFAULT) }
     var nodeSortMenuVisible by remember { mutableStateOf(false) }
     var ruleSearchQuery by remember { mutableStateOf("") }
+    var scriptSearchQuery by remember { mutableStateOf("") }
     var logSearchQuery by remember { mutableStateOf("") }
     var logFilter by remember { mutableStateOf(NetworkProxyLogFilter.ALL) }
     var logSourceFilter by remember { mutableStateOf<String?>(null) }
@@ -339,6 +352,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
         logActionsMenuVisible = false
         nodeSearchQuery = ""
         ruleSearchQuery = ""
+        scriptSearchQuery = ""
         logSearchQuery = ""
         logSourceFilter = null
         logStreamPaused = false
@@ -703,6 +717,41 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             ) { manager.updateConfig { current -> current.copy(enabled = nextEnabled) } }
                         },
                     )
+                    if (runtimeState.phase == KiyoriMihomoRuntimePhase.RUNNING || externalRouteState.isActiveForApp) {
+                        val badgeColors = if (externalRouteState.isActiveForApp) {
+                            KiyoriSemanticTone.ORANGE.resolveColors()
+                        } else {
+                            KiyoriSemanticTone.GREEN.resolveColors()
+                        }
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = badgeColors.container.copy(alpha = 0.55f),
+                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Box(Modifier.size(8.dp).background(badgeColors.icon, CircleShape))
+                                Text(
+                                    text = if (externalRouteState.isActiveForApp) {
+                                        "${externalSystemRouteLabel(externalRouteState)}接管中 · 内嵌配置已保留"
+                                    } else {
+                                        buildString {
+                                            append("Mihomo 运行中")
+                                            runtimeState.mixedPort?.let { append(" · 127.0.0.1:$it") }
+                                            activeProxySelection?.selectedItemName?.let { append(" · $it") }
+                                        }
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = badgeColors.icon,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                     KiyoriSettingsDivider()
                     Text(
                         text = "代理模式",
@@ -795,7 +844,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                 else -> "已发现 ${discoveredScriptCatalog.size} 个脚本，已配置 ${config?.scriptModes?.size ?: 0} 个规则"
                             },
                         kind = KiyoriSettingsRowKind.NAVIGATION,
-                        icon = Icons.Outlined.Tune,
+                        icon = Icons.Outlined.Code,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         value = config?.scriptModes?.size?.takeIf { it > 0 }?.let { "$it 个覆盖" },
                         enabled = controlsEnabled,
@@ -831,7 +880,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         title = "代理局域网地址",
                         description = "私有地址不再直连，交由内嵌核心按当前模式处理",
                         kind = KiyoriSettingsRowKind.TOGGLE,
-                        icon = Icons.Outlined.Tune,
+                        icon = Icons.Outlined.Wifi,
                         iconTone = KiyoriSemanticTone.ORANGE,
                         checked = config?.proxyPrivateNetworks == true,
                         enabled = controlsEnabled,
@@ -979,6 +1028,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
                             enabled = activeOperation == null,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             onClick = {
                                 if (logStreamPaused) {
                                     logStreamPaused = false
@@ -993,14 +1043,15 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             Icon(
                                 if (logStreamPaused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                             Spacer(Modifier.width(4.dp))
-                            Text(if (logStreamPaused) "恢复刷新" else "暂停刷新", maxLines = 1)
+                            Text(if (logStreamPaused) "恢复" else "暂停", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
                             enabled = proxyLogs.isNotEmpty() && activeOperation == null,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             onClick = {
                                 pendingLogExportText = manager.exportLogText()
                                 val timestamp =
@@ -1009,26 +1060,28 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             },
                             shape = KiyoriUiShapes.control,
                         ) {
-                            Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("导出全部", maxLines = 1)
+                            Text("导出", maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             modifier = Modifier.weight(1f),
                             enabled = proxyLogs.isNotEmpty() && activeOperation == null,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
                             onClick = { clearLogDialogVisible = true },
                             shape = KiyoriUiShapes.control,
                         ) {
                             Icon(
                                 Icons.Outlined.Delete,
                                 contentDescription = null,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                                 tint = if (proxyLogs.isNotEmpty()) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
                             )
                             Spacer(Modifier.width(4.dp))
                             Text(
                                 "清空",
                                 maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                                 color = if (proxyLogs.isNotEmpty()) MaterialTheme.colorScheme.error else LocalKiyoriSettingsColors.current.secondaryText,
                             )
                         }
@@ -1124,27 +1177,60 @@ private fun KiyoriNetworkProxySettingsPageContent(
         }
 
         if (pageSection == NetworkProxyPageSection.CURRENT_NODE) {
-            item(key = "network_proxy_current_node") {
-                val subscription = sectionSubscription
+            val subscription = sectionSubscription
+            val group = selectedGroupTab
+            val runtimeMatches = subscription != null && runtimeState.subscriptionId == subscription.id
+            val runtimeGroups = runtimeState.groups.takeIf { runtimeMatches }.orEmpty()
+            val liveGroup = group?.let { target -> runtimeGroups.firstOrNull { it.name == target.name } }
+            val currentItem =
+                if (subscription != null && group != null) {
+                    liveGroup?.currentItem ?: subscription.selectedGroupItems[group.name]
+                } else {
+                    null
+                }
+            val allNodes =
+                if (subscription != null && group != null) {
+                    displayGroupNodes(subscription, group, runtimeState.nodes.takeIf { runtimeMatches }.orEmpty())
+                } else {
+                    emptyList()
+                }
+            val query = nodeSearchQuery.trim().lowercase(Locale.ROOT)
+            val filteredNodes = allNodes.filter { node ->
+                query.isBlank() || node.name.lowercase(Locale.ROOT).contains(query) || node.type.lowercase(Locale.ROOT).contains(query)
+            }
+            val displayedNodes = sortNetworkProxyNodes(filteredNodes, nodeSort)
+            val testedCount = allNodes.count { it.status == MihomoNodeTestStatus.SUCCESS && it.delayMillis != null }
+
+            item(key = "network_proxy_current_node_header") {
                 KiyoriSettingsGroupSection(
                     title = subscription?.displayName ?: NETWORK_PROXY_NODE_SELECTION_TITLE,
                     description = subscription?.let { "${subscriptionSourceLabel(it)} · ${subscriptionDescription(it)}" }
                         ?: "请先在订阅管理中导入并切换一份 Clash / Mihomo 订阅。",
                 ) {
                     if (subscription == null) {
-                        Text(
-                            text = "当前没有可用订阅。",
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(18.dp),
-                        )
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Text(
+                                text = "当前没有可用订阅，请先导入 Clash / Mihomo 订阅后再选择节点。",
+                                color = LocalKiyoriSettingsColors.current.secondaryText,
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                            FilledTonalButton(
+                                onClick = { pageSection = NetworkProxyPageSection.SUBSCRIPTIONS },
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Text("前往订阅管理")
+                            }
+                        }
                     } else {
                         KiyoriSearchField(
                             value = nodeSearchQuery,
                             onValueChange = { nodeSearchQuery = it },
                             singleLine = true,
                             enabled = controlsEnabled,
-                            placeholder = { Text("搜索当前分组节点") },
+                            placeholder = { Text("搜索当前分组节点或协议类型") },
                             leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
                             trailingIcon = if (nodeSearchQuery.isBlank()) null else {
                                 { IconButton(onClick = { nodeSearchQuery = "" }) { Icon(Icons.Outlined.Clear, contentDescription = "清除搜索") } }
@@ -1155,56 +1241,97 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             groups = sectionGroups,
                             selectedGroupName = selectedGroupTab?.name,
                             enabled = controlsEnabled,
-                            onSelect = { group ->
-                                selectedGroupTabName = group.name
+                            onSelect = { nextGroup ->
+                                selectedGroupTabName = nextGroup.name
                                 nodeSearchQuery = ""
                             },
                         )
-                        selectedGroupTab?.let { group ->
-                            val runtimeMatches = runtimeState.subscriptionId == subscription.id
-                            val runtimeGroups = runtimeState.groups.takeIf { runtimeMatches }.orEmpty()
-                            val liveGroup = runtimeGroups.firstOrNull { it.name == group.name }
-                            val currentItem = liveGroup?.currentItem ?: subscription.selectedGroupItems[group.name]
-                            val allNodes = displayGroupNodes(subscription, group, runtimeState.nodes.takeIf { runtimeMatches }.orEmpty())
-                            val query = nodeSearchQuery.trim().lowercase(Locale.ROOT)
-                            val filteredNodes = allNodes.filter { node ->
-                                query.isBlank() || node.name.lowercase(Locale.ROOT).contains(query) || node.type.lowercase(Locale.ROOT).contains(query)
-                            }
-                            val displayedNodes = sortNetworkProxyNodes(filteredNodes, nodeSort)
+                        if (group != null) {
                             Text(
-                                text = "${groupDisplayName(group.name)} · ${groupDescription(group, liveGroup)} · 已选择：${currentItem ?: "未选择"}",
+                                text = buildString {
+                                    append(groupDisplayName(group.name))
+                                    append(" · ")
+                                    append(groupDescription(group, liveGroup))
+                                    append(" · 可用 ")
+                                    append(testedCount)
+                                    append("/")
+                                    append(allNodes.size)
+                                    if (nodeSort != NetworkProxyNodeSort.DEFAULT) {
+                                        append(" · 按${nodeSort.label}排序")
+                                    }
+                                    append(" · 当前：")
+                                    append(currentItem ?: "未选择")
+                                },
                                 color = LocalKiyoriSettingsColors.current.secondaryText,
                                 style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                             )
-                            KiyoriSettingsDivider()
-                            when {
-                                allNodes.isEmpty() -> Text("当前分组没有可显示的节点。", color = LocalKiyoriSettingsColors.current.secondaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
-                                displayedNodes.isEmpty() -> Text("没有匹配当前搜索条件的节点。", color = LocalKiyoriSettingsColors.current.secondaryText, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(18.dp))
-                                else -> NetworkProxyNodeList(
-                                    nodes = displayedNodes,
-                                    selectedNodeName = currentItem,
-                                    selectable = group.manuallySelectable,
-                                    enabled = controlsEnabled,
-                                    onSelect = { node ->
-                                         runOperation(NetworkProxyOperation("select_node", NetworkProxyOperationArea.GROUPS, "正在切换：${node.name}"), "已切换到 ${node.name}。") {
-                                            manager.selectGroup(subscription.id, group.name, node.name)
-                                        }
-                                    },
-                                    onTest = { node ->
-                                         runOperation(NetworkProxyOperation("test_node", NetworkProxyOperationArea.GROUPS, "正在测速：${node.name}"), "${node.name} 测速完成。") {
-                                            if (node.type == "策略组") {
-                                                manager.testSubscriptionGroup(subscription.id, node.name)
-                                            } else {
-                                                manager.testSubscriptionNode(subscription.id, node.name)
-                                            }
-                                        }
-                                    },
-                                )
-                            }
                         }
                     }
                     NetworkProxyOperationFeedback(NetworkProxyOperationArea.GROUPS, activeOperation, feedback, probeState.phase == KiyoriMihomoProbePhase.ERROR)
+                }
+            }
+
+            if (subscription != null && group != null) {
+                when {
+                    allNodes.isEmpty() -> item(key = "network_proxy_nodes_empty") {
+                        KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Text(
+                                "当前分组没有可显示的节点。",
+                                color = LocalKiyoriSettingsColors.current.secondaryText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(18.dp),
+                            )
+                        }
+                    }
+                    displayedNodes.isEmpty() -> item(key = "network_proxy_nodes_no_match") {
+                        KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "没有匹配当前搜索条件的节点。",
+                                    color = LocalKiyoriSettingsColors.current.secondaryText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { nodeSearchQuery = "" }) { Text("清除搜索") }
+                            }
+                        }
+                    }
+                    else -> itemsIndexed(
+                        items = displayedNodes,
+                        key = { _, node -> "${subscription.id}:${group.name}:${node.name}" },
+                    ) { _, node ->
+                        NetworkProxyNodeCard(
+                            node = node,
+                            selected = node.name == currentItem,
+                            selectable = group.manuallySelectable,
+                            enabled = controlsEnabled,
+                            onSelect = {
+                                runOperation(
+                                    NetworkProxyOperation("select_node", NetworkProxyOperationArea.GROUPS, "正在切换：${node.name}"),
+                                    "已切换到 ${node.name}。",
+                                ) {
+                                    manager.selectGroup(subscription.id, group.name, node.name)
+                                }
+                            },
+                            onTest = {
+                                runOperation(
+                                    NetworkProxyOperation("test_node", NetworkProxyOperationArea.GROUPS, "正在测速：${node.name}"),
+                                    "${node.name} 测速完成。",
+                                ) {
+                                    if (node.type == "策略组") {
+                                        manager.testSubscriptionGroup(subscription.id, node.name)
+                                    } else {
+                                        manager.testSubscriptionNode(subscription.id, node.name)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
                 }
             }
         }
@@ -1388,57 +1515,127 @@ private fun KiyoriNetworkProxySettingsPageContent(
         }
 
         if (pageSection == NetworkProxyPageSection.SCRIPTS) {
+            val normalizedScriptQuery = scriptSearchQuery.trim().lowercase(Locale.ROOT)
+            val visibleScripts =
+                if (normalizedScriptQuery.isBlank()) {
+                    discoveredScriptCatalog
+                } else {
+                    discoveredScriptCatalog.filter { script ->
+                        script.displayName.lowercase(Locale.ROOT).contains(normalizedScriptQuery) ||
+                            script.packageName.lowercase(Locale.ROOT).contains(normalizedScriptQuery) ||
+                            script.description.lowercase(Locale.ROOT).contains(normalizedScriptQuery)
+                    }
+                }
             if (discoveredScriptCatalog.isEmpty()) {
                 item(key = "network_proxy_scripts_empty") {
                     KiyoriSettingsGroupSection(
                         title = "脚本规则",
                         description = "只显示已安装的传统 JsEngine 脚本，启用状态不影响识别；ToolPkg 统一归入 AI 工具。",
                     ) {
-                        Text(
-                            "当前没有已安装的传统脚本。",
-                            color = LocalKiyoriSettingsColors.current.secondaryText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.padding(18.dp),
-                        )
+                        if (scriptCatalogRefreshing && !scriptCatalogLoaded) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(18.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                Text(
+                                    "正在扫描已安装的传统脚本…",
+                                    color = LocalKiyoriSettingsColors.current.secondaryText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                            }
+                        } else {
+                            Text(
+                                "当前没有已安装的传统脚本。",
+                                color = LocalKiyoriSettingsColors.current.secondaryText,
+                                style = MaterialTheme.typography.bodyMedium,
+                                modifier = Modifier.padding(18.dp),
+                            )
+                        }
                     }
                 }
-            }
-            discoveredScriptCatalog
-                .groupBy(ScriptPackageCatalogEntry::categoryKey)
-                .forEach { (categoryKey, scriptsInCategory) ->
-                    item(key = "network_proxy_scripts_category_$categoryKey") {
-                        val categoryLabel = scriptsInCategory.first().categoryLabel
-                        val categoryVisual = resolvePackageCategoryVisual(categoryLabel)
+            } else {
+                if (discoveredScriptCatalog.size > 4) {
+                    item(key = "network_proxy_scripts_search") {
                         KiyoriSettingsGroupSection(
-                            title = categoryLabel,
-                            description = "${scriptsInCategory.size} 个已安装脚本；未启用脚本也可预先配置规则。",
+                            title = "筛选脚本",
+                            description = "共 ${discoveredScriptCatalog.size} 个传统脚本 · 已单独配置 ${config?.scriptModes?.size ?: 0} 个规则",
                         ) {
-                            scriptsInCategory.forEachIndexed { index, script ->
-                                if (index > 0) KiyoriSettingsDivider()
-                                val mode = config?.scriptModes?.get(script.packageName)
-                                val scriptDescription =
-                                    listOfNotNull(
-                                        if (script.enabled) "已启用" else "未启用",
-                                        script.packageName,
-                                        script.description.takeIf(String::isNotBlank),
-                                    ).joinToString(" · ")
-                                KiyoriSettingsRow(
-                                    title = script.displayName,
-                                    description = scriptDescription,
-                                    kind = KiyoriSettingsRowKind.NAVIGATION,
-                                    icon = categoryVisual.icon.toImageVector(),
-                                    iconTone = KiyoriSemanticTone.BLUE,
-                                    value = networkProxyOverrideLabel(mode ?: KiyoriNetworkOverrideMode.INHERIT),
-                                    enabled = controlsEnabled,
-                                    onClick = {
-                                        pendingModeSelection =
-                                            ModeSelection.Script(script.packageName, script.displayName)
-                                    },
+                            KiyoriSearchField(
+                                value = scriptSearchQuery,
+                                onValueChange = { scriptSearchQuery = it },
+                                singleLine = true,
+                                enabled = controlsEnabled,
+                                placeholder = { Text("搜索脚本名称或包名") },
+                                leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                                trailingIcon = if (scriptSearchQuery.isBlank()) null else {
+                                    {
+                                        IconButton(onClick = { scriptSearchQuery = "" }) {
+                                            Icon(Icons.Outlined.Clear, contentDescription = "清除搜索")
+                                        }
+                                    }
+                                },
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+                if (visibleScripts.isEmpty()) {
+                    item(key = "network_proxy_scripts_no_match") {
+                        KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "没有匹配的脚本。",
+                                    color = LocalKiyoriSettingsColors.current.secondaryText,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
                                 )
+                                TextButton(onClick = { scriptSearchQuery = "" }) { Text("清除搜索") }
                             }
                         }
                     }
                 }
+                visibleScripts
+                    .groupBy(ScriptPackageCatalogEntry::categoryKey)
+                    .forEach { (categoryKey, scriptsInCategory) ->
+                        item(key = "network_proxy_scripts_category_$categoryKey") {
+                            val categoryLabel = scriptsInCategory.first().categoryLabel
+                            val categoryVisual = resolvePackageCategoryVisual(categoryLabel)
+                            KiyoriSettingsGroupSection(
+                                title = categoryLabel,
+                                description = "${scriptsInCategory.size} 个已安装脚本；未启用脚本也可预先配置规则。",
+                            ) {
+                                scriptsInCategory.forEachIndexed { index, script ->
+                                    if (index > 0) KiyoriSettingsDivider()
+                                    val mode = config?.scriptModes?.get(script.packageName)
+                                    val scriptDescription =
+                                        listOfNotNull(
+                                            if (script.enabled) "已启用" else "未启用",
+                                            script.packageName,
+                                            script.description.takeIf(String::isNotBlank),
+                                        ).joinToString(" · ")
+                                    KiyoriSettingsRow(
+                                        title = script.displayName,
+                                        description = scriptDescription,
+                                        kind = KiyoriSettingsRowKind.NAVIGATION,
+                                        icon = categoryVisual.icon.toImageVector(),
+                                        iconTone = KiyoriSemanticTone.BLUE,
+                                        value = networkProxyOverrideLabel(mode ?: KiyoriNetworkOverrideMode.INHERIT),
+                                        enabled = controlsEnabled,
+                                        onClick = {
+                                            pendingModeSelection =
+                                                ModeSelection.Script(script.packageName, script.displayName)
+                                        },
+                                    )
+                                }
+                            }
+                        }
+                    }
+            }
             item(key = "network_proxy_scripts_feedback") {
                 NetworkProxyOperationFeedback(
                     NetworkProxyOperationArea.SCRIPTS,
@@ -1580,19 +1777,24 @@ private fun KiyoriNetworkProxySettingsPageContent(
                     Text("匹配动作", style = MaterialTheme.typography.bodyMedium, color = LocalKiyoriSettingsColors.current.secondaryText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            KiyoriNetworkRuleMode.PROXY to "代理",
-                            KiyoriNetworkRuleMode.DIRECT to "直连",
+                            KiyoriNetworkRuleMode.PROXY to "走代理",
+                            KiyoriNetworkRuleMode.DIRECT to "走直连",
                         ).forEach { (mode, label) ->
                             val selected = customRuleMode == mode
-                            TextButton(
+                            FilterChip(
+                                selected = selected,
                                 onClick = { customRuleMode = mode },
                                 modifier = Modifier.weight(1f),
-                            ) {
-                                Text(
-                                    text = if (selected) "✓ $label" else label,
-                                    color = if (selected) LocalKiyoriSettingsColors.current.accent else LocalKiyoriSettingsColors.current.primaryText,
-                                )
-                            }
+                                leadingIcon = if (selected) {
+                                    { Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp)) }
+                                } else null,
+                                label = { Text(label, maxLines = 1) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = LocalKiyoriSettingsColors.current.accent.copy(alpha = 0.14f),
+                                    selectedLabelColor = LocalKiyoriSettingsColors.current.accent,
+                                    selectedLeadingIconColor = LocalKiyoriSettingsColors.current.accent,
+                                ),
+                            )
                         }
                     }
                 }
@@ -1676,11 +1878,14 @@ private fun KiyoriNetworkProxySettingsPageContent(
     deleteCustomRuleId?.let { ruleId ->
         val rule = config?.customRules?.firstOrNull { it.id == ruleId }
         KiyoriAlertDialog(
-            onDismissRequest = { deleteCustomRuleId = null },
+            onDismissRequest = { if (activeOperation == null) deleteCustomRuleId = null },
             title = { Text("删除自定义规则？") },
             text = { Text(rule?.pattern.orEmpty()) },
             confirmButton = {
-                TextButton(
+                KiyoriDialogConfirmButton(
+                    text = "删除",
+                    destructive = true,
+                    busy = activeOperation?.id == "delete_custom_rule",
                     enabled = activeOperation == null,
                     onClick = {
                         runOperation(
@@ -1688,9 +1893,16 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             "自定义规则已删除。",
                             onSuccess = { deleteCustomRuleId = null },
                         ) { manager.removeCustomRule(ruleId) }
-                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") }
+                    },
+                )
             },
-            dismissButton = { TextButton(onClick = { deleteCustomRuleId = null }) { Text("取消") } },
+            dismissButton = {
+                KiyoriDialogDismissButton(
+                    text = "取消",
+                    enabled = activeOperation == null,
+                    onClick = { deleteCustomRuleId = null },
+                )
+            },
         )
     }
 
@@ -1700,18 +1912,30 @@ private fun KiyoriNetworkProxySettingsPageContent(
             deleteSubscriptionId = null
         } else {
             KiyoriAlertDialog(
-                onDismissRequest = { deleteSubscriptionId = null },
+                onDismissRequest = { if (activeOperation == null) deleteSubscriptionId = null },
                 title = { Text("删除 ${subscription.displayName}？") },
                 text = { Text("将删除该订阅的加密 YAML、策略选择和测速记录。正在使用时必须先切换或关闭代理。") },
                 confirmButton = {
-                    Button(onClick = {
-                        deleteSubscriptionId = null
-                        runOperation(NetworkProxyOperation("delete_subscription", NetworkProxyOperationArea.SUBSCRIPTIONS, "正在删除订阅"), "订阅已删除。") {
-                            manager.removeSubscription(subscription.id)
-                        }
-                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) { Text("删除") }
+                    KiyoriDialogConfirmButton(
+                        text = "删除",
+                        destructive = true,
+                        busy = activeOperation?.id == "delete_subscription",
+                        enabled = activeOperation == null,
+                        onClick = {
+                            deleteSubscriptionId = null
+                            runOperation(NetworkProxyOperation("delete_subscription", NetworkProxyOperationArea.SUBSCRIPTIONS, "正在删除订阅"), "订阅已删除。") {
+                                manager.removeSubscription(subscription.id)
+                            }
+                        },
+                    )
                 },
-                dismissButton = { TextButton(onClick = { deleteSubscriptionId = null }) { Text("取消") } },
+                dismissButton = {
+                    KiyoriDialogDismissButton(
+                        text = "取消",
+                        enabled = activeOperation == null,
+                        onClick = { deleteSubscriptionId = null },
+                    )
+                },
             )
         }
     }
@@ -1722,13 +1946,25 @@ private fun KiyoriNetworkProxySettingsPageContent(
             title = { Text("重置网络代理？") },
             text = { Text("这会停止内嵌 Mihomo，并删除全部订阅、脚本规则、自定义规则和加密代理配置。") },
             confirmButton = {
-                Button(enabled = activeOperation == null, onClick = {
-                    runOperation(NetworkProxyOperation("reset", NetworkProxyOperationArea.ADVANCED, "正在重置网络代理"), "网络代理设置已重置。", onSuccess = { resetDialogVisible = false }) {
-                        manager.reset()
-                    }
-                }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) { Text("重置") }
+                KiyoriDialogConfirmButton(
+                    text = "重置",
+                    destructive = true,
+                    busy = activeOperation?.id == "reset",
+                    enabled = activeOperation == null,
+                    onClick = {
+                        runOperation(NetworkProxyOperation("reset", NetworkProxyOperationArea.ADVANCED, "正在重置网络代理"), "网络代理设置已重置。", onSuccess = { resetDialogVisible = false }) {
+                            manager.reset()
+                        }
+                    },
+                )
             },
-            dismissButton = { TextButton(enabled = activeOperation == null, onClick = { resetDialogVisible = false }) { Text("取消") } },
+            dismissButton = {
+                KiyoriDialogDismissButton(
+                    text = "取消",
+                    enabled = activeOperation == null,
+                    onClick = { resetDialogVisible = false },
+                )
+            },
         )
     }
 
@@ -1738,7 +1974,9 @@ private fun KiyoriNetworkProxySettingsPageContent(
             title = { Text("清空代理日志？") },
             text = { Text("这会删除当前进程内的全部代理日志，不会修改订阅、节点或连接模式。") },
             confirmButton = {
-                Button(
+                KiyoriDialogConfirmButton(
+                    text = "清空",
+                    destructive = true,
                     onClick = {
                         manager.clearLog()
                         pausedLogSnapshot = emptyList()
@@ -1750,12 +1988,14 @@ private fun KiyoriNetworkProxySettingsPageContent(
                                 "代理日志已清空。",
                                 isError = false,
                             )
-                    }, colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = androidx.compose.material3.MaterialTheme.colorScheme.error, contentColor = androidx.compose.material3.MaterialTheme.colorScheme.onError)) {
-                    Text("清空")
-                }
+                    },
+                )
             },
             dismissButton = {
-                TextButton(onClick = { clearLogDialogVisible = false }) { Text("取消") }
+                KiyoriDialogDismissButton(
+                    text = "取消",
+                    onClick = { clearLogDialogVisible = false },
+                )
             },
         )
     }
@@ -2065,8 +2305,14 @@ internal fun sortNetworkProxyNodes(
 }
 
 private fun subscriptionDescription(subscription: KiyoriProxySubscription): String =
-    "${subscription.summary.inputFormat} · ${subscription.summary.proxyCount} 节点 · ${subscription.summary.groupCount} 组 · " +
-        "${subscription.summary.isolatedProxyCount} 隔离 · ${subscription.summary.rejectedProxyCount} 拒绝 · ${subscription.summary.unsupportedProxyCount} 不支持"
+    buildList {
+        add(subscription.summary.inputFormat)
+        add("${subscription.summary.proxyCount} 节点")
+        add("${subscription.summary.groupCount} 策略组")
+        if (subscription.summary.isolatedProxyCount > 0) add("${subscription.summary.isolatedProxyCount} 隔离")
+        if (subscription.summary.rejectedProxyCount > 0) add("${subscription.summary.rejectedProxyCount} 拒绝")
+        if (subscription.summary.unsupportedProxyCount > 0) add("${subscription.summary.unsupportedProxyCount} 不支持")
+    }.joinToString(" · ")
 
 private fun subscriptionListDescription(subscription: KiyoriProxySubscription): String {
     val source = subscriptionSourceLabel(subscription)
@@ -2600,61 +2846,96 @@ private fun formatSubscriptionBytes(bytes: Long): String {
 }
 
 @Composable
-private fun NetworkProxyNodeList(
-    nodes: List<MihomoNodeTestResult>,
-    selectedNodeName: String?,
+private fun NetworkProxyNodeCard(
+    node: MihomoNodeTestResult,
+    selected: Boolean,
     selectable: Boolean,
     enabled: Boolean,
-    onSelect: (MihomoNodeTestResult) -> Unit,
-    onTest: (MihomoNodeTestResult) -> Unit,
+    onSelect: () -> Unit,
+    onTest: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = LocalKiyoriSettingsColors.current
-    LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp)) {
-    itemsIndexed(nodes, key = { _, node -> node.name }) { index, node ->
-        val selected = node.name == selectedNodeName
+    val latencyTone =
+        when (node.status) {
+            MihomoNodeTestStatus.SUCCESS -> {
+                val ms = node.delayMillis
+                when {
+                    ms == null -> KiyoriSemanticTone.GREEN
+                    ms < 150 -> KiyoriSemanticTone.GREEN
+                    ms < 400 -> KiyoriSemanticTone.ORANGE
+                    else -> KiyoriSemanticTone.RED
+                }
+            }
+            MihomoNodeTestStatus.TIMEOUT,
+            MihomoNodeTestStatus.FAILED,
+            -> KiyoriSemanticTone.RED
+            MihomoNodeTestStatus.UNTESTED -> null
+        }
+    val latencyColors = latencyTone?.resolveColors()
+    Surface(
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.42f),
+        shape = KiyoriUiShapes.card,
+        color = if (selected) colors.accent.copy(alpha = 0.10f) else colors.cardBackground,
+        border = BorderStroke(
+            width = if (selected) 1.dp else 0.5.dp,
+            color = if (selected) colors.accent.copy(alpha = 0.65f) else colors.divider,
+        ),
+    ) {
         Row(
-            modifier = Modifier.fillMaxWidth()
-                .background(if (selected) colors.accent.copy(alpha = 0.14f) else Color.Transparent)
+            modifier = Modifier
+                .fillMaxWidth()
                 .semantics { this.selected = selected }
-                .alpha(if (enabled) 1f else 0.42f)
-                .clickable(enabled = enabled && selectable) { onSelect(node) }
-                .padding(start = 18.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+                .clickable(enabled = enabled && selectable, role = Role.Button) { onSelect() }
+                .padding(start = 16.dp, end = 6.dp, top = 11.dp, bottom = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            if (selected) {
+                Icon(
+                    imageVector = Icons.Default.CheckCircle,
+                    contentDescription = "已选择节点",
+                    tint = colors.accent,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                 Text(
                     text = node.name,
-                    color = colors.primaryText,
-                    style = MaterialTheme.typography.bodyLarge,
+                    color = if (selected) colors.accent else colors.primaryText,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 3,
-                    overflow = TextOverflow.Clip,
-                    softWrap = true,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = buildString {
                         append(node.type)
-                        append(" · ")
-                        append(nodeDelayLabel(node))
-                        append(" · ")
-                        append(if (selectable) "点击切换" else "自动策略组由 Mihomo 决定")
+                        if (!selectable) append(" · 自动策略组由 Mihomo 决定")
                     },
                     color = colors.secondaryText,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Clip,
-                    modifier = Modifier.padding(top = 3.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (selected) {
-                Icon(Icons.Default.Check, contentDescription = "已选择节点", tint = colors.accent, modifier = Modifier.padding(horizontal = 4.dp).size(19.dp))
+            Surface(
+                shape = KiyoriUiShapes.small,
+                color = latencyColors?.container ?: MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Text(
+                    text = nodeDelayLabel(node),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Medium,
+                    color = latencyColors?.icon ?: colors.secondaryText,
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                )
             }
-            IconButton(enabled = enabled, onClick = { onTest(node) }, modifier = Modifier.size(44.dp)) {
+            IconButton(enabled = enabled, onClick = onTest, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Default.Speed, contentDescription = "测速 ${node.name}", tint = colors.accent, modifier = Modifier.size(20.dp))
             }
         }
-        if (index != nodes.lastIndex) KiyoriSettingsDivider()
-    }
     }
 }
 
@@ -2673,40 +2954,93 @@ private fun NetworkProxySubscriptionRow(
     onDelete: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val activeColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val usage = subscription.usage
+    val usedBytes =
+        if (usage?.downloadBytes != null && usage.uploadBytes != null) {
+            (usage.downloadBytes + usage.uploadBytes).coerceAtLeast(0L)
+        } else {
+            null
+        }
+    val totalBytes = usage?.totalBytes?.takeIf { it > 0L }
+    val usageFraction =
+        if (usedBytes != null && totalBytes != null) {
+            (usedBytes.toDouble() / totalBytes.toDouble()).toFloat().coerceIn(0f, 1f)
+        } else {
+            null
+        }
     Row(
-        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.42f).clickable(enabled = enabled, onClick = onSelect).padding(start = 18.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
+        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.42f).clickable(enabled = enabled, onClick = onSelect).padding(start = 16.dp, end = 6.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = subscription.displayName,
-                color = colors.primaryText,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = subscription.displayName,
+                    color = colors.primaryText,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
+                )
+                if (active) {
+                    Surface(shape = KiyoriUiShapes.small, color = activeColors.container) {
+                        Text(
+                            "使用中",
+                            color = activeColors.icon,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                        )
+                    }
+                }
+            }
             Text(
                 text = subscriptionListDescription(subscription),
                 color = colors.secondaryText,
                 style = MaterialTheme.typography.bodySmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 3.dp),
             )
-        }
-        if (active) {
-            Text("使用中", color = colors.accent, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(horizontal = 6.dp))
+            if (usageFraction != null && usedBytes != null && totalBytes != null) {
+                LinearProgressIndicator(
+                    progress = { usageFraction },
+                    modifier = Modifier.fillMaxWidth().padding(top = 2.dp).height(4.dp).clip(KiyoriUiShapes.pill),
+                    color = if (usageFraction > 0.85f) MaterialTheme.colorScheme.error else colors.accent,
+                    trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                )
+            }
         }
         Box {
             IconButton(enabled = enabled, onClick = onOpenMenu, modifier = Modifier.size(44.dp)) {
                 Icon(Icons.Outlined.MoreVert, contentDescription = "管理 ${subscription.displayName}", tint = colors.mutedIcon)
             }
             DropdownMenu(expanded = menuExpanded, onDismissRequest = onDismissMenu) {
-                DropdownMenuItem(text = { Text("更新") }, onClick = onUpdate)
-                DropdownMenuItem(text = { Text("编辑") }, onClick = onEdit)
-                DropdownMenuItem(text = { Text("复制") }, onClick = onCopy)
-                DropdownMenuItem(text = { Text("删除") }, onClick = onDelete)
+                DropdownMenuItem(
+                    text = { Text("更新订阅") },
+                    leadingIcon = { Icon(Icons.Outlined.Refresh, contentDescription = null) },
+                    onClick = onUpdate,
+                )
+                DropdownMenuItem(
+                    text = { Text("编辑") },
+                    leadingIcon = { Icon(Icons.Outlined.Edit, contentDescription = null) },
+                    onClick = onEdit,
+                )
+                DropdownMenuItem(
+                    text = { Text("创建副本") },
+                    leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
+                    onClick = onCopy,
+                )
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("删除", color = MaterialTheme.colorScheme.error) },
+                    leadingIcon = { Icon(Icons.Outlined.DeleteOutline, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+                    onClick = onDelete,
+                )
             }
         }
     }
@@ -2804,31 +3138,60 @@ private fun CustomRuleRow(
     onToggle: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val modeTone = when (rule.mode) {
+        KiyoriNetworkRuleMode.DIRECT -> KiyoriSemanticTone.GREEN
+        KiyoriNetworkRuleMode.PROXY -> KiyoriSemanticTone.CYAN
+    }
+    val modeColors = modeTone.resolveColors()
     Row(
-        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.42f).clickable(enabled = enabled, onClick = onEdit).padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
+        modifier = Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.42f).clickable(enabled = enabled, onClick = onEdit).padding(start = 16.dp, end = 6.dp, top = 10.dp, bottom = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = rule.pattern,
                 color = colors.primaryText,
-                style = MaterialTheme.typography.bodyLarge,
+                style = MaterialTheme.typography.bodyMedium,
+                fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                text = when (rule.mode) {
-                    KiyoriNetworkRuleMode.DIRECT -> "直连"
-                    KiyoriNetworkRuleMode.PROXY -> "代理"
-                } + " · " + customRuleTypeLabel(rule.type),
-                color = colors.secondaryText,
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 3.dp),
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Surface(shape = KiyoriUiShapes.small, color = modeColors.container) {
+                    Text(
+                        text = when (rule.mode) {
+                            KiyoriNetworkRuleMode.DIRECT -> "直连"
+                            KiyoriNetworkRuleMode.PROXY -> "代理"
+                        },
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = modeColors.icon,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                    )
+                }
+                Text(
+                    text = customRuleTypeLabel(rule.type),
+                    color = colors.secondaryText,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
         Switch(checked = rule.enabled, onCheckedChange = { onToggle() }, enabled = enabled)
-        TextButton(enabled = enabled, onClick = onDelete) { Text("删除") }
+        IconButton(enabled = enabled, onClick = onDelete, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = Icons.Outlined.DeleteOutline,
+                contentDescription = "删除规则 ${rule.pattern}",
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(20.dp),
+            )
+        }
     }
 }
 
@@ -2841,27 +3204,56 @@ private fun SubscriptionRuleRow(
     val colors = LocalKiyoriSettingsColors.current
     val kind = rule.substringBefore(',').trim().ifBlank { "未知类型" }
     val target = rule.substringAfterLast(',').trim().ifBlank { "未知目标" }
+    val targetTone = when (target.uppercase(Locale.ROOT)) {
+        "DIRECT" -> KiyoriSemanticTone.GREEN
+        "REJECT", "REJECT-DROP" -> KiyoriSemanticTone.RED
+        else -> KiyoriSemanticTone.BLUE
+    }
+    val targetColors = targetTone.resolveColors()
     Column(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .alpha(if (enabled) 1f else 0.42f)
                 .clickable(enabled = enabled, onClick = onEdit)
-                .padding(horizontal = 18.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 11.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Text(
             text = rule,
             color = colors.primaryText,
-            style = MaterialTheme.typography.bodyMedium,
+            style = MaterialTheme.typography.bodySmall,
             fontFamily = FontFamily.Monospace,
             softWrap = true,
         )
-        Text(
-            text = "$kind · 目标 $target · 点击编辑",
-            color = colors.secondaryText,
-            style = MaterialTheme.typography.labelSmall,
-            modifier = Modifier.padding(top = 4.dp),
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Text(
+                    text = kind,
+                    color = colors.secondaryText,
+                    style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Surface(shape = KiyoriUiShapes.small, color = targetColors.container) {
+                Text(
+                    text = target,
+                    color = targetColors.icon,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            Text(
+                text = "点击编辑",
+                color = colors.secondaryText,
+                style = MaterialTheme.typography.labelSmall,
+            )
+        }
     }
 }
 
@@ -2879,34 +3271,27 @@ private fun NetworkProxyGroupTabs(
                 Modifier
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             groups.forEach { group ->
                 val selected = group.name == selectedGroupName
-                Column(
-                    modifier =
-                        Modifier
-                            .clickable(enabled = enabled) { onSelect(group) }
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    Text(
-                        text = groupDisplayName(group.name),
-                        color = if (selected) colors.accent else colors.secondaryText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                        maxLines = 1,
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Box(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .height(2.dp)
-                                .background(if (selected) colors.accent else Color.Transparent),
-                    )
-                }
+                FilterChip(
+                    selected = selected,
+                    enabled = enabled,
+                    onClick = { onSelect(group) },
+                    label = {
+                        Text(
+                            text = groupDisplayName(group.name),
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                            maxLines = 1,
+                        )
+                    },
+                    colors = FilterChipDefaults.filterChipColors(
+                        selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                        selectedLabelColor = colors.accent,
+                    ),
+                )
             }
         }
         HorizontalDivider(color = colors.divider, thickness = 0.6.dp)
@@ -2926,33 +3311,49 @@ private fun NetworkProxySegmentedMode(
         } else {
             selected
         }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.72f),
+        border = BorderStroke(0.5.dp, colors.divider),
     ) {
-        listOf(
-            KiyoriNetworkConnectionMode.RULE to "规则",
-            KiyoriNetworkConnectionMode.GLOBAL to "全局",
-            KiyoriNetworkConnectionMode.DIRECT to "直连",
-        ).forEach { (mode, label) ->
-            val isSelected = normalizedSelected == mode
-            Row(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .background(
-                            if (isSelected) colors.accent else colors.pageBackground,
-                            KiyoriUiShapes.control,
-                        ).clickable(enabled = enabled) { onSelect(mode) }
-                        .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    label,
-                    color = if (isSelected) colors.accentContent else colors.primaryText,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            listOf(
+                KiyoriNetworkConnectionMode.RULE to "规则",
+                KiyoriNetworkConnectionMode.GLOBAL to "全局",
+                KiyoriNetworkConnectionMode.DIRECT to "直连",
+            ).forEach { (mode, label) ->
+                val isSelected = normalizedSelected == mode
+                val containerBg by animateColorAsState(
+                    targetValue = if (isSelected) colors.accent else Color.Transparent,
+                    label = "proxyModeBg",
                 )
+                val labelColor by animateColorAsState(
+                    targetValue = if (isSelected) colors.accentContent else colors.primaryText,
+                    label = "proxyModeFg",
+                )
+                Row(
+                    modifier =
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 38.dp)
+                            .clip(KiyoriUiShapes.small)
+                            .background(containerBg, KiyoriUiShapes.small)
+                            .clickable(enabled = enabled, role = Role.RadioButton) { onSelect(mode) }
+                            .padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelLarge,
+                        color = labelColor,
+                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                    )
+                }
             }
         }
     }

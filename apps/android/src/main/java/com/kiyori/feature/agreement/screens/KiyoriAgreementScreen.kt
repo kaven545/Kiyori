@@ -34,6 +34,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -56,6 +58,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -70,11 +73,14 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.AgreementPreferences
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriScrollHandle
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.channels.Channel
@@ -413,8 +419,13 @@ internal fun KiyoriAgreementDocumentScreen(
         LaunchedEffect(scrollState, seeks) {
             for (fraction in seeks) scrollState.scrollTo(kiyoriLegalScrollTarget(fraction, scrollState.maxValue))
         }
+        val context = LocalContext.current
+        val documentTitle = stringResource(document.titleResId)
+        val documentSummary = stringResource(document.summaryResId)
+        val documentTone = if (document == KiyoriLegalDocument.USER_AGREEMENT) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.PURPLE
+        var copied by remember(contentKey) { mutableStateOf(false) }
         KiyoriCollapsingSettingsPage(
-            title = stringResource(document.titleResId),
+            title = documentTitle,
             onBack = onBack,
             modifier = modifier,
             headerActionWidth = contentsActionWidth,
@@ -429,29 +440,113 @@ internal fun KiyoriAgreementDocumentScreen(
             body = {
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                     SelectionContainer(Modifier.fillMaxSize().verticalScroll(scrollState)) {
-                        Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(22.dp)) {
-                            sections.forEachIndexed { index, section ->
+                        Column(
+                            Modifier.fillMaxWidth().padding(start = 16.dp, end = 24.dp, top = 12.dp, bottom = 28.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.surface,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
                                 Column(
-                                    Modifier.fillMaxWidth(),
+                                    modifier = Modifier.fillMaxWidth().padding(16.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        KiyoriSemanticIconBadge(
+                                            imageVector = document.icon,
+                                            tone = documentTone,
+                                            contentDescription = null,
+                                            containerSize = 38.dp,
+                                            iconSize = 20.dp,
+                                            toneIsAuthoritative = true,
+                                        )
+                                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                            Text(
+                                                text = documentTitle,
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                            Text(
+                                                text = "版本 ${AgreementPreferences.CURRENT_AGREEMENT_VERSION} · 共 ${sections.size} 章",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.primary,
+                                            )
+                                        }
+                                        TextButton(
+                                            onClick = {
+                                                val plainText = sections.joinToString("\n\n") { "${it.title}\n${it.body}" }
+                                                context.copyPlainTextToClipboard(documentTitle, plainText)
+                                                copied = true
+                                            },
+                                        ) {
+                                            Icon(
+                                                imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(16.dp),
+                                            )
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(if (copied) "已复制" else "复制全文", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
                                     Text(
-                                        section.title,
-                                        // 目录定位标题；整章高于视口时请求整章可能被视为已在可见范围而不移动。
-                                        modifier = Modifier.bringIntoViewRequester(requesters[index]).semantics { heading() },
-                                        style = if (index == 0) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = MaterialTheme.colorScheme.onSurface,
+                                        text = documentSummary,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
-                                    // 排版属性作用于每个段落；不往正文插入空格，复制时保留原始文字。
-                                    Text(section.body,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            textIndent = TextIndent(firstLine = 2.em, restLine = 0.em),
-                                        ),
-                                        textAlign = TextAlign.Justify,
-                                        lineHeight = 26.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                                }
+                            }
+                            sections.forEachIndexed { index, section ->
+                                Surface(
+                                    shape = KiyoriUiShapes.card,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            modifier = Modifier.bringIntoViewRequester(requesters[index]),
+                                        ) {
+                                            Surface(
+                                                shape = KiyoriUiShapes.small,
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                            ) {
+                                                Text(
+                                                    text = (index + 1).toString().padStart(2, '0'),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                )
+                                            }
+                                            Text(
+                                                section.title,
+                                                modifier = Modifier.weight(1f).semantics { heading() },
+                                                style = if (index == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.SemiBold,
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                        // 排版属性作用于每个段落；不往正文插入空格，复制时保留原始文字。
+                                        Text(
+                                            section.body,
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                textIndent = TextIndent(firstLine = 2.em, restLine = 0.em),
+                                            ),
+                                            textAlign = TextAlign.Justify,
+                                            lineHeight = 25.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -469,15 +564,49 @@ internal fun KiyoriAgreementDocumentScreen(
                     pendingSection?.let { index -> scope.launch { requesters[index].bringIntoView() } }
                     pendingSection = null
                 }) { dismissDrawer ->
-                    KiyoriDrawerScaffold(title = "目录", onClose = dismissDrawer, scrollableContent = false) {
+                    KiyoriDrawerScaffold(title = "目录 · 共 ${sections.size} 章", onClose = dismissDrawer, scrollableContent = false) {
                         LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
                             itemsIndexed(sections, key = { index, _ -> index }) { index, section ->
-                                Text(section.title, Modifier.fillMaxWidth().clickable(
-                                    enabled = pendingSection == null, role = Role.Button, onClickLabel = "定位章节",
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .clickable(
+                                            enabled = pendingSection == null,
+                                            role = Role.Button,
+                                            onClickLabel = "定位章节",
+                                        ) {
+                                            pendingSection = index
+                                            dismissDrawer()
+                                        }
+                                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                 ) {
-                                    pendingSection = index
-                                    dismissDrawer()
-                                }.padding(horizontal = 20.dp, vertical = 14.dp), style = MaterialTheme.typography.bodyMedium)
+                                    Surface(
+                                        shape = KiyoriUiShapes.small,
+                                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                    ) {
+                                        Text(
+                                            text = (index + 1).toString().padStart(2, '0'),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                    Text(
+                                        text = section.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (index != sections.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(horizontal = 20.dp),
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -511,7 +640,7 @@ internal fun parseKiyoriLegalSections(html: String): List<KiyoriLegalSection> {
 @Composable
 private fun AgreementHighlights() {
     Surface(
-        shape = RoundedCornerShape(24.dp),
+        shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
         modifier = Modifier.fillMaxWidth(),
     ) {

@@ -17,6 +17,38 @@ data class FileManagerHomeLayout(val order: List<String> = emptyList(), val hidd
         return copy(order = result)
     }
 
+    /** 首页长按排序在可见条目之间移动，跳过中间的隐藏项，确保每次前移/后移/置顶/置底立即可见。 */
+    fun moveVisible(ids: List<String>, id: String, offset: Int): FileManagerHomeLayout {
+        val full = ordered(ids)
+        val visibleIds = full.filterNot { it in hidden }
+        val from = visibleIds.indexOf(id)
+        if (from < 0 || offset == 0) return this
+        val to = (from + offset).coerceIn(0, visibleIds.lastIndex)
+        if (from == to) return this
+        val reorderedVisible = visibleIds.toMutableList().apply { add(to, removeAt(from)) }
+        return mergeVisibleOrder(full, reorderedVisible)
+    }
+
+    /** 首页长按置顶/置底：仅重排可见条目，不改变隐藏条目的相对位置。 */
+    fun moveVisibleToEdge(ids: List<String>, id: String, first: Boolean): FileManagerHomeLayout {
+        val full = ordered(ids)
+        val visibleIds = full.filterNot { it in hidden }
+        val from = visibleIds.indexOf(id)
+        if (from < 0) return this
+        val target = if (first) 0 else visibleIds.lastIndex
+        if (from == target) return this
+        val reorderedVisible = visibleIds.toMutableList().apply { add(target, removeAt(from)) }
+        return mergeVisibleOrder(full, reorderedVisible)
+    }
+
+    private fun mergeVisibleOrder(full: List<String>, reorderedVisible: List<String>): FileManagerHomeLayout {
+        val visibleIterator = reorderedVisible.iterator()
+        val merged = full.map { itemId ->
+            if (itemId in hidden) itemId else visibleIterator.next()
+        }
+        return copy(order = merged)
+    }
+
     /** 按身份而非 LazyColumn 索引移动，提示行/添加按钮不属于排序数据。 */
     fun moveTo(ids: List<String>, id: String, target: String): FileManagerHomeLayout {
         val ordered = ordered(ids)
@@ -40,3 +72,17 @@ fun FileManagerSettings.homeLayout(group: String): FileManagerHomeLayout = homeL
 
 fun FileManagerSettings.withHomeLayout(group: String, transform: (FileManagerHomeLayout) -> FileManagerHomeLayout): FileManagerSettings =
     copy(homeLayouts = homeLayouts + (group to transform(homeLayout(group))))
+
+fun fileHomeColorKey(group: String, id: String): String = "$group:$id"
+
+fun FileManagerSettings.homeItemColor(group: String, id: String): String? = homeColors[fileHomeColorKey(group, id)]
+
+fun FileManagerSettings.withHomeItemColor(group: String, id: String, colorName: String?): FileManagerSettings {
+    val key = fileHomeColorKey(group, id)
+    return copy(homeColors = if (colorName.isNullOrBlank()) homeColors - key else homeColors + (key to colorName))
+}
+
+fun FileManagerSettings.clearHomeGroupColors(group: String): FileManagerSettings {
+    val prefix = "$group:"
+    return copy(homeColors = homeColors.filterKeys { !it.startsWith(prefix) })
+}

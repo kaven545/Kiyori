@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -12,9 +11,34 @@ import androidx.compose.material.icons.filled.PrivacyTip
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.feature.about.screens.getOpenSourceLibraries
+import com.kiyori.integration.ai.onboarding.readKiyoriPermissionSnapshot
+import com.kiyori.integration.ai.onboarding.summarizeKiyoriPermissions
+import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.network.KiyoriMihomoRuntimePhase
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
+import com.kiyori.platform.network.KiyoriNetworkProxyStoreState
+import com.kiyori.platform.storage.KiyoriExportPreferences
+import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
+import java.io.File
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal const val KIYORI_MORE_FEATURES_SETTINGS_PAGE_TITLE = "更多功能"
 
@@ -47,7 +71,7 @@ internal val kiyoriMoreFeaturesSettingsGroups =
     listOf(
         KiyoriMoreFeaturesSettingsGroupSpec(
             title = "系统与网络",
-            description = "管理 Kiyori 在设备上运行所需的授权和系统访问能力",
+            description = "管理授权状态、存储目录、应用内代理与运行诊断日志",
             entries =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
@@ -66,7 +90,7 @@ internal val kiyoriMoreFeaturesSettingsGroups =
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "网络代理",
-                        description = "代理订阅、策略组与路由规则",
+                        description = "管理应用内代理订阅、节点测速、策略组与分流规则",
                         icon = Icons.Default.VpnKey,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
@@ -82,26 +106,26 @@ internal val kiyoriMoreFeaturesSettingsGroups =
         ),
         KiyoriMoreFeaturesSettingsGroupSpec(
             title = "开源与法律",
-            description = "了解 Kiyori 的开源组成、使用规则和数据处理方式",
+            description = "查阅开源组件许可证、服务边界条款与本地数据处理说明",
             entries =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "开源协议",
-                        description = "组件、许可证与项目来源",
+                        description = "查看第三方开源组件、许可证正文与项目来源",
                         icon = Icons.Default.Code,
                         iconTone = KiyoriSemanticTone.ORANGE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "用户协议",
-                        description = "服务边界、使用规则与责任",
+                        description = "了解服务边界、使用规则与各方责任说明",
                         icon = Icons.Default.Description,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "隐私政策",
-                        description = "数据处理、权限用途与删除方式",
+                        description = "了解数据处理方式、权限用途与本地删除方式",
                         icon = Icons.Default.PrivacyTip,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
@@ -110,7 +134,7 @@ internal val kiyoriMoreFeaturesSettingsGroups =
         ),
         KiyoriMoreFeaturesSettingsGroupSpec(
             title = "使用引导",
-            description = "回顾功能入口与使用方式，按自己的节奏重新了解 Kiyori",
+            description = "按自己的节奏回顾核心功能入口与使用方式",
             entries =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
@@ -137,6 +161,57 @@ internal fun KiyoriMoreFeaturesSettingsPage(
     onOpenPrivacyPolicy: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val proxyManager = remember(context) { KiyoriNetworkProxyManager.getInstance(context) }
+    val proxyStoreState by proxyManager.configState.collectAsState()
+    val proxyRuntimeState by proxyManager.runtimeState.collectAsState()
+    val externalRouteState by proxyManager.externalNetworkRouteState.collectAsState()
+    val packageLoggingEnabled by KiyoriLogger.packageLoggingEnabled.collectAsState()
+    val openSourceCount = remember { getOpenSourceLibraries().size }
+    var resumeTick by remember { mutableIntStateOf(0) }
+    var permissionBadge by remember { mutableStateOf<String?>(null) }
+    var exportFolderLabel by remember { mutableStateOf<String?>(null) }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                resumeTick++
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(context, resumeTick) {
+        val (permText, exportText) =
+            withContext(Dispatchers.IO) {
+                val appContext = context.applicationContext
+                val summary = summarizeKiyoriPermissions(readKiyoriPermissionSnapshot(appContext))
+                val total = summary.readyCount + summary.actionRequiredCount
+                val perm = if (total > 0) "已授权 ${summary.readyCount}/$total" else null
+                val savedExport = KiyoriExportPreferences.savedInput(appContext)
+                val folder = File(savedExport).name.ifBlank { null }
+                perm to folder
+            }
+        permissionBadge = permText
+        exportFolderLabel = exportText
+    }
+
+    val proxyBadge =
+        remember(proxyStoreState, proxyRuntimeState.phase, externalRouteState) {
+            val config = (proxyStoreState as? KiyoriNetworkProxyStoreState.Ready)?.config
+            when {
+                config == null -> null
+                config.subscriptions.isEmpty() -> "未配置"
+                !config.enabled -> "已关闭"
+                externalRouteState.isActiveForApp -> "系统接管"
+                proxyRuntimeState.phase == KiyoriMihomoRuntimePhase.RUNNING -> "运行中"
+                proxyRuntimeState.phase == KiyoriMihomoRuntimePhase.ERROR -> "异常"
+                else -> "已开启"
+            }
+        }
+
     KiyoriCollapsingSettingsPage(
         title = KIYORI_MORE_FEATURES_SETTINGS_PAGE_TITLE,
         onBack = onBack,
@@ -148,15 +223,29 @@ internal fun KiyoriMoreFeaturesSettingsPage(
         ) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = "",
+                description = group.description,
             ) {
                 group.entries.forEachIndexed { index, entry ->
+                    val statusValue =
+                        when (entry.action) {
+                            KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS -> permissionBadge
+                            KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS -> exportFolderLabel
+                            KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY -> proxyBadge
+                            KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE ->
+                                if (packageLoggingEnabled) "扩展日志已开" else "4 个来源"
+                            KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE -> "$openSourceCount 项"
+                            KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
+                            KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
+                            -> "v${AgreementPreferences.CURRENT_AGREEMENT_VERSION}"
+                            KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW -> "共 6 页"
+                        }
                     KiyoriSettingsRow(
                         title = entry.title,
                         description = entry.description,
                         kind = KiyoriSettingsRowKind.NAVIGATION,
                         icon = entry.icon,
                         iconTone = entry.iconTone,
+                        value = statusValue,
                         onClick = {
                             when (entry.action) {
                                 KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS ->

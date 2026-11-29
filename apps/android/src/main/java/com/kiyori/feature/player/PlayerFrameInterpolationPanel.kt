@@ -149,94 +149,45 @@ internal fun PlayerFrameInterpolationPanelContent(
         session.setFrameInterpolation(current.copy(mode = nextMode))
     }
 
-    // 4. 一键协同场景预设（同时优化超分 + 插帧参数，彻底告别动态撕裂）
+    // 4. 场景画质预设（与「设置 → 视频播放器」共用唯一预设目录，原子同步超分、插帧与色彩）
     PlayerSectionLabel(
-        "一键画质协同方案",
-        "原子同步超分与 VFI v3 防撕裂参数，兼顾画质锐度、帧率节拍与功耗",
+        "场景画质预设",
+        "一键协同超分、光流插帧与画面色彩，适配番剧、电影与省电观影场景",
     )
+    val activeLivePreset =
+        PlayerVisualPreset.findMatchingLiveState(
+            anime4KMode = state.anime4KMode,
+            frameInterpolation = current,
+            videoColor = settings.videoColor,
+        )
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        val isAnimeMax =
-            state.anime4KMode == Anime4KMode.ANIME_ULTRA &&
-                current.mode == PlayerFrameInterpolationMode.ANIME &&
-                current.multiplier == PlayerFrameInterpolationMultiplier.AUTO_TARGET
-        val isAnimeClean =
-            state.anime4KMode == Anime4KMode.ANIME_DENOISE_ULTRA &&
-                current.mode == PlayerFrameInterpolationMode.ANIME &&
-                current.artifactMasking == PlayerFrameInterpolationArtifactMasking.STRONG
-        val isCinema =
-            state.anime4KMode == Anime4KMode.REAL_FSR &&
-                current.mode == PlayerFrameInterpolationMode.CINEMA
-        val isAllOff = state.anime4KMode == Anime4KMode.OFF && !current.enabled
-
-        FilterChip(
-            selected = isAnimeMax,
-            onClick = {
-                lastSelectedActiveMode = PlayerFrameInterpolationMode.ANIME
-                session.applyVisualEnhancementCombo(
-                    anime4KMode = Anime4KMode.ANIME_ULTRA,
-                    frameInterpolation =
-                        current.copy(
-                            mode = PlayerFrameInterpolationMode.ANIME,
-                            multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
-                            artifactMasking = PlayerFrameInterpolationArtifactMasking.MEDIUM,
-                            sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
-                            maxOutputFps = recommendedFpsCap,
-                            subtitleGuard = true,
-                        ),
-                )
-            },
-            label = { Text("番剧满血防撕裂") },
-        )
-        FilterChip(
-            selected = isAnimeClean,
-            onClick = {
-                lastSelectedActiveMode = PlayerFrameInterpolationMode.ANIME
-                session.applyVisualEnhancementCombo(
-                    anime4KMode = Anime4KMode.ANIME_DENOISE_ULTRA,
-                    frameInterpolation =
-                        current.copy(
-                            mode = PlayerFrameInterpolationMode.ANIME,
-                            multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
-                            artifactMasking = PlayerFrameInterpolationArtifactMasking.STRONG,
-                            sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
-                            maxOutputFps = recommendedFpsCap,
-                            subtitleGuard = true,
-                        ),
-                )
-            },
-            label = { Text("流媒体番剧纯净") },
-        )
-        FilterChip(
-            selected = isCinema,
-            onClick = {
-                lastSelectedActiveMode = PlayerFrameInterpolationMode.CINEMA
-                session.applyVisualEnhancementCombo(
-                    anime4KMode = Anime4KMode.REAL_FSR,
-                    frameInterpolation =
-                        current.copy(
-                            mode = PlayerFrameInterpolationMode.CINEMA,
-                            multiplier = PlayerFrameInterpolationMultiplier.AUTO_TARGET,
-                            artifactMasking = PlayerFrameInterpolationArtifactMasking.MEDIUM,
-                            sceneChangeMode = PlayerFrameInterpolationSceneChange.REPEAT_CLEAN,
-                            maxOutputFps = recommendedFpsCap,
-                            subtitleGuard = true,
-                        ),
-                )
-            },
-            label = { Text("影院写实 FSR") },
-        )
-        FilterChip(
-            selected = isAllOff,
-            onClick = {
-                session.applyVisualEnhancementCombo(
-                    anime4KMode = Anime4KMode.OFF,
-                    frameInterpolation = current.copy(mode = PlayerFrameInterpolationMode.OFF),
-                )
-            },
-            label = { Text("全部关闭") },
+        PlayerVisualPreset.entries.forEach { preset ->
+            val selected = activeLivePreset == preset
+            FilterChip(
+                selected = selected,
+                onClick = {
+                    if (preset.vfiMode.enabled) {
+                        lastSelectedActiveMode = preset.vfiMode
+                    }
+                    val nextVfi = preset.buildFrameInterpolation(current, recommendedFpsCap)
+                    session.applyVisualEnhancementCombo(
+                        anime4KMode = preset.anime4KMode,
+                        frameInterpolation = nextVfi,
+                    )
+                    store.setVideoColor(preset.colorPreset.settings)
+                },
+                label = { Text(preset.title) },
+            )
+        }
+    }
+    activeLivePreset?.let { preset ->
+        Text(
+            text = "${preset.specTag} · ${preset.description}",
+            style = MaterialTheme.typography.bodySmall,
+            color = Color.White.copy(alpha = 0.72f),
         )
     }
 
