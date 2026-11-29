@@ -368,6 +368,33 @@ class BrowserDownloadDrawerPolicyTest {
                 ),
             )
         }
+        assertEquals(
+            listOf(
+                BrowserDownloadDrawerActionType.PLAY_WHILE_DOWNLOADING,
+                BrowserDownloadDrawerActionType.PAUSE,
+                BrowserDownloadDrawerActionType.CANCEL,
+                BrowserDownloadDrawerActionType.BATCH_CANCEL,
+            ),
+            browserDownloadDrawerActions(
+                item(
+                    id = "video-active",
+                    status = "downloading",
+                    fileName = "episode.mp4",
+                    canPause = true,
+                    canCancel = true,
+                ),
+            ),
+        )
+        assertTrue(
+            isBrowserDownloadPlayWhileDownloadingEligible(
+                item(id = "hls", status = "paused", fileName = "stream.m3u8", canResume = true),
+            ),
+        )
+        assertFalse(
+            isBrowserDownloadPlayWhileDownloadingEligible(
+                item(id = "apk", status = "downloading", fileName = "app.apk", canPause = true),
+            ),
+        )
     }
 
     private fun item(

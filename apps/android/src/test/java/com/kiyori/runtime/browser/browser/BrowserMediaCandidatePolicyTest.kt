@@ -687,6 +687,15 @@ class BrowserMediaCandidatePolicyTest {
                 url = "https://media.example/video/3840x2160/index.m3u8",
             ),
         )
+        // 随机签名/哈希中夹带的 720p 或非视频尺寸不能误判为分辨率。
+        assertNull(
+            resolveBrowserMediaCandidateQuality(
+                width = null,
+                height = null,
+                url = "https://cdn.example/stream.m3u8?sign=abc720pxyz&id=a480x9999b",
+            ),
+        )
+        assertFalse(rankBrowserMediaCandidate(candidate1080).summary.contains("1080P"))
     }
 
     @Test

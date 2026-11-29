@@ -381,8 +381,11 @@ class StandardBrowserSessionTools private constructor(
         @Volatile var searchRecoveryPending: Boolean = false
         @Volatile var pageLoaded: Boolean = false
         @Volatile var isLoading: Boolean = false
+        @Volatile var loadProgress: Int = 100
         @Volatile var canGoBack: Boolean = false
         @Volatile var canGoForward: Boolean = false
+        var customFullscreenView: android.view.View? = null
+        var customFullscreenCallback: android.webkit.WebChromeClient.CustomViewCallback? = null
         @Volatile
         var browserHomeNavigationState: BrowserHomeNavigationState =
             BrowserHomeNavigationState()

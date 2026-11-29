@@ -267,6 +267,7 @@ internal fun KiyoriSettingsHomePage(
             )
         val scope = rememberCoroutineScope()
         var showThemeMenu by remember { mutableStateOf(false) }
+        var showVersionInfoDialog by remember { mutableStateOf(false) }
         KiyoriCollapsingSettingsPage(
             title = "设置",
             onBack = onBack ?: {},
@@ -281,7 +282,9 @@ internal fun KiyoriSettingsHomePage(
                 ) {
                     KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_search, "搜索设置", KiyoriIconRole.BROWSER, onOpenSearch)
                     KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_scan, "扫一扫", KiyoriIconRole.SCANNER, onOpenScanner)
-                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "更新", KiyoriIconRole.HISTORY, {})
+                    KiyoriSettingsHeaderAction(R.drawable.ic_kiyori_settings_header_top_refresh, "版本信息", KiyoriIconRole.HISTORY) {
+                        showVersionInfoDialog = true
+                    }
                     KiyoriSettingsThemeShortcut(
                         effectiveDarkTheme = effectiveDarkTheme,
                         selectedQuickTheme = selectedQuickTheme,
@@ -328,6 +331,42 @@ internal fun KiyoriSettingsHomePage(
                     onOpenMoreFeatures = onOpenMoreFeatures,
                 )
             }
+        }
+        if (showVersionInfoDialog) {
+            val pkgInfo = remember(context) {
+                runCatching { context.packageManager.getPackageInfo(context.packageName, 0) }.getOrNull()
+            }
+            val versionName = pkgInfo?.versionName ?: "0.1.0"
+            com.kiyori.ui.components.KiyoriAlertDialog(
+                onDismissRequest = { showVersionInfoDialog = false },
+                title = { Text("Kiyori 版本信息") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            text = "当前版本：v$versionName（原生 Android 开发版）",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                        )
+                        Text(
+                            text = "应用包名：${context.packageName}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalKiyoriSettingsColors.current.secondaryText,
+                        )
+                        Text(
+                            text = "当前处于持续开发阶段，不接入第三方远程自动更新或公告推送；如需了解组件许可与合规说明，请前往“更多功能”。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = LocalKiyoriSettingsColors.current.secondaryText,
+                        )
+                    }
+                },
+                confirmButton = {
+                    androidx.compose.material3.TextButton(
+                        onClick = { showVersionInfoDialog = false },
+                    ) {
+                        Text("知道了")
+                    }
+                },
+            )
         }
     }
 }

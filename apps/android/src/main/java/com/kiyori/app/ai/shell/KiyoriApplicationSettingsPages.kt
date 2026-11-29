@@ -315,7 +315,7 @@ internal fun KiyoriAiAssistantSettingsPage(
         ) { group ->
             KiyoriSettingsGroupSection(
                 title = stringResource(group.titleRes),
-                description = "",
+                description = stringResource(group.descriptionRes),
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     KiyoriSettingsRow(
@@ -450,7 +450,7 @@ private fun <T> KiyoriNavigationSettingsPage(
         items(groups, key = KiyoriNavigationSettingsGroupSpec<T>::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = "",
+                description = group.description,
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     KiyoriSettingsRow(

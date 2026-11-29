@@ -3,6 +3,7 @@ package com.kiyori.feature.browser
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,13 +51,16 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import com.kiyori.ui.common.icons.KiyoriActionIcons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -150,7 +154,18 @@ internal fun WebSessionBrowserTopBar(
     onSelectQuickSearchEngine: (WebSessionSearchEngine) -> Unit,
     onDismissQuickSearchEngineBar: () -> Unit,
     modifier: Modifier = Modifier,
+    isLoading: Boolean = false,
+    loadProgress: Int = 100,
+    isIncognito: Boolean = false,
+    onStopLoading: (() -> Unit)? = null,
 ) {
+    val httpsColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val incognitoColors = KiyoriSemanticTone.PURPLE.resolveColors()
+    val animatedProgress by animateFloatAsState(
+        targetValue = (loadProgress.coerceIn(0, 100) / 100f),
+        animationSpec = tween(durationMillis = 140),
+        label = "browserLoadProgress",
+    )
     Surface(
         modifier = modifier.fillMaxWidth().statusBarsPadding(),
         color = MaterialTheme.colorScheme.background,
@@ -158,97 +173,128 @@ internal fun WebSessionBrowserTopBar(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = WEB_SESSION_BROWSER_TOP_HORIZONTAL_PADDING_DP.dp,
-                            vertical = WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP.dp,
-                        ),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_TOP_GAP_DP.dp),
-            ) {
-                BrowserChromeIconButton(
-                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.web_session_back),
-                    onClick = onBack,
-                )
-                Surface(
+        Box(modifier = Modifier.fillMaxWidth()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
                     modifier =
                         Modifier
-                            .weight(1f)
-                            .height(WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP.dp)
-                            .clickable(role = Role.Button, onClick = onOpenSearch),
-                    shape = KiyoriUiShapes.field,
-                    color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                            .fillMaxWidth()
+                            .padding(
+                                horizontal = WEB_SESSION_BROWSER_TOP_HORIZONTAL_PADDING_DP.dp,
+                                vertical = WEB_SESSION_BROWSER_TOP_VERTICAL_PADDING_DP.dp,
+                            ),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_TOP_GAP_DP.dp),
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    BrowserChromeIconButton(
+                        icon = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = stringResource(R.string.web_session_back),
+                        onClick = onBack,
+                    )
+                    Surface(
+                        modifier =
+                            Modifier
+                                .weight(1f)
+                                .height(WEB_SESSION_BROWSER_TOP_SEARCH_HEIGHT_DP.dp)
+                                .clickable(role = Role.Button, onClick = onOpenSearch),
+                        shape = KiyoriUiShapes.field,
+                        color = if (isIncognito) incognitoColors.container.copy(alpha = 0.22f) else MaterialTheme.colorScheme.background,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isIncognito) incognitoColors.icon.copy(alpha = 0.55f) else MaterialTheme.colorScheme.outline,
+                        ),
                     ) {
-                        Icon(
-                            imageVector = if (currentUrl.startsWith("https://")) Icons.Filled.Language else Icons.Outlined.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = pageTitle.ifBlank { currentUrl.ifBlank { "about:blank" } },
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                        )
-                        if (showDetectedVideoBadge && detectedVideoCount > 0) {
-                            val detectedVideoColors = WebSessionDetectedMediaBadgeTone.resolveColors()
-                            val badgeText = if (detectedVideoCount > 99) "99+" else detectedVideoCount.toString()
-                            val mediaDescription = stringResource(R.string.web_session_detected_media_count, detectedVideoCount)
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(48.dp)
-                                        .clickable(role = Role.Button, onClick = onShowDetectedVideos)
-                                        .semantics { contentDescription = mediaDescription },
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Box(Modifier.size(28.dp).background(detectedVideoColors.container, CircleShape),
-                                    contentAlignment = Alignment.Center) { Text(
-                                    text = badgeText,
-                                    color = detectedVideoColors.content,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                ) }
+                        Row(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            when {
+                                isIncognito -> Icon(
+                                    imageVector = KiyoriActionIcons.incognito,
+                                    contentDescription = "无痕模式",
+                                    tint = incognitoColors.icon,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                currentUrl.startsWith("https://", ignoreCase = true) -> Icon(
+                                    imageVector = Icons.Outlined.Lock,
+                                    contentDescription = "HTTPS 安全连接",
+                                    tint = httpsColors.icon,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                else -> Icon(
+                                    imageVector = if (currentUrl.startsWith("http://", ignoreCase = true)) Icons.Filled.Language else Icons.Outlined.Search,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
                             }
-                        } else {
-                            Icon(
-                                imageVector = Icons.Outlined.Search,
-                                contentDescription = stringResource(R.string.web_session_search),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
+                            Text(
+                                text = pageTitle.ifBlank { currentUrl.ifBlank { "about:blank" } },
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
                             )
+                            if (showDetectedVideoBadge && detectedVideoCount > 0) {
+                                val detectedVideoColors = WebSessionDetectedMediaBadgeTone.resolveColors()
+                                val badgeText = if (detectedVideoCount > 99) "99+" else detectedVideoCount.toString()
+                                val mediaDescription = stringResource(R.string.web_session_detected_media_count, detectedVideoCount)
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(48.dp)
+                                            .clickable(role = Role.Button, onClick = onShowDetectedVideos)
+                                            .semantics { contentDescription = mediaDescription },
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Box(Modifier.size(28.dp).background(detectedVideoColors.container, CircleShape),
+                                        contentAlignment = Alignment.Center) { Text(
+                                        text = badgeText,
+                                        color = detectedVideoColors.content,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                    ) }
+                                }
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = stringResource(R.string.web_session_search),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
+                    // 加载中切为停止，空闲切为刷新；与返回同属浏览器 chrome 中性墨色。
+                    val showStop = isLoading && onStopLoading != null
+                    BrowserChromeIconButton(
+                        icon = if (showStop) Icons.Outlined.Close else Icons.Outlined.Refresh,
+                        contentDescription = if (showStop) "停止加载" else stringResource(R.string.web_session_refresh),
+                        onClick = if (showStop) onStopLoading!! else onRefresh,
+                        actionSizeDp = KiyoriSearchGeometry.trailingAction,
+                    )
                 }
-                // 刷新与返回同属浏览器 chrome，使用同一套中性墨色；语义彩色留给工具箱里的功能动作。
-                BrowserChromeIconButton(
-                    icon = Icons.Outlined.Refresh,
-                    contentDescription = stringResource(R.string.web_session_refresh),
-                    onClick = onRefresh,
-                    actionSizeDp = KiyoriSearchGeometry.trailingAction,
-                )
-            }
 
-            if (isSearchEngineQuickSwitchBarVisible && lastSearchQuery.isNotBlank()) {
-                WebSessionSearchEngineQuickSwitchBar(
-                    currentEngine = searchEngine,
-                    onSelectEngine = onSelectQuickSearchEngine,
-                    onClose = onDismissQuickSearchEngineBar,
+                if (isSearchEngineQuickSwitchBarVisible && lastSearchQuery.isNotBlank()) {
+                    WebSessionSearchEngineQuickSwitchBar(
+                        currentEngine = searchEngine,
+                        onSelectEngine = onSelectQuickSearchEngine,
+                        onClose = onDismissQuickSearchEngineBar,
+                    )
+                }
+            }
+            if (isLoading && loadProgress in 1..99) {
+                LinearProgressIndicator(
+                    progress = { animatedProgress },
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .height(2.dp),
+                    color = if (isIncognito) incognitoColors.icon else MaterialTheme.colorScheme.primary,
+                    trackColor = Color.Transparent,
                 )
             }
         }

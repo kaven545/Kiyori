@@ -97,6 +97,7 @@ internal class WebSessionBrowserHost(
         fun onBack()
         fun onForward()
         fun onRefresh()
+        fun onStopLoading()
         fun onSelectTab(sessionId: String)
         fun onCloseTab(sessionId: String)
         fun onNewTab(profile: WebSessionProfile)
@@ -179,6 +180,7 @@ internal class WebSessionBrowserHost(
         fun onInvokeUserscriptMenu(commandId: String)
         fun onPlayMediaCandidate(candidateId: String): Boolean
         fun onPlayMediaCandidateFloating(candidateId: String): Boolean
+        fun onPlayWhileDownloadingMediaCandidate(candidateId: String): Boolean
         fun onDownloadMediaCandidate(
             candidateId: String,
             sourceSessionId: String?,
@@ -190,6 +192,7 @@ internal class WebSessionBrowserHost(
         fun onRetryDownload(taskId: String)
         fun onDeleteDownload(taskId: String, deleteFile: Boolean)
         fun onOpenDownloadedFile(taskId: String)
+        fun onPlayDownloadWhileDownloading(taskId: String)
         fun onOpenDownloadFileManager()
         fun onStartManualDownload(
             fileName: String,
@@ -340,6 +343,7 @@ internal class WebSessionBrowserHost(
             onBack = { handleBack() },
             onForward = callbacks::onForward,
             onRefresh = callbacks::onRefresh,
+            onStopLoading = callbacks::onStopLoading,
             onSelectTab = callbacks::onSelectTab,
             onCloseTab = callbacks::onCloseTab,
             onNewTab = callbacks::onNewTab,
@@ -417,6 +421,7 @@ internal class WebSessionBrowserHost(
             playerState = playerState,
             onPlayMediaCandidate = callbacks::onPlayMediaCandidate,
             onPlayMediaCandidateFloating = callbacks::onPlayMediaCandidateFloating,
+            onPlayWhileDownloadingMediaCandidate = callbacks::onPlayWhileDownloadingMediaCandidate,
             onDownloadMediaCandidate = { candidateId ->
                 callbacks.onDownloadMediaCandidate(
                     candidateId,
@@ -430,6 +435,7 @@ internal class WebSessionBrowserHost(
             onRetryDownload = callbacks::onRetryDownload,
             onDeleteDownload = callbacks::onDeleteDownload,
             onOpenDownloadedFile = callbacks::onOpenDownloadedFile,
+            onPlayDownloadWhileDownloading = callbacks::onPlayDownloadWhileDownloading,
             onOpenDownloadFileManager = callbacks::onOpenDownloadFileManager,
             onStartManualDownload = callbacks::onStartManualDownload,
             onRedownload = callbacks::onRedownload,

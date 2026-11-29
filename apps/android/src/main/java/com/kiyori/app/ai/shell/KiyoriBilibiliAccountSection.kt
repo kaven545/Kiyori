@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LiveTv
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun KiyoriBilibiliAccountSection() {
     val context = LocalContext.current
@@ -79,6 +82,8 @@ internal fun KiyoriBilibiliAccountSection() {
                 else -> "UID ${current.uid} · Lv.${current.level}" + if (current.vip) " · 大会员" else ""
             },
             kind = KiyoriSettingsRowKind.NAVIGATION,
+            icon = Icons.Outlined.LiveTv,
+            iconTone = com.kiyori.design.theme.KiyoriSemanticTone.PINK,
             value = if (current?.valid == true) "已连接" else "未连接",
             enabled = !loading && !busy,
             onClick = { showLogin = true },
@@ -88,9 +93,12 @@ internal fun KiyoriBilibiliAccountSection() {
                 "上次验证：${DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(current.verifiedAt))}",
                 style = MaterialTheme.typography.bodySmall,
                 color = LocalKiyoriSettingsColors.current.secondaryText,
-                modifier = Modifier.padding(horizontal = 18.dp),
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 2.dp),
             )
-            Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
+            FlowRow(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 TextButton(enabled = !busy && !showLogin, onClick = {
                     busy = true
                     error = null
@@ -100,13 +108,23 @@ internal fun KiyoriBilibiliAccountSection() {
                         finally { busy = false }
                     }
                 }) { Text(if (busy) "正在验证…" else "重新验证登录") }
-                TextButton(enabled = !busy && !showLogin, onClick = { showRemove = true }) { Text("移除本地账号") }
+                TextButton(
+                    enabled = !busy && !showLogin,
+                    onClick = { showRemove = true },
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("移除本地账号") }
             }
         }
         error?.let { message ->
             Text(message, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(18.dp))
-            if (current == null) TextButton(onClick = { showRemove = true }) { Text("清除无法读取的本地账号") }
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 8.dp))
+            if (current == null) {
+                TextButton(
+                    onClick = { showRemove = true },
+                    modifier = Modifier.padding(horizontal = 10.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("清除无法读取的本地账号") }
+            }
         }
     }
     if (showLogin) BilibiliLoginDialog(repository) { showLogin = false; error = null }

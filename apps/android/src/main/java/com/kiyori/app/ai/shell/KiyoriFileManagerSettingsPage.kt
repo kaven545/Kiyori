@@ -7,11 +7,34 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.Sort
+import androidx.compose.material.icons.outlined.AccessTime
+import androidx.compose.material.icons.outlined.BookmarkBorder
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Description
+import androidx.compose.material.icons.outlined.FilterAlt
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.FolderSpecial
+import androidx.compose.material.icons.outlined.FormatLineSpacing
+import androidx.compose.material.icons.outlined.HideImage
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.OpenInBrowser
+import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.RestartAlt
+import androidx.compose.material.icons.outlined.RestoreFromTrash
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.SwapVert
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.ViewCompact
+import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material.icons.outlined.Workspaces
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -25,6 +48,7 @@ import com.ai.assistance.operit.data.preferences.resetBrowsing
 import com.ai.assistance.operit.data.preferences.resetDrawerLayout
 import com.ai.assistance.operit.data.preferences.validFileManagerStartPath
 import com.kiyori.data.preferences.*
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
 import com.kiyori.feature.files.viewmodel.FileManagerHistoryStore
@@ -32,6 +56,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -115,71 +140,71 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
             KiyoriCollapsingSettingsPage(title = KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE, onBack = onBack) {
                 item(key = "display") {
                     KiyoriSettingsGroupSection("浏览显示", "立即应用于双栏文件列表。") {
-                        FileSettingsRow("显示密度", "同时调整文字、图标与行高", value = fileManagerDensityLabel(settings.itemSize)) { open(FileSettingsPanel.DENSITY) }
+                        FileSettingsRow("显示密度", "同时调整文字、图标与行高", value = fileManagerDensityLabel(settings.itemSize), icon = Icons.Outlined.ViewCompact, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.DENSITY) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("文件名行数", "超过上限的名称省略显示", value = "最多 ${settings.filenameLines} 行") { open(FileSettingsPanel.FILENAME_LINES) }
+                        FileSettingsRow("文件名行数", "超过上限的名称省略显示", value = "最多 ${settings.filenameLines} 行", icon = Icons.Outlined.FormatLineSpacing, iconTone = KiyoriSemanticTone.PURPLE) { open(FileSettingsPanel.FILENAME_LINES) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("时间显示到秒", "关闭后显示到分钟，始终保留完整年月日", checked = settings.showSeconds) { preferences.update { it.copy(showSeconds = !it.showSeconds) } }
+                        FileSettingsRow("时间显示到秒", "关闭后显示到分钟，始终保留完整年月日", checked = settings.showSeconds, icon = Icons.Outlined.AccessTime, iconTone = KiyoriSemanticTone.CYAN) { preferences.update { it.copy(showSeconds = !it.showSeconds) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("统计文件夹大小", "关闭可减少目录扫描；大型目录统计需要更多时间", checked = settings.showDirectorySizes) { preferences.update { it.copy(showDirectorySizes = !it.showDirectorySizes) } }
+                        FileSettingsRow("统计文件夹大小", "关闭可减少目录扫描；大型目录统计需要更多时间", checked = settings.showDirectorySizes, icon = Icons.Outlined.FolderOpen, iconTone = KiyoriSemanticTone.ORANGE) { preferences.update { it.copy(showDirectorySizes = !it.showDirectorySizes) } }
                     }
                 }
                 item(key = "hidden") {
                     KiyoriSettingsGroupSection("过滤与隐藏", "只控制显示，不删除或加密文件。") {
-                        FileSettingsRow("过滤小图片", "只影响图片分类；实际目录和搜索仍可找到", value = fileSizeFilterLabel(settings.imageMinBytes)) { open(FileSettingsPanel.IMAGE_FILTER) }
+                        FileSettingsRow("过滤小图片", "只影响图片分类；实际目录和搜索仍可找到", value = fileSizeFilterLabel(settings.imageMinBytes), icon = Icons.Outlined.HideImage, iconTone = KiyoriSemanticTone.PINK) { open(FileSettingsPanel.IMAGE_FILTER) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("过滤小文档", "只影响文档分类；实际目录和搜索仍可找到", value = fileSizeFilterLabel(settings.documentMinBytes)) { open(FileSettingsPanel.DOCUMENT_FILTER) }
+                        FileSettingsRow("过滤小文档", "只影响文档分类；实际目录和搜索仍可找到", value = fileSizeFilterLabel(settings.documentMinBytes), icon = Icons.Outlined.Description, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.DOCUMENT_FILTER) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示隐藏文件", "显示以“.”开头的文件和文件夹", checked = settings.showHiddenFiles) { preferences.update { it.copy(showHiddenFiles = !it.showHiddenFiles) } }
+                        FileSettingsRow("显示隐藏文件", "显示以“.”开头的文件和文件夹", checked = settings.showHiddenFiles, icon = Icons.Outlined.VisibilityOff, iconTone = KiyoriSemanticTone.PURPLE) { preferences.update { it.copy(showHiddenFiles = !it.showHiddenFiles) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示系统隐藏文件", "显示含“.nomedia”的文件夹中的媒体文件", checked = settings.showSystemHiddenFiles) { preferences.update { it.copy(showSystemHiddenFiles = !it.showSystemHiddenFiles) } }
+                        FileSettingsRow("显示系统隐藏文件", "显示含“.nomedia”的文件夹中的媒体文件", checked = settings.showSystemHiddenFiles, icon = Icons.Outlined.FilterAlt, iconTone = KiyoriSemanticTone.CYAN) { preferences.update { it.copy(showSystemHiddenFiles = !it.showSystemHiddenFiles) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示手动隐藏文件", "临时查看隐藏清单中的项目，清单仍保留", checked = settings.showManuallyHiddenFiles) { preferences.update { it.copy(showManuallyHiddenFiles = !it.showManuallyHiddenFiles) } }
+                        FileSettingsRow("显示手动隐藏文件", "临时查看隐藏清单中的项目，清单仍保留", checked = settings.showManuallyHiddenFiles, icon = Icons.Outlined.VisibilityOff, iconTone = KiyoriSemanticTone.ORANGE) { preferences.update { it.copy(showManuallyHiddenFiles = !it.showManuallyHiddenFiles) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("手动隐藏清单", "按路径或存储环境查找，取消单项或全部隐藏", value = "${settings.manuallyHiddenFiles.size} 项") { open(FileSettingsPanel.HIDDEN_ENTRIES) }
+                        FileSettingsRow("手动隐藏清单", "按路径或存储环境查找，取消单项或全部隐藏", value = "${settings.manuallyHiddenFiles.size} 项", icon = Icons.Outlined.FolderSpecial, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.HIDDEN_ENTRIES) }
                     }
                 }
                 item(key = "browsing") {
                     KiyoriSettingsGroupSection("排序与刷新", "初始排序用于新会话，当前列表可单独调整。") {
-                        FileSettingsRow("初始排序依据", "文件夹始终优先排列", value = fileManagerSortLabel(settings.sortMode)) { open(FileSettingsPanel.SORT_MODE) }
+                        FileSettingsRow("初始排序依据", "文件夹始终优先排列", value = fileManagerSortLabel(settings.sortMode), icon = Icons.AutoMirrored.Outlined.Sort, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.SORT_MODE) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("初始排序方向", "对文件夹和文件分别排序", value = fileManagerSortDirectionLabel(settings.sortMode, settings.sortDescending)) { open(FileSettingsPanel.SORT_DIRECTION) }
+                        FileSettingsRow("初始排序方向", "对文件夹和文件分别排序", value = fileManagerSortDirectionLabel(settings.sortMode, settings.sortDescending), icon = Icons.Outlined.SwapVert, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.SORT_DIRECTION) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("自动刷新间隔", "仅在文件管理器前台检查；网络存储至少间隔 30 秒", value = if (settings.refreshIntervalSeconds == 0) "关闭" else "${settings.refreshIntervalSeconds} 秒") { open(FileSettingsPanel.REFRESH) }
+                        FileSettingsRow("自动刷新间隔", "仅在文件管理器前台检查；网络存储至少间隔 30 秒", value = if (settings.refreshIntervalSeconds == 0) "关闭" else "${settings.refreshIntervalSeconds} 秒", icon = Icons.Outlined.Refresh, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.REFRESH) }
                     }
                 }
                 item(key = "open-defaults") {
                     KiyoriSettingsGroupSection("文件打开", "音频与视频分别使用音乐和视频播放器。") {
-                        FileSettingsRow("按格式设置默认打开方式", "可自定义、每次询问或恢复推荐方式", value = "${settings.openDefaults.size} 项") { openDefaults = true }
+                        FileSettingsRow("按格式设置默认打开方式", "可自定义、每次询问或恢复推荐方式", value = "${settings.openDefaults.size} 项", icon = Icons.Outlined.OpenInBrowser, iconTone = KiyoriSemanticTone.PURPLE) { openDefaults = true }
                     }
                 }
                 item(key = "paths") {
                     KiyoriSettingsGroupSection("目录与工作区", "启动目录用于新会话；工作区路径只更新入口，不移动文件或更改 AI 绑定。") {
-                        FileSettingsPathRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }) { open(FileSettingsPanel.LEFT_PATH) }
+                        FileSettingsPathRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }, icon = Icons.Outlined.Folder, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.LEFT_PATH) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("右列启动目录", settings.rightStartPath.ifBlank { "默认打开手机内部存储" }) { open(FileSettingsPanel.RIGHT_PATH) }
+                        FileSettingsPathRow("右列启动目录", settings.rightStartPath.ifBlank { "默认打开手机内部存储" }, icon = Icons.Outlined.Folder, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.RIGHT_PATH) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("Android 工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
+                        FileSettingsPathRow("Android 工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("Linux 工作区", settings.linuxWorkspacePath) { open(FileSettingsPanel.LINUX_WORKSPACE) }
+                        FileSettingsPathRow("Linux 工作区", settings.linuxWorkspacePath, icon = Icons.Outlined.Terminal, iconTone = KiyoriSemanticTone.ORANGE) { open(FileSettingsPanel.LINUX_WORKSPACE) }
                     }
                 }
                 item(key = "drawer") {
                     KiyoriSettingsGroupSection("侧栏与书签", "管理常用入口的显示和排列。") {
-                        FileSettingsRow("显示书签分类", "关闭不会删除书签或使桌面快捷方式失效", checked = settings.showBookmarks) { preferences.update { it.copy(showBookmarks = !it.showBookmarks) } }
+                        FileSettingsRow("显示书签分类", "关闭不会删除书签或使桌面快捷方式失效", checked = settings.showBookmarks, icon = Icons.Outlined.BookmarkBorder, iconTone = KiyoriSemanticTone.ORANGE) { preferences.update { it.copy(showBookmarks = !it.showBookmarks) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("显示工作区分类", "只控制侧栏，不改变 AI 对话绑定的工作区", checked = settings.showWorkspaces) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
+                        FileSettingsRow("显示工作区分类", "只控制侧栏，不改变 AI 对话绑定的工作区", checked = settings.showWorkspaces, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.BLUE) { preferences.update { it.copy(showWorkspaces = !it.showWorkspaces) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("新书签放在顶部", "只影响以后添加的书签", checked = settings.newBookmarksOnTop) { preferences.update { it.copy(newBookmarksOnTop = !it.newBookmarksOnTop) } }
+                        FileSettingsRow("新书签放在顶部", "只影响以后添加的书签", checked = settings.newBookmarksOnTop, icon = Icons.Outlined.BookmarkBorder, iconTone = KiyoriSemanticTone.PURPLE) { preferences.update { it.copy(newBookmarksOnTop = !it.newBookmarksOnTop) } }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("隐藏的本地入口", "逐项恢复到侧栏，保留名称与授权", value = "${settings.drawerHidden.size} 项") { open(FileSettingsPanel.HIDDEN_LOCATIONS) }
+                        FileSettingsRow("隐藏的本地入口", "逐项恢复到侧栏，保留名称与授权", value = "${settings.drawerHidden.size} 项", icon = Icons.Outlined.VisibilityOff, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.HIDDEN_LOCATIONS) }
                     }
                 }
                 item(key = "storage") {
                     KiyoriSettingsGroupSection("存储与回收", "文件访问遵循系统授权；删除与永久删除分别确认。") {
-                        FileSettingsRow("管理访问权限", "查看存储、Shizuku 与 Root 的授权状态", onClick = onOpenPermissions)
+                        FileSettingsRow("管理访问权限", "查看存储、Shizuku 与 Root 的授权状态", icon = Icons.Outlined.Security, iconTone = KiyoriSemanticTone.GREEN, onClick = onOpenPermissions)
                         KiyoriSettingsDivider()
-                        FileSettingsRow("回收与恢复说明", "了解回收位置、同名冲突与永久删除") { open(FileSettingsPanel.RECYCLE_HELP) }
+                        FileSettingsRow("回收与恢复说明", "了解回收位置、同名冲突与永久删除", icon = Icons.Outlined.RestoreFromTrash, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.RECYCLE_HELP) }
                     }
                 }
                 item(key = "history") {
@@ -187,18 +212,22 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                         if (!historyReady) {
                             FileSettingsRow(if (historyError) "历史记录读取失败" else "正在读取历史记录",
                                 if (historyError) "点按重试，原记录未被清空" else "读取完成后显示可清理数量",
+                                icon = Icons.Outlined.History, iconTone = KiyoriSemanticTone.ORANGE,
                                 enabled = historyError) { historyAttempt++ }
                             KiyoriSettingsDivider()
                         }
                         FileSettingsRow("清空搜索记录", "删除已保存的搜索条件与结果", value = if (historyReady) "${history.searches.size} 条" else "未读取",
+                            icon = Icons.Outlined.DeleteSweep, iconTone = KiyoriSemanticTone.RED,
                             enabled = historyReady && history.searches.isNotEmpty()) { open(FileSettingsPanel.CLEAR_SEARCH) }
                         KiyoriSettingsDivider()
                         FileSettingsRow("清空已结束的任务记录", if (runningTasks > 0) "保留 $runningTasks 条进行中的任务记录" else "保留实际文件，不影响后续任务",
-                            value = if (historyReady) "$endedTasks 条" else "未读取", enabled = historyReady && endedTasks > 0) { open(FileSettingsPanel.CLEAR_TASKS) }
+                            value = if (historyReady) "$endedTasks 条" else "未读取",
+                            icon = Icons.Outlined.DeleteSweep, iconTone = KiyoriSemanticTone.RED,
+                            enabled = historyReady && endedTasks > 0) { open(FileSettingsPanel.CLEAR_TASKS) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("恢复浏览默认设置", "重置启动、显示、过滤、排序与刷新；保留侧栏、清单和历史") { open(FileSettingsPanel.RESET_BROWSING) }
+                        FileSettingsRow("恢复浏览默认设置", "重置启动、显示、过滤、排序与刷新；保留侧栏、清单和历史", icon = Icons.Outlined.RestartAlt, iconTone = KiyoriSemanticTone.ORANGE) { open(FileSettingsPanel.RESET_BROWSING) }
                         KiyoriSettingsDivider()
-                        FileSettingsRow("恢复默认侧栏布局", "恢复分类、内置入口与顺序，保留自建入口") { open(FileSettingsPanel.RESET_DRAWER) }
+                        FileSettingsRow("恢复默认侧栏布局", "恢复分类、内置入口与顺序，保留自建入口", icon = Icons.Outlined.RestartAlt, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.RESET_DRAWER) }
                     }
                 }
             }
@@ -276,29 +305,84 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
 }
 
 @Composable
-private fun FileSettingsPathRow(title: String, path: String, onClick: () -> Unit) {
+private fun FileSettingsPathRow(
+    title: String,
+    path: String,
+    icon: ImageVector? = null,
+    iconTone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
+    onClick: () -> Unit,
+) {
     val colors = LocalKiyoriSettingsColors.current
     // 路径使用整行宽度，避免与右侧“编辑”争抢空间；点击仍进入原路径编辑与校验流程。
-    Column(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick)
-        .padding(start = 18.dp, end = 14.dp, top = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
-            bottom = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(title, Modifier.weight(1f), color = colors.primaryText, style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "编辑$title", Modifier.size(18.dp), tint = colors.mutedIcon)
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(
+                horizontal = 16.dp,
+                vertical = KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP.dp,
+            ),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        icon?.let {
+            KiyoriSemanticIconBadge(
+                imageVector = it,
+                tone = iconTone,
+                contentDescription = null,
+                containerSize = 32.dp,
+                iconSize = 20.dp,
+                toneIsAuthoritative = true,
+            )
+            Spacer(Modifier.width(12.dp))
         }
-        Text(path, Modifier.fillMaxWidth().padding(top = 6.dp), color = colors.secondaryText,
-            style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                title,
+                color = colors.primaryText,
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.Medium,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                path,
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                color = colors.secondaryText,
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.width(5.dp))
+        Icon(
+            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+            "编辑$title",
+            Modifier.size(18.dp),
+            tint = colors.mutedIcon,
+        )
     }
 }
 
 @Composable
-internal fun FileSettingsRow(title: String, description: String, value: String? = null, checked: Boolean? = null,
-    enabled: Boolean = true, onClick: () -> Unit,
+internal fun FileSettingsRow(
+    title: String,
+    description: String,
+    value: String? = null,
+    checked: Boolean? = null,
+    icon: ImageVector? = null,
+    iconTone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
+    enabled: Boolean = true,
+    onClick: () -> Unit,
 ) = KiyoriSettingsRow(
-    title = title, description = description, value = value,
+    title = title,
+    description = description,
+    value = value,
+    icon = icon,
+    iconTone = iconTone,
     kind = if (checked == null) KiyoriSettingsRowKind.NAVIGATION else KiyoriSettingsRowKind.TOGGLE,
-    checked = checked == true, enabled = enabled, onClick = onClick,
+    checked = checked == true,
+    enabled = enabled,
+    onClick = onClick,
 )
 
 private fun fileSettingsSelection(panel: FileSettingsPanel, settings: FileManagerSettings, preferences: FileManagerPreferences): KiyoriSettingsSelection {
@@ -364,7 +448,20 @@ private fun FileSettingsHiddenSheet(locations: Boolean, settings: FileManagerSet
                 }
             }
         }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("完成") } })
+    }, confirmButton = {
+        TextButton(onClick = onDismiss) { Text("完成") }
+    }, dismissButton = if (entries.isNotEmpty()) {
+        {
+            TextButton(
+                onClick = {
+                    preferences.update { current ->
+                        if (locations) current.copy(drawerHidden = emptySet())
+                        else current.copy(manuallyHiddenFiles = emptySet())
+                    }
+                },
+            ) { Text("全部恢复") }
+        }
+    } else null)
 }
 
 @Composable
@@ -387,6 +484,6 @@ private fun FileSettingsConfirmation(panel: FileSettingsPanel, settings: FileMan
     }
     KiyoriAlertDialog(onDismissRequest = { if (!busy) onDismiss() }, title = { Text(panel.title) }, text = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(message); error?.let { Text(it, color = MaterialTheme.colorScheme.error) } }
-    }, confirmButton = { TextButton(enabled = !busy, onClick = onConfirm) { Text(if (busy) "处理中…" else "确认") } },
+    }, confirmButton = { TextButton(enabled = !busy, onClick = onConfirm, colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) { Text(if (busy) "处理中…" else "确认") } },
         dismissButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("取消") } })
 }

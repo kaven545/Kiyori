@@ -31,6 +31,75 @@ internal fun StandardBrowserSessionTools.playMediaCandidate(candidateId: String)
 internal fun StandardBrowserSessionTools.playMediaCandidateFloating(candidateId: String): Boolean =
     openMediaCandidate(candidateId, PlayerPresentation.FLOATING_PLAYER)
 
+/**
+ * 边下边播：为嗅探到的媒体候选立即启动（或复用）内置下载任务，同时交由唯一 PlayerSession
+ * 打开全屏播放，避免等待整文件落盘或分段合并即可立即观看与拖拽进度。
+ */
+internal fun StandardBrowserSessionTools.playWhileDownloadingMediaCandidate(
+    candidateId: String,
+): Boolean =
+    runOnMainSync {
+        val browserSession = getActiveSessionOnMain() ?: return@runOnMainSync false
+        val candidate = findMediaCandidate(browserSession, candidateId) ?: return@runOnMainSync false
+        if (!candidate.downloadReady || !isBrowserDownloadNetworkUrl(candidate.url)) {
+            return@runOnMainSync false
+        }
+        check(candidate.documentToken.isNotBlank()) {
+            "Browser media candidate has no document token"
+        }
+        check(candidate.documentToken == browserSession.credentialDocumentToken) {
+            "Browser media candidate belongs to a different document"
+        }
+        val downloadManager = BrowserDownloadManager.getInstance(context)
+        val existingTask = downloadManager.findReusableTaskForUrl(candidate.url)
+        val task =
+            if (existingTask != null) {
+                if (existingTask.status == BrowserDownloadStatus.PAUSED || existingTask.status == BrowserDownloadStatus.CANCELED) {
+                    downloadManager.performAction(existingTask.id, BrowserDownloadAction.RESUME)
+                } else if (existingTask.status == BrowserDownloadStatus.FAILED) {
+                    downloadManager.performAction(existingTask.id, BrowserDownloadAction.RETRY)
+                }
+                existingTask
+            } else {
+                val mimeType = candidate.displayMimeType
+                val fileName = resolveBrowserDownloadFileName(candidate.url, candidate.contentDisposition, mimeType)
+                runCatching {
+                    downloadManager.startHttpDownload(
+                        sessionId = browserSession.id,
+                        url = candidate.url,
+                        suggestedFileName = fileName,
+                        mimeType = mimeType,
+                        headers = candidate.requestHeaders,
+                    )
+                }.onFailure { error ->
+                    AppLogger.e("BrowserPlayerSupport", "Failed to start background download for play-while-downloading", error)
+                }.getOrNull()
+            }
+        if (task != null && task.status == BrowserDownloadStatus.COMPLETED) {
+            val opened = downloadManager.openDownloadedFile(task.id)
+            if (opened) return@runOnMainSync true
+        }
+        val startedPlayback = openMediaCandidate(candidateId, PlayerPresentation.FULLSCREEN_PLAYER)
+        if (startedPlayback) {
+            recordBrowserDiagnostic(
+                level = BrowserDiagnosticLevel.INFO,
+                category = BrowserDiagnosticCategory.MEDIA,
+                event = "MEDIA_PLAY_WHILE_DOWNLOADING",
+                session = browserSession,
+                documentToken = candidate.documentToken,
+                details = mapOf(
+                    "candidateId" to candidate.id,
+                    "downloadTaskId" to (task?.id ?: "none"),
+                ),
+            )
+            showToast(
+                if (task != null) "已开始边下边播，后台同步下载中"
+                else "已开始播放",
+            )
+        }
+        startedPlayback
+    }
+
 internal fun shouldAttemptAutomaticFloatingPlayback(
     hasMedia: Boolean,
     presentation: PlayerPresentation,
@@ -67,8 +136,8 @@ private fun StandardBrowserSessionTools.openMediaCandidate(
         val presentation = if (needsPermission) PlayerPresentation.FULLSCREEN_PLAYER else requestedPresentation
         val browserSession = getActiveSessionOnMain() ?: return@runOnMainSync false
         val candidate = findMediaCandidate(browserSession, candidateId) ?: return@runOnMainSync false
-        require(candidate.isActionableVideo) {
-            "Media candidate is not an actionable video: ${candidate.url}"
+        require(candidate.isActionableMedia) {
+            "Media candidate is not an actionable media: ${candidate.url}"
         }
         check(candidate.documentToken.isNotBlank()) {
             "Browser media candidate has no document token"

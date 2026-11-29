@@ -26,13 +26,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
+import androidx.compose.material.icons.outlined.Bookmarks
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
 import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.ExitToApp
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Headphones
+import androidx.compose.material.icons.outlined.HighQuality
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.PhotoCamera
+import androidx.compose.material.icons.outlined.PhotoLibrary
+import androidx.compose.material.icons.outlined.PlayCircle
+import androidx.compose.material.icons.outlined.QueuePlayNext
+import androidx.compose.material.icons.outlined.Repeat
+import androidx.compose.material.icons.outlined.ScreenRotation
+import androidx.compose.material.icons.outlined.SlowMotionVideo
 import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material.icons.outlined.Subtitles
+import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
@@ -609,10 +628,13 @@ private fun PlayerSettingsGroupBlock(
     ) {
         group.entries.forEachIndexed { index, entry ->
             val enabled = isPlayerSettingEnabled(entry, settings)
+            val (rowIcon, rowTone) = playerSettingVisual(entry.action)
             KiyoriSettingsRow(
                 title = entry.title,
                 description = entry.description,
                 kind = entry.kind,
+                icon = rowIcon,
+                iconTone = rowTone,
                 value =
                     if (entry.kind == KiyoriSettingsRowKind.NAVIGATION) {
                         playerSettingValue(entry.action, settings)
@@ -650,6 +672,38 @@ private fun PlayerSettingsGroupBlock(
         }
     }
 }
+
+private fun playerSettingVisual(
+    action: KiyoriPlayerSettingsAction,
+): Pair<ImageVector, KiyoriSemanticTone> =
+    when (action) {
+        KiyoriPlayerSettingsAction.SELECT_DEFAULT_VIDEO_PLAYER -> Icons.Outlined.PlayCircle to KiyoriSemanticTone.BLUE
+        KiyoriPlayerSettingsAction.SELECT_DEFAULT_SPEED -> Icons.Outlined.Speed to KiyoriSemanticTone.CYAN
+        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_PLAYBACK_SPEED -> Icons.Outlined.History to KiyoriSemanticTone.PURPLE
+        KiyoriPlayerSettingsAction.TOGGLE_AUTO_PLAY_NEXT -> Icons.Outlined.QueuePlayNext to KiyoriSemanticTone.GREEN
+        KiyoriPlayerSettingsAction.SELECT_QUEUE_END_BEHAVIOR -> Icons.Outlined.Repeat to KiyoriSemanticTone.ORANGE
+        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_ANIME4K -> Icons.Outlined.AutoAwesome to KiyoriSemanticTone.PURPLE
+        KiyoriPlayerSettingsAction.SELECT_DEFAULT_ANIME4K -> Icons.Outlined.HighQuality to KiyoriSemanticTone.BLUE
+        KiyoriPlayerSettingsAction.TOGGLE_REMEMBER_FRAME_INTERPOLATION -> Icons.Outlined.SlowMotionVideo to KiyoriSemanticTone.CYAN
+        KiyoriPlayerSettingsAction.SELECT_DEFAULT_FRAME_INTERPOLATION -> Icons.Outlined.Bolt to KiyoriSemanticTone.ORANGE
+        KiyoriPlayerSettingsAction.OPEN_FRAME_INTERPOLATION_ADVANCED -> Icons.Outlined.Tune to KiyoriSemanticTone.PINK
+        KiyoriPlayerSettingsAction.SELECT_DOUBLE_TAP_ACTION -> Icons.Outlined.TouchApp to KiyoriSemanticTone.BLUE
+        KiyoriPlayerSettingsAction.SELECT_DOUBLE_TAP_SEEK_STEP -> Icons.Outlined.FastForward to KiyoriSemanticTone.CYAN
+        KiyoriPlayerSettingsAction.TOGGLE_LONG_PRESS_SPEED_BOOST -> Icons.Outlined.Speed to KiyoriSemanticTone.ORANGE
+        KiyoriPlayerSettingsAction.SELECT_SEEK_STEP -> Icons.Outlined.FastForward to KiyoriSemanticTone.GREEN
+        KiyoriPlayerSettingsAction.TOGGLE_PRECISE_SEEKING -> Icons.Outlined.Tune to KiyoriSemanticTone.PURPLE
+        KiyoriPlayerSettingsAction.TOGGLE_CHAPTER_BAR -> Icons.Outlined.Bookmarks to KiyoriSemanticTone.BLUE
+        KiyoriPlayerSettingsAction.TOGGLE_SEEKBAR_THUMBNAIL -> Icons.Outlined.PhotoLibrary to KiyoriSemanticTone.PINK
+        KiyoriPlayerSettingsAction.SELECT_NETWORK_CACHE_POLICY -> Icons.Outlined.Storage to KiyoriSemanticTone.CYAN
+        KiyoriPlayerSettingsAction.SELECT_SCREENSHOT_DIRECTORY -> Icons.Outlined.PhotoCamera to KiyoriSemanticTone.GREEN
+        KiyoriPlayerSettingsAction.SELECT_VIDEO_DOWNLOAD_DIRECTORY -> Icons.Outlined.Folder to KiyoriSemanticTone.ORANGE
+        KiyoriPlayerSettingsAction.TOGGLE_FOLLOW_GRAVITY_ROTATION -> Icons.Outlined.ScreenRotation to KiyoriSemanticTone.BLUE
+        KiyoriPlayerSettingsAction.SELECT_FULLSCREEN_EXIT_BEHAVIOR -> Icons.Outlined.ExitToApp to KiyoriSemanticTone.PURPLE
+        KiyoriPlayerSettingsAction.SELECT_BACKGROUND_BEHAVIOR -> Icons.Outlined.Headphones to KiyoriSemanticTone.GREEN
+        KiyoriPlayerSettingsAction.SELECT_DECODER_BACKEND -> Icons.Outlined.Memory to KiyoriSemanticTone.ORANGE
+        KiyoriPlayerSettingsAction.SELECT_RENDERING_PROFILE -> Icons.Outlined.Palette to KiyoriSemanticTone.CYAN
+        KiyoriPlayerSettingsAction.SELECT_RENDERING_ENGINE -> Icons.Outlined.Videocam to KiyoriSemanticTone.PINK
+    }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable

@@ -3,12 +3,15 @@ package com.kiyori.integration.ai
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.ui.main.MainActivity
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.feature.anime.*
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
@@ -36,6 +39,8 @@ import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
                 else -> "@${state.profile?.username} · ${state.mode?.label.orEmpty()}"
             },
             kind = KiyoriSettingsRowKind.NAVIGATION,
+            icon = Icons.Outlined.Movie,
+            iconTone = KiyoriSemanticTone.ORANGE,
             value = animeBangumiConnectionLabel(state),
             enabled = state.loaded,
             onClick = { browserError = null; login = true },

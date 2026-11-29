@@ -400,6 +400,7 @@ internal data class WebSessionBrowserState(
     val canGoForward: Boolean = false,
     val pageLoaded: Boolean = false,
     val isLoading: Boolean = false,
+    val loadProgress: Int = 100,
     val hasSslError: Boolean = false,
     val userAgentMode: WebSessionUserAgentMode = WebSessionUserAgentMode.ANDROID,
     val customGlobalUserAgent: String = "",

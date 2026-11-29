@@ -35,6 +35,7 @@ internal enum class BrowserDownloadCategory {
 }
 
 internal enum class BrowserDownloadDrawerActionType {
+    PLAY_WHILE_DOWNLOADING,
     DELETE,
     BATCH_DELETE,
     REDOWNLOAD,
@@ -187,6 +188,11 @@ internal fun browserDownloadCategory(item: BrowserDownloadItem): BrowserDownload
     }
 }
 
+internal fun isBrowserDownloadPlayWhileDownloadingEligible(item: BrowserDownloadItem): Boolean =
+    item.status in setOf("queued", "connecting", "downloading", "paused") &&
+        item.sourceUrl?.let(::isBrowserDownloadNetworkUrl) == true &&
+        browserDownloadCategory(item) in setOf(BrowserDownloadCategory.VIDEO, BrowserDownloadCategory.AUDIO)
+
 internal fun browserDownloadDrawerActions(
     item: BrowserDownloadItem,
 ): List<BrowserDownloadDrawerActionType> =
@@ -219,6 +225,9 @@ internal fun browserDownloadDrawerActions(
             }
         item.status in setOf("queued", "connecting", "downloading") ->
             buildList {
+                if (isBrowserDownloadPlayWhileDownloadingEligible(item)) {
+                    add(BrowserDownloadDrawerActionType.PLAY_WHILE_DOWNLOADING)
+                }
                 if (item.canPause) {
                     add(BrowserDownloadDrawerActionType.PAUSE)
                 }
@@ -229,6 +238,9 @@ internal fun browserDownloadDrawerActions(
             }
         item.status == "paused" ->
             buildList {
+                if (isBrowserDownloadPlayWhileDownloadingEligible(item)) {
+                    add(BrowserDownloadDrawerActionType.PLAY_WHILE_DOWNLOADING)
+                }
                 if (item.canResume) {
                     add(BrowserDownloadDrawerActionType.RESUME)
                 }

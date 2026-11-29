@@ -110,6 +110,22 @@ internal fun KiyoriDownloadDrawerHost(
                         ).show()
                     }
                 },
+                onPlayWhileDownloading = { taskId ->
+                    val started =
+                        runCatching {
+                            manager.playWhileDownloading(
+                                taskId = taskId,
+                                launchMode = com.kiyori.runtime.browser.browser.BrowserHistoryMediaLaunchMode.DIRECT_FULLSCREEN_ACTIVITY,
+                            )
+                        }.onFailure { error ->
+                            AppLogger.e(KIYORI_DOWNLOAD_DRAWER_TAG, "Failed to play download while downloading", error)
+                        }.getOrDefault(false)
+                    if (started) {
+                        onDismissRequest()
+                    } else {
+                        Toast.makeText(context, "该任务暂不支持边下边播", Toast.LENGTH_SHORT).show()
+                    }
+                },
                 onOpenDownloadFileManager = {
                     if (!manager.openDownloadLocation()) {
                         Toast.makeText(

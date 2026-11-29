@@ -149,6 +149,7 @@ internal fun KiyoriToolboxSettingsPage(
                 KiyoriSettingsRow(
                     title = "图片生成设置",
                     description = "硬件加速后端、网络代理、默认采样与缓存选项",
+                    value = if (nightmareSupported) null else "需 Android 12+",
                     icon = Icons.Outlined.Tune,
                     iconTone = KiyoriSemanticTone.PURPLE,
                     kind = KiyoriSettingsRowKind.NAVIGATION,

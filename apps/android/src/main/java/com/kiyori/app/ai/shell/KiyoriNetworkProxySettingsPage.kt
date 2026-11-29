@@ -717,38 +717,75 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             ) { manager.updateConfig { current -> current.copy(enabled = nextEnabled) } }
                         },
                     )
-                    if (runtimeState.phase == KiyoriMihomoRuntimePhase.RUNNING || externalRouteState.isActiveForApp) {
-                        val badgeColors = if (externalRouteState.isActiveForApp) {
-                            KiyoriSemanticTone.ORANGE.resolveColors()
-                        } else {
-                            KiyoriSemanticTone.GREEN.resolveColors()
+                    val currentNodeName = activeProxySelection?.selectedItemName?.takeIf(String::isNotBlank)
+                    val currentNodeChain = activeProxySelection?.chain?.dropLast(1).orEmpty()
+                    if (runtimeState.phase == KiyoriMihomoRuntimePhase.RUNNING || externalRouteState.isActiveForApp || (config?.enabled == true && currentNodeName != null)) {
+                        val badgeColors = when {
+                            externalRouteState.isActiveForApp -> KiyoriSemanticTone.ORANGE.resolveColors()
+                            runtimeState.phase == KiyoriMihomoRuntimePhase.RUNNING -> KiyoriSemanticTone.GREEN.resolveColors()
+                            else -> KiyoriSemanticTone.BLUE.resolveColors()
                         }
+                        val canOpenNodes = controlsEnabled && activeSubscription != null
                         Surface(
                             shape = KiyoriUiShapes.control,
                             color = badgeColors.container.copy(alpha = 0.55f),
-                            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Box(Modifier.size(8.dp).background(badgeColors.icon, CircleShape))
-                                Text(
-                                    text = if (externalRouteState.isActiveForApp) {
-                                        "${externalSystemRouteLabel(externalRouteState)}接管中 · 内嵌配置已保留"
-                                    } else {
-                                        buildString {
-                                            append("Mihomo 运行中")
-                                            runtimeState.mixedPort?.let { append(" · 127.0.0.1:$it") }
-                                            activeProxySelection?.selectedItemName?.let { append(" · $it") }
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 16.dp, end = 16.dp, bottom = 10.dp)
+                                .clip(KiyoriUiShapes.control)
+                                .then(
+                                    if (canOpenNodes) {
+                                        Modifier.clickable(role = Role.Button) {
+                                            selectedGroupTabName = activeProxySelection?.finalGroupName
+                                            pageSection = NetworkProxyPageSection.CURRENT_NODE
                                         }
+                                    } else {
+                                        Modifier
                                     },
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = badgeColors.icon,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                ),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(Modifier.size(8.dp).background(badgeColors.icon, CircleShape))
+                                    Text(
+                                        text = when {
+                                            externalRouteState.isActiveForApp ->
+                                                "${externalSystemRouteLabel(externalRouteState)}接管中 · 内嵌配置已保留"
+                                            runtimeState.phase == KiyoriMihomoRuntimePhase.RUNNING ->
+                                                buildString {
+                                                    append("Mihomo 运行中")
+                                                    runtimeState.mixedPort?.let { append(" · 127.0.0.1:$it") }
+                                                }
+                                            else -> "应用内代理已启用"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = badgeColors.icon,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
+                                if (!externalRouteState.isActiveForApp && currentNodeName != null) {
+                                    Text(
+                                        text = "当前节点：$currentNodeName",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = LocalKiyoriSettingsColors.current.primaryText,
+                                    )
+                                    if (currentNodeChain.isNotEmpty()) {
+                                        Text(
+                                            text = "策略路径：${currentNodeChain.joinToString(" → ")}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = LocalKiyoriSettingsColors.current.secondaryText,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

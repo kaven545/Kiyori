@@ -1027,6 +1027,66 @@ internal class BrowserDownloadManager private constructor(
         return resolveTaskOpenUri(task)
     }
 
+    /** 查找同一归一化网址已存在的可复用任务（已完成或活跃/暂停中），避免边下边播重复创建下载。 */
+    internal fun findReusableTaskForUrl(url: String): BrowserDownloadTaskRecord? {
+        val identity = normalizeBrowserResourceIdentityUrl(url)
+        val candidates = snapshotTasks().filter { task ->
+            task.sourceUrl?.let(::normalizeBrowserResourceIdentityUrl) == identity
+        }
+        return candidates.firstOrNull { it.status == BrowserDownloadStatus.COMPLETED }
+            ?: candidates.firstOrNull { it.activeOrPending() }
+            ?: candidates.firstOrNull { it.status == BrowserDownloadStatus.PAUSED }
+    }
+
+    /**
+     * 边下边播：已完成任务直接打开本地文件；下载中/已暂停任务确保后台继续下载，同时通过
+     * 唯一 PlayerSession 以相同源链接和冻结请求头启动全屏播放。
+     */
+    fun playWhileDownloading(
+        taskId: String,
+        launchMode: BrowserHistoryMediaLaunchMode = BrowserHistoryMediaLaunchMode.DIRECT_FULLSCREEN_ACTIVITY,
+    ): Boolean {
+        val task = snapshotTasks().firstOrNull { current -> current.id == taskId } ?: return false
+        if (task.status == BrowserDownloadStatus.COMPLETED) {
+            return openDownloadedFile(taskId)
+        }
+        val sourceUrl = task.sourceUrl?.takeIf(::isBrowserDownloadNetworkUrl) ?: return false
+        if (task.status == BrowserDownloadStatus.PAUSED || task.status == BrowserDownloadStatus.CANCELED) {
+            performAction(taskId, BrowserDownloadAction.RESUME)
+        } else if (task.status == BrowserDownloadStatus.FAILED) {
+            performAction(taskId, BrowserDownloadAction.RETRY)
+        }
+        val request = com.kiyori.runtime.player.PlayerMediaRequest(
+            requestId = "pwd-${task.id}",
+            uri = sourceUrl,
+            title = task.fileName.substringBeforeLast('.', task.fileName).ifBlank { task.fileName },
+            headers = task.headers,
+            source = com.kiyori.runtime.player.PlayerMediaSource.BROWSER_CANDIDATE,
+            sourceSessionId = task.sessionId,
+            cookieScopeUrl = sourceUrl,
+            persistPlaybackHistory = false,
+            downloadMimeType = task.mimeType,
+            externalAudioUri = task.companionAudioUrl,
+            filterHlsAds = task.filterM3u8Ads,
+        )
+        val playerSession = com.kiyori.runtime.player.PlayerSession.getInstance(appContext)
+        playerSession.open(
+            request = request,
+            presentation = com.kiyori.runtime.player.PlayerPresentation.FULLSCREEN_PLAYER,
+        )
+        when (launchMode) {
+            BrowserHistoryMediaLaunchMode.BROWSER_PRESENTATION_REQUEST ->
+                playerSession.requestFullscreenActivityLaunchWhenReady()
+            BrowserHistoryMediaLaunchMode.DIRECT_FULLSCREEN_ACTIVITY ->
+                appContext.startActivity(
+                    com.ai.assistance.operit.ui.features.player.PlayerActivity
+                        .createReuseSessionIntent(appContext)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                )
+        }
+        return true
+    }
+
     fun openDownloadedFile(taskId: String): Boolean {
         val task = snapshotTasks().firstOrNull { current -> current.id == taskId } ?: return false
         if (task.status != BrowserDownloadStatus.COMPLETED) {

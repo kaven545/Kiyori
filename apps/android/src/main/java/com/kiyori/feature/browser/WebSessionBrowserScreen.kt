@@ -159,6 +159,7 @@ internal fun WebSessionBrowserScreen(
     onBack: () -> Unit,
     onForward: () -> Unit,
     onRefresh: () -> Unit,
+    onStopLoading: () -> Unit = {},
     onSelectTab: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onNewTab: (WebSessionProfile) -> Unit,
@@ -236,6 +237,7 @@ internal fun WebSessionBrowserScreen(
     playerState: PlayerSessionState,
     onPlayMediaCandidate: (String) -> Boolean,
     onPlayMediaCandidateFloating: (String) -> Boolean,
+    onPlayWhileDownloadingMediaCandidate: (String) -> Boolean = { false },
     onDownloadMediaCandidate: (String) -> Boolean,
     onPauseDownload: (String) -> Unit,
     onResumeDownload: (String) -> Unit,
@@ -243,6 +245,7 @@ internal fun WebSessionBrowserScreen(
     onRetryDownload: (String) -> Unit,
     onDeleteDownload: (String, Boolean) -> Unit,
     onOpenDownloadedFile: (String) -> Unit,
+    onPlayDownloadWhileDownloading: (String) -> Unit = {},
     onOpenDownloadFileManager: () -> Unit,
     onStartManualDownload: (String, String, String, BrowserDownloadEngine) -> Boolean,
     onRedownload: (String) -> Unit,
@@ -337,6 +340,26 @@ internal fun WebSessionBrowserScreen(
 
     fun openNewTabFromBrowser(profile: WebSessionProfile) {
         onNewTab(profile)
+    }
+
+    fun shareCurrentPageFromBrowser() {
+        val url = browserState.currentUrl.trim()
+        if (url.isBlank() || url.equals("about:blank", ignoreCase = true)) return
+        val shareText = buildString {
+            val title = browserState.pageTitle.trim()
+            if (title.isNotBlank()) {
+                append(title)
+                append('\n')
+            }
+            append(url)
+        }
+        val intent = android.content.Intent(android.content.Intent.ACTION_SEND)
+            .setType("text/plain")
+            .putExtra(android.content.Intent.EXTRA_SUBJECT, browserState.pageTitle.ifBlank { url })
+            .putExtra(android.content.Intent.EXTRA_TEXT, shareText)
+        runCatching {
+            context.startActivity(android.content.Intent.createChooser(intent, "分享网页"))
+        }
     }
 
     fun refreshFromBrowser() {
@@ -556,6 +579,10 @@ internal fun WebSessionBrowserScreen(
                     }
                 },
                 onRefresh = ::refreshFromBrowser,
+                onStopLoading = onStopLoading,
+                isLoading = browserState.isLoading,
+                loadProgress = browserState.loadProgress,
+                isIncognito = browserState.activeProfile == WebSessionProfile.INCOGNITO,
                 onSelectQuickSearchEngine = { engine ->
                     val query = hostState.lastSearchQuery.trim()
                     if (query.isNotBlank()) {
@@ -909,9 +936,14 @@ internal fun WebSessionBrowserScreen(
             // browser-owned drag and viewport contract shared by its child routes.
             if (mountedDrawerRoute == WebSessionBrowserSheetRoute.TOOLBOX) {
                 if (activeSheetRoute == WebSessionBrowserSheetRoute.TOOLBOX) BrowserToolboxDrawer(
-                    onDismiss = dismissSheet, onOpenAiDialogue = onOpenAiDialogue, pageTools = pageTools,
-                    onImageMode = { imageModeSheet = true }, dark = dark,
+                    onDismiss = dismissSheet,
+                    onOpenAiDialogue = onOpenAiDialogue,
+                    pageTools = pageTools,
+                    onImageMode = { imageModeSheet = true },
+                    dark = dark,
                     onToggleTheme = { displayScope.launch { themePreferences.saveThemeSettings(useSystemTheme = false, themeMode = if (dark) UserPreferencesManager.THEME_MODE_LIGHT else UserPreferencesManager.THEME_MODE_DARK) } },
+                    onSharePage = ::shareCurrentPageFromBrowser,
+                    onCopyUrl = onCopyCurrentUrl,
                 )
             } else if (mountedDrawerRoute == WebSessionBrowserSheetRoute.MENU) {
                 WebSessionBrowserMenuDrawer(
@@ -992,6 +1024,18 @@ internal fun WebSessionBrowserScreen(
                         onExitBrowser()
                     },
                     onCollapse = dismissSheet,
+                    pageTitle = displayedPageTitle,
+                    pageUrl = displayedUrl,
+                    mediaCandidateCount = currentDocumentMediaCandidates.size,
+                    activeDownloadCount = browserState.activeDownloadCount,
+                    onCopyCurrentUrl = {
+                        onCopyCurrentUrl()
+                        dismissSheet()
+                    },
+                    onShareCurrentPage = {
+                        dismissSheet()
+                        shareCurrentPageFromBrowser()
+                    },
                 )
                 if (activeSheetRoute == WebSessionBrowserSheetRoute.MENU) {
                     profileFeedback?.let { message ->
@@ -1070,6 +1114,8 @@ internal fun WebSessionBrowserScreen(
                             onRequestPluginBack = onRequestPluginBack,
                             onInvokeUserscriptMenu = onInvokeUserscriptMenu,
                             onPlayMediaCandidate = onPlayMediaCandidate,
+                            onPlayMediaCandidateFloating = onPlayMediaCandidateFloating,
+                            onPlayWhileDownloadingMediaCandidate = onPlayWhileDownloadingMediaCandidate,
                             onDownloadMediaCandidate = onDownloadMediaCandidate,
                             onOpenPageSource = onOpenPageSource,
                             onPauseDownload = onPauseDownload,
@@ -1078,6 +1124,7 @@ internal fun WebSessionBrowserScreen(
                             onRetryDownload = onRetryDownload,
                             onDeleteDownload = onDeleteDownload,
                             onOpenDownloadedFile = onOpenDownloadedFile,
+                            onPlayDownloadWhileDownloading = onPlayDownloadWhileDownloading,
                             onOpenDownloadFileManager = onOpenDownloadFileManager,
                             onStartManualDownload = onStartManualDownload,
                             onRedownload = onRedownload,
@@ -1519,6 +1566,8 @@ private fun WebSessionBrowserDrawerContent(
     onRequestPluginBack: () -> Unit,
     onInvokeUserscriptMenu: (String) -> Unit,
     onPlayMediaCandidate: (String) -> Boolean,
+    onPlayMediaCandidateFloating: (String) -> Boolean,
+    onPlayWhileDownloadingMediaCandidate: (String) -> Boolean,
     onDownloadMediaCandidate: (String) -> Boolean,
     onOpenPageSource: () -> Unit,
     onPauseDownload: (String) -> Unit,
@@ -1527,6 +1576,7 @@ private fun WebSessionBrowserDrawerContent(
     onRetryDownload: (String) -> Unit,
     onDeleteDownload: (String, Boolean) -> Unit,
     onOpenDownloadedFile: (String) -> Unit,
+    onPlayDownloadWhileDownloading: (String) -> Unit,
     onOpenDownloadFileManager: () -> Unit,
     onStartManualDownload: (String, String, String, BrowserDownloadEngine) -> Boolean,
     onRedownload: (String) -> Unit,
@@ -1552,6 +1602,10 @@ private fun WebSessionBrowserDrawerContent(
                 onRetryDownload = onRetryDownload,
                 onDeleteDownload = onDeleteDownload,
                 onOpenDownloadedFile = onOpenDownloadedFile,
+                onPlayWhileDownloading = { taskId ->
+                    onPlayDownloadWhileDownloading(taskId)
+                    onDismiss()
+                },
                 onOpenDownloadFileManager = onOpenDownloadFileManager,
                 onStartManualDownload = onStartManualDownload,
                 onRedownload = onRedownload,
@@ -1704,6 +1758,16 @@ private fun WebSessionBrowserDrawerContent(
                 },
                 onDownload = { candidateId ->
                     onDownloadMediaCandidate(candidateId).also { accepted ->
+                        if (accepted) onDismiss()
+                    }
+                },
+                onPlayWhileDownloading = { candidateId ->
+                    onPlayWhileDownloadingMediaCandidate(candidateId).also { accepted ->
+                        if (accepted) onDismiss()
+                    }
+                },
+                onPlayFloating = { candidateId ->
+                    onPlayMediaCandidateFloating(candidateId).also { accepted ->
                         if (accepted) onDismiss()
                     }
                 },

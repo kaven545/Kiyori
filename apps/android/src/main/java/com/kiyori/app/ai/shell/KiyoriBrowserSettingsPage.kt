@@ -14,9 +14,32 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Apps
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Cookie
 import androidx.compose.material.icons.outlined.CropSquare
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.FormatSize
+import androidx.compose.material.icons.outlined.HelpOutline
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Language
+import androidx.compose.material.icons.outlined.LocationOn
+import androidx.compose.material.icons.outlined.Password
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
+import androidx.compose.material.icons.outlined.Restore
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Security
+import androidx.compose.material.icons.outlined.Swipe
+import androidx.compose.material.icons.outlined.Tab
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.TouchApp
+import androidx.compose.material.icons.outlined.VideoLibrary
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -24,6 +47,8 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.kiyori.design.theme.KiyoriSemanticTone
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -498,6 +523,7 @@ internal fun KiyoriBrowserSettingsPage(
             text = { Text(stringResource(R.string.clear_cookies_dialog_message)) },
             confirmButton = {
                 TextButton(
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     onClick = {
                         showClearCookieConfirm = false
                         scope.launch {
@@ -637,7 +663,7 @@ private fun KiyoriBrowserSettingsDetailPage(
         items(kiyoriBrowserSettingsGroups, key = KiyoriBrowserSettingsGroupSpec::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = "",
+                description = group.description,
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     val enabled =
@@ -648,10 +674,13 @@ private fun KiyoriBrowserSettingsDetailPage(
                             settings = settings,
                             userscriptState = userscriptState,
                         )
+                    val (rowIcon, rowTone) = browserSettingVisual(entry.action)
                     KiyoriSettingsRow(
                         title = entry.title,
                         description = entry.description,
                         kind = entry.kind,
+                        icon = rowIcon,
+                        iconTone = rowTone,
                         value =
                             browserSettingValue(
                                 entry = entry,
@@ -726,6 +755,34 @@ private fun KiyoriBrowserSettingsDetailPage(
         }
     }
 }
+
+private fun browserSettingVisual(
+    action: KiyoriBrowserSettingsAction,
+): Pair<ImageVector, KiyoriSemanticTone> =
+    when (action) {
+        KiyoriBrowserSettingsAction.TOGGLE_USER_SCRIPTS_ALLOWED -> Icons.Outlined.Code to KiyoriSemanticTone.PURPLE
+        KiyoriBrowserSettingsAction.OPEN_PLUGIN_CENTER -> Icons.Outlined.Extension to KiyoriSemanticTone.BLUE
+        KiyoriBrowserSettingsAction.OPEN_PLUGIN_PERMISSIONS -> Icons.Outlined.Security to KiyoriSemanticTone.GREEN
+        KiyoriBrowserSettingsAction.OPEN_PLUGIN_DIAGNOSTICS -> Icons.Outlined.BugReport to KiyoriSemanticTone.ORANGE
+        KiyoriBrowserSettingsAction.OPEN_HOME_CUSTOMIZATION -> Icons.Outlined.Home to KiyoriSemanticTone.BLUE
+        KiyoriBrowserSettingsAction.TOGGLE_RETURN_WITHOUT_RELOAD -> Icons.Outlined.History to KiyoriSemanticTone.CYAN
+        KiyoriBrowserSettingsAction.TOGGLE_SWIPE_HISTORY_NAVIGATION -> Icons.Outlined.Swipe to KiyoriSemanticTone.GREEN
+        KiyoriBrowserSettingsAction.TOGGLE_SEARCH_ENGINE_QUICK_SWITCH_BAR -> Icons.Outlined.Search to KiyoriSemanticTone.PURPLE
+        KiyoriBrowserSettingsAction.TOGGLE_RESTORE_LAST_SEARCH_RESULT -> Icons.Outlined.Restore to KiyoriSemanticTone.BLUE
+        KiyoriBrowserSettingsAction.TOGGLE_ASK_BEFORE_RESTORING_PAGES -> Icons.Outlined.HelpOutline to KiyoriSemanticTone.ORANGE
+        KiyoriBrowserSettingsAction.TOGGLE_RETAIN_MULTIPLE_WINDOWS -> Icons.Outlined.Tab to KiyoriSemanticTone.CYAN
+        KiyoriBrowserSettingsAction.TOGGLE_FORCE_PAGE_ZOOM -> Icons.Outlined.ZoomIn to KiyoriSemanticTone.BLUE
+        KiyoriBrowserSettingsAction.OPEN_WEB_TEXT_SIZE -> Icons.Outlined.FormatSize to KiyoriSemanticTone.PURPLE
+        KiyoriBrowserSettingsAction.TOGGLE_WEB_ELEMENT_LONG_PRESS_MENU -> Icons.Outlined.TouchApp to KiyoriSemanticTone.CYAN
+        KiyoriBrowserSettingsAction.TOGGLE_SEARCH_BAR_SNIFFER_ENTRY -> Icons.Outlined.VideoLibrary to KiyoriSemanticTone.ORANGE
+        KiyoriBrowserSettingsAction.TOGGLE_AUTOMATIC_FLOATING_PLAYBACK -> Icons.Outlined.PictureInPictureAlt to KiyoriSemanticTone.PINK
+        KiyoriBrowserSettingsAction.SELECT_AUTOMATIC_FLOATING_MINIMUM_DURATION -> Icons.Outlined.Timer to KiyoriSemanticTone.PURPLE
+        KiyoriBrowserSettingsAction.TOGGLE_WEB_PAGE_OPEN_APP -> Icons.AutoMirrored.Outlined.OpenInNew to KiyoriSemanticTone.BLUE
+        KiyoriBrowserSettingsAction.TOGGLE_WEB_PAGE_GEOLOCATION -> Icons.Outlined.LocationOn to KiyoriSemanticTone.GREEN
+        KiyoriBrowserSettingsAction.TOGGLE_WEBSITE_PASSWORD_SAVING -> Icons.Outlined.Password to KiyoriSemanticTone.CYAN
+        KiyoriBrowserSettingsAction.OPEN_PASSWORD_MANAGER -> Icons.Outlined.Key to KiyoriSemanticTone.ORANGE
+        KiyoriBrowserSettingsAction.CLEAR_COOKIES -> Icons.Outlined.Cookie to KiyoriSemanticTone.RED
+    }
 
 internal fun isBrowserSettingRuntimeEnabled(
     entry: KiyoriBrowserSettingsEntrySpec,

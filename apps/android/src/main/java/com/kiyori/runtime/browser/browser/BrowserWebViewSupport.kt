@@ -35,6 +35,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.withTranslation
 import androidx.core.net.toUri
+import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.ai.assistance.operit.R
@@ -247,6 +248,10 @@ internal fun StandardBrowserSessionTools.configureWebView(
     with(session.webView.settings) {
         javaScriptEnabled = true
         domStorageEnabled = true
+        @Suppress("DEPRECATION")
+        databaseEnabled = true
+        defaultTextEncodingName = "UTF-8"
+        mediaPlaybackRequiresUserGesture = true
         setSupportMultipleWindows(true)
         // Popup requests remain observable through onCreateWindow, but automatic scripts do not
         // receive a product window. The temporary target resolver below only promotes a stable
@@ -277,7 +282,26 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 AppLogger.w(WEBVIEW_SUPPORT_TAG, "Failed to enable safe browsing: ${e.message}")
             }
         }
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.BACK_FORWARD_CACHE)) {
+            runCatching {
+                WebSettingsCompat.setBackForwardCacheEnabled(
+                    this,
+                    browserSettingsStore.current.returnWithoutReloadEnabled,
+                )
+            }.onFailure { e ->
+                AppLogger.w(WEBVIEW_SUPPORT_TAG, "Failed to configure BFCache: ${e.message}")
+            }
+        }
     }
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        runCatching {
+            session.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
+    }
+    session.webView.overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+    session.webView.isVerticalScrollBarEnabled = true
+    session.webView.isHorizontalScrollBarEnabled = false
+    session.webView.scrollBarStyle = View.SCROLLBARS_INSIDE_OVERLAY
     applySessionUserAgent(session, resolvedUserAgent)
     configureCookiePolicy(session)
     installBrowserPageDiagnostics(session)
@@ -537,6 +561,72 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 }
             }
 
+            private var lastReportedProgress: Int = -1
+
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                super.onProgressChanged(view, newProgress)
+                val clamped = newProgress.coerceIn(0, 100)
+                session.loadProgress = clamped
+                val shouldPublish =
+                    clamped >= 100 ||
+                        clamped <= 15 ||
+                        lastReportedProgress < 0 ||
+                        abs(clamped - lastReportedProgress) >= 6
+                if (shouldPublish) {
+                    lastReportedProgress = clamped
+                    if (session.id == StandardBrowserSessionTools.activeSessionId) {
+                        syncProjectedBrowserStateOnMain()
+                    }
+                }
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                if (session.customFullscreenView != null) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                val activity = ActivityLifecycleManager.getCurrentActivity()
+                val decor = activity?.window?.decorView as? ViewGroup
+                if (decor == null || activity.isFinishing || activity.isDestroyed) {
+                    callback?.onCustomViewHidden()
+                    return
+                }
+                val container = android.widget.FrameLayout(activity).apply {
+                    setBackgroundColor(Color.BLACK)
+                    isClickable = true
+                    isFocusable = true
+                    addView(
+                        view,
+                        ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
+                session.customFullscreenView = container
+                session.customFullscreenCallback = callback
+                decor.addView(
+                    container,
+                    ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                androidx.core.view.WindowCompat.getInsetsController(activity.window, container).apply {
+                    systemBarsBehavior =
+                        androidx.core.view.WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+                    hide(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+                }
+            }
+
+            override fun onHideCustomView() {
+                dismissSessionCustomFullscreenView(session)
+            }
+
             override fun onReceivedTitle(view: WebView?, title: String?) {
                 super.onReceivedTitle(view, title)
                 session.pageTitle = title.orEmpty()
@@ -778,7 +868,9 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 session.adMarkingActive = false
                 session.pageLoaded = false
                 session.isLoading = true
+                session.loadProgress = 10
                 session.hasSslError = false
+                dismissSessionCustomFullscreenView(session)
                 session.lastSnapshot = null
                 // A navigation invalidates both the image and pending visual-state callbacks;
                 // otherwise the window grid could display content captured from the previous URL.
@@ -872,6 +964,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 session.pageTitle = view.title ?: ""
                 session.pageLoaded = true
                 session.isLoading = false
+                session.loadProgress = 100
                 recordBrowserDiagnostic(
                     level = BrowserDiagnosticLevel.INFO,
                     category = BrowserDiagnosticCategory.NAVIGATION,
@@ -1080,13 +1173,17 @@ internal fun StandardBrowserSessionTools.configureWebView(
                         details = mapOf("url" to request.url.toString(), "errorCode" to error.errorCode.toString()),
                     )
                     restoreReturnWithoutReloadOnMain(session)
+                    session.isLoading = false
+                    session.loadProgress = 100
                     if (error.errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE) {
                         session.pageLoaded = false
-                        session.isLoading = false
                         session.hasSslError = true
                         completeBrowserHomeNavigationOnMain(view, session, request.url.toString())
                         notifySessionStateChanged(session)
                         updateNavigationState(session)
+                        refreshSessionUiOnMain(session.id)
+                    } else {
+                        notifySessionStateChanged(session)
                         refreshSessionUiOnMain(session.id)
                     }
                 }
@@ -1158,6 +1255,24 @@ internal fun StandardBrowserSessionTools.configureWebView(
         }
 }
 
+internal fun dismissSessionCustomFullscreenView(session: BrowserToolSession) {
+    val view = session.customFullscreenView
+    val callback = session.customFullscreenCallback
+    session.customFullscreenView = null
+    session.customFullscreenCallback = null
+    if (view != null) {
+        runCatching {
+            val activity = ActivityLifecycleManager.getCurrentActivity()
+            if (activity != null && !activity.isFinishing && !activity.isDestroyed) {
+                androidx.core.view.WindowCompat.getInsetsController(activity.window, view)
+                    .show(androidx.core.view.WindowInsetsCompat.Type.systemBars())
+            }
+            (view.parent as? ViewGroup)?.removeView(view)
+        }
+    }
+    runCatching { callback?.onCustomViewHidden() }
+}
+
 internal fun StandardBrowserSessionTools.ensureBackgroundAnchorOnMain(
     appContext: Context,
 ): WebSessionBrowserHost {
@@ -1221,6 +1336,17 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                 ensureSessionAttachedOnMain(session.id)
                 reloadSessionOnMain(session)
                 refreshNavigationStateAsync(session)
+            }
+        }
+
+        override fun onStopLoading() {
+            runOnMainSync<Unit> {
+                val session = getActiveSessionOnMain() ?: return@runOnMainSync
+                session.webView.stopLoading()
+                session.isLoading = false
+                session.loadProgress = 100
+                notifySessionStateChanged(session)
+                refreshSessionUiOnMain(session.id)
             }
         }
 
@@ -2024,6 +2150,36 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                     },
                 )
 
+        override fun onPlayWhileDownloadingMediaCandidate(candidateId: String): Boolean =
+            runCatching { playWhileDownloadingMediaCandidate(candidateId) }
+                .fold(
+                    onSuccess = { accepted -> accepted },
+                    onFailure = { error ->
+                        AppLogger.e(
+                            WEBVIEW_SUPPORT_TAG,
+                            "Failed to play while downloading browser media candidate",
+                            error,
+                        )
+                        showToast("边下边播启动失败，请重试")
+                        false
+                    },
+                )
+
+        override fun onPlayDownloadWhileDownloading(taskId: String) {
+            val started =
+                runCatching {
+                    BrowserDownloadManager.getInstance(appContext).playWhileDownloading(
+                        taskId = taskId,
+                        launchMode = BrowserHistoryMediaLaunchMode.BROWSER_PRESENTATION_REQUEST,
+                    )
+                }.onFailure { error ->
+                    AppLogger.e(WEBVIEW_SUPPORT_TAG, "Failed to play download while downloading", error)
+                }.getOrDefault(false)
+            if (!started) {
+                showToast("该任务暂不支持边下边播")
+            }
+        }
+
         override fun onDownloadMediaCandidate(
             candidateId: String,
             sourceSessionId: String?,
@@ -2570,6 +2726,10 @@ private fun StandardBrowserSessionTools.deferHistoryNavigationUntilStartupProxyR
 internal fun StandardBrowserSessionTools.navigateSessionBackOnMain(
     session: BrowserToolSession,
 ): BrowserSessionBackResult {
+    if (session.customFullscreenView != null) {
+        dismissSessionCustomFullscreenView(session)
+        return BrowserSessionBackResult.WEB_HISTORY
+    }
     ensureSessionAttachedOnMain(session.id)
     updateNavigationState(session)
     val history = session.webView.copyBackForwardList()
@@ -2781,10 +2941,24 @@ internal fun StandardBrowserSessionTools.ensureSessionAttachedOnMain(sessionId: 
     StandardBrowserSessionTools.activeSessionId
         ?.takeIf { activeId -> activeId != sessionId }
         ?.let(::sessionById)
-        ?.let { previous -> requestSessionThumbnailOnMain(previous, force = false) }
+        ?.let { previous ->
+            requestSessionThumbnailOnMain(previous, force = false)
+            dismissSessionCustomFullscreenView(previous)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching {
+                    previous.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_BOUND, true)
+                }
+            }
+            if (!previous.transientMediaResolver) {
+                runCatching { previous.webView.onPause() }
+            }
+        }
     StandardBrowserSessionTools.activeSessionId = sessionId
     session.lastActivatedAt = System.currentTimeMillis()
     runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            session.webView.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false)
+        }
         session.webView.onResume()
         session.webView.resumeTimers()
         session.webView.visibility = View.VISIBLE
@@ -2874,6 +3048,7 @@ internal fun StandardBrowserSessionTools.buildBrowserState(
         canGoForward = activeSession?.canGoForward == true,
         pageLoaded = activeSession?.pageLoaded == true,
         isLoading = activeSession?.isLoading == true,
+        loadProgress = activeSession?.loadProgress ?: 100,
         hasSslError = activeSession?.hasSslError == true,
         userAgentMode = browserSettingsStore.current.userAgentMode,
         customGlobalUserAgent = browserSettingsStore.current.customGlobalUserAgent,
@@ -2990,7 +3165,7 @@ internal fun StandardBrowserSessionTools.buildBrowserState(
                     rankingSummary = ranking.summary,
                     isRecommended = ranking.isRecommended,
                     automaticFloatingEligible = ranking.automaticFloatingEligible,
-                    directPlaybackReady = candidate.isActionableVideo,
+                    directPlaybackReady = candidate.isActionableMedia,
                     downloadReady = candidate.downloadReady,
                     isBlob = candidate.isBlob,
                 )
@@ -4157,6 +4332,7 @@ internal fun StandardBrowserSessionTools.closeSession(sessionId: String): Boolea
     removeSessionOrder(sessionId)
 
     runOnMainSync<Unit> {
+        dismissSessionCustomFullscreenView(session)
         closePlayerOwnedByBrowserSession(sessionId)
         session.viewportDocumentStartHandler?.remove()
         session.viewportDocumentStartHandler = null

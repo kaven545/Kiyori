@@ -323,56 +323,60 @@ internal fun LogConsoleScreen() {
                         }
                     }
 
-                    // 4. 第一行横向选择条：完整英文名日志级别 + 数量
+                    // 4 & 5. 两行紧凑横向筛选条：级别（全部 / Debug+…）+ 模块（全部模块 / …）
                     if (source != LogConsoleSource.READER_CRASH) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
-                            logLevelFilterOptions.forEach { option ->
-                                val count = levelCounts[option.value] ?: 0
-                                val accentDotColor = option.levelForTint?.let { lv ->
-                                    resolveLogLevelColors(lv, isDark).icon
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                logLevelFilterOptions.forEach { option ->
+                                    val count = levelCounts[option.value] ?: 0
+                                    val accentDotColor = option.levelForTint?.let { lv ->
+                                        resolveLogLevelColors(lv, isDark).icon
+                                    }
+                                    val isErrorHighlight = option.value == "E" && count > 0
+                                    ConsoleFilterChip(
+                                        label = option.label,
+                                        count = count,
+                                        selected = level == option.value,
+                                        indicatorColor = accentDotColor,
+                                        emphasizeError = isErrorHighlight,
+                                        onClick = { level = option.value },
+                                    )
                                 }
-                                val isErrorHighlight = option.value == "E" && count > 0
-                                ConsoleFilterChip(
-                                    label = option.label,
-                                    count = count,
-                                    selected = level == option.value,
-                                    indicatorColor = accentDotColor,
-                                    emphasizeError = isErrorHighlight,
-                                    onClick = { level = option.value },
-                                )
                             }
-                        }
 
-                        // 5. 第二行横向选择条：全部模块 + 各模块及数量
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ConsoleFilterChip(
-                                label = "全部模块",
-                                count = recordsAtCurrentLevelAndQuery.size,
-                                selected = module == null,
-                                onClick = { module = null },
-                            )
-                            moduleFacets.forEach { facet ->
-                                val tagColor = resolveLogTagColors(facet.name, isDark).icon
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
                                 ConsoleFilterChip(
-                                    label = facet.name,
-                                    count = facet.count,
-                                    selected = module == facet.name,
-                                    indicatorColor = if (facet.hasError) MaterialTheme.colorScheme.error else tagColor,
-                                    emphasizeError = facet.hasError,
-                                    onClick = { module = if (module == facet.name) null else facet.name },
+                                    label = "全部模块",
+                                    count = recordsAtCurrentLevelAndQuery.size,
+                                    selected = module == null,
+                                    onClick = { module = null },
                                 )
+                                moduleFacets.forEach { facet ->
+                                    val tagColor = resolveLogTagColors(facet.name, isDark).icon
+                                    ConsoleFilterChip(
+                                        label = facet.name,
+                                        count = facet.count,
+                                        selected = module == facet.name,
+                                        indicatorColor = if (facet.hasError) MaterialTheme.colorScheme.error else tagColor,
+                                        emphasizeError = facet.hasError,
+                                        onClick = { module = if (module == facet.name) null else facet.name },
+                                    )
+                                }
                             }
                         }
                     }
@@ -959,7 +963,7 @@ private fun ConsoleFilterChip(
         tonalElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {

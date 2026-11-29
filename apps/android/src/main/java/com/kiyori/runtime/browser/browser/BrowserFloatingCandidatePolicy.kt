@@ -123,9 +123,6 @@ internal fun rankBrowserMediaCandidate(
     val resolutionScore =
         browserMediaResolutionScore(quality?.height)
     score += resolutionScore
-    if (quality != null) {
-        reasons += "${quality.label} 画质"
-    }
 
     when {
         candidate.isLive -> {
@@ -240,7 +237,7 @@ internal fun resolveBrowserMediaCandidateQuality(
     height: Int?,
     url: String,
 ): BrowserMediaCandidateQuality? {
-    if (width != null && width > 0 && height != null && height > 0) {
+    if (width != null && height != null && isPlausibleBrowserVideoDimensions(width, height)) {
         val qualityHeight = min(width, height)
         return BrowserMediaCandidateQuality(
             width = width,
@@ -248,9 +245,9 @@ internal fun resolveBrowserMediaCandidateQuality(
             label = "${qualityHeight}P",
         )
     }
-    if (height != null && height > 0) {
+    if (height != null && height in 144..4320 && width == null) {
         return BrowserMediaCandidateQuality(
-            width = width,
+            width = null,
             height = height,
             label = "${height}P",
         )
@@ -258,24 +255,32 @@ internal fun resolveBrowserMediaCandidateQuality(
 
     val normalizedUrl = url.lowercase(Locale.ROOT)
     BROWSER_MEDIA_DIMENSION_PATTERN.find(normalizedUrl)?.let { match ->
-        val parsedWidth = match.groupValues[1].toInt()
-        val parsedHeight = match.groupValues[2].toInt()
-        val qualityHeight = min(parsedWidth, parsedHeight)
-        return BrowserMediaCandidateQuality(
-            width = parsedWidth,
-            height = qualityHeight,
-            label = "${qualityHeight}P",
-        )
+        val parsedWidth = match.groupValues[1].toIntOrNull()
+        val parsedHeight = match.groupValues[2].toIntOrNull()
+        if (parsedWidth != null && parsedHeight != null && isPlausibleBrowserVideoDimensions(parsedWidth, parsedHeight)) {
+            val qualityHeight = min(parsedWidth, parsedHeight)
+            return BrowserMediaCandidateQuality(
+                width = parsedWidth,
+                height = qualityHeight,
+                label = "${qualityHeight}P",
+            )
+        }
     }
     val parsedHeight =
-        BROWSER_MEDIA_QUALITY_PARAMETER_PATTERN.find(normalizedUrl)?.groupValues?.get(1)?.toInt()
-            ?: BROWSER_MEDIA_HEIGHT_PATTERN.find(normalizedUrl)?.groupValues?.get(1)?.toInt()
+        BROWSER_MEDIA_QUALITY_PARAMETER_PATTERN.find(normalizedUrl)?.groupValues?.get(1)?.toIntOrNull()
+            ?: BROWSER_MEDIA_HEIGHT_PATTERN.find(normalizedUrl)?.groupValues?.get(1)?.toIntOrNull()
             ?: return null
     return BrowserMediaCandidateQuality(
         width = null,
         height = parsedHeight,
         label = "${parsedHeight}P",
     )
+}
+
+private fun isPlausibleBrowserVideoDimensions(width: Int, height: Int): Boolean {
+    if (width !in 144..7680 || height !in 144..4320) return false
+    val ratio = width.toDouble() / height.toDouble()
+    return ratio in 0.25..4.0
 }
 
 private fun browserMediaResolutionScore(
@@ -325,11 +330,11 @@ private val BROWSER_MEDIA_NOISE_KEYWORDS =
     )
 
 private val BROWSER_MEDIA_DIMENSION_PATTERN =
-    Regex("""(?<!\d)(\d{3,5})[x×](\d{3,5})(?!\d)""", RegexOption.IGNORE_CASE)
+    Regex("""(?<![a-z0-9])(\d{3,4})[x×](\d{3,4})(?![a-z0-9])""", RegexOption.IGNORE_CASE)
 private val BROWSER_MEDIA_QUALITY_PARAMETER_PATTERN =
     Regex(
-        """(?:quality|resolution|res|height|video[_-]?height)[=:/_-]+(2160|1440|1080|720|576|540|480|360|240|144)""",
+        """(?<![a-z0-9])(?:quality|resolution|res|height|video[_-]?height)[=:/_-]+(2160|1440|1080|720|576|540|480|360|240|144)(?![a-z0-9])""",
         RegexOption.IGNORE_CASE,
     )
 private val BROWSER_MEDIA_HEIGHT_PATTERN =
-    Regex("""(?<!\d)(2160|1440|1080|720|576|540|480|360|240|144)p(?!\d)""")
+    Regex("""(?<![a-z0-9])(2160|1440|1080|720|576|540|480|360|240|144)p(?![a-z0-9])""", RegexOption.IGNORE_CASE)

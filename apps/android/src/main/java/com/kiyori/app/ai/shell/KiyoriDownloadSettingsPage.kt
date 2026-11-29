@@ -7,16 +7,47 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.CloudDownload
+import androidx.compose.material.icons.outlined.DataUsage
+import androidx.compose.material.icons.outlined.FastForward
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.Http
+import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.Layers
+import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.NotificationsNone
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material.icons.outlined.Storage
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.material.icons.outlined.Wifi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BROWSER_DOWNLOAD_CHUNK_SIZE_KB_OPTIONS
 import com.kiyori.runtime.browser.browser.BROWSER_DOWNLOAD_M3U8_THREAD_OPTIONS
@@ -262,18 +293,49 @@ internal fun KiyoriDownloadSettingsPage(
         onBack = onBack,
         modifier = modifier,
     ) {
+        if (settings.defaultEngine == BrowserDownloadEngine.SYSTEM) {
+            item(key = "download_system_engine_notice") {
+                val infoColors = KiyoriSemanticTone.ORANGE.resolveColors()
+                Surface(
+                    shape = KiyoriUiShapes.card,
+                    color = infoColors.container.copy(alpha = 0.55f),
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Info,
+                            contentDescription = null,
+                            tint = infoColors.icon,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Text(
+                            text = "当前使用 Android 系统下载器；线程数、SAF 目录、M3U8 离线包与 HTTP/2 等内置引擎选项已自动停用。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = infoColors.content,
+                        )
+                    }
+                }
+            }
+        }
         items(kiyoriDownloadSettingsGroups, key = KiyoriDownloadSettingsGroupSpec::title) { group ->
             KiyoriSettingsGroupSection(
                 title = group.title,
-                description = "",
+                description = group.description,
             ) {
                 group.entries.forEachIndexed { index, entry ->
                     val enabled = isDownloadSettingEnabled(entry, settings)
                     val checked = downloadSettingToggleValue(entry, settings)
+                    val (rowIcon, rowTone) = downloadSettingVisual(entry.action)
                     KiyoriSettingsRow(
                         title = entry.title,
                         description = if (entry.action == KiyoriDownloadSettingsAction.SELECT_DOWNLOAD_DIRECTORY) downloadDirectoryDescription(context, settings) else entry.description,
                         kind = entry.kind,
+                        icon = rowIcon,
+                        iconTone = rowTone,
                         value = downloadSettingValue(entry, settings),
                         checked = checked,
                         enabled = enabled,
@@ -324,6 +386,26 @@ internal fun KiyoriDownloadSettingsPage(
         )
     }
 }
+
+private fun downloadSettingVisual(
+    action: KiyoriDownloadSettingsAction,
+): Pair<ImageVector, KiyoriSemanticTone> =
+    when (action) {
+        KiyoriDownloadSettingsAction.SELECT_DOWNLOAD_ENGINE -> Icons.Outlined.CloudDownload to KiyoriSemanticTone.BLUE
+        KiyoriDownloadSettingsAction.SELECT_DOWNLOAD_DIRECTORY -> Icons.Outlined.Folder to KiyoriSemanticTone.GREEN
+        KiyoriDownloadSettingsAction.SELECT_MAX_CONCURRENT_TASKS -> Icons.Outlined.Layers to KiyoriSemanticTone.PURPLE
+        KiyoriDownloadSettingsAction.SELECT_NORMAL_THREAD_COUNT -> Icons.Outlined.Speed to KiyoriSemanticTone.CYAN
+        KiyoriDownloadSettingsAction.SELECT_M3U8_THREAD_COUNT -> Icons.Outlined.VideoFile to KiyoriSemanticTone.ORANGE
+        KiyoriDownloadSettingsAction.SELECT_NETWORK_POLICY -> Icons.Outlined.Wifi to KiyoriSemanticTone.BLUE
+        KiyoriDownloadSettingsAction.TOGGLE_ALLOW_ROAMING -> Icons.Outlined.Public to KiyoriSemanticTone.ORANGE
+        KiyoriDownloadSettingsAction.TOGGLE_RESULT_NOTIFICATIONS -> Icons.Outlined.NotificationsActive to KiyoriSemanticTone.GREEN
+        KiyoriDownloadSettingsAction.OPEN_NOTIFICATION_SETTINGS -> Icons.Outlined.NotificationsNone to KiyoriSemanticTone.PURPLE
+        KiyoriDownloadSettingsAction.TOGGLE_M3U8_OFFLINE_PACKAGE -> Icons.Outlined.VideoFile to KiyoriSemanticTone.PINK
+        KiyoriDownloadSettingsAction.SELECT_CHUNK_SIZE -> Icons.Outlined.Storage to KiyoriSemanticTone.CYAN
+        KiyoriDownloadSettingsAction.TOGGLE_AUTO_CLEAN_APK -> Icons.Outlined.CleaningServices to KiyoriSemanticTone.RED
+        KiyoriDownloadSettingsAction.TOGGLE_SKIP_CONFIRMATION -> Icons.Outlined.FastForward to KiyoriSemanticTone.BLUE
+        KiyoriDownloadSettingsAction.SELECT_DOWNLOAD_PROTOCOL -> Icons.Outlined.Http to KiyoriSemanticTone.PURPLE
+    }
 
 internal fun isDownloadSettingEnabled(
     entry: KiyoriDownloadSettingsEntrySpec,

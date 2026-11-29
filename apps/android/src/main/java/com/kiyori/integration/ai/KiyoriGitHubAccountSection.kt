@@ -104,54 +104,72 @@ internal fun KiyoriGitHubAccountSection() {
             enabled = state.loaded && !busy && !login,
             onClick = { if (user == null || deviceLogin.running) login = true else details = !details },
         )
-        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (details && user != null) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Image(rememberAsyncImagePainter(user.avatarUrl), "GitHub 头像",
-                        Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
-                    Column {
-                        Text("@${user.login}", style = MaterialTheme.typography.titleSmall)
-                        Text("ID ${user.id}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+        val showFooterDetails =
+            (details && user != null) ||
+                state.verifiedAt > 0 ||
+                busy ||
+                user != null ||
+                state.problem != null ||
+                state.pendingExternal ||
+                deviceLogin.running ||
+                message != null ||
+                (!login && deviceLogin.problem != null)
+        if (showFooterDetails) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (details && user != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Image(rememberAsyncImagePainter(user.avatarUrl), "GitHub 头像",
+                            Modifier.size(48.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+                        Column {
+                            Text("@${user.login}", style = MaterialTheme.typography.titleSmall)
+                            Text("ID ${user.id}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                        }
+                    }
+                    user.bio?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    user.email?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    Text("公开仓库 ${user.publicRepos?.toString() ?: "—"} · 关注者 ${user.followers?.toString() ?: "—"} · 正在关注 ${user.following?.toString() ?: "—"}",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    if (state.loginAt > 0) Text("上次登录：${accountDate(state.loginAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    state.expiresAt?.let { Text("授权到期：${accountDate(it)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText) }
+                    Text("授权用途：读取个人资料与邮箱、公开仓库发布和通知。具体权限以 GitHub 授权页为准。",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                    Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "登录方式：个人访问令牌（classic）" else "登录方式：GitHub OAuth",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                }
+                if (state.verifiedAt > 0) Text("上次验证：${accountDate(state.verifiedAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (state.connected) TextButton(enabled = !busy && !login, onClick = {
+                        action("GitHub 登录有效，资料已更新") { coordinator.refreshAccount().getOrThrow() }
+                    }) { Text("重新验证登录") }
+                    if (user != null) TextButton(enabled = !busy && !login, onClick = { message = null; login = true }) {
+                        Text(if (state.connected) "切换账号 / 重新授权" else "重新授权")
+                    }
+                    if (user != null || state.problem != null) TextButton(
+                        enabled = !busy && !login,
+                        onClick = { remove = true },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text("移除本地账号") }
+                    if (state.problem == GitHubAccountProblem.STORAGE) TextButton(enabled = !busy, onClick = { action { auth.load() } }) { Text("重试读取") }
+                    if (state.pendingExternal || deviceLogin.running) TextButton(enabled = !busy && !login, onClick = {
+                        action("已取消待完成的 GitHub 登录") { coordinator.cancel() }
+                    }) { Text("取消待完成的登录") }
+                }
+                if (user != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(onClick = { open("https://github.com/${Uri.encode(user.login)}") }) { Text("GitHub 主页") }
+                    TextButton(onClick = { open(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "https://github.com/settings/tokens" else "https://github.com/settings/applications") }) {
+                        Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "管理访问令牌" else "管理 GitHub 授权")
                     }
                 }
-                user.bio?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                user.email?.takeIf(String::isNotBlank)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                Text("公开仓库 ${user.publicRepos?.toString() ?: "—"} · 关注者 ${user.followers?.toString() ?: "—"} · 正在关注 ${user.following?.toString() ?: "—"}",
-                    style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                if (state.loginAt > 0) Text("上次登录：${accountDate(state.loginAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                state.expiresAt?.let { Text("授权到期：${accountDate(it)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText) }
-                Text("授权用途：读取个人资料与邮箱、公开仓库发布和通知。具体权限以 GitHub 授权页为准。",
-                    style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "登录方式：个人访问令牌（classic）" else "登录方式：GitHub OAuth",
-                    style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-            }
-            if (state.verifiedAt > 0) Text("上次验证：${accountDate(state.verifiedAt)}", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-            if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (state.connected) TextButton(enabled = !busy && !login, onClick = {
-                    action("GitHub 登录有效，资料已更新") { coordinator.refreshAccount().getOrThrow() }
-                }) { Text("重新验证登录") }
-                if (user != null) TextButton(enabled = !busy && !login, onClick = { message = null; login = true }) {
-                    Text(if (state.connected) "切换账号 / 重新授权" else "重新授权")
-                }
-                if (user != null || state.problem != null) TextButton(enabled = !busy && !login, onClick = { remove = true }) { Text("移除本地账号") }
-                if (state.problem == GitHubAccountProblem.STORAGE) TextButton(enabled = !busy, onClick = { action { auth.load() } }) { Text("重试读取") }
-                if (state.pendingExternal || deviceLogin.running) TextButton(enabled = !busy && !login, onClick = {
-                    action("已取消待完成的 GitHub 登录") { coordinator.cancel() }
-                }) { Text("取消待完成的登录") }
-            }
-            if (user != null) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { open("https://github.com/${Uri.encode(user.login)}") }) { Text("GitHub 主页") }
-                TextButton(onClick = { open(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "https://github.com/settings/tokens" else "https://github.com/settings/applications") }) {
-                    Text(if (state.kind == GitHubCredentialKind.PERSONAL_TOKEN) "管理访问令牌" else "管理 GitHub 授权")
+                message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
+                    color = if (error) MaterialTheme.colorScheme.error else colors.secondaryText) }
+                if (!login) deviceLogin.problem?.let { Text(it.publicMessage, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error) }
+                if (user != null) {
+                    Text("移除仅清除 Kiyori 本机凭据，不退出浏览器，也不撤销 GitHub 网站上的授权。",
+                        style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                 }
             }
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall,
-                color = if (error) MaterialTheme.colorScheme.error else colors.secondaryText) }
-            if (!login) deviceLogin.problem?.let { Text(it.publicMessage, style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error) }
-            Text("移除仅清除 Kiyori 本机凭据，不退出浏览器，也不撤销 GitHub 网站上的授权。",
-                style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
         }
     }
     if (login) GitHubLoginWebViewDialog(onDismissRequest = { login = false }, onLoginSuccess = { message = "GitHub 登录成功"; error = false })

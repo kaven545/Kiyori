@@ -38,10 +38,20 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Android
+import androidx.compose.material.icons.outlined.AudioFile
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.FolderZip
+import androidx.compose.material.icons.outlined.Image
+import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.VideoFile
+import androidx.compose.ui.graphics.vector.ImageVector
+import com.kiyori.runtime.browser.browser.isBrowserDownloadPlayWhileDownloadingEligible
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -158,6 +168,7 @@ internal fun WebSessionDownloadSheet(
     onMergeDownloadToMp4: (String) -> Unit,
     onOpenDownloadSettings: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    onPlayWhileDownloading: (String) -> Unit = {},
 ) = com.kiyori.design.theme.KiyoriAccentTheme {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -408,13 +419,17 @@ internal fun WebSessionDownloadSheet(
                 },
             )
 
+            val downloadedCount = remember(uiState.tasks) { uiState.tasks.count { it.status == "completed" } }
+            val downloadingCount = remember(uiState.tasks) { uiState.tasks.count { it.status != "completed" } }
             Row(
             modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface),
             verticalAlignment = Alignment.Bottom,
         ) {
             tabs.forEachIndexed { index, tab ->
+                val count = if (tab == BrowserDownloadDrawerTab.DOWNLOADED) downloadedCount else downloadingCount
+                val baseLabel = if (tab == BrowserDownloadDrawerTab.DOWNLOADED) "已下载" else "下载中"
                 DownloadTab(
-                    label = if (tab == BrowserDownloadDrawerTab.DOWNLOADED) "已下载" else "下载中",
+                    label = if (count > 0) "$baseLabel ($count)" else baseLabel,
                     selected = selectedTab == tab,
                     modifier = Modifier.weight(1f),
                     onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
@@ -468,6 +483,7 @@ internal fun WebSessionDownloadSheet(
                     selectedTaskIds = toggleBrowserDownloadSelection(selectedTaskIds, item.id)
                 },
                 onOpenItem = onOpenDownloadedFile,
+                onPlayWhileDownloading = onPlayWhileDownloading,
                 onShowActions = { item -> actionItem = item },
                 onPauseDownload = onPauseDownload,
                 onResumeDownload = onResumeDownload,
@@ -558,6 +574,11 @@ internal fun WebSessionDownloadSheet(
         val actions =
             browserDownloadDrawerActions(item).map { actionType ->
                 when (actionType) {
+                    BrowserDownloadDrawerActionType.PLAY_WHILE_DOWNLOADING ->
+                        BrowserDownloadDrawerAction("边下边播") {
+                            actionItem = null
+                            onPlayWhileDownloading(item.id)
+                        }
                     BrowserDownloadDrawerActionType.DELETE ->
                         BrowserDownloadDrawerAction("删除下载") {
                             actionItem = null
@@ -772,6 +793,7 @@ private fun DownloadRecordsPage(
     pageBackground: Color,
     onToggleSelection: (BrowserDownloadItem) -> Unit,
     onOpenItem: (String) -> Unit,
+    onPlayWhileDownloading: (String) -> Unit,
     onShowActions: (BrowserDownloadItem) -> Unit,
     onPauseDownload: (String) -> Unit,
     onResumeDownload: (String) -> Unit,
@@ -844,6 +866,7 @@ private fun DownloadRecordsPage(
                         }
                     },
                     onShowActions = { onShowActions(item) },
+                    onPlayWhileDownloading = { onPlayWhileDownloading(item.id) },
                     onPause = { onPauseDownload(item.id) },
                     onResume = { onResumeDownload(item.id) },
                     onCancel = { onCancelDownload(item.id) },
@@ -867,15 +890,23 @@ private fun DownloadDrawerTaskCard(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onShowActions: () -> Unit,
+    onPlayWhileDownloading: () -> Unit,
     onPause: () -> Unit,
     onResume: () -> Unit,
     onCancel: () -> Unit,
     onRetry: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val category = remember(item.fileName, item.mimeType) { browserDownloadCategory(item) }
+    val (categoryIcon, categoryTone) = downloadCategoryVisual(category)
+    val canPlayWhileDownloading =
+        remember(item.status, item.sourceUrl, item.fileName, item.mimeType) {
+            isBrowserDownloadPlayWhileDownloadingEligible(item)
+        }
     Surface(
         color = MaterialTheme.colorScheme.surface,
-        shape = RoundedCornerShape(13.dp),
+        shape = KiyoriUiShapes.card,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
         modifier = Modifier.fillMaxWidth(),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
@@ -885,7 +916,7 @@ private fun DownloadDrawerTaskCard(
                 Modifier
                     .fillMaxWidth()
                     .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                    .padding(horizontal = 12.dp, vertical = 9.dp),
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (batchMode) {
@@ -901,6 +932,17 @@ private fun DownloadDrawerTaskCard(
                         modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                } else {
+                    KiyoriSemanticIconBadge(
+                        imageVector = categoryIcon,
+                        tone = categoryTone,
+                        contentDescription = null,
+                        containerSize = 30.dp,
+                        iconSize = 17.dp,
+                        shape = KiyoriUiShapes.small,
+                        toneIsAuthoritative = true,
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
                 }
                 Text(
                     text = item.fileName,
@@ -912,10 +954,12 @@ private fun DownloadDrawerTaskCard(
                     modifier = Modifier.weight(1f),
                 )
                 if (!batchMode) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = drawerStatusLabel(item.status),
                         color = drawerStatusColor(item.status),
                         style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
                     )
                 }
             }
@@ -973,8 +1017,16 @@ private fun DownloadDrawerTaskCard(
             if (!batchMode) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp),
-                    horizontalArrangement = Arrangement.End,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    if (canPlayWhileDownloading) {
+                        DownloadInlineAction(
+                            title = "边下边播",
+                            onClick = onPlayWhileDownloading,
+                            accentColor = KiyoriSemanticTone.BLUE.resolveColors().icon,
+                        )
+                    }
                     when {
                         item.status == "completed" -> {
                             DownloadInlineAction("打开", onClick)
@@ -1001,20 +1053,38 @@ private fun DownloadDrawerTaskCard(
     }
 }
 
+private fun downloadCategoryVisual(category: BrowserDownloadCategory): Pair<ImageVector, KiyoriSemanticTone> =
+    when (category) {
+        BrowserDownloadCategory.VIDEO -> Icons.Outlined.VideoFile to KiyoriSemanticTone.BLUE
+        BrowserDownloadCategory.AUDIO -> Icons.Outlined.AudioFile to KiyoriSemanticTone.PINK
+        BrowserDownloadCategory.IMAGE -> Icons.Outlined.Image to KiyoriSemanticTone.ORANGE
+        BrowserDownloadCategory.APPLICATION -> Icons.Outlined.Android to KiyoriSemanticTone.GREEN
+        BrowserDownloadCategory.ARCHIVE -> Icons.Outlined.FolderZip to KiyoriSemanticTone.PURPLE
+        BrowserDownloadCategory.DOCUMENT -> Icons.Outlined.Description to KiyoriSemanticTone.CYAN
+        BrowserDownloadCategory.OTHER -> Icons.Outlined.InsertDriveFile to KiyoriSemanticTone.BLUE
+    }
+
 @Composable
-private fun DownloadInlineAction(title: String, onClick: () -> Unit) {
+private fun DownloadInlineAction(
+    title: String,
+    onClick: () -> Unit,
+    accentColor: Color = DownloadAccentColor,
+) {
     Box(
         modifier =
             Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
-                .clickable(onClick = onClick),
+                .clip(KiyoriUiShapes.small)
+                .clickable(onClick = onClick)
+                .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = title,
-            color = DownloadAccentColor,
+            color = accentColor,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
+            maxLines = 1,
         )
     }
 }

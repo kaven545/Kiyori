@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -35,13 +36,18 @@ import androidx.compose.material.icons.filled.MusicNote
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Downloading
+import androidx.compose.material.icons.outlined.PictureInPictureAlt
 import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import java.net.URI
+import java.net.URLDecoder
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -88,9 +94,12 @@ internal fun WebSessionMediaCandidateSheet(
     onPlay: (String) -> Boolean,
     onDownload: (String) -> Boolean,
     onClear: () -> Unit,
+    onPlayWhileDownloading: (String) -> Boolean = { false },
+    onPlayFloating: ((String) -> Boolean)? = null,
 ) {
     val context = LocalContext.current
     var selectedFormat by rememberSaveable { mutableStateOf(ALL_MEDIA_FORMATS) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
     var orderedFormats by remember {
         mutableStateOf<List<BrowserMediaCandidateVideoFormat>>(emptyList())
     }
@@ -113,20 +122,32 @@ internal fun WebSessionMediaCandidateSheet(
     }
     LaunchedEffect(candidates) {
         // 清空或导航后不能继续操作旧候选的快照。
+        if (candidates.isEmpty()) searchQuery = ""
         actionCandidate = actionCandidate?.let { previous -> candidates.find { it.id == previous.id } }
         linkCandidate = linkCandidate?.let { previous -> candidates.find { it.id == previous.id } }
     }
     val visibleCandidates =
-        remember(candidates, effectiveSelectedFormat) {
-            when (effectiveSelectedFormat) {
-                ALL_MEDIA_FORMATS -> candidates
-                AUDIO_MEDIA_FORMAT ->
-                    candidates.filter { it.mediaKind == BrowserMediaKind.AUDIO }
-                else ->
-                    candidates.filter {
-                        it.mediaKind == BrowserMediaKind.VIDEO &&
-                            it.videoFormat.name == effectiveSelectedFormat
-                    }
+        remember(candidates, effectiveSelectedFormat, searchQuery) {
+            val byFormat =
+                when (effectiveSelectedFormat) {
+                    ALL_MEDIA_FORMATS -> candidates
+                    AUDIO_MEDIA_FORMAT ->
+                        candidates.filter { it.mediaKind == BrowserMediaKind.AUDIO }
+                    else ->
+                        candidates.filter {
+                            it.mediaKind == BrowserMediaKind.VIDEO &&
+                                it.videoFormat.name == effectiveSelectedFormat
+                        }
+                }
+            val query = searchQuery.trim().lowercase(Locale.ROOT)
+            if (query.isEmpty()) {
+                byFormat
+            } else {
+                byFormat.filter { candidate ->
+                    candidate.url.lowercase(Locale.ROOT).contains(query) ||
+                        candidate.rankingSummary.lowercase(Locale.ROOT).contains(query) ||
+                        candidate.videoFormat.displayName.lowercase(Locale.ROOT).contains(query)
+                }
             }
         }
 
@@ -135,6 +156,17 @@ internal fun WebSessionMediaCandidateSheet(
             candidateCount = candidates.size,
             onClear = onClear,
         )
+        if (candidates.size >= 4) {
+            Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                WebSessionSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    onClear = { searchQuery = "" },
+                    placeholder = "筛选链接、格式或来源",
+                    tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
+                )
+            }
+        }
         BrowserMediaFormatFilters(
             candidates = candidates,
             orderedFormats = orderedFormats,
@@ -144,6 +176,20 @@ internal fun WebSessionMediaCandidateSheet(
 
         if (candidates.isEmpty()) {
             BrowserMediaCandidateEmptyState()
+        } else if (visibleCandidates.isEmpty()) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    text = "没有匹配的音视频资源",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         } else {
             LazyColumn(
                 modifier =
@@ -152,18 +198,19 @@ internal fun WebSessionMediaCandidateSheet(
                         .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentPadding =
                     PaddingValues(
-                        start = 10.dp,
-                        top = 8.dp,
-                        end = 10.dp,
-                        bottom = 18.dp,
+                        start = 12.dp,
+                        top = 10.dp,
+                        end = 12.dp,
+                        bottom = 20.dp,
                     ),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 items(visibleCandidates, key = WebSessionBrowserMediaCandidate::id) { candidate ->
                     BrowserMediaCandidateCard(
                         candidate = candidate,
                         onOpenActions = { actionCandidate = candidate },
                         onPlay = { onPlay(candidate.id) },
+                        onPlayWhileDownloading = { onPlayWhileDownloading(candidate.id) },
                         onDownload = { onDownload(candidate.id) },
                     )
                 }
@@ -174,9 +221,18 @@ internal fun WebSessionMediaCandidateSheet(
     actionCandidate?.let { candidate ->
         BrowserMediaCandidateActionDialog(
             candidate = candidate,
+            canPlayFloating = candidate.mediaKind == BrowserMediaKind.VIDEO && onPlayFloating != null,
             onDismiss = { actionCandidate = null },
             onPlay = {
                 onPlay(candidate.id)
+                actionCandidate = null
+            },
+            onPlayWhileDownloading = {
+                onPlayWhileDownloading(candidate.id)
+                actionCandidate = null
+            },
+            onPlayFloating = {
+                onPlayFloating?.invoke(candidate.id)
                 actionCandidate = null
             },
             onDownload = {
@@ -281,10 +337,14 @@ private fun BrowserMediaCandidateCard(
     candidate: WebSessionBrowserMediaCandidate,
     onOpenActions: () -> Unit,
     onPlay: () -> Unit,
+    onPlayWhileDownloading: () -> Unit,
     onDownload: () -> Unit,
 ) {
     val identityColors = WebSessionBrowserMenuTone.FLOATING_SNIFFER.resolveColors()
     val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val isAudio = candidate.mediaKind == BrowserMediaKind.AUDIO
+    val displayTitle = remember(candidate.url) { browserMediaCandidateDisplayTitle(candidate.url) }
+    val displayHost = remember(candidate.url) { browserMediaCandidateDisplayHost(candidate.url) }
     Surface(
         modifier =
             Modifier
@@ -294,20 +354,23 @@ private fun BrowserMediaCandidateCard(
                     onClick = onOpenActions,
                     onLongClick = onOpenActions,
                 ),
-        shape = KiyoriUiShapes.control,
+        shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = 0.6.dp,
+            color = if (candidate.isRecommended) {
+                greenColors.icon.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            },
+        ),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BrowserMediaLabel(
-                    text =
-                        if (candidate.mediaKind == BrowserMediaKind.AUDIO) {
-                            "音频"
-                        } else {
-                            candidate.videoFormat.displayName
-                        },
+                    text = if (isAudio) "音频" else candidate.videoFormat.displayName,
                     foreground = identityColors.content,
                     background = identityColors.container,
                 )
@@ -319,31 +382,55 @@ private fun BrowserMediaCandidateCard(
                         background = greenColors.container,
                     )
                 }
-                Spacer(modifier = Modifier.weight(1f))
+                if (displayHost.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = displayHost,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+                val durationText = browserMediaDurationLabel(candidate)
+                if (durationText.isNotBlank()) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = durationText,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+            }
+            if (displayTitle.isNotBlank()) {
                 Text(
-                    text = browserMediaDurationLabel(candidate),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
+                    text = displayTitle,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.bodyMedium,
                     fontWeight = FontWeight.Medium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 7.dp),
                 )
             }
             Text(
                 text = candidate.url,
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
-                maxLines = 3,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = 8.dp),
+                modifier = Modifier.padding(top = if (displayTitle.isNotBlank()) 3.dp else 7.dp),
             )
-            val rankingDetails =
-                listOfNotNull(
-                    candidate.qualityLabel,
-                    candidate.rankingSummary.takeIf(String::isNotBlank),
-                ).joinToString(" · ")
-            if (rankingDetails.isNotBlank()) {
+            // 仅展示真实的嗅探来源与格式事实，不展示可能失真的 URL 猜测分辨率。
+            val factualSummary = candidate.rankingSummary.trim()
+            if (factualSummary.isNotBlank()) {
                 Text(
-                    text = rankingDetails,
+                    text = factualSummary,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
@@ -352,44 +439,51 @@ private fun BrowserMediaCandidateCard(
                 )
             }
             Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 9.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
                     onClick = onDownload,
                     enabled = candidate.downloadReady,
-                    modifier = Modifier.heightIn(min = 40.dp),
-                    contentPadding = PaddingValues(horizontal = 11.dp),
+                    modifier = Modifier.heightIn(min = 38.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Download,
                         contentDescription = null,
                         modifier = Modifier.size(15.dp),
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(text = "下载", style = MaterialTheme.typography.bodySmall)
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = "下载", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
+                FilledTonalButton(
+                    onClick = onPlayWhileDownloading,
+                    enabled = candidate.downloadReady && candidate.directPlaybackReady,
+                    modifier = Modifier.heightIn(min = 38.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Downloading,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = "边下边播", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
                 Button(
                     onClick = onPlay,
                     enabled = candidate.directPlaybackReady,
-                    modifier = Modifier.heightIn(min = 40.dp),
+                    modifier = Modifier.heightIn(min = 38.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.PlayArrow,
+                        imageVector = if (isAudio) Icons.Filled.MusicNote else Icons.Filled.PlayArrow,
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text(
-                        text =
-                            if (candidate.mediaKind == BrowserMediaKind.AUDIO) {
-                                "暂无音乐播放器"
-                            } else {
-                                "播放"
-                            },
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(text = "播放", style = MaterialTheme.typography.labelMedium, maxLines = 1)
                 }
             }
         }
@@ -447,12 +541,16 @@ private fun BrowserMediaCandidateEmptyState() {
 @Composable
 private fun BrowserMediaCandidateActionDialog(
     candidate: WebSessionBrowserMediaCandidate,
+    canPlayFloating: Boolean,
     onDismiss: () -> Unit,
     onPlay: () -> Unit,
+    onPlayWhileDownloading: () -> Unit,
+    onPlayFloating: () -> Unit,
     onDownload: () -> Unit,
     onCopy: () -> Unit,
     onViewLink: () -> Unit,
 ) {
+    val isAudio = candidate.mediaKind == BrowserMediaKind.AUDIO
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
             icon = KiyoriActionIcons.mediaDiscovery,
@@ -460,18 +558,24 @@ private fun BrowserMediaCandidateActionDialog(
             title = "资源操作",
             modifier = Modifier.fillMaxWidth().widthIn(max = 360.dp),
         ) {
-            if (candidate.mediaKind == BrowserMediaKind.VIDEO) {
+            BrowserMediaActionRow(
+                icon = if (isAudio) Icons.Filled.MusicNote else Icons.Filled.PlayArrow,
+                title = if (isAudio) "播放音频" else "播放视频",
+                tone = KiyoriSemanticTone.BLUE,
+                onClick = onPlay,
+            )
+            BrowserMediaActionRow(
+                icon = Icons.Outlined.Downloading,
+                title = "边下边播",
+                tone = KiyoriSemanticTone.CYAN,
+                onClick = onPlayWhileDownloading,
+            )
+            if (canPlayFloating) {
                 BrowserMediaActionRow(
-                    Icons.Filled.PlayArrow,
-                    "播放视频",
-                    KiyoriSemanticTone.BLUE,
-                    onPlay,
-                )
-            } else {
-                BrowserMediaUnavailableRow(
-                    icon = Icons.Filled.MusicNote,
-                    title = "播放音乐",
-                    description = "内置音乐播放器尚未实现",
+                    icon = Icons.Outlined.PictureInPictureAlt,
+                    title = "悬浮小窗播放",
+                    tone = KiyoriSemanticTone.ORANGE,
+                    onClick = onPlayFloating,
                 )
             }
             BrowserMediaActionRow(Icons.Outlined.Download, "下载资源", KiyoriSemanticTone.GREEN, onDownload)
@@ -485,40 +589,6 @@ private fun BrowserMediaCandidateActionDialog(
             )
         }
     }
-}
-
-@Composable
-private fun BrowserMediaUnavailableRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String,
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth().height(54.dp).padding(horizontal = 16.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        KiyoriSemanticIconBadge(
-            imageVector = icon,
-            tone = KiyoriSemanticTone.ORANGE,
-            contentDescription = null,
-            containerSize = 30.dp,
-            iconSize = 16.dp,
-            shape = RoundedCornerShape(9.dp),
-        )
-        Column(modifier = Modifier.padding(start = 12.dp)) {
-            Text(
-                text = title,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-            Text(
-                text = description,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f),
-                style = MaterialTheme.typography.labelSmall,
-            )
-        }
-    }
-    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
 }
 
 @Composable
@@ -613,11 +683,24 @@ private fun BrowserMediaCandidateLinkDialog(
     }
 }
 
+private fun browserMediaCandidateDisplayHost(url: String): String =
+    runCatching { URI(url.trim()).host?.lowercase(Locale.ROOT).orEmpty() }
+        .getOrDefault("")
+
+private fun browserMediaCandidateDisplayTitle(url: String): String {
+    val rawPath = url.substringBefore('#').substringBefore('?')
+    val lastSegment = rawPath.substringAfterLast('/').trim()
+    if (lastSegment.isBlank()) return ""
+    return runCatching { URLDecoder.decode(lastSegment, Charsets.UTF_8.name()) }
+        .getOrDefault(lastSegment)
+        .take(80)
+}
+
 private fun browserMediaDurationLabel(candidate: WebSessionBrowserMediaCandidate): String =
     when {
-        candidate.isLive -> "时长 直播"
-        candidate.durationMillis != null -> "时长 ${formatBrowserMediaDuration(candidate.durationMillis)}"
-        else -> "时长 未知"
+        candidate.isLive -> "直播"
+        candidate.durationMillis != null -> formatBrowserMediaDuration(candidate.durationMillis)
+        else -> ""
     }
 
 private fun formatBrowserMediaDuration(durationMillis: Long): String {

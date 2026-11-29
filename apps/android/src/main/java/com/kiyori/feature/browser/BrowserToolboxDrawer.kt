@@ -13,8 +13,15 @@ import com.kiyori.feature.browser.chrome.KiyoriToolboxDrawer
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 
 @Composable
-internal fun BrowserToolboxDrawer(onDismiss: () -> Unit, onOpenAiDialogue: () -> Unit, pageTools: BrowserPageTools,
-    onImageMode: () -> Unit, onToggleTheme: () -> Unit, dark: Boolean,
+internal fun BrowserToolboxDrawer(
+    onDismiss: () -> Unit,
+    onOpenAiDialogue: () -> Unit,
+    pageTools: BrowserPageTools,
+    onImageMode: () -> Unit,
+    onToggleTheme: () -> Unit,
+    dark: Boolean,
+    onSharePage: (() -> Unit)? = null,
+    onCopyUrl: (() -> Unit)? = null,
 ) {
     val openFiles = LocalKiyoriOpenFileManager.current
     val openPasswords = LocalKiyoriOpenBrowserPasswords.current
@@ -32,5 +39,7 @@ internal fun BrowserToolboxDrawer(onDismiss: () -> Unit, onOpenAiDialogue: () ->
         KiyoriToolboxAction("保存网页", Icons.Outlined.SaveAlt, KiyoriIconRole.DOWNLOAD, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SAVE_ARCHIVE) }),
         KiyoriToolboxAction("保存PDF", Icons.Outlined.PictureAsPdf, KiyoriIconRole.DANGER, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.PDF) }),
         KiyoriToolboxAction("添加桌面", Icons.AutoMirrored.Outlined.AddToHomeScreen, KiyoriIconRole.ACCOUNT, pageTools.hasPage, onClick = { pageTools.open(BrowserPageTool.SHORTCUT) }),
+        KiyoriToolboxAction("分享网页", Icons.Outlined.Share, KiyoriIconRole.LINK, pageTools.hasPage && onSharePage != null, onClick = { onSharePage?.invoke() }),
+        KiyoriToolboxAction("复制链接", Icons.Outlined.ContentCopy, KiyoriIconRole.LINK, pageTools.hasPage && onCopyUrl != null, onClick = { onCopyUrl?.invoke() }),
     ))
 }

@@ -27,11 +27,22 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fullscreen
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.Public
+import androidx.compose.material.icons.outlined.Share
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.ui.layout.Layout
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
+import java.net.URI
+import java.util.Locale
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +99,12 @@ internal fun WebSessionBrowserMenuDrawer(
     onExitBrowser: () -> Unit,
     onCollapse: () -> Unit,
     modifier: Modifier = Modifier,
+    pageTitle: String = "",
+    pageUrl: String = "",
+    mediaCandidateCount: Int = 0,
+    activeDownloadCount: Int = 0,
+    onCopyCurrentUrl: (() -> Unit)? = null,
+    onShareCurrentPage: (() -> Unit)? = null,
 ) {
     val menuTitle = stringResource(R.string.web_session_browser_menu_title)
 
@@ -140,6 +157,19 @@ internal fun WebSessionBrowserMenuDrawer(
                             ),
                     verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP.dp),
                 ) {
+                    val showQuickPageBar =
+                        hasPage &&
+                            pageUrl.isNotBlank() &&
+                            !pageUrl.equals("about:blank", ignoreCase = true)
+                    if (showQuickPageBar) {
+                        BrowserMenuPageContextStrip(
+                            pageTitle = pageTitle,
+                            pageUrl = pageUrl,
+                            isIncognito = isIncognito,
+                            onCopyUrl = onCopyCurrentUrl,
+                            onSharePage = onShareCurrentPage,
+                        )
+                    }
                     MenuRow(
                         MenuAction(
                             title =
@@ -158,12 +188,24 @@ internal fun WebSessionBrowserMenuDrawer(
                         ),
                         MenuAction(stringResource(R.string.web_session_bookmarks), KiyoriActionIcons.bookmarks, onOpenBookmarks, tone = WebSessionBrowserMenuTone.BOOKMARKS),
                         MenuAction(stringResource(R.string.web_session_history), KiyoriActionIcons.history, onOpenHistory, tone = WebSessionBrowserMenuTone.HISTORY),
-                        MenuAction(stringResource(R.string.web_session_downloads), KiyoriActionIcons.download, onOpenDownloads, tone = WebSessionBrowserMenuTone.DOWNLOADS),
+                        MenuAction(
+                            title = stringResource(R.string.web_session_downloads),
+                            icon = KiyoriActionIcons.download,
+                            onClick = onOpenDownloads,
+                            tone = WebSessionBrowserMenuTone.DOWNLOADS,
+                            badgeCount = activeDownloadCount,
+                        ),
                         MenuAction(stringResource(R.string.web_session_plugins), KiyoriActionIcons.extensions, onOpenPlugins, tone = WebSessionBrowserMenuTone.PLUGINS),
                     )
                     MenuRow(
                         MenuAction(stringResource(R.string.web_session_user_agent), KiyoriActionIcons.userAgent, onOpenUserAgent, tone = WebSessionBrowserMenuTone.USER_AGENT),
-                        MenuAction(stringResource(R.string.web_session_floating_sniffer), KiyoriActionIcons.mediaDiscovery, onOpenFloatingSniffer, tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER),
+                        MenuAction(
+                            title = stringResource(R.string.web_session_floating_sniffer),
+                            icon = KiyoriActionIcons.mediaDiscovery,
+                            onClick = onOpenFloatingSniffer,
+                            tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
+                            badgeCount = mediaCandidateCount,
+                        ),
                         MenuAction(stringResource(R.string.web_session_network_log), KiyoriActionIcons.networkLog, onOpenNetworkLog, tone = WebSessionBrowserMenuTone.NETWORK_LOG),
                         MenuAction(stringResource(R.string.web_session_diagnostics), KiyoriActionIcons.diagnostics, onOpenDiagnosticLog, tone = WebSessionBrowserMenuTone.DIAGNOSTICS),
                         MenuAction(stringResource(R.string.web_session_browser_toolbox), KiyoriActionIcons.toolbox, onOpenToolbox, tone = WebSessionBrowserMenuTone.TOOLBOX),
@@ -223,7 +265,90 @@ private data class MenuAction(
     val tone: WebSessionBrowserMenuTone,
     val selected: Boolean? = null,
     val stateLabel: String? = null,
+    val badgeCount: Int = 0,
 )
+
+@Composable
+private fun BrowserMenuPageContextStrip(
+    pageTitle: String,
+    pageUrl: String,
+    isIncognito: Boolean,
+    onCopyUrl: (() -> Unit)?,
+    onSharePage: (() -> Unit)?,
+) {
+    val hostText =
+        runCatching { URI(pageUrl.trim()).host?.lowercase(Locale.ROOT) }
+            .getOrNull()
+            ?.takeIf(String::isNotBlank)
+            ?: pageUrl
+    val isHttps = pageUrl.startsWith("https://", ignoreCase = true)
+    val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val purpleColors = KiyoriSemanticTone.PURPLE.resolveColors()
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        tonalElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = when {
+                    isIncognito -> KiyoriActionIcons.incognito
+                    isHttps -> Icons.Outlined.Lock
+                    else -> Icons.Outlined.Public
+                },
+                contentDescription = null,
+                tint = when {
+                    isIncognito -> purpleColors.icon
+                    isHttps -> greenColors.icon
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                modifier = Modifier.size(16.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = pageTitle.ifBlank { hostText },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = hostText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            onCopyUrl?.let { copy ->
+                IconButton(onClick = copy, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.ContentCopy,
+                        contentDescription = "复制当前链接",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+            onSharePage?.let { share ->
+                IconButton(onClick = share, modifier = Modifier.size(36.dp)) {
+                    Icon(
+                        imageVector = Icons.Outlined.Share,
+                        contentDescription = "分享当前网页",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(17.dp),
+                    )
+                }
+            }
+        }
+    }
+}
 
 @Composable
 private fun MenuRow(vararg actions: MenuAction) {
@@ -257,16 +382,38 @@ private fun RowScope.MenuCell(action: MenuAction) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp),
     ) {
-        WebSessionBrowserMenuIconBadge(
-            imageVector = action.icon,
-            tone = action.tone,
-            contentDescription = null,
-            containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp,
-            iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp,
-            shape = KiyoriUiShapes.control,
-            enabled = action.enabled,
-            selected = action.selected == true,
-        )
+        Box(contentAlignment = Alignment.Center) {
+            WebSessionBrowserMenuIconBadge(
+                imageVector = action.icon,
+                tone = action.tone,
+                contentDescription = null,
+                containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp,
+                iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp,
+                shape = KiyoriUiShapes.control,
+                enabled = action.enabled,
+                selected = action.selected == true,
+            )
+            if (action.badgeCount > 0) {
+                val badgeColors = action.tone.resolveColors()
+                val label = if (action.badgeCount > 99) "99+" else action.badgeCount.toString()
+                Surface(
+                    shape = CircleShape,
+                    color = badgeColors.icon,
+                    modifier = Modifier.align(Alignment.TopEnd),
+                ) {
+                    Text(
+                        text = label,
+                        color = MaterialTheme.colorScheme.surface,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontSize = 9.sp,
+                        lineHeight = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                    )
+                }
+            }
+        }
         Text(
             text = action.title,
             style = MaterialTheme.typography.labelSmall,
