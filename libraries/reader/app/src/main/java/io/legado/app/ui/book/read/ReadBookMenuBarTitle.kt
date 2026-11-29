@@ -112,9 +112,12 @@ internal fun MenuTitleBar(
     val topBarTintColor = readMenuTintColor(state.menuConfig)
         .takeIf { topBarVisualState.useTint }
         ?: colors.background
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+    val effectiveShadow = if (embeddedKiyori) null else menuTextShadow
     val titleTextColor = readMenuTextColor(state.menuConfig)
-    val labelStyle = LegadoTheme.typography.labelSmallEmphasized.copy(
-        shadow = menuTextShadow
+    val subtitleTextColor = if (embeddedKiyori) LegadoTheme.colorScheme.onSurfaceVariant else titleTextColor
+    val labelStyle = LegadoTheme.typography.labelMedium.copy(
+        shadow = effectiveShadow
     )
     val useTitleCapsule = state.menuConfig.readMenuTopBarTitleCapsule
 
@@ -216,7 +219,8 @@ internal fun MenuTitleBar(
                             )
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         style = LegadoTheme.typography.titleMedium.copy(
-                            shadow = menuTextShadow
+                            fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                            shadow = effectiveShadow,
                         ),
                         color = titleTextColor,
                         maxLines = 2,
@@ -248,7 +252,8 @@ internal fun MenuTitleBar(
                     )
                     .padding(horizontal = 16.dp, vertical = 4.dp),
                 style = LegadoTheme.typography.titleMedium.copy(
-                    shadow = menuTextShadow
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                    shadow = effectiveShadow,
                 ),
                 color = titleTextColor,
                 maxLines = 2,
@@ -261,7 +266,7 @@ internal fun MenuTitleBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                    .padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AppText(
@@ -281,7 +286,7 @@ internal fun MenuTitleBar(
                             }
                         ),
                     style = labelStyle,
-                    color = titleTextColor,
+                    color = subtitleTextColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -292,10 +297,11 @@ internal fun MenuTitleBar(
                         AppText(
                             text = state.bookSource.bookSourceName,
                             modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
                                 .clickable { sourceMenuExpanded = true }
-                                .padding(start = 8.dp),
+                                .padding(horizontal = 8.dp, vertical = 2.dp),
                             style = labelStyle,
-                            color = titleTextColor,
+                            color = if (embeddedKiyori) LegadoTheme.colorScheme.primary else titleTextColor,
                             maxLines = 1,
                         )
                         ReadMenuSourceDropdown(

@@ -109,12 +109,20 @@ fun ReadBookMenuBar(
                             if (state.menuConfig.titleBarIconPosition == 0) Alignment.Start else Alignment.End,
                             onIntent, null)
                     }
+                    androidx.compose.material3.HorizontalDivider(
+                        thickness = 0.5.dp,
+                        color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                    )
                 }
             }
             ReaderMenuAnimatedBottom(visible = mainVisible || searchVisible) {
                 Surface(modifier = Modifier.testTag("reader-fixed-bottom"),
                     color = colors.background, contentColor = colors.content, tonalElevation = 0.dp) {
                     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
+                        androidx.compose.material3.HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                        )
                         if (searchVisible) {
                             SearchBottomMenuContent(chromeState, colors, onIntent, bottomPadding = 8.dp)
                         } else {

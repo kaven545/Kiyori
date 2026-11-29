@@ -189,6 +189,12 @@ fun GlassMediumFlexibleTopAppBar(
         }
 
         bottomContent?.invoke(this)
+        if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+            androidx.compose.material3.HorizontalDivider(
+                thickness = 0.5.dp,
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f),
+            )
+        }
     }
 }
 

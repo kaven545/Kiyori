@@ -513,6 +513,7 @@ fun MainActivity.mainEntryProvider(
     entry<MainRouteHome> {
         val mainViewModel = koinViewModel<MainViewModel>()
         val mainUiState by mainViewModel.uiState.collectAsStateWithLifecycle()
+        val navContext = LocalContext.current
         MainScreen(
             mainUiState = mainUiState,
             onIntent = mainViewModel::onIntent,
@@ -529,7 +530,11 @@ fun MainActivity.mainEntryProvider(
                 onNavigateToRoute(MainRouteSettings)
             },
             onNavigateToChat = {
-                onNavigateToRoute(MainRouteAiChat())
+                if (io.legado.app.embedded.ReaderDesignOwner.design != null) {
+                    navContext.startActivity(io.legado.app.embedded.ReaderHost.aiChatIntent(navContext))
+                } else {
+                    onNavigateToRoute(MainRouteAiChat())
+                }
             },
             onNavigateToSearch = { key ->
                 onNavigateToRoute(
@@ -774,32 +779,48 @@ fun MainActivity.mainEntryProvider(
     }
 
     entry<MainRouteAiChat> { route ->
-        val readingContext = remember(route) {
-            route.bookUrl?.takeIf { it.isNotBlank() }?.let { bookUrl ->
-                AiReadingContext(
-                    bookUrl = bookUrl,
-                    bookName = route.bookName.orEmpty(),
-                    bookAuthor = route.bookAuthor.orEmpty(),
-                    chapterIndex = route.chapterIndex,
-                    chapterTitle = route.chapterTitle.orEmpty()
-                )
-            }
-        }
-        AiChatRouteScreen(
-            readingContext = readingContext,
-            onBackClick = { onNavigateBack() },
-            onOpenBookInfo = { book ->
-                onNavigateToRoute(
-                    MainRouteBookInfo(
-                        name = book.name,
-                        author = book.author,
-                        bookUrl = book.bookUrl,
-                        origin = book.origin,
-                        coverPath = book.coverPath
+        if (io.legado.app.embedded.ReaderDesignOwner.design != null) {
+            val chatContext = LocalContext.current
+            LaunchedEffect(route) {
+                chatContext.startActivity(
+                    io.legado.app.embedded.ReaderHost.aiChatIntent(
+                        context = chatContext,
+                        bookName = route.bookName,
+                        bookAuthor = route.bookAuthor,
+                        chapterTitle = route.chapterTitle,
+                        chapterIndex = route.chapterIndex,
                     )
                 )
+                onNavigateBack()
             }
-        )
+        } else {
+            val readingContext = remember(route) {
+                route.bookUrl?.takeIf { it.isNotBlank() }?.let { bookUrl ->
+                    AiReadingContext(
+                        bookUrl = bookUrl,
+                        bookName = route.bookName.orEmpty(),
+                        bookAuthor = route.bookAuthor.orEmpty(),
+                        chapterIndex = route.chapterIndex,
+                        chapterTitle = route.chapterTitle.orEmpty()
+                    )
+                }
+            }
+            AiChatRouteScreen(
+                readingContext = readingContext,
+                onBackClick = { onNavigateBack() },
+                onOpenBookInfo = { book ->
+                    onNavigateToRoute(
+                        MainRouteBookInfo(
+                            name = book.name,
+                            author = book.author,
+                            bookUrl = book.bookUrl,
+                            origin = book.origin,
+                            coverPath = book.coverPath
+                        )
+                    )
+                }
+            )
+        }
     }
 
     entry<MainRouteSettingsAiModelEdit> { route ->
@@ -1007,6 +1028,7 @@ fun MainActivity.mainEntryProvider(
                 controller.onPause()
             }
 
+            val readBookContext = LocalContext.current
             ReadBookRouteScreen(
                 viewModel = readBookViewModel,
                 readerSessionViewModel = readerSessionViewModel,
@@ -1053,15 +1075,27 @@ fun MainActivity.mainEntryProvider(
                     onNavigateToRoute(MainRouteBookVoiceCasting(bookUrl))
                 },
                 onOpenAiChat = { bookUrl, bookName, bookAuthor, chapterIndex, chapterTitle ->
-                    onNavigateToRoute(
-                        MainRouteAiChat(
-                            bookUrl = bookUrl,
-                            bookName = bookName,
-                            bookAuthor = bookAuthor,
-                            chapterIndex = chapterIndex,
-                            chapterTitle = chapterTitle,
+                    if (io.legado.app.embedded.ReaderDesignOwner.design != null) {
+                        readBookContext.startActivity(
+                            io.legado.app.embedded.ReaderHost.aiChatIntent(
+                                context = readBookContext,
+                                bookName = bookName,
+                                bookAuthor = bookAuthor,
+                                chapterTitle = chapterTitle,
+                                chapterIndex = chapterIndex,
+                            )
                         )
-                    )
+                    } else {
+                        onNavigateToRoute(
+                            MainRouteAiChat(
+                                bookUrl = bookUrl,
+                                bookName = bookName,
+                                bookAuthor = bookAuthor,
+                                chapterIndex = chapterIndex,
+                                chapterTitle = chapterTitle,
+                            )
+                        )
+                    }
                 },
                 onOpenReadAloudSubPage = { page ->
                     onNavigateToRoute(page.toMainRoute())

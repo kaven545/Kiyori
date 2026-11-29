@@ -50,15 +50,19 @@ fun SplicedColumnGroup(
     title: String = "",
     items: @Composable ColumnScope.() -> Unit,
 ) {
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
     val composeEngine = LegadoTheme.composeEngine
     val themeSettings = LocalAppUiConfiguration.current.theme
-    val enableItemDivider = themeSettings.enableItemDivider
+    val enableItemDivider = embeddedKiyori || themeSettings.enableItemDivider
     val cornerRadius = when {
+        embeddedKiyori -> 16.dp
         themeSettings.disableSplicedColumnGroupCornerRadius -> 0.dp
         themeSettings.overrideBaseCardCornerRadius -> themeSettings.baseCardCornerRadius.dp
         else -> 16.dp
     }
-    val border = if (themeSettings.overrideBaseCardBorder) {
+    val border = if (embeddedKiyori) {
+        BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+    } else if (themeSettings.overrideBaseCardBorder) {
         val configuredColor = if (LegadoTheme.isDark) {
             themeSettings.baseCardBorderColorNight
         } else {
@@ -128,6 +132,10 @@ fun SplicedColumnGroup(
                         .animateContentSize()
                         .clip(RoundedCornerShape(cornerRadius))
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .then(
+                            border?.let { Modifier.border(it, RoundedCornerShape(cornerRadius)) }
+                                ?: Modifier
+                        )
                 ) {
                     Spacer(
                         modifier = Modifier

@@ -5,6 +5,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.Backdrop
@@ -96,16 +97,22 @@ internal fun readMenuTintColor(menuConfig: ReadMenuConfig): Color? {
 
 @Composable
 internal fun readMenuBorderColor(menuConfig: ReadMenuConfig): Int {
+    if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+        return LegadoTheme.colorScheme.outlineVariant.toArgb()
+    }
     return (if (ReadStyleResolver.isNightTheme()) {
         menuConfig.readMenuBorderColorNight
     } else {
         menuConfig.readMenuBorderColor
     }).takeIf { it != 0 }
-        ?: LegadoTheme.colorScheme.outlineVariant.hashCode()
+        ?: LegadoTheme.colorScheme.outlineVariant.toArgb()
 }
 
 @Composable
 internal fun readMenuTextColor(menuConfig: ReadMenuConfig): Color {
+    if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+        return LegadoTheme.colorScheme.onSurface
+    }
     return Color(
         if (ReadStyleResolver.isNightTheme()) {
             menuConfig.readMenuTextColorNight

@@ -122,13 +122,17 @@ fun GlobalThemePage(
                     onIntent(ReadBookIntent.UpdateConfig(ConfigUpdate.TextSize(value.toInt())))
                 },
             )
+            val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+            val sheetCardColor = if (embeddedKiyori) LegadoTheme.colorScheme.surfaceContainer else LegadoTheme.colorScheme.surfaceContainerLow
+            val sheetCardBorder = if (embeddedKiyori) BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)) else null
             NormalCard(
                 onClick = onOpenTypographyConfig,
                 modifier = Modifier
                     .height(56.dp)
                     .aspectRatio(1f),
-                containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-                cornerRadius = 12.dp
+                containerColor = sheetCardColor,
+                border = sheetCardBorder,
+                cornerRadius = 14.dp
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
@@ -146,9 +150,11 @@ fun GlobalThemePage(
         Spacer(Modifier.height(4.dp))
 
         // Style section label + Day/Night
+        val embeddedStyleCard = io.legado.app.embedded.LocalReaderDesign.current != null
         NormalCard(
-            containerColor = LegadoTheme.colorScheme.surfaceContainerLow,
-            cornerRadius = 12.dp
+            containerColor = if (embeddedStyleCard) LegadoTheme.colorScheme.surfaceContainer else LegadoTheme.colorScheme.surfaceContainerLow,
+            border = if (embeddedStyleCard) BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)) else null,
+            cornerRadius = 14.dp
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

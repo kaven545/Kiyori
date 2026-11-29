@@ -81,13 +81,28 @@ fun AppModalBottomSheet(
             // 宿主已提供拉柄、可见视口及导航/IME inset；正文只负责自身布局与滚动。
             ProvideAppDensity {
                 Column(Modifier.fillMaxWidth().weight(1f).then(modifier)) {
-                    if (showHeader) Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 16.dp, end = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        startAction?.invoke()
-                        Text(title.orEmpty(), Modifier.weight(1f), style = androidx.compose.material3.MaterialTheme.typography.titleLarge,
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        if (endAction != null) endAction()
-                        else IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭") }
+                    if (showHeader) {
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 50.dp).padding(start = 20.dp, end = 8.dp, bottom = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            startAction?.invoke()
+                            Text(
+                                title.orEmpty(),
+                                Modifier.weight(1f),
+                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            if (endAction != null) endAction()
+                            else IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭") }
+                        }
+                        androidx.compose.material3.HorizontalDivider(
+                            thickness = 0.5.dp,
+                            color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                        )
                     }
                     Column(Modifier.fillMaxWidth().weight(1f, fill = false).let {
                         if (contentPaddingEnabled) it.padding(horizontal = 16.dp, vertical = 8.dp) else it

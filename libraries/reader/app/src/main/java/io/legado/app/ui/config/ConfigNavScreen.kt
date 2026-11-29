@@ -55,7 +55,7 @@ fun ConfigNavScreen(
                 )
                 ClickableSettingItem(
                     title = "朗读与听书",
-                    description = "语音引擎、多角色配音、变声与背景音乐",
+                    description = "Kiyori 统一语音、多角色配音、变声与背景音乐",
                     imageVector = Icons.Outlined.RecordVoiceOver,
                     onClick = onNavigateToReadAloud,
                 )
@@ -95,7 +95,7 @@ fun ConfigNavScreen(
             SplicedColumnGroup(title = "助手与翻译") {
                 ClickableSettingItem(
                     title = "AI 助手",
-                    description = "服务商配置、默认模型、章节摘要与提示词",
+                    description = "Kiyori 原生 AI 对话、章节摘要与阅读内联提示词",
                     imageVector = Icons.Outlined.AutoAwesome,
                     onClick = onNavigateToAi,
                 )

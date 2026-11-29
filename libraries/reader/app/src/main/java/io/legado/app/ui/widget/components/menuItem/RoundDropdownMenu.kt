@@ -82,15 +82,25 @@ fun RoundDropdownMenu(
         }
     } else {
         val colorScheme = rememberOpaqueColorScheme()
+        val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
         val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh
+        val menuBorder = if (embeddedKiyori) {
+            androidx.compose.foundation.BorderStroke(
+                0.5.dp,
+                LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+            )
+        } else {
+            null
+        }
 
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
-            shape = shape,
+            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else shape,
             shadowElevation = shadowElevation,
-            containerColor = popupContainerColor
+            containerColor = popupContainerColor,
+            border = menuBorder,
         ) {
             ProvideAppDensity {
                 MaterialExpressiveTheme(
@@ -161,15 +171,25 @@ fun RoundDropdownMenuLazy(
         }
     } else {
         val colorScheme = rememberOpaqueColorScheme()
+        val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
         val popupContainerColor = LegadoTheme.colorScheme.surfaceContainerHigh
+        val menuBorder = if (embeddedKiyori) {
+            androidx.compose.foundation.BorderStroke(
+                0.5.dp,
+                LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+            )
+        } else {
+            null
+        }
 
         DropdownMenu(
             expanded = expanded,
             onDismissRequest = onDismissRequest,
             modifier = modifier,
-            shape = shape,
+            shape = if (embeddedKiyori) androidx.compose.foundation.shape.RoundedCornerShape(14.dp) else shape,
             shadowElevation = shadowElevation,
-            containerColor = popupContainerColor
+            containerColor = popupContainerColor,
+            border = menuBorder,
         ) {
             ProvideAppDensity {
                 MaterialExpressiveTheme(

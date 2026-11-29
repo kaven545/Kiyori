@@ -31,6 +31,14 @@ object VoiceAudition {
         val voice = koin.get<ReadAloudVoiceGateway>().getVoice(voiceId) ?: return null
         val output = File(File(context.cacheDir, "voice_audition"), "${voice.id.hashCode()}.audio")
         val success = when (voice.engineType) {
+            ReadAloudVoice.ENGINE_KIYORI ->
+                io.legado.app.embedded.ReaderTtsBridge.synthesizeToFile(
+                    context = context,
+                    text = text,
+                    outputFile = output,
+                    profileId = voice.engineId.takeIf { it.isNotBlank() },
+                ).getOrDefault(false)
+
             ReadAloudVoice.ENGINE_CLOUD ->
                 CloudTtsAudioSynthesizer(koin.get<CloudTtsEngineGateway>())
                     .synthesize(voice, text, output)

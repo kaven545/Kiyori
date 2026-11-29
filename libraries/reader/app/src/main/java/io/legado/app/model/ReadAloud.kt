@@ -66,17 +66,40 @@ object ReadAloud {
 
     private fun getReadAloudClass(): Class<*> {        val ttsEngine = ttsEngine
         GSON.fromJsonObject<ReadAloudEngineSelection>(ttsEngine).getOrNull()
-            ?.takeIf { it.engineType == ReadAloudVoice.ENGINE_CLOUD }
+            ?.takeIf {
+                it.engineType == ReadAloudVoice.ENGINE_CLOUD ||
+                    it.engineType == ReadAloudVoice.ENGINE_KIYORI
+            }
             ?.let { selection ->
                 coordinatorDefaultEngineType = selection.engineType
                 coordinatorDefaultEngineId = selection.engineId
                 coordinatorDefaultSpeakerId = selection.speakerId
                 httpTTS = HttpTTS(
                     id = Long.MIN_VALUE,
-                    name = selection.displayName.ifBlank { "Cloud TTS" })
+                    name = selection.displayName.ifBlank {
+                        if (selection.engineType == ReadAloudVoice.ENGINE_KIYORI) {
+                            "Kiyori 统一语音"
+                        } else {
+                            "Cloud TTS"
+                        }
+                    },
+                )
                 return HttpReadAloudService::class.java
             }
         if (ttsEngine.isNullOrBlank()) {
+            if (io.legado.app.embedded.ReaderDesignOwner.design != null) {
+                val catalog = io.legado.app.embedded.ReaderTtsBridge.listProfiles(appCtx)
+                if (catalog != null && catalog.profiles.isNotEmpty()) {
+                    coordinatorDefaultEngineType = ReadAloudVoice.ENGINE_KIYORI
+                    coordinatorDefaultEngineId = catalog.currentProfileId
+                    coordinatorDefaultSpeakerId = ""
+                    httpTTS = HttpTTS(
+                        id = Long.MIN_VALUE,
+                        name = "Kiyori · ${catalog.currentProfileName.ifBlank { "统一语音" }}",
+                    )
+                    return HttpReadAloudService::class.java
+                }
+            }
             setSystemCoordinatorDefault(ttsEngine)
             findCoordinatorHttpSeed()?.let {
                 httpTTS = it
@@ -130,7 +153,8 @@ object ReadAloud {
                 }
                 voices.filter {
                     it.engineType == ReadAloudVoice.ENGINE_HTTP ||
-                        it.engineType == ReadAloudVoice.ENGINE_CLOUD
+                        it.engineType == ReadAloudVoice.ENGINE_CLOUD ||
+                        it.engineType == ReadAloudVoice.ENGINE_KIYORI
                 } to voices.filter { it.engineType == ReadAloudVoice.ENGINE_SYSTEM }
                     .mapTo(hashSetOf()) { it.engineId to it.speakerId }
             }

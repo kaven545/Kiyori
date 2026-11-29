@@ -941,6 +941,26 @@ class HttpReadAloudService : BaseReadAloudService(),
                                     }
                                 }
 
+                                ReadAloudVoice.ENGINE_KIYORI -> {
+                                    val synthesized = synthesizeSpeakFile(fileName) { output ->
+                                        val res = io.legado.app.embedded.ReaderTtsBridge.synthesizeToFile(
+                                            context = this@HttpReadAloudService,
+                                            text = speakText,
+                                            outputFile = output,
+                                            profileId = routedVoice.engineId.takeIf { it.isNotBlank() },
+                                        )
+                                        res.onFailure { err ->
+                                            AppLog.put(
+                                                "朗读：Kiyori 统一语音合成失败（${err.localizedMessage.orEmpty()}）",
+                                            )
+                                        }
+                                        res.getOrDefault(false)
+                                    }
+                                    if (!synthesized) {
+                                        createSilentSound(fileName)
+                                    }
+                                }
+
                                 ReadAloudVoice.ENGINE_CLOUD -> {
                                     val synthesized = synthesizeSpeakFile(fileName) { output ->
                                         cloudTtsAudioSynthesizer.synthesize(
@@ -1209,6 +1229,17 @@ class HttpReadAloudService : BaseReadAloudService(),
                 true
             } else runCatching {
             when (routedVoice.engineType) {
+                ReadAloudVoice.ENGINE_KIYORI -> {
+                    synthesizeSpeakFile(fileName) { output ->
+                        io.legado.app.embedded.ReaderTtsBridge.synthesizeToFile(
+                            context = this@HttpReadAloudService,
+                            text = speakText,
+                            outputFile = output,
+                            profileId = routedVoice.engineId.takeIf { it.isNotBlank() },
+                        ).getOrDefault(false)
+                    }
+                }
+
                 ReadAloudVoice.ENGINE_CLOUD -> {
                     synthesizeSpeakFile(fileName) { output ->
                         cloudTtsAudioSynthesizer.synthesize(
@@ -1420,7 +1451,9 @@ class HttpReadAloudService : BaseReadAloudService(),
                         return@async
                     }
                     val cue = prepared.queue.cues.getOrNull(index)
-                    if (routedVoice.engineType == ReadAloudVoice.ENGINE_CLOUD) {
+                    if (routedVoice.engineType == ReadAloudVoice.ENGINE_CLOUD ||
+                        routedVoice.engineType == ReadAloudVoice.ENGINE_KIYORI
+                    ) {
                         val sourceKey = sourceKeyForCue(routedVoice, cue, httpTts)
                         val fileName = md5SpeakFileName(
                             content, prepared.chapterTitle, sourceKey = sourceKey,
@@ -1581,6 +1614,7 @@ class HttpReadAloudService : BaseReadAloudService(),
             voiceForCue(playbackQueue, index, default, engineIds).engineType in setOf(
                 ReadAloudVoice.ENGINE_SYSTEM,
                 ReadAloudVoice.ENGINE_CLOUD,
+                ReadAloudVoice.ENGINE_KIYORI,
             )
         }
     }
@@ -1643,6 +1677,9 @@ class HttpReadAloudService : BaseReadAloudService(),
             ReadAloudVoice.ENGINE_SYSTEM ->
                 "system:${routedVoice.id}:${routedVoice.revision}:${routedVoice.engineId}:${routedVoice.speakerId}"
 
+            ReadAloudVoice.ENGINE_KIYORI ->
+                "kiyori:${routedVoice.engineId}:${routedVoice.displayName}"
+
             ReadAloudVoice.ENGINE_CLOUD ->
                 "cloud:${routedVoice.id}:${routedVoice.revision}:" +
                         "${CloudTtsEmotionMapper.VERSION}:$cueEmotion:" +
@@ -1704,13 +1741,23 @@ class HttpReadAloudService : BaseReadAloudService(),
         engineIds: Set<String>? = null,
     ): ReadAloudVoice {
         val cue = queue.cues.getOrNull(index)
-            ?: return ReadAloudVoice(
-                id = "runtime-http:${default.id}",
-                engineType = ReadAloudVoice.ENGINE_HTTP,
-                engineId = default.id.toString(),
-                speakerId = "",
-                displayName = default.name,
-            )
+            ?: return if (ReadAloud.coordinatorDefaultEngineType == ReadAloudVoice.ENGINE_KIYORI) {
+                ReadAloudVoice(
+                    id = "runtime-kiyori:${ReadAloud.coordinatorDefaultEngineId}",
+                    engineType = ReadAloudVoice.ENGINE_KIYORI,
+                    engineId = ReadAloud.coordinatorDefaultEngineId,
+                    speakerId = "",
+                    displayName = default.name,
+                )
+            } else {
+                ReadAloudVoice(
+                    id = "runtime-http:${default.id}",
+                    engineType = ReadAloudVoice.ENGINE_HTTP,
+                    engineId = default.id.toString(),
+                    speakerId = "",
+                    displayName = default.name,
+                )
+            }
         return SpeechVoiceRouter.route(
             cue = cue,
             isExecutable = { voice ->
@@ -1721,6 +1768,7 @@ class HttpReadAloudService : BaseReadAloudService(),
                 ReadAloudVoice.ENGINE_HTTP,
                 ReadAloudVoice.ENGINE_SYSTEM,
                 ReadAloudVoice.ENGINE_CLOUD,
+                ReadAloudVoice.ENGINE_KIYORI,
             ),
             defaultRoute = coordinatorDefaultRoute(default, engineIds),
         ).voice!!

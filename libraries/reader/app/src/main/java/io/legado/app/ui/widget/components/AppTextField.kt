@@ -87,6 +87,55 @@ fun AppTextField(
             scrollState = scrollState,
             interactionSource = interactionSource
         )
+    } else if (io.legado.app.embedded.LocalReaderDesign.current != null && backgroundColor != Color.Transparent) {
+        val resolvedShape = if (shape == TextFieldDefaults.shape) {
+            androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+        } else {
+            shape
+        }
+        val fieldContainer = if (backgroundColor != Color.Unspecified) {
+            backgroundColor
+        } else {
+            androidx.compose.material3.MaterialTheme.colorScheme.surface
+        }
+        val outlinedColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = fieldContainer,
+            unfocusedContainerColor = fieldContainer,
+            disabledContainerColor = fieldContainer,
+            errorContainerColor = fieldContainer,
+            focusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+            disabledBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant,
+            errorBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.error,
+        )
+        val resolvedContentPadding =
+            contentPadding ?: androidx.compose.material3.OutlinedTextFieldDefaults.contentPadding()
+        androidx.compose.material3.OutlinedTextField(
+            state = state,
+            modifier = modifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            labelPosition = labelPosition,
+            label = label?.let { { AppText(it) } },
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            prefix = prefix,
+            suffix = suffix,
+            supportingText = supportingText,
+            isError = isError,
+            inputTransformation = inputTransformation,
+            outputTransformation = outputTransformation,
+            keyboardOptions = keyboardOptions,
+            onKeyboardAction = onKeyboardAction,
+            lineLimits = lineLimits,
+            onTextLayout = onTextLayout,
+            scrollState = scrollState,
+            shape = resolvedShape,
+            colors = outlinedColors,
+            contentPadding = resolvedContentPadding,
+            interactionSource = interactionSource,
+        )
     } else {
         val resolvedContentPadding =
             contentPadding ?: if (label == null || labelPosition is TextFieldLabelPosition.Above) {
@@ -190,6 +239,51 @@ fun AppTextField(
             maxLines = maxLines,
             minLines = minLines,
             interactionSource = interactionSource
+        )
+    } else if (io.legado.app.embedded.LocalReaderDesign.current != null && backgroundColor != Color.Transparent) {
+        val resolvedShape = if (shape == TextFieldDefaults.shape) {
+            androidx.compose.foundation.shape.RoundedCornerShape(12.dp)
+        } else {
+            shape
+        }
+        val fieldContainer = if (backgroundColor != Color.Unspecified) {
+            backgroundColor
+        } else {
+            androidx.compose.material3.MaterialTheme.colorScheme.surface
+        }
+        val outlinedColors = androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+            focusedContainerColor = fieldContainer,
+            unfocusedContainerColor = fieldContainer,
+            disabledContainerColor = fieldContainer,
+            errorContainerColor = fieldContainer,
+            focusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+            unfocusedBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outline.copy(alpha = 0.7f),
+            disabledBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant,
+            errorBorderColor = androidx.compose.material3.MaterialTheme.colorScheme.error,
+        )
+        androidx.compose.material3.OutlinedTextField(
+            value = value,
+            onValueChange = onValueChange,
+            modifier = modifier,
+            enabled = enabled,
+            readOnly = readOnly,
+            label = label?.let { { AppText(it) } },
+            placeholder = placeholder,
+            leadingIcon = leadingIcon,
+            trailingIcon = trailingIcon,
+            prefix = prefix,
+            suffix = suffix,
+            supportingText = supportingText,
+            isError = isError,
+            visualTransformation = visualTransformation,
+            keyboardOptions = keyboardOptions,
+            keyboardActions = keyboardActions,
+            singleLine = singleLine,
+            maxLines = maxLines,
+            minLines = minLines,
+            shape = resolvedShape,
+            colors = outlinedColors,
+            interactionSource = interactionSource,
         )
     } else {
         val resolvedColors = if (backgroundColor != Color.Unspecified) {

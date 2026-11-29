@@ -1,12 +1,18 @@
 package io.legado.app.ui.book.read.sheet
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Headphones
@@ -18,19 +24,41 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.outlined.GraphicEq
+import androidx.compose.material.icons.outlined.Hub
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import io.legado.app.R
+import io.legado.app.domain.gateway.ReadAloudSettingsGateway
 import io.legado.app.domain.model.settings.ReadAloudTimerMode
+import io.legado.app.embedded.KiyoriTtsCatalog
+import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.ReaderHost
+import io.legado.app.embedded.ReaderTtsBridge
+import io.legado.app.model.ReadAloud
 import io.legado.app.ui.book.read.ReadBookIntent
 import io.legado.app.ui.book.read.ReadBookUiState
 import io.legado.app.ui.theme.LegadoTheme
@@ -39,12 +67,16 @@ import io.legado.app.ui.widget.components.settingItem.TinyClickableSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.TinySwitchSettingItem
 import io.legado.app.ui.widget.components.text.AppText
+import io.legado.app.utils.toastOnUi
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.koin.core.context.GlobalContext
 
 /**
  * 经典朗读控制面板的内容。
  *
- * 它自身不是弹层：宿主提供层级与动画。阅读界面用 `AppModalBottomSheet` 承载
- * （保留自下而上的进出动画与下拉关闭手势），因此不会再被塞进阅读菜单的一页里。
+ * 采用 Material 3 分组卡片与对称媒体控制栏；在 Kiyori 嵌入模式下提供统一语音配置快速切换与中转入口。
  */
 @Composable
 fun ReadAloudContent(
@@ -58,53 +90,207 @@ fun ReadAloudContent(
     onShowTimerSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val embeddedKiyori = LocalReaderDesign.current != null
     val ttsSpeechRate = state.readAloudTtsSpeechRate
     var speechRatePreview by remember(ttsSpeechRate) { mutableFloatStateOf(ttsSpeechRate.toFloat()) }
-    // 总音量同样只在松手时提交：拖动中每像素写 prefs 并回灌会让滑块来回跳
     var bgmVolumePreview by remember(state.bgmVolume) {
         mutableFloatStateOf(state.bgmVolume * 100f)
     }
 
+    var kiyoriCatalog by remember { mutableStateOf<KiyoriTtsCatalog?>(null) }
+    var activeKiyoriProfileId by remember { mutableStateOf("") }
+    LaunchedEffect(embeddedKiyori) {
+        if (embeddedKiyori) {
+            val catalog = withContext(Dispatchers.IO) { ReaderTtsBridge.listProfiles(context) }
+            kiyoriCatalog = catalog
+            if (catalog != null) {
+                activeKiyoriProfileId = catalog.currentProfileId
+            }
+        }
+    }
+
     Column(
         modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        // Media controls
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.Center,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            MediumTonalButton(
-                onClick = { onIntent(ReadBookIntent.ReadAloudPrevParagraph) },
-                icon = Icons.Default.SkipPrevious,
-                contentDescription = stringResource(R.string.prev_sentence),
-            )
-            Spacer(Modifier.width(6.dp))
-            MediumTonalButton(
-                onClick = { onIntent(ReadBookIntent.ReadAloudTogglePause) },
-                icon = if (state.isReadAloudPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
-                contentDescription = stringResource(
-                    if (state.isReadAloudPaused) R.string.audio_play else R.string.legado_md3_pause
-                ),
-            )
-            Spacer(Modifier.width(6.dp))
-            MediumTonalButton(
-                onClick = {
-                    onIntent(ReadBookIntent.ReadAloudStop)
-                    onDismissRequest()
-                },
-                icon = Icons.Default.Stop,
-                contentDescription = stringResource(R.string.stop),
-            )
-            Spacer(Modifier.width(6.dp))
-            MediumTonalButton(
-                onClick = { onIntent(ReadBookIntent.ReadAloudNextParagraph) },
-                icon = Icons.Default.SkipNext,
-                text = stringResource(R.string.next_sentence),
-            )
+        // Kiyori 统一语音快捷卡片
+        if (embeddedKiyori) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+                border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.GraphicEq,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                text = "Kiyori 统一语音",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            val activeItem = kiyoriCatalog?.profiles?.firstOrNull { it.id == activeKiyoriProfileId }
+                            Text(
+                                text = activeItem?.let { "${it.name} · ${it.engineTitle}" }
+                                    ?: "与软件语音引擎保持同步",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        TextButton(
+                            onClick = { context.startActivity(ReaderHost.ttsSettingsIntent(context, openRelayWorkbench = false)) },
+                        ) {
+                            Icon(Icons.Outlined.Tune, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("设置")
+                        }
+                        TextButton(
+                            onClick = { context.startActivity(ReaderHost.ttsSettingsIntent(context, openRelayWorkbench = true)) },
+                        ) {
+                            Icon(Icons.Outlined.Hub, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("中转")
+                        }
+                    }
+
+                    val profiles = kiyoriCatalog?.profiles.orEmpty()
+                    if (profiles.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            profiles.forEach { profile ->
+                                val selected = profile.id == activeKiyoriProfileId
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = {
+                                        scope.launch {
+                                            val ok = withContext(Dispatchers.IO) {
+                                                ReaderTtsBridge.selectProfile(context, profile.id)
+                                            }
+                                            if (ok) {
+                                                activeKiyoriProfileId = profile.id
+                                                runCatching {
+                                                    val gateway = GlobalContext.get().get<ReadAloudSettingsGateway>()
+                                                    gateway.update { settings ->
+                                                        settings.copy(
+                                                            ttsEngine = ReaderTtsBridge.engineSelectionJson(
+                                                                profileId = profile.id,
+                                                                displayName = "Kiyori · ${profile.name}",
+                                                            ),
+                                                        )
+                                                    }
+                                                    ReadAloud.upReadAloudClass()
+                                                }
+                                                context.toastOnUi("已切换语音：${profile.name}")
+                                            }
+                                        }
+                                    },
+                                    label = {
+                                        Text(
+                                            text = profile.name,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
 
-        Spacer(Modifier.height(12.dp))
+        // 对称 Material 3 媒体传输控制栏
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer,
+            border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        ) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    MediumTonalButton(
+                        onClick = { onIntent(ReadBookIntent.ReadAloudPrevParagraph) },
+                        icon = Icons.Default.SkipPrevious,
+                        contentDescription = stringResource(R.string.prev_sentence),
+                    )
+                    FilledIconButton(
+                        onClick = { onIntent(ReadBookIntent.ReadAloudTogglePause) },
+                        modifier = Modifier.size(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = IconButtonDefaults.filledIconButtonColors(
+                            containerColor = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                        ),
+                    ) {
+                        Icon(
+                            imageVector = if (state.isReadAloudPaused) Icons.Default.PlayArrow else Icons.Default.Pause,
+                            contentDescription = stringResource(
+                                if (state.isReadAloudPaused) R.string.audio_play else R.string.legado_md3_pause,
+                            ),
+                            modifier = Modifier.size(26.dp),
+                        )
+                    }
+                    MediumTonalButton(
+                        onClick = {
+                            onIntent(ReadBookIntent.ReadAloudStop)
+                            onDismissRequest()
+                        },
+                        icon = Icons.Default.Stop,
+                        contentDescription = stringResource(R.string.stop),
+                    )
+                    MediumTonalButton(
+                        onClick = { onIntent(ReadBookIntent.ReadAloudNextParagraph) },
+                        icon = Icons.Default.SkipNext,
+                        contentDescription = stringResource(R.string.next_sentence),
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    MediumTonalButton(
+                        onClick = { onIntent(ReadBookIntent.ReadAloudPrevChapter) },
+                        text = stringResource(R.string.previous_chapter),
+                        modifier = Modifier.weight(1f),
+                    )
+                    MediumTonalButton(
+                        onClick = { onIntent(ReadBookIntent.ReadAloudNextChapter) },
+                        text = stringResource(R.string.next_chapter),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        }
 
         TinyClickableSettingItem(
             title = stringResource(R.string.set_timer),
@@ -112,32 +298,6 @@ fun ReadAloudContent(
             onClick = onShowTimerSettings,
         )
 
-        Spacer(Modifier.height(8.dp))
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            MediumTonalButton(
-                onClick = { onIntent(ReadBookIntent.ReadAloudPrevChapter) },
-                text = stringResource(R.string.previous_chapter),
-                modifier = Modifier.weight(1f),
-            )
-            MediumTonalButton(
-                onClick = { onIntent(ReadBookIntent.ReadAloudNextChapter) },
-                text = stringResource(R.string.next_chapter),
-                modifier = Modifier.weight(1f),
-            )
-        }
-
-        Spacer(Modifier.height(12.dp))
-
-        // 多角色朗读 / 多角色分配 / 背景音乐分配 / 人物配音 / 本章背景音乐 / AI 场景分配
-        // 都是「一次性设定」的入口，统一收进朗读设置卡片「引擎与音色」，控制面板只留
-        // 播放中随时要拧的总音量，避免这里堆一排半用不上的开关。
-        //
-        // 总音量：朗读设置里的这一根是「背景音乐相对人声整体多响」，
-        // 与配乐库每条曲子的音量、段内音量相乘
         TinySliderSettingItem(
             title = stringResource(R.string.cast_bgm_master_volume),
             value = state.bgmVolume * 100f,
@@ -149,7 +309,7 @@ fun ReadAloudContent(
                 onIntent(ReadBookIntent.SetBgmVolume(bgmVolumePreview / 100f))
             },
         )
-        Spacer(Modifier.height(12.dp))
+
         TinySwitchSettingItem(
             title = stringResource(R.string.flow_sys),
             checked = state.readAloudTtsFollowSys,
@@ -165,14 +325,13 @@ fun ReadAloudContent(
             valueRange = 0f..80f,
             steps = 79,
             enabled = !state.readAloudTtsFollowSys,
-            // 拖动中写设置会与外部 value 回流打架（滑块来回跳），松手才提交
             onValueChange = { speechRatePreview = it },
             onValueChangeFinished = {
                 onIntent(ReadBookIntent.SetReadAloudTtsSpeechRate(speechRatePreview.toInt()))
             },
         )
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(4.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -241,7 +400,6 @@ private fun ActionButton(
         AppText(
             text = label,
             style = LegadoTheme.typography.labelSmall,
-            // 底栏有五个入口，标签在窄屏上会换行；单行 + 省略号保证按钮行高一致
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center,

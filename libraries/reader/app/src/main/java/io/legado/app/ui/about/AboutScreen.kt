@@ -37,7 +37,7 @@ fun AboutScreen(
     val licenseTitle = stringResource(R.string.about_license_title)
     ReaderSettingsPage(title = "关于阅读", onBack = onBack) {
         SplicedColumnGroup(title = "内置阅读") {
-            SettingItem(title = "Kiyori 阅读", description = "书架、书源与阅读工作台",
+            SettingItem(title = "Kiyori 阅读", description = "书架、书源、统一语音朗读与 Kiyori AI 伴读工作台",
                 option = "上游版本 $versionName")
             ClickableSettingItem(title = "开源来源", description = "Legado / Legado with MD3",
                 onClick = { onIntent(AboutIntent.OpenUrl("https://github.com/HapeLee/legado-with-MD3")) })

@@ -248,6 +248,35 @@ fun ReadAloudConfigContent(
                     // 引擎与音色：语音从哪来、正文怎么切分。控制面板里原有的多角色、人物配音、
                     // 配乐入口都已收进朗读设置，这里留在「引擎与音色」「角色与配乐」两个 tab，
                     // 用户不必在正文和朗读设置之间来回找同一个开关。
+                    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+                    val hostContext = androidx.compose.ui.platform.LocalContext.current
+                    if (embeddedKiyori) {
+                        SectionTitle("Kiyori 统一语音")
+                        TinyClickableSettingItem(
+                            title = "Kiyori 语音引擎与音色设置",
+                            description = "与软件 AI 语音、文本转语音共用同一套引擎与音色配置",
+                            onClick = {
+                                hostContext.startActivity(
+                                    io.legado.app.embedded.ReaderHost.ttsSettingsIntent(
+                                        hostContext,
+                                        openRelayWorkbench = false,
+                                    )
+                                )
+                            },
+                        )
+                        TinyClickableSettingItem(
+                            title = "TTS 中转器（提供给其他软件）",
+                            description = "管理 Android 系统 TTS 引擎、本地 HTTP 中转服务与接口导出",
+                            onClick = {
+                                hostContext.startActivity(
+                                    io.legado.app.embedded.ReaderHost.ttsSettingsIntent(
+                                        hostContext,
+                                        openRelayWorkbench = true,
+                                    )
+                                )
+                            },
+                        )
+                    }
                     SectionTitle(stringResource(R.string.read_aloud_section_engine))
                     TinyClickableSettingItem(
                         title = stringResource(R.string.read_aloud_engines_and_voices),

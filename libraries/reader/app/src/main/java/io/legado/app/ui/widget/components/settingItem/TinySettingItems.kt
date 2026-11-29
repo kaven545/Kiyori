@@ -114,8 +114,22 @@ fun TinySettingItem(
     onLongClick: (() -> Unit)? = null,
     option: String? = null,
 ) {
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
     val isExpandable = expandContent != null && onExpandChange != null
     val alpha = if (enabled) 1f else 0.5f
+    val defaultContainerColor = if (embeddedKiyori && color == LegadoTheme.colorScheme.surfaceContainerLow) {
+        LegadoTheme.colorScheme.surfaceContainer
+    } else {
+        color
+    }
+    val cardBorder = if (embeddedKiyori && defaultContainerColor != Color.Transparent) {
+        androidx.compose.foundation.BorderStroke(
+            0.5.dp,
+            LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+        )
+    } else {
+        null
+    }
 
     NormalCard(
         onClick = if (enabled) {
@@ -128,7 +142,7 @@ fun TinySettingItem(
         } else null,
         onLongClick = if (enabled) onLongClick else null,
         modifier = modifier
-            .padding(bottom = 4.dp)
+            .padding(bottom = if (embeddedKiyori) 6.dp else 4.dp)
             .heightIn(min = 48.dp)
             .fillMaxWidth()
             .semantics(mergeDescendants = true) {
@@ -139,9 +153,10 @@ fun TinySettingItem(
                 }
                 if (!enabled) disabled()
             },
-        cornerRadius = 12.dp,
-        containerColor = color?.copy(alpha = alpha),
+        cornerRadius = if (embeddedKiyori) 14.dp else 12.dp,
+        containerColor = defaultContainerColor?.copy(alpha = alpha),
         contentColor = LegadoTheme.colorScheme.onSurface.copy(alpha = alpha),
+        border = cardBorder,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(

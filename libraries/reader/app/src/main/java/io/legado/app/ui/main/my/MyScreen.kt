@@ -35,6 +35,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Sell
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Source
@@ -123,17 +124,22 @@ fun MyScreen(
             title = stringResource(R.string.my),
             bottomPadding = LocalBottomOverlayPadding.current,
         ) {
+            val myContext = LocalContext.current
             SplicedColumnGroup(title = "阅读资料") {
                 ClickableSettingItem(title = stringResource(R.string.bookmark),
+                    description = "查看与管理全书书签与划线笔记",
                     imageVector = Icons.Default.Bookmark,
                     onClick = { onNavigate(PrefClickEvent.OpenAllBookmark) })
                 ClickableSettingItem(title = stringResource(R.string.read_record),
+                    description = "阅读时长统计与历史足迹",
                     imageVector = Icons.Default.History,
                     onClick = { onNavigate(PrefClickEvent.OpenReadRecord) })
                 ClickableSettingItem(title = stringResource(R.string.cache_management),
+                    description = "管理离线章节缓存与音频缓存",
                     imageVector = Icons.Default.Download,
                     onClick = { onNavigate(PrefClickEvent.OpenBookCacheManage) })
                 ClickableSettingItem(title = stringResource(R.string.file_manage),
+                    description = "使用 Kiyori 文件管理器浏览阅读目录",
                     imageVector = Icons.Default.Folder,
                     onClick = { onNavigate(PrefClickEvent.OpenFileManager) })
             }
@@ -143,31 +149,45 @@ fun MyScreen(
                     imageVector = Icons.Default.Source,
                     onClick = { onNavigate(PrefClickEvent.OpenBookSourceManage) })
                 ClickableSettingItem(title = stringResource(R.string.replace_purify),
+                    description = "正文广告净化与自定义替换规则",
                     imageVector = Icons.Default.FindReplace,
                     onClick = { onNavigate(PrefClickEvent.OpenReplaceRules) })
                 ClickableSettingItem(title = stringResource(R.string.txt_toc_rule),
+                    description = "本地 TXT 电子书分章匹配规则",
                     imageVector = Icons.AutoMirrored.Filled.Rule,
                     onClick = { onNavigate(PrefClickEvent.OpenTxtTocRule) })
                 ClickableSettingItem(title = stringResource(R.string.dict_rule),
+                    description = "划词查词与在线词典规则",
                     imageVector = Icons.AutoMirrored.Filled.LibraryBooks,
                     onClick = { onNavigate(PrefClickEvent.OpenDictRule) })
                 ClickableSettingItem(title = stringResource(R.string.highlight_tag_config),
+                    description = "自定义正文高亮与标签配色",
                     imageVector = Icons.Default.Sell,
                     onClick = { onNavigate(PrefClickEvent.OpenHighlightTagRule) })
             }
-            SplicedColumnGroup(title = "阅读设置") {
+            SplicedColumnGroup(title = "阅读与融合设置") {
                 ClickableSettingItem(title = stringResource(R.string.setting),
-                    description = "阅读、漫画、朗读、备份与界面", imageVector = Icons.Default.Settings,
+                    description = "正文排版、漫画、朗读、备份与界面", imageVector = Icons.Default.Settings,
                     onClick = onOpenSettings)
                 ClickableSettingItem(title = stringResource(R.string.ai_chat),
+                    description = "复用 Kiyori 原生 AI 助手进行伴读与问答",
                     imageVector = Icons.Default.AutoAwesome, onClick = onNavigateToChat)
+                ClickableSettingItem(title = "语音引擎与 TTS 中转",
+                    description = "统一管理 Kiyori 朗读音色、系统引擎与 HTTP 中转",
+                    imageVector = Icons.Default.RecordVoiceOver,
+                    onClick = {
+                        myContext.startActivity(
+                            io.legado.app.embedded.ReaderHost.ttsSettingsIntent(myContext, openRelayWorkbench = true),
+                        )
+                    })
             }
             SplicedColumnGroup(title = "连接与维护") {
                 WebServiceSettingBlock(uiState = state,
                     onToggleWebService = { onIntent(MyIntent.ToggleWebService) }, onNavigate = onNavigate)
                 ClickableSettingItem(title = "关于阅读", description = "开源来源、许可与诊断",
                     imageVector = Icons.Default.Info, onClick = { onNavigate(PrefClickEvent.OpenAbout) })
-                ClickableSettingItem(title = "返回 Kiyori", imageVector = Icons.AutoMirrored.Filled.ExitToApp,
+                ClickableSettingItem(title = "返回 Kiyori", description = "关闭阅读窗口并回到 Kiyori 主界面",
+                    imageVector = Icons.AutoMirrored.Filled.ExitToApp,
                     onClick = { onNavigate(PrefClickEvent.ExitApp) })
             }
         }

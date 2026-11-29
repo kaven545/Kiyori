@@ -1,10 +1,14 @@
 package io.legado.app.ui.widget.components.button
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.LegadoTheme.composeEngine
 import io.legado.app.ui.theme.ThemeResolver
@@ -33,6 +37,7 @@ fun PrimaryButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            shape = RoundedCornerShape(12.dp),
         ) {
             Text(text = text, style = LegadoTheme.typography.labelLarge)
         }
@@ -60,6 +65,8 @@ fun SecondaryButton(
             onClick = onClick,
             modifier = modifier,
             enabled = enabled,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         ) {
             Text(text = text, style = LegadoTheme.typography.labelLarge)
         }

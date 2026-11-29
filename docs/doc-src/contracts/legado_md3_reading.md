@@ -58,6 +58,8 @@ Jsoup 的旧书源行为以重定位保留，宿主原 Jsoup 不变。不同 Mav
 | 工具箱「影音阅读 → 阅读」 | `ToolboxCatalog` 的 `kiyori.reading`，`ReaderLauncher.openShelf` 打开原版 `MainActivity` | Android 任务栈返回原工具箱 |
 | AI 抽屉的阅读快捷项 | 同一目录与快捷偏好，调用同一 `ReaderLauncher` | 返回原宿主页 |
 | 阅读「我的 → 文件管理」 | 主进程非导出 `ReaderHostFilesActivity`，租用宿主同一文件管理会话并打开原阅读 `root` | 关闭窗口回到阅读，不由 singleTask 主入口清除阅读栈 |
+| 阅读「AI 对话 / 正文划词问 AI」 | 主进程非导出 `ReaderHostAiChatActivity`，直接复用宿主 `AIChatScreen`、对话历史与模型配置，并可选透传当前书名/章节/选段上下文 | 关闭窗口回到阅读原位置 |
+| 阅读「语音设置 / TTS 中转」与朗读合成 | 主进程 `ReaderHostTtsSettingsActivity` 与同 UID 非导出 `KiyoriTtsBridgeProvider`（`${applicationId}.tts.bridge`），复用宿主唯一 `SpeechServiceProfilesPreferences` + `VoiceServiceFactory`；工具箱「文本转语音」提供 Android 系统 `KiyoriTtsRelayService` 与本机 `127.0.0.1` HTTP 中转服务供其他软件调用 | 返回阅读原页；阅读与外部应用共用唯一语音配置 owner |
 | 文档 TXT/EPUB「阅读」动作 | `DocumentWorkspace.prepareReaderHandoff` → `DocumentReadActivity` → 原版正文路由 | 不增加 `NEW_TASK`，回到原文档会话 |
 
 工作台继续持有可编辑文本、Office 引擎、草稿、最近记录和保存动作。

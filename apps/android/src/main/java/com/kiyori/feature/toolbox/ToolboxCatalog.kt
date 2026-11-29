@@ -67,7 +67,12 @@ private val presentations = mapOf(
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge"),
     "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史"),
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载"),
-    "toolbox.text_to_speech" to ToolPresentation("文本转语音", ToolboxCategory.TEXT, "朗读 TTS"),
+    "toolbox.text_to_speech" to ToolPresentation(
+        "文本转语音",
+        ToolboxCategory.TEXT,
+        "朗读 TTS 中转器 系统语音引擎 HTTP TTS OpenAI 语音合成 转换文件 导出",
+        "统一语音合成与 TTS 中转器：提供系统 TTS 引擎与本地 HTTP 中转供阅读及其他软件调用，支持文本与文件合成导出",
+    ),
     "toolbox.speech_to_text" to ToolPresentation("语音转文字", ToolboxCategory.TEXT, "转录 听写 STT"),
     "toolbox.ffmpeg_toolbox" to ToolPresentation(
         "剪辑",

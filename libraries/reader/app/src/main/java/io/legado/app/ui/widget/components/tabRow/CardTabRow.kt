@@ -77,26 +77,39 @@ fun CardTabRow(
             ),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
+        val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
         tabTitles.forEachIndexed { index, title ->
             val selected = selectedTabIndex == index
             val containerColor by animateColorAsState(
                 targetValue = if (selected) {
-                    LegadoTheme.colorScheme.secondaryContainer
+                    if (embeddedKiyori) LegadoTheme.colorScheme.primaryContainer else LegadoTheme.colorScheme.secondaryContainer
                 } else {
-                    LegadoTheme.colorScheme.surfaceContainerLow
+                    if (embeddedKiyori) LegadoTheme.colorScheme.surfaceContainerHigh else LegadoTheme.colorScheme.surfaceContainerLow
                 },
                 animationSpec = animSpec,
                 label = "tabColor",
             )
             val contentColor by animateColorAsState(
                 targetValue = if (selected) {
-                    LegadoTheme.colorScheme.onSecondaryContainer
+                    if (embeddedKiyori) LegadoTheme.colorScheme.onPrimaryContainer else LegadoTheme.colorScheme.onSecondaryContainer
                 } else {
                     LegadoTheme.colorScheme.onSurfaceVariant
                 },
                 animationSpec = animSpec,
                 label = "tabContentColor",
             )
+            val tabBorder = if (embeddedKiyori) {
+                androidx.compose.foundation.BorderStroke(
+                    width = if (selected) 1.dp else 0.5.dp,
+                    color = if (selected) {
+                        LegadoTheme.colorScheme.primary.copy(alpha = 0.3f)
+                    } else {
+                        LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                    },
+                )
+            } else {
+                null
+            }
 
             NormalCard(
                 onClick = { onTabSelected(index) },
@@ -110,6 +123,7 @@ fun CardTabRow(
                 } else Modifier.weight(1f),
                 containerColor = containerColor,
                 contentColor = contentColor,
+                border = tabBorder,
                 cornerRadius = 12.dp
             ) {
                 Box(

@@ -1,6 +1,9 @@
 package io.legado.app.ui.widget.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -8,9 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
@@ -40,7 +45,11 @@ fun CompactSearchField(
         modifier = modifier
             .heightIn(min = 48.dp)
             .clip(shape)
-            .background(LegadoTheme.colorScheme.surfaceContainerHigh),
+            .background(LegadoTheme.colorScheme.surfaceContainerHigh)
+            .border(
+                BorderStroke(0.5.dp, LegadoTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                shape,
+            ),
         singleLine = true,
         textStyle = LegadoTheme.typography.bodyMedium.copy(
             color = LegadoTheme.colorScheme.onSurface,
@@ -74,6 +83,22 @@ fun CompactSearchField(
                         )
                     }
                     innerTextField()
+                }
+                if (query.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .clickable { onQueryChange("") },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = "清除搜索",
+                            tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
         },

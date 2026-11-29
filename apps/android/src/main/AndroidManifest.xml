@@ -287,6 +287,17 @@
             android:configChanges="orientation|keyboardHidden|screenSize|screenLayout"
             android:exported="false" />
 
+        <activity
+            android:name="com.kiyori.feature.reading.ReaderHostAiChatActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout"
+            android:windowSoftInputMode="adjustNothing"
+            android:exported="false" />
+
+        <activity
+            android:name="com.kiyori.feature.reading.ReaderHostTtsSettingsActivity"
+            android:configChanges="orientation|keyboardHidden|screenSize|screenLayout"
+            android:exported="true" />
+
         <provider
             android:name=".provider.MemoryDocumentsProvider"
             android:authorities="${applicationId}.documents.memory"
@@ -690,6 +701,29 @@
             android:name="com.kiyori.platform.network.KiyoriNetworkProxyBridgeProvider"
             android:authorities="${applicationId}.network.proxy.bridge"
             android:exported="false" />
+
+        <provider
+            android:name="com.kiyori.runtime.api.voice.relay.KiyoriTtsBridgeProvider"
+            android:authorities="${applicationId}.tts.bridge"
+            android:exported="false" />
+
+        <service
+            android:name="com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayService"
+            android:exported="true"
+            android:label="Kiyori 语音引擎">
+            <intent-filter>
+                <action android:name="android.intent.action.TTS_SERVICE" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <meta-data
+                android:name="android.speech.tts"
+                android:resource="@xml/kiyori_tts_engine" />
+        </service>
+
+        <service
+            android:name="com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 
 </manifest>

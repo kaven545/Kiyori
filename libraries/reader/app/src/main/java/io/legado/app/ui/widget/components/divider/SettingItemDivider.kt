@@ -19,6 +19,14 @@ import io.legado.app.ui.theme.LocalAppUiConfiguration
 fun SettingItemDivider(
     modifier: Modifier = Modifier
 ) {
+    if (io.legado.app.embedded.LocalReaderDesign.current != null) {
+        androidx.compose.material3.HorizontalDivider(
+            modifier = modifier.padding(horizontal = 16.dp),
+            thickness = 0.5.dp,
+            color = androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+        )
+        return
+    }
     val themeSettings = LocalAppUiConfiguration.current.theme
     if (!themeSettings.enableItemDivider) return
 

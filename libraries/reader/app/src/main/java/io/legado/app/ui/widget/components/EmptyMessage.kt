@@ -53,12 +53,26 @@ fun EmptyMessage(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
         AnimatedContent(
             targetState = isLoading,
             label = "LoadingStateAnimation"
         ) { loading ->
             if (loading) {
                 AppContainedLoadingIndicator()
+            } else if (embeddedKiyori) {
+                androidx.compose.material3.Surface(
+                    shape = androidx.compose.foundation.shape.CircleShape,
+                    color = LegadoTheme.colorScheme.surfaceContainerHigh,
+                    modifier = Modifier.clickable(enabled = onFaceClick != null) { onFaceClick?.invoke() },
+                ) {
+                    androidx.compose.material3.Icon(
+                        imageVector = buttonImageVector,
+                        contentDescription = null,
+                        tint = LegadoTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(16.dp),
+                    )
+                }
             } else {
                 AnimatedTextLine(
                     text = currentFace,

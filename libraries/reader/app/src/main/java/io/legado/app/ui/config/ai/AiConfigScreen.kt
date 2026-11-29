@@ -67,12 +67,39 @@ fun AiConfigScreen(
         }
     }
 
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
+
     ReaderSettingsPage(
         title = "AI 助手",
         onBack = onBackClick,
         snackbarHost = { SnackbarHost(snackbarHostState) },
     ) {
-        SplicedColumnGroup(title = stringResource(R.string.ai_provider_database)) {
+        if (embeddedKiyori) {
+            SplicedColumnGroup(title = "Kiyori 原生 AI 对话") {
+                ClickableSettingItem(
+                    title = "打开 Kiyori AI 对话",
+                    description = "复用软件完整 AI 助手、对话历史、记忆与工具能力",
+                    onClick = {
+                        context.startActivity(io.legado.app.embedded.ReaderHost.aiChatIntent(context))
+                    },
+                )
+                ClickableSettingItem(
+                    title = "Kiyori 模型与服务商配置",
+                    description = "统一管理主软件的 AI 模型、密钥与参数",
+                    onClick = {
+                        context.startActivity(
+                            io.legado.app.embedded.ReaderHost.aiChatIntent(
+                                context = context,
+                                openModelConfig = true,
+                            )
+                        )
+                    },
+                )
+            }
+        }
+
+        SplicedColumnGroup(title = if (embeddedKiyori) "阅读内联 AI 服务商（摘要 / 翻译 / 重写）" else stringResource(R.string.ai_provider_database)) {
             state.providers.forEach { provider ->
                 ClickableSettingItem(
                     title = provider.providerName,

@@ -95,6 +95,7 @@ fun CloudTtsScreen(
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
+    val embeddedKiyori = io.legado.app.embedded.LocalReaderDesign.current != null
     val clipboard = LocalClipboard.current
     // tab 是唯一事实源（在 VM 里）：点 tab / 滑页都回到同一个 SelectTab，见 rememberTabPagerState
     val pagerState = rememberTabPagerState(
@@ -368,6 +369,11 @@ fun CloudTtsScreen(
                     }
                 }
             } else {
+                    if (embeddedKiyori) {
+                        item(key = "kiyori-unified-tts-section") {
+                            KiyoriUnifiedTtsSection(context = context)
+                        }
+                    }
                     item { EngineSectionTitle(R.string.cloud_tts_cloud_engines) }
                 items(state.engines, key = { "engine:${it.id}" }) { engine ->
                     TinyClickableSettingItem(
@@ -1335,4 +1341,121 @@ private fun VoicePreviewTextDialog(
         dismissText = stringResource(R.string.legado_md3_cancel),
         onDismiss = onDismiss,
     )
+}
+
+@Composable
+private fun KiyoriUnifiedTtsSection(context: android.content.Context) {
+    val scope = rememberCoroutineScope()
+    var catalog by remember { mutableStateOf<io.legado.app.embedded.KiyoriTtsCatalog?>(null) }
+    var activeId by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        val loaded = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            io.legado.app.embedded.ReaderTtsBridge.listProfiles(context)
+        }
+        catalog = loaded
+        if (loaded != null) activeId = loaded.currentProfileId
+    }
+
+    androidx.compose.material3.Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp),
+        color = androidx.compose.material3.MaterialTheme.colorScheme.surfaceContainer,
+        border = androidx.compose.foundation.BorderStroke(
+            0.5.dp,
+            androidx.compose.material3.MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+        ),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    androidx.compose.material3.Text(
+                        text = "Kiyori 统一语音（推荐）",
+                        style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.primary,
+                    )
+                    androidx.compose.material3.Text(
+                        text = "与 Kiyori AI 对话、文本转语音、TTS 中转器共享同一套引擎与音色",
+                        style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                        color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+
+            val profiles = catalog?.profiles.orEmpty()
+            profiles.forEach { item ->
+                val isSelected = item.id == activeId
+                TinyClickableSettingItem(
+                    title = item.name,
+                    description = buildString {
+                        append(item.engineTitle)
+                        if (item.voiceId.isNotBlank()) append(" · ").append(item.voiceId)
+                        if (isSelected) append(" · 当前活动")
+                    },
+                    onClick = {
+                        scope.launch {
+                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                io.legado.app.embedded.ReaderTtsBridge.selectProfile(context, item.id)
+                            }
+                            if (ok) {
+                                activeId = item.id
+                                runCatching {
+                                    val gateway = org.koin.core.context.GlobalContext.get()
+                                        .get<io.legado.app.domain.gateway.ReadAloudSettingsGateway>()
+                                    gateway.update { settings ->
+                                        settings.copy(
+                                            ttsEngine = io.legado.app.embedded.ReaderTtsBridge.engineSelectionJson(
+                                                profileId = item.id,
+                                                displayName = "Kiyori · ${item.name}",
+                                            ),
+                                        )
+                                    }
+                                    io.legado.app.model.ReadAloud.upReadAloudClass()
+                                }
+                                context.toastOnUi("已设为阅读朗读引擎：${item.name}")
+                            }
+                        }
+                    },
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                androidx.compose.material3.FilledTonalButton(
+                    onClick = {
+                        context.startActivity(
+                            io.legado.app.embedded.ReaderHost.ttsSettingsIntent(context, openRelayWorkbench = false),
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                ) {
+                    androidx.compose.material3.Text("管理 Kiyori 语音")
+                }
+                androidx.compose.material3.OutlinedButton(
+                    onClick = {
+                        context.startActivity(
+                            io.legado.app.embedded.ReaderHost.ttsSettingsIntent(context, openRelayWorkbench = true),
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
+                ) {
+                    androidx.compose.material3.Text("打开 TTS 中转器")
+                }
+            }
+        }
+    }
 }

@@ -45,7 +45,13 @@ internal object KiyoriReaderChrome : ReaderChrome {
 
     @Composable override fun NavigationBar(modifier: Modifier, content: @Composable RowScope.() -> Unit) {
         Surface(modifier, color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-            KiyoriBottomBarRow(content = content)
+            Column(Modifier.fillMaxWidth()) {
+                androidx.compose.material3.HorizontalDivider(
+                    thickness = 0.5.dp,
+                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                )
+                KiyoriBottomBarRow(content = content)
+            }
         }
     }
 

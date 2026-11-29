@@ -2156,6 +2156,21 @@ class ReadBookController(
                 return true
             }
 
+            MENU_ID_ASK_KIYORI_AI -> {
+                val book = ReadBook.book
+                activity.startActivity(
+                    io.legado.app.embedded.ReaderHost.aiChatIntent(
+                        context = activity,
+                        bookName = book?.name,
+                        bookAuthor = book?.author,
+                        chapterTitle = viewModel.uiState.value.chapterName,
+                        chapterIndex = ReadBook.durChapterIndex.takeIf { book != null },
+                        selectedText = selectedText,
+                    )
+                )
+                return true
+            }
+
             R.id.menu_ai_clean -> {
                 composeSelectionBookmark(bodyOnly = true)?.let { selection ->
                     viewModel.onIntent(
@@ -2245,6 +2260,9 @@ class ReadBookController(
 
             val items = mutableListOf<ActionMenuItem>()
             items.add(ActionMenuItem(R.id.menu_copy, activity.getString(android.R.string.copy)))
+            if (io.legado.app.embedded.ReaderDesignOwner.design != null) {
+                items.add(ActionMenuItem(MENU_ID_ASK_KIYORI_AI, "问 AI"))
+            }
             items.add(ActionMenuItem(R.id.menu_share_str, activity.getString(R.string.share)))
             items.add(ActionMenuItem(R.id.menu_browser, activity.getString(R.string.browser)))
             items.add(ActionMenuItem(R.id.menu_aloud, activity.getString(R.string.read_aloud)))
@@ -3430,6 +3448,7 @@ data class ActionMenuItem(
                 R.id.menu_dict -> "menu_dict"
                 R.id.menu_replace -> "menu_replace"
                 R.id.menu_edit -> "menu_edit"
+                MENU_ID_ASK_KIYORI_AI -> "menu_ask_kiyori_ai"
                 R.id.menu_ai_clean -> "menu_ai_clean"
                 R.id.menu_ai_rewrite -> "menu_ai_rewrite"
                 R.id.menu_search_content -> "menu_search_content"
@@ -3445,3 +3464,5 @@ data class SelectionMenuConfigItem(
     val enabled: Boolean? = null,
     val showState: Int? = null
 )
+
+internal const val MENU_ID_ASK_KIYORI_AI = -9001
