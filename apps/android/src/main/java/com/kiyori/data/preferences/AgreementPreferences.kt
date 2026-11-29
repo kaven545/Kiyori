@@ -32,6 +32,6 @@ class AgreementPreferences(context: Context) {
 
     companion object {
         /** Bump this value whenever the user agreement changes substantively. */
-        const val CURRENT_AGREEMENT_VERSION = "2026-10-10-r1"
+        const val CURRENT_AGREEMENT_VERSION = "2026-11-29-r1"
     }
 }

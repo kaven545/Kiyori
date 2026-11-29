@@ -2,6 +2,7 @@ package com.kiyori.feature.agreement.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -447,6 +448,7 @@ internal fun KiyoriAgreementDocumentScreen(
                             Surface(
                                 shape = KiyoriUiShapes.card,
                                 color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Column(
@@ -461,8 +463,8 @@ internal fun KiyoriAgreementDocumentScreen(
                                             imageVector = document.icon,
                                             tone = documentTone,
                                             contentDescription = null,
-                                            containerSize = 38.dp,
-                                            iconSize = 20.dp,
+                                            containerSize = 40.dp,
+                                            iconSize = 21.dp,
                                             toneIsAuthoritative = true,
                                         )
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -473,7 +475,7 @@ internal fun KiyoriAgreementDocumentScreen(
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                             Text(
-                                                text = "版本 ${AgreementPreferences.CURRENT_AGREEMENT_VERSION} · 共 ${sections.size} 章",
+                                                text = "修订 ${AgreementPreferences.CURRENT_AGREEMENT_VERSION} · 共 ${(sections.size - 1).coerceAtLeast(1)} 条",
                                                 style = MaterialTheme.typography.labelMedium,
                                                 color = MaterialTheme.colorScheme.primary,
                                             )
@@ -502,50 +504,85 @@ internal fun KiyoriAgreementDocumentScreen(
                                 }
                             }
                             sections.forEachIndexed { index, section ->
+                                val isPreamble = index == 0
+                                val paragraphs = remember(section.body) {
+                                    section.body.split("\n\n").filter(String::isNotBlank)
+                                }
                                 Surface(
                                     shape = KiyoriUiShapes.card,
-                                    color = MaterialTheme.colorScheme.surface,
+                                    color = if (isPreamble) {
+                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                                    } else {
+                                        MaterialTheme.colorScheme.surface
+                                    },
+                                    border = BorderStroke(
+                                        0.6.dp,
+                                        if (isPreamble) {
+                                            MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+                                        } else {
+                                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                        },
+                                    ),
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Column(
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 15.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp),
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                            modifier = Modifier.bringIntoViewRequester(requesters[index]),
+                                            modifier = Modifier.bringIntoViewRequester(requesters[index]).semantics { heading() },
                                         ) {
                                             Surface(
                                                 shape = KiyoriUiShapes.small,
-                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                                                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
                                             ) {
                                                 Text(
-                                                    text = (index + 1).toString().padStart(2, '0'),
+                                                    text = if (isPreamble) "总则" else index.toString().padStart(2, '0'),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     fontWeight = FontWeight.SemiBold,
                                                     color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                                 )
                                             }
                                             Text(
-                                                section.title,
-                                                modifier = Modifier.weight(1f).semantics { heading() },
-                                                style = if (index == 0) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
+                                                text = if (isPreamble) section.title else section.title.substringAfter(". ", section.title),
+                                                modifier = Modifier.weight(1f),
+                                                style = if (isPreamble) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
                                                 fontWeight = FontWeight.SemiBold,
                                                 color = MaterialTheme.colorScheme.onSurface,
                                             )
                                         }
-                                        // 排版属性作用于每个段落；不往正文插入空格，复制时保留原始文字。
-                                        Text(
-                                            section.body,
-                                            style = MaterialTheme.typography.bodyMedium.copy(
-                                                textIndent = TextIndent(firstLine = 2.em, restLine = 0.em),
-                                            ),
-                                            textAlign = TextAlign.Justify,
-                                            lineHeight = 25.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        HorizontalDivider(
+                                            thickness = 0.5.dp,
+                                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
                                         )
+                                        // 按自然段逐段排版：每段独立首行缩进与清晰段距，不向原文插入空格，复制仍保持规范纯文本。
+                                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            paragraphs.forEachIndexed { pIdx, paragraphText ->
+                                                val isMetaLine = isPreamble && pIdx == 0
+                                                Text(
+                                                    text = paragraphText,
+                                                    style = if (isMetaLine) {
+                                                        MaterialTheme.typography.labelMedium.copy(
+                                                            fontWeight = FontWeight.Medium,
+                                                        )
+                                                    } else {
+                                                        MaterialTheme.typography.bodyMedium.copy(
+                                                            textIndent = TextIndent(firstLine = 2.em, restLine = 0.em),
+                                                        )
+                                                    },
+                                                    textAlign = if (isMetaLine) TextAlign.Start else TextAlign.Justify,
+                                                    lineHeight = if (isMetaLine) 20.sp else 25.sp,
+                                                    color = if (isMetaLine) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -588,15 +625,15 @@ internal fun KiyoriAgreementDocumentScreen(
                                         color = MaterialTheme.colorScheme.surfaceContainerHigh,
                                     ) {
                                         Text(
-                                            text = (index + 1).toString().padStart(2, '0'),
+                                            text = if (index == 0) "总则" else index.toString().padStart(2, '0'),
                                             style = MaterialTheme.typography.labelSmall,
                                             fontWeight = FontWeight.SemiBold,
                                             color = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
                                         )
                                     }
                                     Text(
-                                        text = section.title,
+                                        text = if (index == 0) section.title else section.title.substringAfter(". ", section.title),
                                         style = MaterialTheme.typography.bodyMedium,
                                         modifier = Modifier.weight(1f),
                                     )

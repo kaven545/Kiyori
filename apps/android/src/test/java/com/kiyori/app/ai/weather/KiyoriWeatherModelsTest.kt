@@ -1,6 +1,11 @@
 package com.kiyori.app.ai.weather
 
+import java.io.EOFException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -199,6 +204,31 @@ class KiyoriWeatherModelsTest {
                 KiyoriWeatherFailure.NETWORK_UNAVAILABLE,
             ),
         )
+    }
+
+    @Test
+    fun classifiesTransientTlsHandshakeClosureWithoutRetryingCertificateFailures() {
+        val eofHandshake =
+            SSLHandshakeException("connection closed").apply {
+                initCause(EOFException("connection closed"))
+            }
+        assertTrue(isTransientWeatherNetworkFailure(eofHandshake))
+        assertTrue(isTransientWeatherNetworkFailure(SSLHandshakeException("Connection reset by peer")))
+
+        val certFailure =
+            SSLHandshakeException("Trust anchor not found").apply {
+                initCause(CertificateException("invalid cert"))
+            }
+        assertFalse(isTransientWeatherNetworkFailure(certFailure))
+        assertFalse(isTransientWeatherNetworkFailure(SSLPeerUnverifiedException("hostname mismatch")))
+    }
+
+    @Test
+    fun resolvesWeatherCityNameAcrossMunicipalityFallbacks() {
+        assertEquals("杭州市", resolveKiyoriWeatherCityName(" 杭州市 ", "西湖区", "浙江省"))
+        assertEquals("朝阳区", resolveKiyoriWeatherCityName(" ", "朝阳区", "北京市"))
+        assertEquals("上海市", resolveKiyoriWeatherCityName(null, null, "上海市"))
+        assertNull(resolveKiyoriWeatherCityName("", "  ", null))
     }
 
     private fun locationCandidate(

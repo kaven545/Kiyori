@@ -46,4 +46,15 @@ class LogConsoleRecordsTest {
         assertTrue(redacted.contains("Player: failed at frame 42"))
         assertEquals(redacted, KiyoriDiagnosticRedactor.redact(redacted))
     }
+
+    @Test fun logConsoleLevelFullNamesAreCompleteEnglishLabels() {
+        assertEquals("Verbose", logConsoleLevelFullName("V"))
+        assertEquals("Debug", logConsoleLevelFullName("D"))
+        assertEquals("Info", logConsoleLevelFullName("I"))
+        assertEquals("Warning", logConsoleLevelFullName("W"))
+        assertEquals("Error", logConsoleLevelFullName("E"))
+        assertEquals("Fatal", logConsoleLevelFullName("F"))
+        assertEquals("Fatal", logConsoleLevelFullName("A"))
+        assertEquals("Unknown", logConsoleLevelFullName("?"))
+    }
 }

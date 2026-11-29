@@ -39,7 +39,12 @@ class RootShellExecutor(context: Context) : ShellExecutor {
 
     companion object {
         private const val TAG = "RootShellExecutor"
+        @Volatile
         private var rootAvailable: Boolean? = null
+
+        internal fun updateCachedRootAvailability(granted: Boolean?) {
+            rootAvailable = granted
+        }
         
         // 静态初始化，确保Shell配置只被设置一次
         init {
@@ -136,15 +141,14 @@ class RootShellExecutor(context: Context) : ShellExecutor {
                 return checkExecSuAvailable()
             }
             
-            // 如果已经检查过，直接返回缓存结果，但不每次都输出日志
-            if (rootAvailable != null) {
-                // 使用更低级别的日志，减少输出量
-                AppLogger.v(TAG, "使用缓存的Root检查结果: $rootAvailable")
-                return rootAvailable!!
+            // 如果已经检查过且结果为已授权，直接返回；未授权态允许在用户授权后重新复核。
+            if (rootAvailable == true) {
+                AppLogger.v(TAG, "使用缓存的Root检查结果: true")
+                return true
             }
 
-            // 使用 libsu 检查 root 权限
-            val hasRoot = Shell.getShell().isRoot
+            // 优先使用 libsu 无副作用状态查询，避免只读检查创建并缓存非 root Shell。
+            val hasRoot = Shell.isAppGrantedRoot() == true || Shell.getCachedShell()?.isRoot == true
             val previousValue = rootAvailable
             rootAvailable = hasRoot
             

@@ -1,6 +1,7 @@
 package com.kiyori.runtime.tools.system
 
 import android.content.Context
+import android.content.pm.PackageManager
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.RootCommandExecutionMode
 import com.kiyori.data.preferences.androidPermissionPreferences
@@ -12,6 +13,7 @@ import java.io.BufferedReader
 import java.io.File
 import java.io.InputStreamReader
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,7 +23,11 @@ object RootAuthorizer {
     private const val TAG = "RootAuthorizer"
 
     // Root执行器实例
+    @Volatile
     private var rootShellExecutor: RootShellExecutor? = null
+
+    @Volatile
+    private var appContextRef: Context? = null
 
     // 状态监听器列表
     private val stateChangeListeners = CopyOnWriteArrayList<() -> Unit>()
@@ -35,7 +41,51 @@ object RootAuthorizer {
     val hasRootAccess: StateFlow<Boolean> = _hasRootAccess.asStateFlow()
     
     // 是否使用exec执行命令而不是libsu (适用于KernelSu等情况)
+    @Volatile
     private var useExecForCommands = false
+
+    private val knownRootManagerPackages = listOf(
+        "com.topjohnwu.magisk",
+        "io.github.vvb2060.magisk",
+        "io.github.huskydg.magisk",
+        "me.weishu.kernelsu",
+        "me.weishu.kernelsu.next",
+        "com.rifsxd.ksunext",
+        "me.bmax.apatch",
+        "com.sukisu.ultra",
+        "eu.chainfire.supersu",
+    )
+
+    private val commonSuPaths = listOf(
+        "/system/bin/su",
+        "/system/xbin/su",
+        "/sbin/su",
+        "/debug_ramdisk/su",
+        "/vendor/bin/su",
+        "/product/bin/su",
+        "/su/bin/su",
+        "/data/local/bin/su",
+        "/data/local/xbin/su",
+        "/data/adb/ksu/bin/su",
+        "/data/adb/ap/bin/su",
+        "/data/adb/magisk/magisk",
+        "/magisk/.core/bin/su",
+        "/system/app/Superuser.apk",
+        "/system/app/SuperSU.apk",
+    )
+
+    private fun ensureExecutorInitialized(context: Context?) {
+        val appCtx = context?.applicationContext ?: appContextRef ?: return
+        appContextRef = appCtx
+        if (rootShellExecutor == null) {
+            synchronized(this) {
+                if (rootShellExecutor == null) {
+                    rootShellExecutor = RootShellExecutor(appCtx).also { it.initialize() }
+                }
+            }
+        }
+        applyRootExecutionPreferences()
+    }
 
     private fun normalizeSuCommand(command: String?): String {
         val normalized = command?.trim().orEmpty()
@@ -104,12 +154,7 @@ object RootAuthorizer {
     fun initialize(context: Context) {
         try {
             AppLogger.d(TAG, "初始化RootAuthorizer...")
-            
-            // 初始化Root执行器
-            if (rootShellExecutor == null) {
-                rootShellExecutor = RootShellExecutor(context)
-            }
-            rootShellExecutor?.initialize()
+            ensureExecutorInitialized(context)
 
             // 检查Root状态
             checkRootStatus(context)
@@ -124,35 +169,37 @@ object RootAuthorizer {
     }
 
     /**
-     * 检查设备是否已Root以及应用是否有Root访问权限
+     * 检查设备是否已Root以及应用是否有Root访问权限（只读非侵入式探测，不触发系统授权弹窗）
      * @param context 应用上下文
      * @return 是否已获取Root权限
      */
     fun checkRootStatus(context: Context): Boolean {
         try {
             AppLogger.d(TAG, "检查Root状态...")
-            
-            // 确保Root执行器已初始化
-            if (rootShellExecutor == null) {
-                rootShellExecutor = RootShellExecutor(context)
-                rootShellExecutor?.initialize()
-            }
+            val appCtx = context.applicationContext
+            ensureExecutorInitialized(appCtx)
 
-            applyRootExecutionPreferences()
-            
-            // 检查设备是否已Root（基于文件系统检查，不依赖于Shell访问）
-            val deviceRooted = isDeviceRooted()
+            val rootExecutionMode = getRootExecutionModePreference()
+            val libsuGranted =
+                if (rootExecutionMode != RootCommandExecutionMode.FORCE_EXEC) {
+                    runCatching {
+                        Shell.isAppGrantedRoot() == true || Shell.getCachedShell()?.isRoot == true
+                    }.getOrDefault(false)
+                } else {
+                    false
+                }
+
+            val deviceRooted = libsuGranted || isDeviceRooted(appCtx)
             _isRooted.value = deviceRooted
-            AppLogger.d(TAG, "设备Root状态: $deviceRooted")
+            AppLogger.d(TAG, "设备Root状态: $deviceRooted (libsuGranted=$libsuGranted)")
 
-            // 如果设备没有Root，则应用肯定没有Root访问权限
             if (!deviceRooted) {
                 _hasRootAccess.value = false
+                RootShellExecutor.updateCachedRootAvailability(false)
                 notifyStateChanged()
                 return false
             }
 
-            val rootExecutionMode = getRootExecutionModePreference()
             useExecForCommands = when (rootExecutionMode) {
                 RootCommandExecutionMode.FORCE_EXEC -> true
                 RootCommandExecutionMode.FORCE_LIBSU -> false
@@ -161,20 +208,27 @@ object RootAuthorizer {
 
             rootShellExecutor?.setUseExecMode(useExecForCommands)
 
-            // 检查应用是否有Root访问权限
-            val hasAccess = rootShellExecutor?.isAvailable() ?: false
-            
+            // 只读检查：已通过 libsu 确认授权直接为 true；exec 模式仅在本进程已授予或显式配置 FORCE_EXEC 时验证，
+            // 避免打开权限页就意外弹出授权框。
+            val hasAccess =
+                when {
+                    libsuGranted -> true
+                    useExecForCommands && (_hasRootAccess.value || rootExecutionMode == RootCommandExecutionMode.FORCE_EXEC) ->
+                        checkExecSuAccess()
+                    else -> _hasRootAccess.value && (rootShellExecutor?.isAvailable() == true)
+                }
+
             _hasRootAccess.value = hasAccess
+            RootShellExecutor.updateCachedRootAvailability(hasAccess)
             AppLogger.d(TAG, "应用Root访问权限: $hasAccess，使用exec模式: $useExecForCommands")
 
-            // 通知状态变更
             notifyStateChanged()
-
             return hasAccess
         } catch (e: Exception) {
             AppLogger.e(TAG, "检查Root状态时出错", e)
             _isRooted.value = false
             _hasRootAccess.value = false
+            RootShellExecutor.updateCachedRootAvailability(false)
             notifyStateChanged()
             return false
         }
@@ -185,7 +239,9 @@ object RootAuthorizer {
      * 使用多种方法检测设备是否Root
      * @return 设备是否已Root
      */
-    fun isDeviceRooted(): Boolean {
+    fun isDeviceRooted(): Boolean = isDeviceRooted(appContextRef)
+
+    fun isDeviceRooted(context: Context?): Boolean {
         try {
             AppLogger.d(TAG, "检查设备是否已Root...")
             val rootExecutionMode = getRootExecutionModePreference()
@@ -198,10 +254,10 @@ object RootAuthorizer {
                 }
             }
 
-            // 方法1: 使用libsu检测
+            // 方法1: 使用libsu无副作用检查
             if (rootExecutionMode != RootCommandExecutionMode.FORCE_EXEC) {
                 try {
-                    val isRoot = Shell.isAppGrantedRoot() ?: false
+                    val isRoot = Shell.isAppGrantedRoot() == true || Shell.getCachedShell()?.isRoot == true
                     if (isRoot) {
                         AppLogger.d(TAG, "libsu检测到设备已Root并授予应用权限")
                         useExecForCommands = false
@@ -212,33 +268,48 @@ object RootAuthorizer {
                 }
             }
 
-            // 方法2: 检查KernelSU
+            // 方法2: 检查KernelSU / APatch / su --version
             if (rootExecutionMode != RootCommandExecutionMode.FORCE_LIBSU && checkKernelSu()) {
-                AppLogger.d(TAG, "检测到KernelSU，设备已Root")
-                useExecForCommands = true
+                AppLogger.d(TAG, "检测到su/KernelSU，设备已Root")
                 return true
             }
-            
-            // 方法3: 检查常见的su路径
-            val suPaths = arrayOf(
-                "/system/bin/su", 
-                "/system/xbin/su", 
-                "/sbin/su", 
-                "/system/app/Superuser.apk", 
-                "/system/app/SuperSU.apk"
-            )
-            
-            for (path in suPaths) {
+
+            // 方法3: 检查常见 su 与 Root 二进制路径
+            for (path in commonSuPaths) {
                 if (File(path).exists()) {
                     AppLogger.d(TAG, "发现su文件: $path")
                     return true
                 }
             }
-            
-            // 方法4: 检查是否可以执行su命令
+
+            // 方法4: 遍历 PATH 查找 su
+            val pathEnv = System.getenv("PATH").orEmpty()
+            if (pathEnv.isNotBlank()) {
+                for (dir in pathEnv.split(File.pathSeparatorChar)) {
+                    if (dir.isBlank()) continue
+                    val candidate = File(dir, "su")
+                    if (candidate.exists()) {
+                        AppLogger.d(TAG, "在PATH中发现su: ${candidate.absolutePath}")
+                        return true
+                    }
+                }
+            }
+
+            // 方法5: 检查常见 Root 管理器应用（兼容 KernelSU / APatch / Magisk 隐藏 su 路径场景）
+            val pm = (context ?: appContextRef)?.packageManager
+            if (pm != null && hasKnownRootManagerInstalled(pm)) {
+                AppLogger.d(TAG, "检测到已安装的Root管理器应用")
+                return true
+            }
+
+            // 方法6: 检查是否可以执行 which su
             try {
                 val process = Runtime.getRuntime().exec(arrayOf("which", "su"))
-                val exitCode = process.waitFor()
+                val finished = process.waitFor(2, TimeUnit.SECONDS)
+                val exitCode = if (finished) process.exitValue() else {
+                    process.destroyForcibly()
+                    -1
+                }
                 if (exitCode == 0) {
                     AppLogger.d(TAG, "su命令可用，设备已Root")
                     return true
@@ -246,10 +317,11 @@ object RootAuthorizer {
             } catch (e: Exception) {
                 AppLogger.d(TAG, "检查su命令失败: ${e.message}")
             }
-            
-            // 如果所有方法都失败，则认为设备未Root
+
             AppLogger.d(TAG, "设备未检测到Root")
-            useExecForCommands = false
+            if (rootExecutionMode == RootCommandExecutionMode.AUTO) {
+                useExecForCommands = false
+            }
             return false
         } catch (e: Exception) {
             AppLogger.e(TAG, "检查设备Root状态时出错", e)
@@ -257,6 +329,19 @@ object RootAuthorizer {
             return false
         }
     }
+
+    @Suppress("DEPRECATION")
+    private fun hasKnownRootManagerInstalled(pm: PackageManager): Boolean =
+        knownRootManagerPackages.any { pkg ->
+            try {
+                pm.getPackageInfo(pkg, 0)
+                true
+            } catch (_: PackageManager.NameNotFoundException) {
+                false
+            } catch (_: Exception) {
+                false
+            }
+        }
     
     /**
      * 检查是否是KernelSU
@@ -268,23 +353,25 @@ object RootAuthorizer {
 
             // 执行su --version命令
             val process = Runtime.getRuntime().exec(buildSuVersionCommand())
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val output = StringBuilder()
-            var line: String?
-            
-            while (reader.readLine().also { line = it } != null) {
-                output.append(line).append("\n")
+            val finished = process.waitFor(2, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return false
             }
-            
-            val exitCode = process.waitFor()
-            val result = output.toString().trim()
+            val result =
+                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                    reader.readText().trim()
+                }
+            val exitCode = process.exitValue()
             
             AppLogger.d(TAG, "su --version输出: $result (退出码: $exitCode)")
             
-            // 检查输出是否包含KernelSU
-            val isKernelSu = result.contains("KernelSU", ignoreCase = true)
+            // 检查输出是否包含KernelSU或APatch
+            val isKernelSu =
+                result.contains("KernelSU", ignoreCase = true) ||
+                    result.contains("APatch", ignoreCase = true)
             if (isKernelSu) {
-                AppLogger.d(TAG, "检测到KernelSU")
+                AppLogger.d(TAG, "检测到KernelSU/APatch")
                 useExecForCommands = true
             }
             
@@ -305,16 +392,16 @@ object RootAuthorizer {
 
             // 执行一个简单的测试命令
             val process = Runtime.getRuntime().exec(buildSuExecCommand("echo success"))
-            val reader = BufferedReader(InputStreamReader(process.inputStream))
-            val output = StringBuilder()
-            var line: String?
-            
-            while (reader.readLine().also { line = it } != null) {
-                output.append(line)
+            val finished = process.waitFor(3, TimeUnit.SECONDS)
+            if (!finished) {
+                process.destroyForcibly()
+                return false
             }
-            
-            val exitCode = process.waitFor()
-            val result = output.toString().trim()
+            val result =
+                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                    reader.readText().trim()
+                }
+            val exitCode = process.exitValue()
             
             AppLogger.d(TAG, "exec su测试结果: $result (退出码: $exitCode)")
             
@@ -327,58 +414,90 @@ object RootAuthorizer {
 
     /**
      * 请求Root权限（尝试获取su权限）
-     * 注意：这将触发Root管理应用的权限授予弹窗（如Magisk、SuperSU等）
-     * @param onResult 请求结果回调
+     * 注意：这将触发Root管理应用的权限授予弹窗（如Magisk、KernelSU、APatch等）
+     * 全程在后台线程执行，避免阻塞主线程，并在重申授权前清理非 root 缓存 Shell。
      */
     fun requestRootPermission(onResult: (Boolean) -> Unit) {
-        try {
-            AppLogger.d(TAG, "正在请求Root权限...")
+        requestRootPermission(appContextRef, onResult)
+    }
 
-            // 如果使用exec模式，尝试通过exec请求权限
-            if (useExecForCommands) {
-                try {
-                    val process = Runtime.getRuntime().exec(buildSuExecCommand("echo granted"))
-                    val reader = BufferedReader(InputStreamReader(process.inputStream))
-                    val result = reader.readLine()
-                    val exitCode = process.waitFor()
-                    
-                    val granted = result == "granted" && exitCode == 0
-                    AppLogger.d(TAG, "通过exec请求Root权限结果: ${if (granted) "已授予" else "已拒绝"}")
-                    
-                    _hasRootAccess.value = granted
-                    if (granted) {
-                        _isRooted.value = true
+    fun requestRootPermission(context: Context?, onResult: (Boolean) -> Unit) {
+        Shell.EXECUTOR.execute {
+            try {
+                AppLogger.d(TAG, "正在请求Root权限...")
+                ensureExecutorInitialized(context)
+                val rootExecutionMode = getRootExecutionModePreference()
+                val shouldTryExecFirst =
+                    rootExecutionMode == RootCommandExecutionMode.FORCE_EXEC ||
+                        (rootExecutionMode == RootCommandExecutionMode.AUTO && useExecForCommands)
+
+                if (shouldTryExecFirst) {
+                    val granted = requestRootViaExec()
+                    if (granted || rootExecutionMode == RootCommandExecutionMode.FORCE_EXEC) {
+                        publishRootGrantResult(granted, useExec = true)
+                        onResult(granted)
+                        return@execute
                     }
-                    
-                    notifyStateChanged()
-                    onResult(granted)
-                    return
-                } catch (e: Exception) {
-                    AppLogger.e(TAG, "通过exec请求Root权限失败", e)
                 }
-            }
 
-            // 使用libsu直接请求root权限
-            Shell.getShell { shell ->
-                val granted = shell.isRoot
-                AppLogger.d(TAG, "Root权限请求结果: ${if (granted) "已授予" else "已拒绝"}")
-                
-                // 更新状态
-                _hasRootAccess.value = granted
-                if (granted) {
-                    _isRooted.value = true
+                // 若 libsu 此前缓存了非 root Shell，必须先关闭它，否则 Shell.getShell() 会直接复用旧非 root 实例而不触发授权弹窗。
+                runCatching {
+                    val cached = Shell.getCachedShell()
+                    if (cached != null && !cached.isRoot) {
+                        cached.close()
+                    }
                 }
-                
-                // 通知状态变更
-                notifyStateChanged()
-                
-                // 回调结果
+
+                val shell = Shell.getShell()
+                var granted = shell.isRoot
+                var resolvedUseExec = false
+                if (!granted && rootExecutionMode == RootCommandExecutionMode.AUTO && !shouldTryExecFirst) {
+                    // 兼容部分 KernelSU / APatch / 自定义 su 场景：libsu 未拿到 root 时再尝试一次 exec su。
+                    if (requestRootViaExec()) {
+                        granted = true
+                        resolvedUseExec = true
+                    }
+                }
+                AppLogger.d(TAG, "Root权限请求结果: ${if (granted) "已授予" else "已拒绝"} (exec=$resolvedUseExec)")
+                publishRootGrantResult(granted, useExec = resolvedUseExec)
                 onResult(granted)
+            } catch (e: Exception) {
+                AppLogger.e(TAG, "请求Root权限时出错", e)
+                publishRootGrantResult(false, useExec = useExecForCommands)
+                onResult(false)
             }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "请求Root权限时出错", e)
-            onResult(false)
         }
+    }
+
+    private fun requestRootViaExec(): Boolean =
+        try {
+            val process = Runtime.getRuntime().exec(buildSuExecCommand("echo granted"))
+            val result =
+                BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+                    reader.readLine()?.trim()
+                }
+            val finished = process.waitFor(10, TimeUnit.SECONDS)
+            val exitCode = if (finished) process.exitValue() else {
+                process.destroyForcibly()
+                -1
+            }
+            val granted = result == "granted" && exitCode == 0
+            AppLogger.d(TAG, "通过exec请求Root权限结果: ${if (granted) "已授予" else "已拒绝"} (exit=$exitCode)")
+            granted
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "通过exec请求Root权限失败", e)
+            false
+        }
+
+    private fun publishRootGrantResult(granted: Boolean, useExec: Boolean) {
+        if (granted) {
+            useExecForCommands = useExec
+            rootShellExecutor?.setUseExecMode(useExec)
+            _isRooted.value = true
+        }
+        _hasRootAccess.value = granted
+        RootShellExecutor.updateCachedRootAvailability(granted)
+        notifyStateChanged()
     }
 
     /**

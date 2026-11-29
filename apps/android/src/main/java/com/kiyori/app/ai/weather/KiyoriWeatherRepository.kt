@@ -27,6 +27,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -34,8 +35,11 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import okhttp3.ConnectionPool
+import okhttp3.ConnectionSpec
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
+import okhttp3.Protocol
 import okhttp3.Request
 
 internal class KiyoriWeatherRepository private constructor(context: Context) {
@@ -45,9 +49,18 @@ internal class KiyoriWeatherRepository private constructor(context: Context) {
     private val geocoder by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         Geocoder(appContext, Locale.getDefault())
     }
+    // 天气请求间隔 30 分钟且仅拉取数百字节 JSON：禁用空闲连接复用与 H2/Happy Eyeballs 竞速，
+    // 避免 NAT/代理热切换或 IPv6 瞬断在 Conscrypt TLS 握手阶段触发 SSLHandshakeException(EOF)。
     private val client by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         OkHttpClient.Builder()
             .applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)
+            .connectionPool(ConnectionPool(0, 1L, TimeUnit.MILLISECONDS))
+            .protocols(listOf(Protocol.HTTP_1_1))
+            .connectionSpecs(listOf(ConnectionSpec.MODERN_TLS))
+            .fastFallback(false)
+            .retryOnConnectionFailure(true)
+            .connectTimeout(WEATHER_CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .readTimeout(WEATHER_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .callTimeout(WEATHER_REQUEST_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .build()
     }
@@ -115,7 +128,14 @@ internal class KiyoriWeatherRepository private constructor(context: Context) {
                 } catch (error: CancellationException) {
                     throw error
                 } catch (error: KiyoriWeatherException) {
-                    AppLogger.e(TAG, "Unable to refresh Kiyori Home weather", error)
+                    val causeSummary =
+                        error.cause?.let { cause ->
+                            " cause=${cause.javaClass.simpleName}: ${cause.message.orEmpty()}"
+                        }.orEmpty()
+                    AppLogger.w(
+                        TAG,
+                        "Unable to refresh Kiyori Home weather: reason=${error.reason}$causeSummary",
+                    )
                     _state.value = _state.value.finishRefreshFailure(error.reason)
                 } catch (error: KiyoriWeatherResponseException) {
                     AppLogger.e(TAG, "Invalid Open-Meteo current-weather response", error)
@@ -243,7 +263,12 @@ internal class KiyoriWeatherRepository private constructor(context: Context) {
                 } catch (error: IOException) {
                     throw KiyoriWeatherException(KiyoriWeatherFailure.CITY_UNAVAILABLE, error)
                 }
-            val city = address?.locality?.trim()
+            val city =
+                resolveKiyoriWeatherCityName(
+                    locality = address?.locality,
+                    subAdminArea = address?.subAdminArea,
+                    adminArea = address?.adminArea,
+                )
             if (city.isNullOrBlank()) {
                 throw KiyoriWeatherException(KiyoriWeatherFailure.CITY_UNAVAILABLE)
             }
@@ -262,21 +287,44 @@ internal class KiyoriWeatherRepository private constructor(context: Context) {
                     .addQueryParameter("current", "temperature_2m,weather_code")
                     .addQueryParameter("timezone", "auto")
                     .build()
-            val request = Request.Builder().url(url).get().build()
-            try {
-                client.newCall(request).execute().use { response ->
-                    if (!response.isSuccessful) {
-                        throw KiyoriWeatherException(KiyoriWeatherFailure.NETWORK_UNAVAILABLE)
+            val request =
+                Request.Builder()
+                    .url(url)
+                    .header("Accept", "application/json")
+                    .header("Connection", "close")
+                    .get()
+                    .build()
+            var lastError: IOException? = null
+            for (attempt in 0..WEATHER_TRANSIENT_RETRY_COUNT) {
+                try {
+                    return@withContext client.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) {
+                            throw KiyoriWeatherException(KiyoriWeatherFailure.NETWORK_UNAVAILABLE)
+                        }
+                        val body = response.body.string()
+                        if (body.isNullOrBlank()) {
+                            throw KiyoriWeatherException(KiyoriWeatherFailure.INVALID_RESPONSE)
+                        }
+                        parseKiyoriCurrentWeather(body)
                     }
-                    val body = response.body.string()
-                    if (body.isNullOrBlank()) {
-                        throw KiyoriWeatherException(KiyoriWeatherFailure.INVALID_RESPONSE)
+                } catch (error: IOException) {
+                    lastError = error
+                    val canRetry =
+                        attempt < WEATHER_TRANSIENT_RETRY_COUNT &&
+                            isTransientWeatherNetworkFailure(error)
+                    if (!canRetry) {
+                        throw KiyoriWeatherException(KiyoriWeatherFailure.NETWORK_UNAVAILABLE, error)
                     }
-                    parseKiyoriCurrentWeather(body)
+                    // 清理可能残留的半开连接后在同一路由下退避重试一次，不绕过代理或更换端点。
+                    client.connectionPool.evictAll()
+                    AppLogger.w(
+                        TAG,
+                        "Retrying Kiyori Home weather request after transient handshake/connection closure: ${error.javaClass.simpleName}: ${error.message.orEmpty()}",
+                    )
+                    delay(WEATHER_TRANSIENT_RETRY_DELAY_MILLIS)
                 }
-            } catch (error: IOException) {
-                throw KiyoriWeatherException(KiyoriWeatherFailure.NETWORK_UNAVAILABLE, error)
             }
+            throw KiyoriWeatherException(KiyoriWeatherFailure.NETWORK_UNAVAILABLE, lastError)
         }
 
     private suspend fun readSnapshot(): KiyoriWeatherSnapshot? =
@@ -338,7 +386,11 @@ internal class KiyoriWeatherRepository private constructor(context: Context) {
         private const val OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
         private const val PREFERENCES_NAME = "kiyori_home_weather"
         private const val SNAPSHOT_KEY = "latest_success"
+        private const val WEATHER_CONNECT_TIMEOUT_SECONDS = 10L
+        private const val WEATHER_READ_TIMEOUT_SECONDS = 10L
         private const val WEATHER_REQUEST_TIMEOUT_SECONDS = 15L
+        private const val WEATHER_TRANSIENT_RETRY_COUNT = 1
+        private const val WEATHER_TRANSIENT_RETRY_DELAY_MILLIS = 350L
         private const val CURRENT_LOCATION_TIMEOUT_MILLIS = 8_000L
         internal const val REFRESH_INTERVAL_MILLIS = 30L * 60L * 1_000L
 

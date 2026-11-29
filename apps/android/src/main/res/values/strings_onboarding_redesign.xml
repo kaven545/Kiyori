@@ -1,125 +1,125 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Kiyori onboarding redesign v1.0, sourced from the 2026-09-08 design package. -->
+    <!-- Kiyori onboarding redesign v2.0, aligned with current native Android capabilities. -->
     <string name="onb_skip" translatable="false">跳过介绍</string>
     <string name="onb_badge_setup" translatable="false">需先配置</string>
-    <string name="onb_doc_unread" translatable="false">未读</string>
-    <string name="onb_doc_read" translatable="false">已读</string>
+    <string name="onb_doc_unread" translatable="false">待阅读</string>
+    <string name="onb_doc_read" translatable="false">已阅读</string>
 
     <string name="onb_p1_nav" translatable="false">认识 Kiyori</string>
-    <string name="onb_p1_eyebrow" translatable="false">Kiyori</string>
-    <string name="onb_p1_headline" translatable="false">浏览、协作与创作，从这里开始</string>
-    <string name="onb_p1_lede" translatable="false">用底栏打开浏览器、工具箱与文件管理。在软件首页向左滑，或点击 AI 入口，即可进入右侧的 AI 首页。</string>
-    <string name="onb_p1_note" translatable="false">向左滑查看下一页，向右滑返回；内容较长时可上下滚动。以后可在「设置 → 更多功能 → 重新查看首次引导」重看。</string>
-    <string name="onb_p1_cta" translatable="false">看看能做什么</string>
-    <string name="onb_p1_map_cap" translatable="false">底栏五个入口，首页左右滑动切换</string>
-    <string name="onb_card_browser_title" translatable="false">网页浏览器</string>
-    <string name="onb_card_browser_line1" translatable="false">多窗口搜索与阅读</string>
-    <string name="onb_card_browser_line2" translatable="false">底栏第 2 个入口</string>
+    <string name="onb_p1_eyebrow" translatable="false">欢迎使用 Kiyori</string>
+    <string name="onb_p1_headline" translatable="false">浏览、协作与创作，一处贯通</string>
+    <string name="onb_p1_lede" translatable="false">通过底栏自由切换首页、浏览器、工具箱与文件管理；在软件首页向左滑或点击入口，即刻进入 AI 协作空间。</string>
+    <string name="onb_p1_note" translatable="false">左右滑动可切换引导页，长内容支持上下滚动。随时可在「设置 → 更多功能 → 重新查看首次引导」重温。</string>
+    <string name="onb_p1_cta" translatable="false">探索核心能力</string>
+    <string name="onb_p1_map_cap" translatable="false">底栏五大入口 · 首页左右滑动直达负一屏与 AI</string>
+    <string name="onb_card_browser_title" translatable="false">共享浏览器</string>
+    <string name="onb_card_browser_line1" translatable="false">多标签搜索与纯净阅读</string>
+    <string name="onb_card_browser_line2" translatable="false">与 AI 共用同一会话</string>
     <string name="onb_card_ai_title" translatable="false">AI 助手</string>
-    <string name="onb_card_ai_line1" translatable="false">提问、总结与执行</string>
-    <string name="onb_card_ai_line2" translatable="false">首页向左滑进入</string>
-    <string name="onb_card_miniapp_title" translatable="false">工具箱</string>
-    <string name="onb_card_miniapp_line1" translatable="false">音乐、终端与实用工具</string>
-    <string name="onb_card_miniapp_line2" translatable="false">底栏第 3 个入口</string>
+    <string name="onb_card_ai_line1" translatable="false">多模态对话与工具执行</string>
+    <string name="onb_card_ai_line2" translatable="false">首页向左滑即可进入</string>
+    <string name="onb_card_miniapp_title" translatable="false">全能工具箱</string>
+    <string name="onb_card_miniapp_line1" translatable="false">影音阅读、生图与剪辑</string>
+    <string name="onb_card_miniapp_line2" translatable="false">题库、终端与实用工作台</string>
     <string name="onb_card_files_title" translatable="false">文件管理器</string>
-    <string name="onb_card_files_line1" translatable="false">搜索、整理与打开文件</string>
-    <string name="onb_card_files_line2" translatable="false">底栏第 4 个入口</string>
+    <string name="onb_card_files_line1" translatable="false">高速索引与双栏管理</string>
+    <string name="onb_card_files_line2" translatable="false">文档编辑与多格式归档</string>
 
     <string name="onb_p2_nav" translatable="false">浏览与媒体</string>
-    <string name="onb_p2_eyebrow" translatable="false">内容工作台</string>
-    <string name="onb_p2_headline" translatable="false">发现值得留下的内容</string>
-    <string name="onb_p2_lede" translatable="false">搜索网页、切换窗口，把有用的内容加入书签或下载。网页发现的视频可交给播放器；在工具箱打开音乐，继续收听本地或在线歌曲。</string>
-    <string name="onb_p2_note" translatable="false">在线音乐的播放与下载取决于音源能力和服务访问条件，可在音乐设置中管理音源。</string>
+    <string name="onb_p2_eyebrow" translatable="false">内容与影音</string>
+    <string name="onb_p2_headline" translatable="false">把好内容轻松留下来</string>
+    <string name="onb_p2_lede" translatable="false">在共享浏览器中过滤干扰、嗅探并下载资源；使用内置 mpv 播放器与音乐工作区畅享本地与在线影音，搭配电子书阅读与番剧模块。</string>
+    <string name="onb_p2_note" translatable="false">视频支持小窗后台播放与超分画质预设；在线音乐、阅读书源与番剧均按你自行配置的来源运行。</string>
     <string name="onb_p2_cta" translatable="false">了解 AI 协作</string>
-    <string name="onb_p2_map_cap" translatable="false">浏览器发现内容 · 工具箱打开音乐</string>
+    <string name="onb_p2_map_cap" translatable="false">浏览器发现与下载 · 工具箱聚合影音阅读</string>
     <string name="onb_card_adblock_title" translatable="false">广告拦截</string>
-    <string name="onb_card_adblock_line1" translatable="false">订阅过滤规则</string>
-    <string name="onb_card_adblock_line2" translatable="false">减少页面干扰</string>
+    <string name="onb_card_adblock_line1" translatable="false">自定义与订阅过滤规则</string>
+    <string name="onb_card_adblock_line2" translatable="false">告别弹窗与页面干扰</string>
     <string name="onb_card_download_title" translatable="false">文件下载器</string>
-    <string name="onb_card_download_line1" translatable="false">管理下载任务</string>
-    <string name="onb_card_download_line2" translatable="false">查看进度与失败原因</string>
+    <string name="onb_card_download_line1" translatable="false">资源嗅探与断点续传</string>
+    <string name="onb_card_download_line2" translatable="false">进度与失败原因透明可见</string>
     <string name="onb_card_video_title" translatable="false">视频播放器</string>
-    <string name="onb_card_video_line1" translatable="false">本地与在线视频</string>
-    <string name="onb_card_video_line2" translatable="false">字幕、倍速与悬浮窗</string>
-    <string name="onb_card_music_title" translatable="false">音乐播放器</string>
-    <string name="onb_card_music_line1" translatable="false">本地与在线音乐</string>
-    <string name="onb_card_music_line2" translatable="false">歌词、列表与后台播放</string>
+    <string name="onb_card_video_line1" translatable="false">独立 mpv 高性能内核</string>
+    <string name="onb_card_video_line2" translatable="false">字幕、倍速、小窗与超分</string>
+    <string name="onb_card_music_title" translatable="false">音乐与阅读</string>
+    <string name="onb_card_music_line1" translatable="false">本地在线曲库与滚动歌词</string>
+    <string name="onb_card_music_line2" translatable="false">内置书架阅读与番剧追更</string>
 
     <string name="onb_p3_nav" translatable="false">AI 协作</string>
-    <string name="onb_p3_eyebrow" translatable="false">你的 AI 助手</string>
-    <string name="onb_p3_headline" translatable="false">从一个问题，到下一步行动</string>
-    <string name="onb_p3_lede" translatable="false">先在「设置 → AI 助手 → 模型与 API」配置可用模型，再结合网页、附件与工作区提问。助手可调用工具执行任务，你可以查看过程并核验结果。</string>
-    <string name="onb_p3_note" translatable="false">模型能力与服务配置决定可用功能；设备权限和 AI 工具授权分别管理。普通网页浏览无需配置模型。</string>
-    <string name="onb_p3_cta" translatable="false">了解工具与个性化</string>
-    <string name="onb_p3_map_cap" translatable="false">AI 首页位于软件首页右侧，向左滑进入</string>
-    <string name="onb_card_model_title" translatable="false">模型配置</string>
-    <string name="onb_card_model_line1" translatable="false">配置模型与服务地址</string>
-    <string name="onb_card_model_line2" translatable="false">按服务要求填写密钥</string>
-    <string name="onb_card_voice_title" translatable="false">语音服务</string>
-    <string name="onb_card_voice_line1" translatable="false">用语音提问</string>
-    <string name="onb_card_voice_line2" translatable="false">听回答被朗读</string>
-    <string name="onb_card_memory_title" translatable="false">记忆与知识</string>
-    <string name="onb_card_memory_line1" translatable="false">整理记忆、日记与资料</string>
-    <string name="onb_card_memory_line2" translatable="false">检索上下文与关联内容</string>
-    <string name="onb_card_toolbox_title" translatable="false">AI 工具调用</string>
-    <string name="onb_card_toolbox_line1" translatable="false">查看可用工具</string>
-    <string name="onb_card_toolbox_line2" translatable="false">按授权执行操作</string>
+    <string name="onb_p3_eyebrow" translatable="false">你的智能搭档</string>
+    <string name="onb_p3_headline" translatable="false">从一次提问，到完整交付</string>
+    <string name="onb_p3_lede" translatable="false">在「设置 → AI 助手 → 模型与 API」配置你的模型后，即可结合网页、文档、记忆与工具协同办事；每一步执行都清晰可见、由你把关。</string>
+    <string name="onb_p3_note" translatable="false">普通浏览、阅读、文件与影音无需配置模型；AI 工具授权与设备系统权限相互独立，按需启用。</string>
+    <string name="onb_p3_cta" translatable="false">了解工作台与定制</string>
+    <string name="onb_p3_map_cap" translatable="false">AI 首页位于软件首页右侧，向左滑动随时呼出</string>
+    <string name="onb_card_model_title" translatable="false">模型与 API</string>
+    <string name="onb_card_model_line1" translatable="false">自由接入主流与兼容端点</string>
+    <string name="onb_card_model_line2" translatable="false">按需配置密钥与参数</string>
+    <string name="onb_card_voice_title" translatable="false">语音交互</string>
+    <string name="onb_card_voice_line1" translatable="false">默认本地离线语音转文字</string>
+    <string name="onb_card_voice_line2" translatable="false">支持语音对话与回答朗读</string>
+    <string name="onb_card_memory_title" translatable="false">记忆与知识库</string>
+    <string name="onb_card_memory_line1" translatable="false">沉淀记忆、日记与资料</string>
+    <string name="onb_card_memory_line2" translatable="false">跨会话语义与图谱检索</string>
+    <string name="onb_card_toolbox_title" translatable="false">AI 工具执行</string>
+    <string name="onb_card_toolbox_line1" translatable="false">操作文件、网页与工作台</string>
+    <string name="onb_card_toolbox_line2" translatable="false">内置无障碍与扩展生态</string>
 
-    <string name="onb_p4_nav" translatable="false">工具与个性化</string>
-    <string name="onb_p4_eyebrow" translatable="false">属于你的工作台</string>
-    <string name="onb_p4_headline" translatable="false">按需打开，不必一次配齐</string>
-    <string name="onb_p4_lede" translatable="false">在工具箱打开命令终端，在 AI 菜单创建工作流，把重复步骤组织起来。界面定制和数据备份位于设置中，可以按自己的习惯逐项准备。</string>
-    <string name="onb_p4_note" translatable="false">文件管理可打开文本、电子书、PDF 与 Office 文档；工具箱提供日志查看，设置首页可管理服务账号。</string>
-    <string name="onb_p4_cta" translatable="false">查看协议与隐私</string>
-    <string name="onb_p4_map_cap" translatable="false">工具箱 · AI 菜单 · 设置</string>
-    <string name="onb_card_terminal_title" translatable="false">终端</string>
-    <string name="onb_card_terminal_line1" translatable="false">准备 Ubuntu 环境</string>
-    <string name="onb_card_terminal_line2" translatable="false">执行命令与脚本</string>
-    <string name="onb_card_workflow_title" translatable="false">工作流</string>
-    <string name="onb_card_workflow_line1" translatable="false">编排重复步骤</string>
-    <string name="onb_card_workflow_line2" translatable="false">按需重复执行</string>
-    <string name="onb_card_theme_title" translatable="false">界面定制</string>
-    <string name="onb_card_theme_line1" translatable="false">主题、字号与布局</string>
-    <string name="onb_card_theme_line2" translatable="false">调整首页与底栏</string>
-    <string name="onb_card_backup_title" translatable="false">数据备份</string>
-    <string name="onb_card_backup_line1" translatable="false">导出与恢复应用数据</string>
-    <string name="onb_card_backup_line2" translatable="false">支持导入兼容备份</string>
+    <string name="onb_p4_nav" translatable="false">创作与定制</string>
+    <string name="onb_p4_eyebrow" translatable="false">专属生产力工作台</string>
+    <string name="onb_p4_headline" translatable="false">按需取用，越用越顺手</string>
+    <string name="onb_p4_lede" translatable="false">端侧生图与修图、多轨剪辑、题库练习、Ubuntu 终端与自动化工作流一应俱全；外观主题、网络代理、日志控制台与备份均在设置中随时调整。</string>
+    <string name="onb_p4_note" translatable="false">产品账号凭据（GitHub / 哔哩哔哩 / Bangumi）采用设备绑定加密存储，可随时在设置中统一管理。</string>
+    <string name="onb_p4_cta" translatable="false">阅读协议与隐私</string>
+    <string name="onb_p4_map_cap" translatable="false">工具箱 · 文件管理 · AI 工作流 · 统一设置</string>
+    <string name="onb_card_terminal_title" translatable="false">终端与创作</string>
+    <string name="onb_card_terminal_line1" translatable="false">Ubuntu 终端与脚本运行</string>
+    <string name="onb_card_terminal_line2" translatable="false">本地生图、修图与剪辑</string>
+    <string name="onb_card_workflow_title" translatable="false">工作流与题库</string>
+    <string name="onb_card_workflow_line1" translatable="false">编排重复步骤自动执行</string>
+    <string name="onb_card_workflow_line2" translatable="false">本地题库刷题与 AI 讲题</string>
+    <string name="onb_card_theme_title" translatable="false">外观与代理</string>
+    <string name="onb_card_theme_line1" translatable="false">主题配色、字体与布局</string>
+    <string name="onb_card_theme_line2" translatable="false">应用内分流代理与日志</string>
+    <string name="onb_card_backup_title" translatable="false">备份与迁移</string>
+    <string name="onb_card_backup_line1" translatable="false">灵活导出与恢复本机数据</string>
+    <string name="onb_card_backup_line2" translatable="false">加密凭据与业务数据隔离</string>
 
-    <string name="onb_p5_eyebrow" translatable="false">开始前</string>
+    <string name="onb_p5_eyebrow" translatable="false">使用前确认</string>
     <string name="onb_p5_nav" translatable="false">协议与隐私</string>
-    <string name="onb_p5_headline" translatable="false">先把三件事说清楚</string>
-    <string name="onb_p5_lede" translatable="false">请阅读用户协议与隐私政策，确认后继续。以后也可在「设置 → 更多功能」查阅两份文档。</string>
-    <string name="onb_p5_version_line" translatable="false">协议版本 %1$s · 更新时会再次征求同意</string>
-    <string name="onb_p5_point1_title" translatable="false">数据去向有边界</string>
-    <string name="onb_p5_point1_body" translatable="false">浏览网站、调用模型或联网扩展时，相关内容会发送给对应服务；本地保存不等于所有处理都离线。</string>
-    <string name="onb_p5_point2_title" translatable="false">授权是独立选择</string>
-    <string name="onb_p5_point2_body" translatable="false">同意协议不会开启任何设备权限。你可以暂不授权，用到具体功能时再决定。</string>
-    <string name="onb_p5_point3_title" translatable="false">重要操作请核验</string>
-    <string name="onb_p5_point3_body" translatable="false">AI 可能出错，脚本与自动化可能修改文件或设备；第三方服务可能收费，重要数据请先备份。</string>
-    <string name="onb_p5_doc_terms_desc" translatable="false">使用规则、高影响操作与开源许可</string>
-    <string name="onb_p5_doc_privacy_desc" translatable="false">数据类型、联网场景、保存期限与删除方式</string>
-    <string name="onb_p5_checkbox" translatable="false">我已阅读并同意《用户协议》和《隐私政策》</string>
+    <string name="onb_p5_headline" translatable="false">开始前，先把三件事说清楚</string>
+    <string name="onb_p5_lede" translatable="false">请阅读新版《用户协议》与《隐私政策》，确认后继续。之后随时可在「设置 → 更多功能」重新查阅并复制全文。</string>
+    <string name="onb_p5_version_line" translatable="false">协议修订 %1$s · 实质更新时会再次征求明确同意</string>
+    <string name="onb_p5_point1_title" translatable="false">数据去向清晰有边界</string>
+    <string name="onb_p5_point1_body" translatable="false">本地优先存储，无广告画像追踪；访问网站、调用在线模型或联网扩展时，相关内容会直接发往对应服务方。</string>
+    <string name="onb_p5_point2_title" translatable="false">协议与设备权限相互独立</string>
+    <string name="onb_p5_point2_body" translatable="false">同意协议不会开启任何设备权限。你可以零权限先进入体验，用到具体能力时再逐项授权。</string>
+    <string name="onb_p5_point3_title" translatable="false">重要操作与数据请核验</string>
+    <string name="onb_p5_point3_body" translatable="false">AI 回答可能出错，脚本与自动化会产生真实改动；外部服务可能独立计费，重要资料请先备份。</string>
+    <string name="onb_p5_doc_terms_desc" translatable="false">服务边界、各原生模块使用准则与开源许可证说明</string>
+    <string name="onb_p5_doc_privacy_desc" translatable="false">本地存储、对外传输场景、加密边界与你的数据权利</string>
+    <string name="onb_p5_checkbox" translatable="false">我已阅读并同意《Kiyori 用户协议》和《Kiyori 隐私政策》</string>
     <string name="onb_p5_cta" translatable="false">同意并继续</string>
     <string name="onb_p5_cta_replay" translatable="false">已同意，继续查看权限</string>
     <string name="onb_p5_secondary" translatable="false">不同意并退出</string>
     <string name="onb_p5_secondary_replay" translatable="false">返回设置</string>
-    <string name="onb_p5_exit_title" translatable="false">不同意就无法使用 Kiyori</string>
-    <string name="onb_p5_exit_body" translatable="false">你可以先阅读两份文档，再决定是否同意。仍要退出吗？</string>
+    <string name="onb_p5_exit_title" translatable="false">需要同意协议才能使用 Kiyori</string>
+    <string name="onb_p5_exit_body" translatable="false">你可以先完整阅读《用户协议》与《隐私政策》，确认后再决定是否继续。确定现在退出应用吗？</string>
     <string name="onb_p5_exit_confirm" translatable="false">退出应用</string>
-    <string name="onb_p5_exit_cancel" translatable="false">再看看</string>
+    <string name="onb_p5_exit_cancel" translatable="false">留下再看看</string>
 
     <string name="onb_p6_nav" translatable="false">按需开启权限</string>
     <string name="onb_p6_eyebrow" translatable="false">最后一步</string>
     <string name="onb_p6_headline" translatable="false">用到哪一项，再开哪一项</string>
-    <string name="onb_p6_lede" translatable="false">选择需要的功能，或直接开始使用。以后可在「设置 → 更多功能 → 权限管理」调整。</string>
-    <string name="onb_p6_summary" translatable="false">已选 %1$d 项，点击底部按钮才会请求授权。</string>
-    <string name="onb_p6_chip_all" translatable="false">全选</string>
-    <string name="onb_p6_chip_none" translatable="false">清空</string>
-    <string name="onb_p6_cta" translatable="false">处理所选 %1$d 项权限</string>
+    <string name="onb_p6_lede" translatable="false">你可以勾选常用权限一次引导开启，也可以直接跳过进入应用；后续随时在「设置 → 更多功能 → 权限管理」单独调整。</string>
+    <string name="onb_p6_summary" translatable="false">本次已勾选 %1$d 项，点击底部按钮才会依次拉起系统授权。</string>
+    <string name="onb_p6_chip_all" translatable="false">全选可选项</string>
+    <string name="onb_p6_chip_none" translatable="false">清空勾选</string>
+    <string name="onb_p6_cta" translatable="false">开始授权所选 %1$d 项</string>
     <string name="onb_p6_cta_zero" translatable="false">直接开始使用</string>
-    <string name="onb_p6_cta_replay" translatable="false">完成介绍，返回设置</string>
-    <string name="onb_p6_secondary" translatable="false">暂不开启，直接开始</string>
-    <string name="onb_p6_catalog_title" translatable="false">按功能选择</string>
+    <string name="onb_p6_cta_replay" translatable="false">完成回顾，返回设置</string>
+    <string name="onb_p6_secondary" translatable="false">暂不开启，直接进入</string>
+    <string name="onb_p6_catalog_title" translatable="false">按功能分组选择</string>
     <string name="onb_p6_advanced_hint" translatable="false">全选仅勾选当前可处理项。勾选只表示本次选择，不代表已授权。</string>
 </resources>

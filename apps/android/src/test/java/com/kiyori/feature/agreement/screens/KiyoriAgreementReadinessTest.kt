@@ -32,7 +32,7 @@ class KiyoriAgreementReadinessTest {
     @Test
     fun `bundled documents parse every numbered section and retain all body paragraphs`() {
         val resources = repositoryFile("apps/android/src/main/res/values/strings_legal_documents.xml").readText()
-        listOf("user_agreement" to 34, "privacy_policy" to 36).forEach { (kind, count) ->
+        listOf("user_agreement" to 25, "privacy_policy" to 16).forEach { (kind, count) ->
             val raw = resources.substringAfter("name=\"kiyori_onboarding_${kind}_content\"")
                 .substringAfter("<![CDATA[").substringBefore("]]>")
             val sections = parseKiyoriLegalSections(raw)
@@ -43,10 +43,10 @@ class KiyoriAgreementReadinessTest {
             assertTrue(sections.first().body.contains("%1\$s"))
             assertTrue(sections.drop(1).all { it.body.contains("\n\n") })
         }
-        assertEquals("2026-10-10-r1", AgreementPreferences.CURRENT_AGREEMENT_VERSION)
+        assertEquals("2026-11-29-r1", AgreementPreferences.CURRENT_AGREEMENT_VERSION)
         assertTrue(resources.contains("系统备份"))
         assertTrue(resources.contains("noBackupFilesDir"))
-        assertTrue(resources.contains("云嵌入"))
+        assertTrue(resources.contains("云端嵌入"))
         assertTrue(resources.contains("没有专用隐私邮箱"))
         assertTrue(resources.contains("故意或重大过失"))
     }
@@ -85,7 +85,6 @@ class KiyoriAgreementReadinessTest {
         assertTrue(reader.contains("requesters[index].bringIntoView()"))
         assertTrue(reader.contains("modifier = Modifier.bringIntoViewRequester(requesters[index]).semantics { heading() }"))
         assertTrue(reader.contains("headerActionWidth = contentsActionWidth"))
-        assertFalse(reader.contains("document.summaryResId"))
         assertFalse(reader.contains("AgreementVersionChip()"))
         assertFalse(reader.contains("legal_full_text"))
         assertTrue(reader.contains("KiyoriCollapsingSettingsPage("))

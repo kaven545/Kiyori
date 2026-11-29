@@ -27,7 +27,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
 
-internal const val KIYORI_OPEN_SOURCE_INVENTORY_VERSION = "2026-09-06-r1"
+internal const val KIYORI_OPEN_SOURCE_INVENTORY_VERSION = "2026-11-29-r1"
 
 internal data class OpenSourceLibrary(
     val name: String,
@@ -40,6 +40,12 @@ internal data class OpenSourceLibrary(
 
 private fun openSourceLicenseUrl(license: String): String =
     when {
+        license.contains("CC BY-NC 4.0", ignoreCase = true) ->
+            "https://creativecommons.org/licenses/by-nc/4.0/"
+        license.contains("MulanPSL-2.0", ignoreCase = true) ->
+            "https://license.coscl.org.cn/MulanPSL2/"
+        license.contains("0BSD", ignoreCase = true) ->
+            "https://opensource.org/license/0bsd/"
         license.contains("AGPL-3", ignoreCase = true) ->
             "https://www.gnu.org/licenses/agpl-3.0.html"
         license.contains("LGPL-3", ignoreCase = true) ->
@@ -311,8 +317,66 @@ internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
         OpenSourceLibrary("sherpa-ncnn", "基于 Next-gen Kaldi 的实时语音识别", "Apache-2.0", "https://github.com/k2-fsa/sherpa-ncnn"),
         OpenSourceLibrary("sherpa-mnn", "使用 MNN 后端的语音识别", "Apache-2.0", "https://github.com/k2-fsa/sherpa-mnn"),
         OpenSourceLibrary("SLF4J", "Java 简单日志门面", "MIT", "https://www.slf4j.org/"),
-        OpenSourceLibrary("org.json", "Android 与测试使用的 JSON 数据结构实现", "JSON license", "https://github.com/stleary/JSON-java")
-    ).sortedBy { it.name }
+        OpenSourceLibrary("org.json", "Android 与测试使用的 JSON 数据结构实现", "JSON license", "https://github.com/stleary/JSON-java"),
+
+        // Additional UI, AndroidX & Reader UI Components
+        OpenSourceLibrary("AndroidX CameraX", "相机预览、扫码与拍照取景框架", "Apache-2.0", "https://developer.android.com/training/camerax"),
+        OpenSourceLibrary("AndroidX DocumentFile", "Android SAF 存储访问框架文档操作封装", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/documentfile"),
+        OpenSourceLibrary("AndroidX Biometric", "系统生物识别与安全认证组件", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/biometric"),
+        OpenSourceLibrary("AndroidX Palette", "媒体封面与图像主色调提取组件", "Apache-2.0", "https://developer.android.com/jetpack/androidx/releases/palette"),
+        OpenSourceLibrary("MaterialKolor", "基于种子色的动态 Material 3 主题色板生成库", "MIT", "https://github.com/jordond/MaterialKolor"),
+        OpenSourceLibrary("Haze", "Jetpack Compose 实时毛玻璃与背景模糊组件", "Apache-2.0", "https://github.com/chrisbanes/haze"),
+        OpenSourceLibrary("Telephoto", "Compose 高清图片缩放与手势查看组件", "Apache-2.0", "https://github.com/saket/telephoto"),
+        OpenSourceLibrary("Capsule", "Compose 连续曲率圆角形状库", "Apache-2.0", "https://github.com/kyant0/Capsule"),
+        OpenSourceLibrary("LyricViewX", "滚动歌词渲染与进度同步视图组件", "Apache-2.0", "https://github.com/dirror/LyricViewX"),
+
+        // Media, Anime & Music Ecosystem References
+        OpenSourceLibrary("BILIBILIAS", "哔哩哔哩账号内容、资源解析与交互参考项目", "Apache-2.0", "https://github.com/imcys/bilibilias"),
+        OpenSourceLibrary("xiaomiao-player", "哔哩哔哩账号与番剧时间表、索引、选集参考项目", "GPL-3.0", "https://github.com/azxcvn/xiaomiao-player"),
+        OpenSourceLibrary("Kazumi", "独立番剧浏览、追番、规则与同步流程参考项目", "GPL-3.0", "https://github.com/Predidit/Kazumi"),
+        OpenSourceLibrary("KazumiRules", "随包内置的番剧规则来源快照（Copyright (c) 2024 Predidit）", "MIT", "https://github.com/Predidit/KazumiRules"),
+        OpenSourceLibrary("LX Music", "音乐模块多源聚合检索与播放列表结构参考项目", "Apache-2.0", "https://github.com/lyswhut/lx-music-mobile"),
+
+        // On-Device Image Generation, Translation & Local AI
+        OpenSourceLibrary("Nightmare Mobile", "内置端侧图片生成与工作流引擎（Copyright (c) 2026 Abraham Paul Jaison）", "CC BY-NC 4.0", "https://github.com/AbrahamPaulJ/Nightmare"),
+        OpenSourceLibrary("local-dream", "Stable Diffusion / DiT 与 Qualcomm Hexagon NPU 端侧推理管线", "CC BY-NC 4.0", "https://github.com/xororz/local-dream"),
+        OpenSourceLibrary("Solium's Local Dream Frontend", "端侧生图提示词分词与双语提示词库参考项目", "GPL-3.0", "https://github.com/335589054/Solium-s-Local-dream-Frontend"),
+        OpenSourceLibrary("stable-diffusion.cpp", "端侧 Stable Diffusion / DiT 推理引擎底层", "MIT", "https://github.com/leejet/stable-diffusion.cpp"),
+        OpenSourceLibrary("Foxlet Translate", "端侧离线神经机器翻译 Android SDK", "MIT", "https://github.com/yinvoke/foxlet-translate"),
+        OpenSourceLibrary("Bergamot Translator", "Foxlet Translate 使用的离线神经翻译推理引擎", "MPL-2.0", "https://github.com/browsermt/bergamot-translator"),
+        OpenSourceLibrary("Marian NMT", "Bergamot 底层高性能 C++ 神经机器翻译框架", "MIT", "https://github.com/marian-nmt/marian-dev"),
+        OpenSourceLibrary("SentencePiece", "端侧离线翻译与模型分词使用的子词切分库", "Apache-2.0", "https://github.com/google/sentencepiece"),
+        OpenSourceLibrary("Hugging Face Tokenizers", "Kiyori Rust 核心使用的端侧高性能分词器", "Apache-2.0", "https://github.com/huggingface/tokenizers"),
+
+        // Network GeoData, Parsing & Data Libraries
+        OpenSourceLibrary("MetaCubeX GeoData", "随包离线 GeoIP 与 GeoSite 代理分流规则数据库（meta-rules-dat）", "GPL-3.0", "https://github.com/MetaCubeX/meta-rules-dat"),
+        OpenSourceLibrary("Guava", "Google Java 核心集合、缓存与基础工具库", "Apache-2.0", "https://github.com/google/guava"),
+        OpenSourceLibrary("Protocol Buffers", "轻量二进制结构化序列化协议（protobuf-javalite）", "BSD-3-Clause", "https://github.com/protocolbuffers/protobuf"),
+        OpenSourceLibrary("JsonPath", "内置阅读书源与规则使用的 JSON 路径查询库", "Apache-2.0", "https://github.com/json-path/JsonPath"),
+        OpenSourceLibrary("JsoupXpath", "内置阅读书源使用的 HTML XPath 解析引擎", "Apache-2.0", "https://github.com/zhegexiaohuozi/JsoupXpath"),
+        OpenSourceLibrary("Hutool", "内置阅读书源 JS 运行时兼容工具类库", "MulanPSL-2.0", "https://github.com/dromara/hutool"),
+        OpenSourceLibrary("LiveEventBus", "内置阅读模块使用的生命周期感知事件总线", "Apache-2.0", "https://github.com/JeremyLiao/LiveEventBus"),
+        OpenSourceLibrary("kotlinx-collections-immutable", "Kotlin 不可变持久化集合库", "Apache-2.0", "https://github.com/Kotlin/kotlinx.collections.immutable"),
+        OpenSourceLibrary("kotlinx-datetime", "Kotlin 跨平台日期与时间处理库", "Apache-2.0", "https://github.com/Kotlin/kotlinx-datetime"),
+        OpenSourceLibrary("Serde & serde_json", "Kiyori Rust 运行时使用的序列化与 JSON 解析库", "Apache-2.0 OR MIT", "https://github.com/serde-rs/serde"),
+
+        // Archive, Markdown & Text Processing
+        OpenSourceLibrary("Android libarchive", "多格式压缩包浏览与流式解压原生封装", "Apache-2.0", "https://github.com/zhanghai/Android-libarchive"),
+        OpenSourceLibrary("XZ for Java", "XZ 与 LZMA 归档压缩流解码库（Tukaani）", "0BSD", "https://tukaani.org/xz/java.html"),
+        OpenSourceLibrary("CommonMark-Java", "CommonMark 规范 Markdown 语法解析与渲染库", "BSD-2-Clause", "https://github.com/commonmark/commonmark-java"),
+        OpenSourceLibrary("Markwon", "Android 原生 Markdown 渲染引擎", "Apache-2.0", "https://github.com/noties/Markwon"),
+        OpenSourceLibrary("JetBrains Markdown", "多平台 Markdown AST 解析库", "Apache-2.0", "https://github.com/JetBrains/markdown"),
+        OpenSourceLibrary("quick-chinese-transfer", "离线简繁中文转换字典与核心库", "Apache-2.0", "https://github.com/liuyueyi/quick-chinese-transfer"),
+        OpenSourceLibrary("Apache Commons Text", "Java 文本相似度、转义与字符串处理算法库", "Apache-2.0", "https://commons.apache.org/proper/commons-text/"),
+
+        // Rust Core & Android Dev Utilities
+        OpenSourceLibrary("ripgrep Crates (ignore / grep / globset)", "kiyori_search 使用的高速目录遍历、通配与正则检索库", "MIT OR Unlicense", "https://github.com/BurntSushi/ripgrep"),
+        OpenSourceLibrary("jni-rs", "Kiyori Rust 运行时与 Android JVM 的安全 JNI 绑定库", "Apache-2.0 OR MIT", "https://github.com/jni-rs/jni-rs"),
+        OpenSourceLibrary("Rust regex", "Kiyori Rust 核心使用的高性能正则表达式库", "Apache-2.0 OR MIT", "https://github.com/rust-lang/regex"),
+        OpenSourceLibrary("RustCrypto sha2", "Kiyori Rust 核心使用的 SHA-2 密码学摘要库", "Apache-2.0 OR MIT", "https://github.com/RustCrypto/hashes"),
+        OpenSourceLibrary("rust-base64", "Kiyori Rust 核心使用的 Base64 编解码库", "Apache-2.0 OR MIT", "https://github.com/marshallpierce/rust-base64"),
+        OpenSourceLibrary("Splitties", "内置阅读模块使用的轻量 Kotlin Android 扩展工具集", "Apache-2.0", "https://github.com/LouisCAD/Splitties")
+    ).sortedBy { it.name.lowercase() }
 }
 
 @Composable

@@ -50,7 +50,9 @@ internal data class KiyoriPermissionGroupSpec(
 // 展示顺序服务使用场景；持久化仍使用稳定的 permission ID，不依赖枚举序号。
 internal val kiyoriPermissionGroups = listOf(
     KiyoriPermissionGroupSpec(
-        KiyoriPermissionGroupId.DAILY, "日常使用", "通知、影音、拍摄、语音、定位与蓝牙 · 按需选择",
+        KiyoriPermissionGroupId.DAILY,
+        "日常基础权限",
+        "通知、影音媒体、相机、语音、位置与蓝牙 · 按需授权",
         listOf(KiyoriPermissionId.NOTIFICATIONS, KiyoriPermissionId.MEDIA,
             KiyoriPermissionId.LEGACY_STORAGE, KiyoriPermissionId.CAMERA,
             KiyoriPermissionId.MICROPHONE, KiyoriPermissionId.LOCATION,
@@ -58,23 +60,31 @@ internal val kiyoriPermissionGroups = listOf(
         initiallyExpanded = true,
     ),
     KiyoriPermissionGroupSpec(
-        KiyoriPermissionGroupId.FILES_AND_BACKGROUND, "文件与后台", "跨目录管理、安装与长任务 · 由系统单独确认",
+        KiyoriPermissionGroupId.FILES_AND_BACKGROUND,
+        "文件与后台运行",
+        "跨目录文件管理、APK 安装与后台保活 · 由系统单独确认",
         listOf(KiyoriPermissionId.ALL_FILES, KiyoriPermissionId.INSTALL_PACKAGES,
             KiyoriPermissionId.BATTERY_OPTIMIZATION),
     ),
     KiyoriPermissionGroupSpec(
-        KiyoriPermissionGroupId.DEVICE_INTEGRATION, "设备协作", "悬浮助手与设备工具 · 普通浏览无需开启",
+        KiyoriPermissionGroupId.DEVICE_INTEGRATION,
+        "设备协作与浮窗",
+        "视频小窗、默认助手与系统交互工具 · 普通浏览无需开启",
         listOf(KiyoriPermissionId.OVERLAY, KiyoriPermissionId.DEFAULT_ASSISTANT,
             KiyoriPermissionId.WRITE_SETTINGS, KiyoriPermissionId.USAGE_ACCESS,
             KiyoriPermissionId.READ_INSTALLED_APPS),
     ),
     KiyoriPermissionGroupSpec(
-        KiyoriPermissionGroupId.SENSITIVE_DATA, "通信与通知内容", "涉及他人信息、验证码或通信费用 · 请逐项确认用途",
+        KiyoriPermissionGroupId.SENSITIVE_DATA,
+        "通信与通知内容",
+        "涉及通话、短信验证码或通知正文 · 仅在明确需要时开启",
         listOf(KiyoriPermissionId.PHONE, KiyoriPermissionId.SMS,
             KiyoriPermissionId.NOTIFICATION_LISTENER),
     ),
     KiyoriPermissionGroupSpec(
-        KiyoriPermissionGroupId.ADVANCED_CAPABILITIES, "高级自动化", "可操作其他应用或受保护数据 · 仅在理解影响后启用",
+        KiyoriPermissionGroupId.ADVANCED_CAPABILITIES,
+        "高级系统与自动化",
+        "可跨应用执行操作或访问受保护能力 · 请在理解影响后启用",
         listOf(KiyoriPermissionId.REMOVE_RESTRICTED_SETTINGS,
             KiyoriPermissionId.ACCESSIBILITY, KiyoriPermissionId.SHIZUKU,
             KiyoriPermissionId.ROOT, KiyoriPermissionId.SCREEN_CAPTURE),

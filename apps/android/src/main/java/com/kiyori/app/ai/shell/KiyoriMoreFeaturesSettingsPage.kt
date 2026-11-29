@@ -35,6 +35,7 @@ import com.kiyori.platform.network.KiyoriMihomoRuntimePhase
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.platform.network.KiyoriNetworkProxyStoreState
 import com.kiyori.platform.storage.KiyoriExportPreferences
+import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -71,33 +72,33 @@ internal val kiyoriMoreFeaturesSettingsGroups =
     listOf(
         KiyoriMoreFeaturesSettingsGroupSpec(
             title = "系统与网络",
-            description = "管理授权状态、存储目录、应用内代理与运行诊断日志",
+            description = "集中管理设备授权、存储路径、应用内代理与运行诊断日志",
             entries =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "权限管理",
-                        description = "查看应用权限、系统访问和高级设备能力的当前状态",
+                        description = "查看并授权应用权限、系统访问及无障碍 / Shizuku / Root 等高级设备能力",
                         icon = Icons.Default.Security,
                         iconTone = KiyoriSemanticTone.GREEN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PERMISSIONS,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "存储与路径",
-                        description = "管理工作区、下载、主动导出和 AI 工具生成文件的位置",
+                        description = "管理工作区、下载目录、主动导出根与 AI 产物保存位置",
                         icon = Icons.Default.Folder,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_STORAGE_PATHS,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "网络代理",
-                        description = "管理应用内代理订阅、节点测速、策略组与分流规则",
+                        description = "管理应用内 Mihomo 订阅、节点测速、策略组与模块分流规则",
                         icon = Icons.Default.VpnKey,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_NETWORK_PROXY,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "日志控制台",
-                        description = "集中查看、筛选与导出应用、扩展及阅读诊断日志",
+                        description = "实时查看、按级别与模块筛选并导出应用、扩展、阅读及崩溃日志",
                         icon = Icons.Default.BugReport,
                         iconTone = KiyoriSemanticTone.CYAN,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_LOG_CONSOLE,
@@ -106,26 +107,26 @@ internal val kiyoriMoreFeaturesSettingsGroups =
         ),
         KiyoriMoreFeaturesSettingsGroupSpec(
             title = "开源与法律",
-            description = "查阅开源组件许可证、服务边界条款与本地数据处理说明",
+            description = "查阅开源组件许可证清单、服务条款与数据处理说明",
             entries =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "开源协议",
-                        description = "查看第三方开源组件、许可证正文与项目来源",
+                        description = "查看 Gradle、Rust 与原生闭环组件许可证正文及项目来源",
                         icon = Icons.Default.Code,
                         iconTone = KiyoriSemanticTone.ORANGE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_OPEN_SOURCE,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "用户协议",
-                        description = "了解服务边界、使用规则与各方责任说明",
+                        description = "了解原生模块服务边界、高影响操作准则与责任分配说明",
                         icon = Icons.Default.Description,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_USER_AGREEMENT,
                     ),
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "隐私政策",
-                        description = "了解数据处理方式、权限用途与本地删除方式",
+                        description = "了解本地存储、对外传输场景、加密边界与数据管理方式",
                         icon = Icons.Default.PrivacyTip,
                         iconTone = KiyoriSemanticTone.PURPLE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_PRIVACY_POLICY,
@@ -134,12 +135,12 @@ internal val kiyoriMoreFeaturesSettingsGroups =
         ),
         KiyoriMoreFeaturesSettingsGroupSpec(
             title = "使用引导",
-            description = "按自己的节奏回顾核心功能入口与使用方式",
+            description = "随时回顾核心入口与功能分布，不影响现有配置与数据",
             entries =
                 listOf(
                     KiyoriMoreFeaturesSettingsEntrySpec(
                         title = "重新查看首次引导",
-                        description = "从第一页回顾功能；保留已有数据与授权",
+                        description = "从欢迎页重新浏览 6 步产品介绍；保留已有数据与授权",
                         icon = Icons.Default.AutoAwesome,
                         iconTone = KiyoriSemanticTone.BLUE,
                         action = KiyoriMoreFeaturesSettingsAction.OPEN_ONBOARDING_REVIEW,
@@ -187,6 +188,7 @@ internal fun KiyoriMoreFeaturesSettingsPage(
         val (permText, exportText) =
             withContext(Dispatchers.IO) {
                 val appContext = context.applicationContext
+                RootAuthorizer.checkRootStatus(appContext)
                 val summary = summarizeKiyoriPermissions(readKiyoriPermissionSnapshot(appContext))
                 val total = summary.readyCount + summary.actionRequiredCount
                 val perm = if (total > 0) "已授权 ${summary.readyCount}/$total" else null

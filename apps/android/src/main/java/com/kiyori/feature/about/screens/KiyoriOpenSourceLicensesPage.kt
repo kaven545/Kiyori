@@ -1,14 +1,18 @@
 package com.kiyori.feature.about.screens
 
 import android.content.Intent
-import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -26,6 +30,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,6 +53,7 @@ import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -55,6 +61,7 @@ import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
@@ -63,34 +70,91 @@ internal const val KIYORI_OPEN_SOURCE_LICENSES_PAGE_TITLE = "开源协议"
 internal val openSourceCategoryOrder =
     listOf("界面与 Android", "媒体与图形", "AI 与本地推理", "网络与数据", "文档与文件", "开发工具")
 
+private enum class OpenSourceLicenseFamily(val label: String) {
+    ALL("全部许可"),
+    APACHE("Apache"),
+    MIT("MIT"),
+    COPYLEFT("GPL / LGPL / MPL"),
+    OTHER("BSD / CC / 其他"),
+}
+
+private fun matchesLicenseFamily(license: String, family: OpenSourceLicenseFamily): Boolean =
+    when (family) {
+        OpenSourceLicenseFamily.ALL -> true
+        OpenSourceLicenseFamily.APACHE -> license.contains("Apache", ignoreCase = true)
+        OpenSourceLicenseFamily.MIT -> license.contains("MIT", ignoreCase = true)
+        OpenSourceLicenseFamily.COPYLEFT ->
+            license.contains("GPL", ignoreCase = true) ||
+                license.contains("MPL", ignoreCase = true)
+        OpenSourceLicenseFamily.OTHER ->
+            !license.contains("Apache", ignoreCase = true) &&
+                !license.contains("MIT", ignoreCase = true) &&
+                !license.contains("GPL", ignoreCase = true) &&
+                !license.contains("MPL", ignoreCase = true)
+    }
+
+private fun resolveLicenseBadgeTone(license: String): KiyoriSemanticTone =
+    when {
+        license.contains("AGPL", ignoreCase = true) ||
+            license.contains("GPL", ignoreCase = true) ||
+            license.contains("LGPL", ignoreCase = true) -> KiyoriSemanticTone.ORANGE
+        license.contains("CC BY-NC", ignoreCase = true) ||
+            license.contains("MPL", ignoreCase = true) ||
+            license.contains("未声明", ignoreCase = true) -> KiyoriSemanticTone.PURPLE
+        license.contains("MIT", ignoreCase = true) -> KiyoriSemanticTone.GREEN
+        else -> KiyoriSemanticTone.BLUE
+    }
+
 @Composable
 internal fun KiyoriOpenSourceLicensesPage(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     val libraries = remember { getOpenSourceLibraries() }
-    val categoryCounts = remember(libraries) {
-        openSourceCategoryOrder.associateWith { cat -> libraries.count { openSourceLibraryCategory(it) == cat } }
-    }
     var query by rememberSaveable { mutableStateOf("") }
     var selectedCategory by rememberSaveable { mutableStateOf<String?>(null) }
+    var selectedFamily by rememberSaveable { mutableStateOf(OpenSourceLicenseFamily.ALL) }
     var inspectedLibrary by remember { mutableStateOf<OpenSourceLibrary?>(null) }
 
-    val filteredLibraries =
-        remember(libraries, query, selectedCategory) {
-            val normalizedQuery = query.trim()
+    val queryMatchedLibraries = remember(libraries, query) {
+        val normalizedQuery = query.trim()
+        if (normalizedQuery.isBlank()) {
+            libraries
+        } else {
             libraries.filter { library ->
-                val matchesCategory = selectedCategory == null || openSourceLibraryCategory(library) == selectedCategory
-                val matchesQuery = normalizedQuery.isBlank() ||
-                    library.name.contains(normalizedQuery, ignoreCase = true) ||
+                library.name.contains(normalizedQuery, ignoreCase = true) ||
                     library.description.contains(normalizedQuery, ignoreCase = true) ||
                     library.license.contains(normalizedQuery, ignoreCase = true) ||
                     library.website.contains(normalizedQuery, ignoreCase = true) ||
                     library.licenseUrl.contains(normalizedQuery, ignoreCase = true)
-                matchesCategory && matchesQuery
             }
         }
+    }
+
+    val familyMatchedLibraries = remember(queryMatchedLibraries, selectedFamily) {
+        queryMatchedLibraries.filter { matchesLicenseFamily(it.license, selectedFamily) }
+    }
+
+    val categoryCounts = remember(familyMatchedLibraries) {
+        openSourceCategoryOrder.associateWith { cat ->
+            familyMatchedLibraries.count { openSourceLibraryCategory(it) == cat }
+        }
+    }
+
+    val familyCounts = remember(queryMatchedLibraries, selectedCategory) {
+        val scoped = if (selectedCategory == null) queryMatchedLibraries
+        else queryMatchedLibraries.filter { openSourceLibraryCategory(it) == selectedCategory }
+        OpenSourceLicenseFamily.entries.associateWith { fam ->
+            scoped.count { matchesLicenseFamily(it.license, fam) }
+        }
+    }
+
+    val filteredLibraries = remember(familyMatchedLibraries, selectedCategory) {
+        if (selectedCategory == null) familyMatchedLibraries
+        else familyMatchedLibraries.filter { openSourceLibraryCategory(it) == selectedCategory }
+    }
 
     fun openLink(url: String) {
         try {
@@ -101,182 +165,253 @@ internal fun KiyoriOpenSourceLicensesPage(
             )
         } catch (error: android.content.ActivityNotFoundException) {
             AppLogger.e("OpenSourceLicenses", "No browser handles the selected link", error)
-            Toast.makeText(context, "没有可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+            feedback.show("没有可打开链接的浏览器")
         } catch (error: SecurityException) {
             AppLogger.e("OpenSourceLicenses", "System rejected opening the selected link", error)
-            Toast.makeText(context, "系统不允许打开此链接", Toast.LENGTH_SHORT).show()
+            feedback.show("系统不允许打开此链接")
         }
     }
 
-    KiyoriCollapsingSettingsPage(
-        title = KIYORI_OPEN_SOURCE_LICENSES_PAGE_TITLE,
-        onBack = onBack,
-        modifier = modifier,
-    ) {
-        item(key = "open_source_header") {
-            val colors = LocalKiyoriSettingsColors.current
-            KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
+    Box(modifier = modifier.fillMaxSize()) {
+        KiyoriCollapsingSettingsPage(
+            title = KIYORI_OPEN_SOURCE_LICENSES_PAGE_TITLE,
+            onBack = onBack,
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            item(key = "open_source_header") {
+                val colors = LocalKiyoriSettingsColors.current
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    shape = KiyoriUiShapes.card,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.6.dp, colors.divider.copy(alpha = 0.7f)),
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Default.Code,
-                            tone = KiyoriSemanticTone.ORANGE,
-                            contentDescription = null,
-                            containerSize = 38.dp,
-                            iconSize = 20.dp,
-                            toneIsAuthoritative = true,
-                        )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = "Kiyori 开源组成",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = colors.primaryText,
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Default.Code,
+                                tone = KiyoriSemanticTone.ORANGE,
+                                contentDescription = null,
+                                containerSize = 40.dp,
+                                iconSize = 21.dp,
+                                toneIsAuthoritative = true,
                             )
-                            Text(
-                                text = "共 ${filteredLibraries.size}/${libraries.size} 项 · 基线 $KIYORI_OPEN_SOURCE_INVENTORY_VERSION",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = colors.accent,
-                            )
-                        }
-                    }
-                    Text(
-                        text =
-                            "本清单覆盖当前可由 Gradle、源码模块、native source lock、随包许可证或运行时装载证据确认的开源组件。" +
-                                "具体权利义务以组件随附的许可证正文为准。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.secondaryText,
-                    )
-                    KiyoriSearchField(
-                        value = query,
-                        onValueChange = { query = it },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true,
-                        leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
-                        trailingIcon = if (query.isNotEmpty()) {
-                            {
-                                IconButton(onClick = { query = "" }) {
-                                    Icon(Icons.Outlined.Clear, contentDescription = "清除搜索")
-                                }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    text = "Kiyori 开源组件清单",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = colors.primaryText,
+                                )
+                                Text(
+                                    text = "当前显示 ${filteredLibraries.size} / ${libraries.size} 项 · 核对基线 $KIYORI_OPEN_SOURCE_INVENTORY_VERSION",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = colors.accent,
+                                )
                             }
-                        } else null,
-                        placeholder = { Text("搜索组件名、许可证或项目地址") },
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        FilterChip(
-                            selected = selectedCategory == null,
-                            onClick = { selectedCategory = null },
-                            label = { Text("全部 (${libraries.size})") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = colors.accent.copy(alpha = 0.14f),
-                                selectedLabelColor = colors.accent,
-                            ),
+                        }
+                        Text(
+                            text = "Kiyori 本体按 GPL-3.0-or-later 分发，完整保留上游项目（Operit、Legado、Nightmare Mobile、Kazumi 等）及 Gradle、Rust、Native 构建闭环的第三方署名与许可证声明。具体权利义务以各组件许可证正文为准。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.secondaryText,
                         )
-                        openSourceCategoryOrder.forEach { category ->
-                            val count = categoryCounts[category] ?: 0
-                            val selected = selectedCategory == category
+                        KiyoriSearchField(
+                            value = query,
+                            onValueChange = { query = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            singleLine = true,
+                            leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                            trailingIcon = if (query.isNotEmpty()) {
+                                {
+                                    IconButton(onClick = { query = "" }) {
+                                        Icon(Icons.Outlined.Clear, contentDescription = "清除搜索")
+                                    }
+                                }
+                            } else null,
+                            placeholder = { Text("搜索组件名、用途、许可证或项目地址") },
+                        )
+                        // 第一行横向筛选：按功能领域分类
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
                             FilterChip(
-                                selected = selected,
-                                onClick = { selectedCategory = if (selected) null else category },
-                                label = { Text("$category ($count)") },
+                                selected = selectedCategory == null,
+                                onClick = { selectedCategory = null },
+                                label = { Text("全部分类 ${familyMatchedLibraries.size}") },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colors.accent.copy(alpha = 0.14f),
                                     selectedLabelColor = colors.accent,
                                 ),
                             )
+                            openSourceCategoryOrder.forEach { category ->
+                                val count = categoryCounts[category] ?: 0
+                                val selected = selectedCategory == category
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { selectedCategory = if (selected) null else category },
+                                    label = { Text("$category $count") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = colors.accent.copy(alpha = 0.14f),
+                                        selectedLabelColor = colors.accent,
+                                    ),
+                                )
+                            }
                         }
-                    }
-                }
-            }
-        }
-        val visibleCategories = selectedCategory?.let(::listOf) ?: openSourceCategoryOrder
-        visibleCategories.forEach { category ->
-            val categoryLibraries = filteredLibraries.filter { library ->
-                openSourceLibraryCategory(library) == category
-            }
-            if (categoryLibraries.isNotEmpty()) {
-                item(key = "open_source_cat_$category") {
-                    KiyoriSettingsGroupSection(
-                        title = "$category · ${categoryLibraries.size}",
-                        description = openSourceCategoryDescription(category),
-                    ) {
-                        categoryLibraries.forEachIndexed { index, library ->
-                            OpenSourceLicenseRow(
-                                library = library,
-                                onInspect = { inspectedLibrary = library },
-                                onOpenProject = { openLink(library.website) },
-                                onOpenLicense = { openLink(library.licenseUrl) },
-                            )
-                            if (index != categoryLibraries.lastIndex) {
-                                KiyoriSettingsDivider()
+                        // 第二行横向筛选：按许可证家族快速过滤
+                        Row(
+                            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OpenSourceLicenseFamily.entries.forEach { family ->
+                                val count = familyCounts[family] ?: 0
+                                val selected = selectedFamily == family
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { selectedFamily = if (selected && family != OpenSourceLicenseFamily.ALL) OpenSourceLicenseFamily.ALL else family },
+                                    label = { Text("${family.label} $count") },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
+                                        selectedLabelColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                                    ),
+                                )
                             }
                         }
                     }
                 }
             }
-        }
-        if (filteredLibraries.isEmpty()) {
-            item(key = "open_source_empty") {
-                KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                    KiyoriStateMessage(
-                        title = "没有匹配的开源组件",
-                        description = "请尝试更短的关键词，或切换回全部分类。",
-                        badge = {
-                            Icon(
-                                Icons.Outlined.SearchOff,
-                                contentDescription = null,
-                                modifier = Modifier.size(28.dp),
-                                tint = kiyoriIconColor(Icons.Outlined.SearchOff),
-                            )
-                        },
-                        action = {
-                            TextButton(onClick = { query = ""; selectedCategory = null }) {
-                                Text("清除筛选")
+            val visibleCategories = selectedCategory?.let(::listOf) ?: openSourceCategoryOrder
+            visibleCategories.forEach { category ->
+                val categoryLibraries = filteredLibraries.filter { library ->
+                    openSourceLibraryCategory(library) == category
+                }
+                if (categoryLibraries.isNotEmpty()) {
+                    item(key = "open_source_cat_${category}_${selectedFamily.name}") {
+                        KiyoriSettingsGroupSection(
+                            title = "$category · ${categoryLibraries.size} 项",
+                            description = openSourceCategoryDescription(category),
+                        ) {
+                            categoryLibraries.forEachIndexed { index, library ->
+                                OpenSourceLicenseRow(
+                                    library = library,
+                                    onInspect = { inspectedLibrary = library },
+                                    onOpenProject = { openLink(library.website) },
+                                    onOpenLicense = { openLink(library.licenseUrl) },
+                                )
+                                if (index != categoryLibraries.lastIndex) {
+                                    KiyoriSettingsDivider()
+                                }
                             }
-                        },
-                    )
+                        }
+                    }
+                }
+            }
+            if (filteredLibraries.isEmpty()) {
+                item(key = "open_source_empty") {
+                    KiyoriSettingsGroupCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        KiyoriStateMessage(
+                            title = "没有匹配的开源组件",
+                            description = "请尝试调整关键词，或切换回全部分类与全部许可。",
+                            badge = {
+                                Icon(
+                                    Icons.Outlined.SearchOff,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(28.dp),
+                                    tint = kiyoriIconColor(Icons.Outlined.SearchOff),
+                                )
+                            },
+                            action = {
+                                TextButton(
+                                    onClick = {
+                                        query = ""
+                                        selectedCategory = null
+                                        selectedFamily = OpenSourceLicenseFamily.ALL
+                                    },
+                                ) {
+                                    Text("重置全部筛选")
+                                }
+                            },
+                        )
+                    }
                 }
             }
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding(),
+        )
     }
 
     inspectedLibrary?.let { library ->
+        val badgeColors = resolveLicenseBadgeTone(library.license).resolveColors()
+        val category = openSourceLibraryCategory(library)
         KiyoriAlertDialog(
             onDismissRequest = { inspectedLibrary = null },
             title = { Text(library.name) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            shape = KiyoriUiShapes.small,
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Text(
+                                text = category,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
+                        }
+                        Surface(
+                            shape = KiyoriUiShapes.small,
+                            color = badgeColors.container,
+                        ) {
+                            Text(
+                                text = library.license,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = badgeColors.icon,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
                     Text(
                         text = openSourceLibrarySummary(library),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Surface(
-                        shape = KiyoriUiShapes.small,
-                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f),
+                        shape = KiyoriUiShapes.control,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text(
-                            text = "许可证：${library.license}",
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                        )
+                        Column(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Text(
+                                text = "项目来源",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = library.website,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
                     }
-                    Text(
-                        text = library.website,
-                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -284,7 +419,7 @@ internal fun KiyoriOpenSourceLicensesPage(
                         TextButton(
                             onClick = {
                                 context.copyPlainTextToClipboard(library.name, library.website)
-                                Toast.makeText(context, "已复制项目地址", Toast.LENGTH_SHORT).show()
+                                feedback.show("已复制 ${library.name} 项目地址")
                             },
                         ) {
                             Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -294,7 +429,7 @@ internal fun KiyoriOpenSourceLicensesPage(
                         TextButton(onClick = { openLink(library.licenseUrl) }) {
                             Icon(Icons.Default.Policy, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text("查看许可证")
+                            Text("许可证原文")
                         }
                     }
                 }
@@ -325,6 +460,7 @@ private fun OpenSourceLicenseRow(
     onOpenLicense: () -> Unit,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val badgeColors = resolveLicenseBadgeTone(library.license).resolveColors()
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -332,13 +468,33 @@ private fun OpenSourceLicenseRow(
             .padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = library.name,
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.primaryText,
-            )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = library.name,
+                    style = MaterialTheme.typography.bodyLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    color = colors.primaryText,
+                )
+                Surface(
+                    shape = KiyoriUiShapes.small,
+                    color = badgeColors.container,
+                ) {
+                    Text(
+                        text = library.license,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = badgeColors.icon,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
             Text(
                 text = openSourceLibrarySummary(library),
                 style = MaterialTheme.typography.bodySmall,
@@ -346,24 +502,10 @@ private fun OpenSourceLicenseRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Surface(
-                shape = KiyoriUiShapes.small,
-                color = colors.accent.copy(alpha = 0.12f),
-            ) {
-                Text(
-                    text = library.license,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.Medium,
-                    color = colors.accent,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                )
-            }
             Text(
                 text = library.website,
                 style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = colors.secondaryText,
+                color = colors.secondaryText.copy(alpha = 0.8f),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -389,12 +531,12 @@ private fun OpenSourceLicenseRow(
 
 private fun openSourceCategoryDescription(category: String): String =
     when (category) {
-        "界面与 Android" -> "Compose、AndroidX 与应用界面基础组件"
-        "媒体与图形" -> "视频播放、图像、3D 与实时渲染组件"
-        "AI 与本地推理" -> "文字识别、语音识别和端侧模型运行时"
-        "网络与数据" -> "网络连接、代理、序列化、数据库和安全组件"
-        "文档与文件" -> "阅读引擎、文档、压缩包、PDF 与 APK 处理组件"
-        "开发工具" -> "脚本引擎、终端、日志与开发辅助组件"
+        "界面与 Android" -> "Compose、AndroidX、Material 3 与交互动效基础组件"
+        "媒体与图形" -> "视频播放、音乐、番剧、图像处理与 3D 实时渲染组件"
+        "AI 与本地推理" -> "端侧大语言模型、生图、离线翻译、语音与向量推理引擎"
+        "网络与数据" -> "网络路由、代理规则、序列化、数据库与加密安全组件"
+        "文档与文件" -> "电子书阅读、Markdown、归档压缩、PDF 与 Office 处理组件"
+        "开发工具" -> "Rust 核心运行时、脚本引擎、终端、日志与系统开发辅助"
         else -> "随 Kiyori 使用的开源组件"
     }
 
@@ -403,7 +545,9 @@ internal fun openSourceLibraryCategory(library: OpenSourceLibrary): String =
         library.name in setOf(
             "AndroidX Compose", "AndroidX Core KTX", "AndroidX AppCompat", "AndroidX DataStore", "AndroidX Security Crypto",
             "AndroidX Window", "AndroidX WorkManager", "AndroidX Glance", "AndroidX Media3", "AndroidX WebKit",
-            "AndroidX Lifecycle", "AndroidX Navigation", "Material Components for Android", "Accompanist", "colorpicker-compose", "Reorderable", "Swipe", "Backdrop", "Liquid",
+            "AndroidX Lifecycle", "AndroidX Navigation", "AndroidX CameraX", "AndroidX DocumentFile", "AndroidX Biometric",
+            "AndroidX Palette", "Material Components for Android", "MaterialKolor", "Accompanist", "colorpicker-compose",
+            "Reorderable", "Swipe", "Backdrop", "Liquid", "Haze", "Telephoto", "Capsule", "LyricViewX",
             "Kotlin", "Coil", "Glide", "AndroidSVG", "android-gif-drawable", "Android-Image-Cropper",
         ) -> "界面与 Android"
         library.name in setOf(
@@ -412,20 +556,25 @@ internal fun openSourceLibraryCategory(library: OpenSourceLibrary): String =
             "cpu-features", "dav1d", "Expat", "Fontconfig", "FreeType", "FriBidi", "HarfBuzz", "Kvazaar", "LAME", "libaom", "libass", "libiconv",
             "libilbc", "libogg", "libpng", "libsndfile", "libtheora", "libuuid", "libvorbis", "libvpx", "libxml2", "OpenCORE AMR", "OpenH264", "Opus",
             "SDL2", "Shine", "Snappy", "SoX Resampler", "Speex", "TwoLAME", "VisualOn AMR-WB", "zimg", "libunibreak", "Lua", "MuJS",
+            "BILIBILIAS", "xiaomiao-player", "Kazumi", "KazumiRules", "LX Music",
         ) -> "媒体与图形"
         library.name in setOf(
             "ML Kit", "MNN", "KleidiAI", "ONNX Runtime", "llama.cpp", "sherpa-ncnn", "sherpa-mnn", "ASR Bridge",
-        "ncnn", "OpenFST", "Kaldi Native Fbank", "kaldifst",
+            "ncnn", "OpenFST", "Kaldi Native Fbank", "kaldifst", "RealSR-NCNN-Android", "HNSWLib", "Jieba-Android",
+            "Nightmare Mobile", "local-dream", "Solium's Local Dream Frontend", "stable-diffusion.cpp",
+            "Foxlet Translate", "Bergamot Translator", "Marian NMT", "SentencePiece", "Hugging Face Tokenizers",
         ) -> "AI 与本地推理"
         library.name in setOf(
-            "Apache FTPServer", "Apache SSHD", "Apache MINA", "JSch", "Jsoup", "Ktor", "MCP SDK", "Mihomo", "NanoHTTPD",
-            "OkHttp", "Retrofit", "Gson", "HJSON", "kotlin-uuid", "kotlinx.serialization", "Moshi",
-            "SnakeYAML Engine", "ObjectBox", "Room", "Bouncy Castle", "Kotlin Coroutines", "SLF4J", "kotlin-logging", "ZXing",
+            "Apache FTPServer", "Apache SSHD", "Apache MINA", "JSch", "Jsoup", "Ktor", "MCP SDK", "Mihomo", "MetaCubeX GeoData", "NanoHTTPD",
+            "OkHttp", "Retrofit", "Gson", "HJSON", "kotlin-uuid", "kotlinx.serialization", "Moshi", "Guava", "Protocol Buffers",
+            "JsonPath", "JsoupXpath", "Hutool", "LiveEventBus", "kotlinx-collections-immutable", "kotlinx-datetime", "Serde & serde_json",
+            "SnakeYAML Engine", "ObjectBox", "Room", "Bouncy Castle", "Kotlin Coroutines", "SLF4J", "kotlin-logging", "ZXing", "org.json",
         ) -> "网络与数据"
         library.name in setOf(
-            "Legado", "Legado with MD3",
+            "Legado", "Legado with MD3", "quick-chinese-transfer", "Android libarchive", "XZ for Java",
+            "CommonMark-Java", "Markwon", "JetBrains Markdown", "Apache Commons Text",
             "Apache Commons Compress", "Apache Commons IO", "junrar", "ZIP4J", "Apache PDFBox", "Apache POI",
-            "iText (v5)", "XMLBeans", "CurvesAPI", "apk-parser", "apksig", "axml", "zipalign-java", "FlatBuffers", "RapidJSON", "java-diff-utils", "Android desugar library",
+            "iText (v5)", "XMLBeans", "CurvesAPI", "apk-parser", "apksig", "axml", "zipalign-java", "FlatBuffers", "RapidJSON", "java-diff-utils", "Android desugar library", "zlib",
         ) -> "文档与文件"
         else -> "开发工具"
     }

@@ -8,6 +8,7 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -51,6 +52,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.DoneAll
 import androidx.compose.material.icons.outlined.AccountTree
@@ -126,14 +129,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.agreement.screens.KiyoriAgreementDocumentScreen
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocument
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriAlertDialog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 internal fun KiyoriOnboardingScreen(
@@ -323,7 +330,7 @@ internal fun KiyoriOnboardingScreen(
                 }
 
                 KiyoriPermissionActionKind.REQUEST_ROOT -> {
-                    RootAuthorizer.requestRootPermission {
+                    RootAuthorizer.requestRootPermission(context.applicationContext) {
                         pagerScope.launch {
                             if (generation != authorizationGeneration) return@launch
                             waitingForExternalSettings = false
@@ -370,6 +377,16 @@ internal fun KiyoriOnboardingScreen(
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+
+    // 进入权限步骤时执行一次非侵入式 Root 探测，确保首次引导与重看引导的 Root 状态实时准确。
+    LaunchedEffect(currentStep, context) {
+        if (currentStep == KiyoriOnboardingStep.PERMISSIONS) {
+            withContext(Dispatchers.IO) {
+                RootAuthorizer.checkRootStatus(context.applicationContext)
+            }
+            refreshPermissions()
         }
     }
 
@@ -500,6 +517,7 @@ internal fun KiyoriOnboardingScreen(
                     step = currentStep,
                     onBack = handleBack,
                     showBack = currentStep != KiyoriOnboardingStep.WELCOME || onExitReview != null,
+                    reviewing = onExitReview != null,
                     // 滚动互斥在 moveTo 内校验，不让拖动反复切换按钮禁用配色。
                     enabled = !authorizationActive && !completionDispatched,
                     canStartTap = { !navigationBusy },
@@ -815,6 +833,7 @@ private fun OnboardingProgressHeader(
     step: KiyoriOnboardingStep,
     onBack: () -> Unit,
     showBack: Boolean,
+    reviewing: Boolean,
     enabled: Boolean,
     canStartTap: () -> Boolean,
     backLabel: String,
@@ -824,6 +843,7 @@ private fun OnboardingProgressHeader(
     val skipInteractionSource = remember { MutableInteractionSource() }
     val latestSkip = rememberUpdatedState(onSkipIntroduction)
     val latestCanStartTap = rememberUpdatedState(canStartTap)
+    val palette = currentKiyoriOnboardingColors()
     val pageAnnouncement = stringResource(
         R.string.kiyori_onboarding_page_announcement,
         step.ordinal + 1,
@@ -866,6 +886,21 @@ private fun OnboardingProgressHeader(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (reviewing) {
+                    Surface(
+                        shape = KiyoriUiShapes.small,
+                        color = palette.primaryWeak,
+                    ) {
+                        Text(
+                            text = "重看",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.onPrimaryWeak,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                            maxLines = 1,
+                        )
+                    }
+                }
                 Text(
                     stringResource(R.string.kiyori_onboarding_progress, step.ordinal + 1, KiyoriOnboardingStep.entries.size),
                     fontSize = 13.sp,
@@ -906,15 +941,16 @@ private fun OnboardingProgressHeader(
         ) {
             KiyoriOnboardingStep.entries.forEach { item ->
                 val isActive = item.ordinal <= step.ordinal
+                val segmentColor by animateColorAsState(
+                    targetValue = if (isActive) MaterialTheme.colorScheme.primary else palette.outline,
+                    label = "onboardingProgressSegment",
+                )
                 Box(
                     Modifier
                         .weight(1f)
                         .height(KiyoriOnboardingMetrics.ProgressHeight.dp)
                         .clip(CircleShape)
-                        .background(
-                            if (isActive) MaterialTheme.colorScheme.primary
-                            else currentKiyoriOnboardingColors().outline,
-                        )
+                        .background(segmentColor)
                 )
             }
         }
@@ -1098,30 +1134,25 @@ private fun OnboardingFeatureCardSurface(
         Column(
             modifier = Modifier.padding(KiyoriOnboardingMetrics.CardPadding.dp),
         ) {
-            Surface(
-                modifier = Modifier.size(KiyoriOnboardingMetrics.IconBox.dp),
-                shape = RoundedCornerShape(11.dp),
-                color = colors.container,
-                contentColor = colors.icon,
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.Top,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Box(contentAlignment = Alignment.Center) {
-                    com.kiyori.ui.components.KiyoriFolderIcon(
-                        imageVector = card.icon,
-                        contentDescription = null,
-                        modifier = Modifier.size(KiyoriOnboardingMetrics.IconSize.dp),
-                    )
+                Surface(
+                    modifier = Modifier.size(KiyoriOnboardingMetrics.IconBox.dp),
+                    shape = RoundedCornerShape(11.dp),
+                    color = colors.container,
+                    contentColor = colors.icon,
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        com.kiyori.ui.components.KiyoriFolderIcon(
+                            imageVector = card.icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(KiyoriOnboardingMetrics.IconSize.dp),
+                        )
+                    }
                 }
-            }
-            Spacer(Modifier.height(9.dp))
-            Column(
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                Text(
-                    card.title,
-                    fontSize = 15.sp,
-                    lineHeight = 20.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
                 card.badge?.let { badge ->
                     Surface(
                         shape = RoundedCornerShape(7.dp),
@@ -1129,7 +1160,7 @@ private fun OnboardingFeatureCardSurface(
                     ) {
                         Text(
                             badge,
-                            Modifier.padding(horizontal = 5.dp),
+                            Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                             fontSize = 10.sp,
                             lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold,
@@ -1138,6 +1169,13 @@ private fun OnboardingFeatureCardSurface(
                     }
                 }
             }
+            Spacer(Modifier.height(10.dp))
+            Text(
+                card.title,
+                fontSize = 15.sp,
+                lineHeight = 20.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
             Spacer(Modifier.height(5.dp))
             Text(
                 text = descriptionLines.first(),
@@ -1509,20 +1547,32 @@ private fun OnboardingNavigationPanel(
 ) {
     val palette = currentKiyoriOnboardingColors()
     val shape = RoundedCornerShape(9.dp)
+    val bgColor by animateColorAsState(
+        targetValue = if (active) palette.primaryWeak else palette.surface,
+        label = "onboardingPanelBg",
+    )
+    val strokeColor by animateColorAsState(
+        targetValue = if (active) palette.primary else palette.outline,
+        label = "onboardingPanelStroke",
+    )
+    val iconColor by animateColorAsState(
+        targetValue = if (active) palette.primary else palette.onSurfaceVariant,
+        label = "onboardingPanelIcon",
+    )
     Box(
         modifier =
             Modifier
                 .width(if (isMiddle) 104.dp else 74.dp)
                 .height(if (isMiddle) 56.dp else 50.dp)
                 .clip(shape)
-                .background(if (active) palette.primaryWeak else palette.surface)
+                .background(bgColor)
                 .drawBehind {
                     drawRoundRect(
-                        color = if (active) palette.primary else palette.outline,
+                        color = strokeColor,
                         cornerRadius = CornerRadius(9.dp.toPx()),
                         style =
                             Stroke(
-                                width = 1.dp.toPx(),
+                                width = if (active) 1.3.dp.toPx() else 1.dp.toPx(),
                                 pathEffect =
                                     if (active) null else PathEffect.dashPathEffect(
                                         floatArrayOf(5.dp.toPx(), 4.dp.toPx()),
@@ -1540,12 +1590,13 @@ private fun OnboardingNavigationPanel(
                 imageVector = icon,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
-                tint = if (active) palette.primary else palette.onSurfaceVariant,
+                tint = iconColor,
             )
             Text(
                 text = label,
                 fontSize = 9.sp,
                 lineHeight = 11.sp,
+                fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (active) palette.onPrimaryWeak else palette.onSurfaceVariant,
             )
         }
@@ -1603,6 +1654,14 @@ private fun KiyoriOnboardingAgreementPage(
                 onClick = onOpenPrivacyPolicy,
             )
             Spacer(Modifier.height(9.dp))
+            val checkboxContainer by animateColorAsState(
+                targetValue = if (checked) palette.primaryWeak.copy(alpha = 0.55f) else palette.surface,
+                label = "onboardingAgreeBg",
+            )
+            val checkboxBorder by animateColorAsState(
+                targetValue = if (checked) palette.primary.copy(alpha = 0.5f) else palette.outline,
+                label = "onboardingAgreeBorder",
+            )
             Surface(
                 modifier =
                     Modifier
@@ -1614,11 +1673,11 @@ private fun KiyoriOnboardingAgreementPage(
                             onValueChange = onCheckedChange,
                         ),
                 shape = RoundedCornerShape(14.dp),
-                color = palette.surface,
-                border = BorderStroke(1.dp, palette.outline),
+                color = checkboxContainer,
+                border = BorderStroke(1.dp, checkboxBorder),
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
@@ -1631,8 +1690,9 @@ private fun KiyoriOnboardingAgreementPage(
                     Text(
                         text = stringResource(R.string.onb_p5_checkbox),
                         modifier = Modifier.weight(1f),
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                        fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
                     )
                 }
             }
@@ -1688,38 +1748,61 @@ private fun AgreementNotice() {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
-        color = palette.info,
+        color = palette.info.copy(alpha = 0.6f),
+        border = BorderStroke(0.8.dp, palette.primary.copy(alpha = 0.16f)),
     ) {
         Column(
-            modifier = Modifier.padding(start = 13.dp, top = 4.dp, end = 13.dp, bottom = 11.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            AgreementNoticeItem(R.string.onb_p5_point1_title, R.string.onb_p5_point1_body)
-            AgreementNoticeItem(R.string.onb_p5_point2_title, R.string.onb_p5_point2_body)
-            AgreementNoticeItem(R.string.onb_p5_point3_title, R.string.onb_p5_point3_body)
+            AgreementNoticeItem(1, R.string.onb_p5_point1_title, R.string.onb_p5_point1_body)
+            HorizontalDivider(thickness = 0.5.dp, color = palette.outline.copy(alpha = 0.5f))
+            AgreementNoticeItem(2, R.string.onb_p5_point2_title, R.string.onb_p5_point2_body)
+            HorizontalDivider(thickness = 0.5.dp, color = palette.outline.copy(alpha = 0.5f))
+            AgreementNoticeItem(3, R.string.onb_p5_point3_title, R.string.onb_p5_point3_body)
         }
     }
 }
 
 @Composable
 private fun AgreementNoticeItem(
+    index: Int,
     titleResId: Int,
     bodyResId: Int,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    Column(modifier = Modifier.padding(top = 9.dp)) {
-        Text(
-            text = stringResource(titleResId),
-            fontSize = 12.5.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
-        Text(
-            text = stringResource(bodyResId),
-            modifier = Modifier.padding(top = 3.dp),
-            fontSize = 11.5.sp,
-            lineHeight = 17.sp,
-            color = palette.onSurfaceVariant,
-        )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.Top,
+    ) {
+        Surface(
+            modifier = Modifier.padding(top = 1.dp).size(20.dp),
+            shape = CircleShape,
+            color = palette.primary.copy(alpha = 0.14f),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    text = index.toString(),
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primary,
+                )
+            }
+        }
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = stringResource(titleResId),
+                fontSize = 13.sp,
+                lineHeight = 18.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                text = stringResource(bodyResId),
+                fontSize = 12.sp,
+                lineHeight = 18.sp,
+                color = palette.onSurfaceVariant,
+            )
+        }
     }
 }
 
@@ -1736,23 +1819,24 @@ private fun AgreementDocumentCard(
         if (document == KiyoriLegalDocument.USER_AGREEMENT) KiyoriIconRole.DOCUMENT
         else KiyoriIconRole.SECURITY,
     )
+    val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
     Surface(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
         shape = RoundedCornerShape(14.dp),
         color = palette.surface,
-        border = BorderStroke(1.dp, palette.outline),
+        border = BorderStroke(1.dp, if (read) greenColors.icon.copy(alpha = 0.35f) else palette.outline),
     ) {
         Row(
-            modifier = Modifier.padding(12.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(11.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Box(
                 modifier =
                     Modifier
-                        .size(34.dp)
+                        .size(38.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(tone.container),
                 contentAlignment = Alignment.Center,
@@ -1765,29 +1849,54 @@ private fun AgreementDocumentCard(
                             Icons.Outlined.Security
                         },
                     contentDescription = null,
-                    modifier = Modifier.size(19.dp),
+                    modifier = Modifier.size(20.dp),
                     tint = tone.icon,
                 )
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(document.titleResId),
-                    fontSize = 13.5.sp,
-                    lineHeight = 18.sp,
+                    fontSize = 14.sp,
+                    lineHeight = 19.sp,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = description,
-                    modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 11.sp,
-                    lineHeight = 15.sp,
+                    fontSize = 11.5.sp,
+                    lineHeight = 16.sp,
                     color = palette.onSurfaceVariant,
                 )
             }
-            Text(
-                text = stringResource(if (read) R.string.onb_doc_read else R.string.onb_doc_unread) + " ›",
-                fontSize = 10.5.sp,
-                color = palette.onSurfaceVariant,
+            Surface(
+                shape = KiyoriUiShapes.small,
+                color = if (read) greenColors.container else MaterialTheme.colorScheme.surfaceContainerHigh,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (read) {
+                        Icon(
+                            imageVector = Icons.Default.CheckCircle,
+                            contentDescription = null,
+                            tint = greenColors.icon,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                    Text(
+                        text = stringResource(if (read) R.string.onb_doc_read else R.string.onb_doc_unread),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = if (read) greenColors.icon else palette.onSurfaceVariant,
+                    )
+                }
+            }
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                contentDescription = null,
+                tint = palette.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
             )
         }
     }
@@ -1877,35 +1986,47 @@ private fun KiyoriPermissionAuthorizationPage(
                         snapshot = snapshot,
                         selectedCount = group.permissionIds.count { it in selectedPermissionIds },
                         autoExpandWhenSelected = false,
-                        modifier = Modifier.padding(top = 8.dp),
+                        modifier = Modifier.padding(top = 10.dp),
                     ) {
-                        group.permissionIds.forEach { permissionId ->
+                        val lastIdx = group.permissionIds.lastIndex
+                        group.permissionIds.forEachIndexed { idx, permissionId ->
                             KiyoriPermissionItem(
                                 permissionId = permissionId,
                                 status = snapshot.status(permissionId),
                                 selected = permissionId in selectedPermissionIds,
                                 enabled = !authorizationActive && navigationEnabled,
                                 onClick = { onTogglePermission(permissionId) },
+                                showDivider = idx != lastIdx,
                             )
                         }
                     }
                 }
             }
-            item { KiyoriPermissionScopeNote() }
+            item {
+                Spacer(Modifier.height(10.dp))
+                KiyoriPermissionScopeNote()
+            }
         }
         val canContinue = authorizationActive && authorizationNeedsContinue && !waitingForExternalSettings
         if (authorizationActive) {
-            Text(
-                text = if (waitingForExternalSettings) "请完成系统确认，返回后再决定是否继续。"
-                    else stringResource(
-                        if (remainingCount == 0) R.string.kiyori_onboarding_permissions_result_hint
-                        else R.string.kiyori_onboarding_permissions_continue_hint,
-                        remainingCount,
-                    ),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                shape = KiyoriUiShapes.control,
+                color = palette.primaryWeak.copy(alpha = 0.65f),
+                border = BorderStroke(0.6.dp, palette.primary.copy(alpha = 0.24f)),
+            ) {
+                Text(
+                    text = if (waitingForExternalSettings) "请完成系统授权确认，返回后决定是否继续下一项。"
+                        else stringResource(
+                            if (remainingCount == 0) R.string.kiyori_onboarding_permissions_result_hint
+                            else R.string.kiyori_onboarding_permissions_continue_hint,
+                            remainingCount,
+                        ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = palette.onPrimaryWeak,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                )
+            }
         }
         OnboardingBottomActions {
             OnboardingPrimaryButton(
@@ -1982,23 +2103,44 @@ private fun OnboardingChoiceChip(
     onClick: () -> Unit,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    TextButton(
+    Surface(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.heightIn(min = 48.dp),
-        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-        colors = ButtonDefaults.textButtonColors(
-            contentColor = if (emphasized) palette.primary else palette.onSurfaceVariant),
+        shape = KiyoriUiShapes.control,
+        color = if (emphasized && enabled) palette.primaryWeak else MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            0.6.dp,
+            if (emphasized && enabled) palette.primary.copy(alpha = 0.28f) else palette.outline,
+        ),
+        modifier = Modifier.heightIn(min = 40.dp),
     ) {
-        Icon(if (emphasized) Icons.Default.DoneAll else Icons.Default.Clear,
-            null, Modifier.size(16.dp))
-        Spacer(Modifier.width(5.dp))
-        Text(
-            text = text,
-            fontSize = 12.sp,
-            lineHeight = 17.sp,
-            fontWeight = FontWeight.SemiBold,
-        )
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+        ) {
+            Icon(
+                imageVector = if (emphasized) Icons.Default.DoneAll else Icons.Default.Clear,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = when {
+                    !enabled -> palette.onSurfaceVariant.copy(alpha = 0.42f)
+                    emphasized -> palette.primary
+                    else -> palette.onSurfaceVariant
+                },
+            )
+            Text(
+                text = text,
+                fontSize = 12.sp,
+                lineHeight = 17.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = when {
+                    !enabled -> palette.onSurfaceVariant.copy(alpha = 0.42f)
+                    emphasized -> palette.onPrimaryWeak
+                    else -> palette.onSurfaceVariant
+                },
+            )
+        }
     }
 }
 

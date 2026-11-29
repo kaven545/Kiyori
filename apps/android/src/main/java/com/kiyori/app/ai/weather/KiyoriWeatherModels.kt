@@ -2,6 +2,15 @@ package com.kiyori.app.ai.weather
 
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.io.EOFException
+import java.io.InterruptedIOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.security.cert.CertPathValidatorException
+import java.security.cert.CertificateException
+import javax.net.ssl.SSLException
+import javax.net.ssl.SSLHandshakeException
+import javax.net.ssl.SSLPeerUnverifiedException
 
 internal const val KIYORI_WEATHER_SNAPSHOT_SCHEMA_VERSION = 1
 internal const val KIYORI_WEATHER_SNAPSHOT_MAX_AGE_MILLIS = 6L * 60L * 60L * 1_000L
@@ -235,3 +244,59 @@ private fun isValidKiyoriWeatherTemperature(temperatureCelsius: Double): Boolean
     temperatureCelsius.isFinite() &&
         temperatureCelsius in
             KIYORI_WEATHER_MIN_TEMPERATURE_CELSIUS..KIYORI_WEATHER_MAX_TEMPERATURE_CELSIUS
+
+/**
+ * 直辖市或部分系统 Geocoder 实现可能仅填写 subAdminArea / adminArea 而留空 locality；
+ * 按行政区划粒度从细到粗选择首个有效名称。
+ */
+internal fun resolveKiyoriWeatherCityName(
+    locality: String?,
+    subAdminArea: String?,
+    adminArea: String?,
+): String? =
+    listOf(locality, subAdminArea, adminArea)
+        .asSequence()
+        .mapNotNull { it?.trim()?.takeIf(String::isNotEmpty) }
+        .firstOrNull()
+
+/**
+ * 识别只读天气 GET 请求中可安全重试一次的瞬态传输/TLS 握手关闭故障（如代理热切换、移动网
+ * 瞬断或对端提前关闭连接引发的 SSLHandshakeException(EOFException)）。
+ * 证书校验或主机名校验失败属于真实安全故障，必须拒绝重试。
+ */
+internal fun isTransientWeatherNetworkFailure(error: Throwable): Boolean {
+    val chain =
+        generateSequence(error) { it.cause }
+            .take(12)
+            .toList()
+    if (
+        chain.any { cause ->
+            cause is CertificateException ||
+                cause is CertPathValidatorException ||
+                cause is SSLPeerUnverifiedException
+        }
+    ) {
+        return false
+    }
+    return chain.any { cause ->
+        when (cause) {
+            is EOFException,
+            is SocketException,
+            is SocketTimeoutException,
+            is InterruptedIOException,
+            -> true
+
+            is SSLHandshakeException,
+            is SSLException,
+            -> {
+                val message = cause.message.orEmpty()
+                message.contains("connection closed", ignoreCase = true) ||
+                    message.contains("connection reset", ignoreCase = true) ||
+                    message.contains("broken pipe", ignoreCase = true) ||
+                    message.contains("unexpected eof", ignoreCase = true)
+            }
+
+            else -> false
+        }
+    }
+}
