@@ -137,6 +137,31 @@ public final class KiyoriResponsesCore {
             closeCommittedStream(handle);
             closeCommittedStream(handle);
         }
+        for (boolean duplicate : new boolean[]{false, true}) {
+            long identityHandle = openCommittedStream("identity-jni");
+            try {
+                String created = "{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"r\"}}";
+                if (duplicate) {
+                    String candidate = committedStreamAction(identityHandle, 0, created);
+                    String receipt = candidate.substring(0, candidate.length() - 1) + ",\"duplicate\":false}";
+                    committedStreamAction(identityHandle, 1, receipt);
+                }
+                String conflict = created.substring(0, created.length() - 1) + ",\"response_id\":\"other\"}";
+                try {
+                    committedStreamAction(identityHandle, 0, conflict);
+                    throw new AssertionError("Conflicting response aliases accepted");
+                } catch (IllegalStateException expected) {
+                    require(expected.getMessage().equals(duplicate
+                        ? "RESPONSES_COMMIT_IDENTITY_CONFLICT" : "RESPONSES_TOOL_IDENTITY_CONFLICT"),
+                        "Wrong response identity diagnostic");
+                }
+                String committed = committedStreamAction(identityHandle, 4, "");
+                require(committed.contains("\"lastAppliedSequence\":" + (duplicate ? "0" : "-1")),
+                    "Identity conflict advanced durable cursor");
+            } finally {
+                closeCommittedStream(identityHandle);
+            }
+        }
         String cancelConfirmed = classifyCancellationReceipt("""
             {"responseId":"resp_1","receipt":"{\\"id\\":\\"resp_1\\",\\"status\\":\\"cancelled\\"}"}
             """);

@@ -1,7 +1,7 @@
 //! 唯一账本的提交确认边界。解析器只持有可重建投影，不存储事件或宣称事务成功。
 use super::execution_projection::ExecutionProjection;
 use super::responses::{ResponseProtocolError, ResponseUpdate, ResponsesStream};
-use super::responses_tools::ToolProtocolError;
+use super::responses_tools::{ToolProtocolError, response_identity};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::fmt;
@@ -112,18 +112,16 @@ impl CommittedResponsesStream {
         {
             // 重复只能交给唯一 writer 核对其已存原字节；本核心没有第二份历史账本。
             let expected_response_id = cursor.response_id.clone();
-            let remote = parsed
-                .get("response")
-                .and_then(|value| value.get("id"))
-                .or_else(|| parsed.get("response_id"));
-            let response_id = match remote {
-                None | Some(Value::Null) => expected_response_id.clone(),
-                Some(Value::String(value)) if !value.trim().is_empty() && value.len() <= 4096 => {
-                    value.trim().to_owned()
-                }
-                _ => {
+            let response_id = match response_identity(&parsed) {
+                Ok("") => expected_response_id.clone(),
+                Ok(value) => value.to_owned(),
+                Err(error) => {
                     self.abandon();
-                    return Err(CommitError::InvalidEvent);
+                    return Err(if error == ToolProtocolError::IdentityConflict {
+                        CommitError::IdentityConflict
+                    } else {
+                        CommitError::InvalidEvent
+                    });
                 }
             };
             if response_id != expected_response_id {
@@ -160,18 +158,17 @@ impl CommittedResponsesStream {
             {
                 // 失败终态也必须先落唯一账本；其身份/序号已由同一 decoder 校验。
                 // confirm 后才向调用者抛出失败，且始终没有工具/成功候选。
-                let response_id = parsed
-                    .get("response")
-                    .and_then(|value| value.get("id"))
-                    .or_else(|| parsed.get("response_id"))
-                    .and_then(Value::as_str)
-                    .filter(|value| !value.trim().is_empty())
-                    .map(|value| value.trim().to_owned())
-                    .or_else(|| {
-                        self.committed
-                            .as_ref()
-                            .map(|identity| identity.response_id.clone())
-                    });
+                let response_id = match response_identity(&parsed) {
+                    Ok("") => self
+                        .committed
+                        .as_ref()
+                        .map(|identity| identity.response_id.clone()),
+                    Ok(value) => Some(value.to_owned()),
+                    Err(_) => {
+                        self.abandon();
+                        return Err(CommitError::InvalidEvent);
+                    }
+                };
                 let Some(response_id) = response_id else {
                     self.abandon();
                     return Err(CommitError::InvalidEvent);
@@ -325,6 +322,26 @@ impl CommittedResponsesStream {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn duplicate_events_cannot_hide_conflicting_or_malformed_identity_aliases() {
+        for remote in [serde_json::json!("other"), serde_json::json!(42)] {
+            let mut stream = CommittedResponsesStream::new("exec".into()).unwrap();
+            let created =
+                r#"{"type":"response.created","sequence_number":0,"response":{"id":"r"}}"#;
+            let receipt = stream.prepare(created).unwrap();
+            stream.confirm(&receipt, false).unwrap();
+            let mut corrupt: Value = serde_json::from_str(created).unwrap();
+            corrupt["response_id"] = remote;
+            assert!(stream.prepare(&corrupt.to_string()).is_err());
+            assert_eq!(stream.committed_cursor(), Some(&receipt));
+            assert_eq!(
+                stream.pending_projection().err(),
+                Some(CommitError::MissingPending)
+            );
+            assert_eq!(stream.prepare(created), Err(CommitError::Closed));
+        }
+    }
     #[test]
     fn zero_and_legacy_origins_replay_the_exact_committed_cursor_without_renumbering() {
         for origin in [0, 1] {

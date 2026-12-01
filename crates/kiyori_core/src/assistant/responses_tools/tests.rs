@@ -1,4 +1,60 @@
 use super::*;
+
+#[test]
+fn response_identity_aliases_must_agree_even_on_nonterminal_events() {
+    for (nested, kind) in [true, false].into_iter().flat_map(|nested| {
+        [
+            "response.in_progress",
+            "response.failed",
+            "response.completed",
+        ]
+        .map(|kind| (nested, kind))
+    }) {
+        let mut stream = ResponsesToolStream::default();
+        stream
+            .observe(r#"{"type":"response.created","sequence_number":0,"response":{"id":"r"}}"#)
+            .unwrap();
+        let event = if nested {
+            r#"{"type":"response.in_progress","sequence_number":1,"response":{"id":"r"},"response_id":"other"}"#
+        } else {
+            r#"{"type":"response.in_progress","sequence_number":1,"response":{"id":"other"},"response_id":"r"}"#
+        };
+        assert_eq!(
+            stream.observe(&event.replace("response.in_progress", kind)),
+            Err(ToolProtocolError::IdentityConflict)
+        );
+        assert_eq!(stream.finish(), Err(ToolProtocolError::Closed));
+    }
+}
+
+#[test]
+fn identity_alias_validation_rejects_bad_fields_and_preserves_optional_values() {
+    for bad in [
+        json!({"response":{"id":"r"},"response_id":false}),
+        json!({"response":{"id":false},"response_id":"r"}),
+        json!({"response":false,"response_id":"r"}),
+    ] {
+        assert_eq!(
+            response_identity(&bad),
+            Err(ToolProtocolError::InvalidField)
+        );
+    }
+    assert_eq!(
+        response_identity(
+            &json!({"response":{"id":"r"},"response_id":"x".repeat(MAX_ID_BYTES + 1)})
+        ),
+        Err(ToolProtocolError::Limit)
+    );
+    for valid in [
+        json!({"response":{"id":" r "},"response_id":"r"}),
+        json!({"response":{"id":"r"},"response_id":null}),
+        json!({"response":null,"response_id":"r"}),
+        json!({"response_id":"r"}),
+    ] {
+        assert_eq!(response_identity(&valid), Ok("r"));
+    }
+    assert_eq!(response_identity(&json!({})), Ok(""));
+}
 use serde_json::json;
 
 fn item(id: &str, call_id: &str, name: &str, arguments: &str) -> Value {

@@ -36,6 +36,7 @@ const MAX_CONTEXT_LINES: usize = 4096;
 const MAX_RESULT_FILES: usize = 10_000;
 pub const MAX_PATTERNS: usize = 1024;
 pub const MAX_PATTERN_BYTES: usize = 1024 * 1024;
+const EXCLUDED_DIRECTORIES: &[&str] = &[".backup", ".operit", "backup"];
 
 #[derive(Debug, Clone)]
 pub struct SearchRequest {
@@ -84,13 +85,7 @@ pub fn search_with_cancellation(
     if request.max_results == 0 {
         return Ok(response);
     }
-    let mut walker = WalkBuilder::new(&request.path);
-    walker
-        .hidden(false)
-        .git_ignore(true)
-        .git_global(true)
-        .git_exclude(true)
-        .parents(true);
+    let walker = search_walker(&request.path);
     // 跨文件复用行读取缓冲区，避免扫描大目录时反复分配/释放堆内存。
     let mut line_buffer = Vec::with_capacity(4096);
     for entry in walker.build() {
@@ -133,6 +128,28 @@ pub fn search_with_cancellation(
     }
     cancellation.check()?;
     Ok(response)
+}
+
+fn search_walker(root: &Path) -> WalkBuilder {
+    let mut walker = WalkBuilder::new(root);
+    walker
+        .hidden(false)
+        .git_ignore(true)
+        .git_global(true)
+        .git_exclude(true)
+        .parents(true)
+        .filter_entry(|entry| {
+            // 这些目录的所有后代均由既有 glob 排除；必须在下降前剪枝，
+            // 否则无用 I/O 和排除目录中的读取错误仍会影响有效搜索。
+            // 显式根沿用 walker 的原行为；文件名同名也不改变其匹配语义。
+            entry.depth() == 0
+                || !entry.file_type().is_some_and(|kind| kind.is_dir())
+                || !entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| EXCLUDED_DIRECTORIES.contains(&name))
+        });
+    walker
 }
 
 fn validate_request(request: &SearchRequest) -> Result<(), String> {
@@ -199,15 +216,10 @@ fn exclude_globs() -> &'static GlobSet {
     static EXCLUDE_GLOBS: LazyLock<GlobSet> = LazyLock::new(|| {
         let mut builder = GlobSetBuilder::new();
         // .operit 仅为旧工作区控制目录的读取排除，不创建或写入历史路径。
-        for pattern in [
-            ".backup/**",
-            "**/.backup/**",
-            ".operit/**",
-            "**/.operit/**",
-            "backup/**",
-            "**/backup/**",
-        ] {
-            builder.add(Glob::new(pattern).expect("constant exclude glob"));
+        for directory in EXCLUDED_DIRECTORIES {
+            for pattern in [format!("{directory}/**"), format!("**/{directory}/**")] {
+                builder.add(Glob::new(&pattern).expect("constant exclude glob"));
+            }
         }
         builder.build().expect("constant exclude globset")
     });

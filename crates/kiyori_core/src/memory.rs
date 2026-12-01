@@ -100,22 +100,44 @@ pub fn expand_graph(
     if !edge_weight.is_finite() || edge_weight < 0.0 {
         return Err("MEMORY_GRAPH_INVALID_WEIGHT");
     }
-    let mut ranked = Vec::new();
+    let mut ranked: Vec<Score> = Vec::with_capacity(11);
     let mut seen = BTreeSet::new();
     for score in scores {
         if score.id <= 0 || !score.score.is_finite() || !seen.insert(score.id) {
             return Err("MEMORY_GRAPH_INVALID_SCORE");
         }
-        if scope.contains(&score.id) {
-            ranked.push(*score);
+        if edge_weight > 0.0 && scope.contains(&score.id) {
+            // 只保留十个冻结种子；全量排序在大记忆库中会复制所有候选且增加 O(n log n) 工作。
+            let position = ranked.partition_point(|previous| {
+                previous
+                    .score
+                    .total_cmp(&score.score)
+                    .reverse()
+                    .then(previous.id.cmp(&score.id))
+                    .is_lt()
+            });
+            if position < 10 {
+                ranked.insert(position, *score);
+                ranked.truncate(10);
+            }
         }
     }
-    ranked.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
-    ranked.truncate(if edge_weight > 0.0 { 10 } else { 0 });
     let seeds = ranked.iter().map(|score| score.id).collect();
     let seed_scores: BTreeMap<_, _> = ranked.iter().map(|score| (score.id, score.score)).collect();
     // 排序后求和使输入关系顺序不影响浮点累加；双向关系由宿主显式投影。
-    let mut ordered = edges.to_vec();
+    let mut ordered = Vec::new();
+    for edge in edges {
+        // 无效输入即使不参与扩展也必须报错；过滤不能掩盖损坏关系。
+        if !edge.weight.is_finite() || edge.weight < 0.0 || edge.weight > 1.0 {
+            return Err("MEMORY_GRAPH_INVALID_EDGE");
+        }
+        if edge.source != edge.target
+            && scope.contains(&edge.target)
+            && seed_scores.contains_key(&edge.source)
+        {
+            ordered.push(*edge);
+        }
+    }
     ordered.sort_by(|a, b| {
         a.source
             .cmp(&b.source)
@@ -125,12 +147,6 @@ pub fn expand_graph(
     let mut boosts = BTreeMap::new();
     let mut traversed = 0;
     for edge in ordered {
-        if !edge.weight.is_finite() || edge.weight < 0.0 || edge.weight > 1.0 {
-            return Err("MEMORY_GRAPH_INVALID_EDGE");
-        }
-        if edge.source == edge.target || !scope.contains(&edge.target) {
-            continue;
-        }
         if let Some(score) = seed_scores.get(&edge.source) {
             let boost = score * edge.weight * edge_weight + 0.03 * edge_weight;
             let total = boosts.entry(edge.target).or_insert(0.0);
@@ -274,6 +290,104 @@ mod tests {
                 .seeds
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn bounded_seeds_and_filtered_edges_match_full_sort_reference() {
+        let scope: BTreeSet<_> = (1..=3000).collect();
+        let scores: Vec<_> = (1..=4000)
+            .rev()
+            .map(|id| Score {
+                id,
+                score: match id % 23 {
+                    0 => -0.0,
+                    1 => 0.0,
+                    _ => ((id * 37) % 101) as f64 / 17.0 - 1.0,
+                },
+            })
+            .collect();
+        let edges: Vec<_> = (1..=4000)
+            .rev()
+            .flat_map(|id| {
+                [
+                    Edge {
+                        source: id,
+                        target: id % 3000 + 1,
+                        weight: (id % 9) as f64 / 8.0,
+                    },
+                    Edge {
+                        source: id,
+                        target: id,
+                        weight: 1.0,
+                    },
+                    Edge {
+                        source: id,
+                        target: 4001,
+                        weight: 0.5,
+                    },
+                ]
+            })
+            .collect();
+        for weight in [0.0, 0.3, 1.0] {
+            // 独立保留原全量排序语义，验证剪枝前后的种子及浮点累加结果逐位一致。
+            let mut ranked: Vec<_> = scores.iter().filter(|s| scope.contains(&s.id)).collect();
+            ranked.sort_by(|a, b| b.score.total_cmp(&a.score).then(a.id.cmp(&b.id)));
+            ranked.truncate(if weight > 0.0 { 10 } else { 0 });
+            let mut ordered = edges.clone();
+            ordered.sort_by(|a, b| {
+                a.source
+                    .cmp(&b.source)
+                    .then(a.target.cmp(&b.target))
+                    .then(a.weight.total_cmp(&b.weight))
+            });
+            let mut expected = GraphProjection {
+                seeds: ranked.iter().map(|s| s.id).collect(),
+                boosts: BTreeMap::new(),
+                traversed: 0,
+            };
+            for edge in ordered {
+                if edge.source == edge.target || !scope.contains(&edge.target) {
+                    continue;
+                }
+                if let Some(seed) = ranked.iter().find(|s| s.id == edge.source) {
+                    *expected.boosts.entry(edge.target).or_insert(0.0) +=
+                        seed.score * edge.weight * weight + 0.03 * weight;
+                    expected.traversed += 1;
+                }
+            }
+            let result = expand_graph(&scope, &scores, &edges, weight).unwrap();
+            assert_eq!(result, expected);
+            let mut reversed = edges.clone();
+            reversed.reverse();
+            assert_eq!(
+                result,
+                expand_graph(&scope, &scores, &reversed, weight).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn pruned_scores_and_edges_still_reject_corruption() {
+        let scope = BTreeSet::from([1]);
+        for weight in [0.0, 1.0] {
+            assert_eq!(
+                expand_graph(&scope, &[Score { id: 2, score: 0.0 }; 2], &[], weight),
+                Err("MEMORY_GRAPH_INVALID_SCORE")
+            );
+            assert_eq!(
+                expand_graph(
+                    &scope,
+                    &[],
+                    &[Edge {
+                        source: 99,
+                        target: 99,
+                        weight: f64::NAN
+                    }],
+                    weight
+                ),
+                Err("MEMORY_GRAPH_INVALID_EDGE")
+            );
+        }
     }
 
     #[test]

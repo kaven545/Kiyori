@@ -312,6 +312,37 @@ fn historical_control_and_backup_directories_remain_excluded() {
 }
 
 #[test]
+fn excluded_directories_are_pruned_before_visiting_children_but_not_similar_files() {
+    let fixture = Fixture::new();
+    for directory in EXCLUDED_DIRECTORIES {
+        fixture.write(&format!("nested/{directory}/deep/old.txt"), b"needle\n");
+    }
+    fixture.write("src/current.txt", b"needle\n");
+    fixture.write("src/backup", b"needle\n");
+    fixture.write("backup-copy/current.txt", b"needle\n");
+    let entries: Vec<_> = search_walker(&fixture.0)
+        .build()
+        .map(|entry| {
+            entry
+                .unwrap()
+                .path()
+                .strip_prefix(&fixture.0)
+                .unwrap()
+                .to_path_buf()
+        })
+        .collect();
+    assert!(
+        entries
+            .iter()
+            .all(|path| !path.ends_with("deep") && !path.ends_with("old.txt"))
+    );
+    assert!(entries.contains(&PathBuf::from("src/backup")));
+    let response = search(&fixture.options(fixture.0.clone())).unwrap();
+    assert_eq!(response.files_searched, 3);
+    assert_eq!(response.blocks.len(), 3);
+}
+
+#[test]
 fn cancelled_search_does_not_start_or_return_partial_results() {
     let fixture = Fixture::new();
     let cancellation = SearchCancellation::default();

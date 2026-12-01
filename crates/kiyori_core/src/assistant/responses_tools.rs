@@ -119,16 +119,8 @@ impl ResponsesToolStream {
             return Err(ToolProtocolError::EventSequence);
         }
         self.next_sequence = Some(sequence + 1);
-        let response_id = match event.get("response") {
-            Some(Value::Object(_)) => field(&event["response"], "id")?,
-            None | Some(Value::Null) => field(event, "response_id")?,
-            _ => return Err(ToolProtocolError::InvalidField),
-        }
-        .trim();
+        let response_id = response_identity(event)?;
         if !response_id.is_empty() {
-            if response_id.len() > MAX_ID_BYTES {
-                return Err(ToolProtocolError::Limit);
-            }
             if !self.response_id.is_empty() && self.response_id != response_id {
                 return Err(ToolProtocolError::IdentityConflict);
             }
@@ -205,6 +197,29 @@ impl ResponsesToolStream {
     }
 }
 impl std::error::Error for ToolProtocolError {}
+
+/// 两处身份都是协议事实，不能让一个有效字段遮住另一个矛盾/损坏字段。
+/// 新事件与重复事件共用校验；空字段仍允许沿用同一流已绑定的身份。
+pub(super) fn response_identity(event: &Value) -> Result<&str, ToolProtocolError> {
+    let nested = match event.get("response") {
+        Some(response @ Value::Object(_)) => field(response, "id")?,
+        None | Some(Value::Null) => "",
+        _ => return Err(ToolProtocolError::InvalidField),
+    };
+    let nested = nested.trim();
+    let direct = field(event, "response_id")?.trim();
+    if nested.len() > MAX_ID_BYTES || direct.len() > MAX_ID_BYTES {
+        return Err(ToolProtocolError::Limit);
+    }
+    if !nested.is_empty() && !direct.is_empty() && nested != direct {
+        return Err(ToolProtocolError::IdentityConflict);
+    }
+    if !nested.is_empty() {
+        Ok(nested)
+    } else {
+        Ok(direct)
+    }
+}
 
 #[derive(Default)]
 struct Call {

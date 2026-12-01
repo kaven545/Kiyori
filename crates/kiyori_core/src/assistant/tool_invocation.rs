@@ -174,27 +174,43 @@ pub fn canonical_arguments(source: &str) -> Result<String, ToolInvocationError> 
     if !value.is_object() {
         return Err(ToolInvocationError::InvalidRequest);
     }
-    fn canonical(value: &Value) -> String {
+    fn canonical(value: &Value, output: &mut Vec<u8>) -> Result<(), ToolInvocationError> {
         match value {
             Value::Object(object) => {
                 let mut keys: Vec<_> = object.keys().collect();
                 keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-                format!(
-                    "{{{}}}",
-                    keys.into_iter()
-                        .map(|key| format!("{}:{}", json!(key), canonical(&object[key])))
-                        .collect::<Vec<_>>()
-                        .join(",")
-                )
+                output.push(b'{');
+                for (index, key) in keys.into_iter().enumerate() {
+                    if index > 0 {
+                        output.push(b',');
+                    }
+                    serde_json::to_writer(&mut *output, key)
+                        .map_err(|_| ToolInvocationError::InvalidRequest)?;
+                    output.push(b':');
+                    canonical(&object[key], output)?;
+                }
+                output.push(b'}');
             }
-            Value::Array(values) => format!(
-                "[{}]",
-                values.iter().map(canonical).collect::<Vec<_>>().join(",")
-            ),
-            _ => value.to_string(),
+            Value::Array(values) => {
+                output.push(b'[');
+                for (index, value) in values.iter().enumerate() {
+                    if index > 0 {
+                        output.push(b',');
+                    }
+                    canonical(value, output)?;
+                }
+                output.push(b']');
+            }
+            _ => serde_json::to_writer(&mut *output, value)
+                .map_err(|_| ToolInvocationError::InvalidRequest)?,
         }
+        Ok(())
     }
-    Ok(canonical(&value))
+    // 直接写入同一缓冲；嵌套数组/对象不再逐层生成完整子树字符串和 join 临时列表。
+    // 字符串转义及精确数字仍交给原 serializer，持久化摘要必须与既有规则逐字节一致。
+    let mut output = Vec::with_capacity(source.len());
+    canonical(&value, &mut output)?;
+    String::from_utf8(output).map_err(|_| ToolInvocationError::InvalidRequest)
 }
 
 impl ToolInvocationRequest {
@@ -554,6 +570,21 @@ mod tests {
             canonical_arguments(&format!("{{\"x\":\"{}\"}}", "a".repeat(MAX_ARGUMENTS))).is_err()
         );
     }
+    #[test]
+    fn nested_canonical_bytes_preserve_utf16_key_order_escaping_and_number_spelling() {
+        let source = r#"{ "z":{}, "a":[{"\ue000":1.2300e+2,"😀":9007199254740993,"\u0000":"line\n\t\"\\","":null},true,false,[]] }"#;
+        let expected = r#"{"a":[{"":null,"\u0000":"line\n\t\"\\","😀":9007199254740993,"":1.2300e+2},true,false,[]],"z":{}}"#;
+        let canonical = canonical_arguments(source).unwrap();
+        assert_eq!(canonical, expected);
+        assert_eq!(canonical_arguments(&canonical).unwrap(), expected);
+        let mut request = pending().request;
+        request.canonical_arguments = canonical;
+        request.argument_digest = digest(expected);
+        let row = ToolInvocationReceipt::pending(request);
+        let restored = receipt_from_json(&receipt_to_json(&row, row.decision())).unwrap();
+        assert_eq!(restored, row);
+    }
+
     #[test]
     fn deny_does_not_grant_execution_and_approval_cannot_override_it() {
         let denied = step(&pending(), ToolInvocationCommand::Deny, None);

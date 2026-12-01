@@ -1,5 +1,50 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-02 核心 Rust 可靠性与热路径完善
+
+- 目标：主动修复核心 Rust/JNI 中可复核的缺陷，完善既有算法，验证后提交推送 `main`。
+- 基线：干净 `main / c261ca7559f48d139e7cfa0c996547bf12b81164`；没有既有工作区改动。
+- 范围：Responses 双重身份校验与提交重放、搜索排除目录遍历、工具参数规范化和记忆图扩展。
+- 非目标：依赖升级、UI 重写、网络/数据库/授权 owner 迁移、设备操作、正式发布和子模块变更。
+- 依赖与风险：保持现有 JNI/JSON/持久化身份；双身份矛盾必须明确失败；算法优化不得改变
+  UTF-16 键序、数字精度、种子排序、浮点累加顺序或错误检测。以基线和精确差异作为回滚点。
+- 计划：先补负路径与算法等价回归，再实施；运行 Rust、真实宿主 JNI、必要 Android 调用侧检查、
+  文档和正式准备检查，最后串行构建 Debug APK 并审计，核对候选提交和远端 ref。
+- 当前状态：本轮实现与本机验证完成；设备、真实供应商、性能与覆盖升级保持
+  `verification_pending`，Git 交付以本轮提交及远端 ref 为准。
+
+### 本轮实现与验证
+
+- Responses：正常流、重复事件和失败终态共用双身份校验；坏类型、超限或矛盾身份明确失败，
+  不产生待提交消息或推进已提交游标。修复前新增的两项回归均失败，修复后通过。
+- 搜索：共用排除目录清单，在递归下降前剪枝；保留显式根、同名文件和相似目录名的原语义。
+- 工具协调：canonical JSON 使用单个输出缓冲，避免逐层子树字符串及 `join` 列表；
+  回归覆盖 UTF-16 键序、补充字符、NUL/转义、精确整数、指数数字原文和账本往返。
+- 记忆：种子排序缓冲只保留十个候选，只复制并排序实际参与扩展的边；仍验证全部分数/关系。
+  用 4,000 个分数、12,000 条关系与原全量排序对照，覆盖权重关闭、范围过滤和反向输入顺序。
+
+以下结果为 2026-12-02 本机观察，不代表真机性能或真实供应商验收：
+
+| 检查 | 命令或输入 | 结果 |
+| --- | --- | --- |
+| Rust | `cargo test --locked --offline --workspace --features kiyori_core/anima-tokenizer` | 125 项通过；后续扩充身份终态用例的定向测试通过 |
+| Rust 静态 | `cargo clippy --locked --offline --workspace --all-targets --features kiyori_core/anima-tokenizer` | 通过，无 Clippy 诊断 |
+| 真实 JVM/JNI | 三个 Java 夹具以 `-Xcheck:jni` 加载本轮 DLL | 运行时、记忆与搜索通过；包含新增正常/重复事件身份冲突测试，搜索 12 个场景 |
+| Android 调用侧 | `:app:testDebugUnitTest` 定向执行 `RustResponsesRoomToolIntegrationTest` 与 `KiyoriMemoryCoreTest` | 12 项通过，0 失败、错误或跳过；真实 loopback HTTP/JNI/Room 集成不代表真实供应商 |
+| 正式准备 | `check_formal_readiness.py --repository . --require-main` | PASS |
+| 文档 | `check_documentation.py --repository . --write-catalogs --base c261ca7559f48d139e7cfa0c996547bf12b81164` | 617 个文件、0 个问题；未改根 README |
+| 最终完整 Debug | `gradlew.bat :app:assembleDebug --no-daemon --console=plain` | BUILD SUCCESSFUL，7m18s；332 tasks，30 执行、302 up-to-date；两个 Rust/JNI 库重新编译 |
+| 实包与旁车 | `audit_android.py` 使用既有可信证书摘要；`export_android.py` | PASS；身份、签名、JNI/DEX、ZIP/ELF 16 KB、C++ 闭合与 native 模式通过；设备未验证 |
+
+最终 APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，691,072,954 bytes，
+SHA-256 为 `cecac9fd7dc420cbdd6f12e00259f292376c7a4acd318736fdab16decf7b4e49`。
+证书锚点沿用本专项既有独立可信基线
+`d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`，未从待验 APK 反推。
+构建、审计与导出记录位于忽略的 `work/rust-core-20261202-*`，APK 同目录旁车如实记录
+构建时的起点 HEAD 与 dirty 工作区；此后只回填文档，运行时代码不变。
+没有设备或真实供应商性能数据，不以算法结构变化推断提速比例；后续优先验证真实流恢复、
+工具提交/取消与大目录搜索、记忆检索的延迟和内存。没有新增阻塞。
+
 本专项记录 2026-11-22 的方向收缩及后续深度维护。方向收缩已完成；下文保留该轮原始
 授权与证据，后续新增授权、架构欠账修复、环境更新和提交推送状态见
 [深度维护轮次](#2026-11-22-深度维护轮次)。设备与覆盖升级继续待验收。
