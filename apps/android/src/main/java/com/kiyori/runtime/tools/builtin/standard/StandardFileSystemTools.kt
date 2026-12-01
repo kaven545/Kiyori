@@ -353,7 +353,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         withContext(Dispatchers.IO) {
             validateNativeGrepTarget(target, environment)
             val rawResult =
-                KiyoriNativeSearch.searchJson(
+                KiyoriNativeSearch.search(
                     path = target.searchPath,
                     patterns = patterns.toTypedArray(),
                     filePattern = filePattern,

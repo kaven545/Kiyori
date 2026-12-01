@@ -1,10 +1,59 @@
-//! Kotlin 过渡消费者的薄 JNI 适配；搜索只由共享 kiyori_search 实现。
+//! Android 文件工具的 JNI 适配；搜索只由共享 kiyori_search 实现。
 use jni::JNIEnv;
 use jni::objects::{JClass, JObjectArray, JString};
-use jni::sys::{JNI_FALSE, jboolean, jint, jstring};
-use kiyori_search::{SearchRequest, search};
+use jni::sys::{JNI_FALSE, jboolean, jint, jlong, jstring};
+use kiyori_search::{SearchCancellation, SearchRequest, search, search_with_cancellation};
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
+
+#[derive(Default)]
+struct SearchCancellations {
+    last_id: jlong,
+    active: HashMap<jlong, SearchCancellation>,
+}
+
+fn cancellations() -> MutexGuard<'static, SearchCancellations> {
+    static CANCELLATIONS: LazyLock<Mutex<SearchCancellations>> = LazyLock::new(Mutex::default);
+    CANCELLATIONS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_openSearchCancellation(
+    _env: JNIEnv,
+    _class: JClass,
+) -> jlong {
+    let mut registry = cancellations();
+    let Some(id) = registry.last_id.checked_add(1) else {
+        return 0;
+    };
+    registry.active.insert(id, SearchCancellation::default());
+    registry.last_id = id;
+    id
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_cancelSearch(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if let Some(cancellation) = cancellations().active.get(&handle) {
+        cancellation.cancel();
+    }
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_closeSearchCancellation(
+    _env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+) {
+    if let Some(cancellation) = cancellations().active.remove(&handle) {
+        cancellation.cancel();
+    }
+}
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -57,7 +106,7 @@ fn encode(result: Result<kiyori_search::SearchResponse, String>) -> String {
 /// panic 必须止于 JNI 边界，不能展开至 JVM；失败保留既有机器可读结果格式。
 #[unsafe(no_mangle)]
 pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson(
-    mut env: JNIEnv,
+    env: JNIEnv,
     _class: JClass,
     path: JString,
     patterns: JObjectArray,
@@ -67,18 +116,84 @@ pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_search
     context_lines: jint,
     max_results: jint,
 ) -> jstring {
+    search_json(
+        env,
+        None,
+        path,
+        patterns,
+        file_pattern,
+        case_insensitive,
+        literal,
+        context_lines,
+        max_results,
+    )
+}
+
+#[unsafe(no_mangle)]
+pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_searchCancellableJson(
+    env: JNIEnv,
+    _class: JClass,
+    handle: jlong,
+    path: JString,
+    patterns: JObjectArray,
+    file_pattern: JString,
+    case_insensitive: jboolean,
+    literal: jboolean,
+    context_lines: jint,
+    max_results: jint,
+) -> jstring {
+    search_json(
+        env,
+        Some(handle),
+        path,
+        patterns,
+        file_pattern,
+        case_insensitive,
+        literal,
+        context_lines,
+        max_results,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn search_json(
+    mut env: JNIEnv,
+    handle: Option<jlong>,
+    path: JString,
+    patterns: JObjectArray,
+    file_pattern: JString,
+    case_insensitive: jboolean,
+    literal: jboolean,
+    context_lines: jint,
+    max_results: jint,
+) -> jstring {
     let json = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-        let request = read_request(
-            &mut env,
-            path,
-            patterns,
-            file_pattern,
-            case_insensitive != JNI_FALSE,
-            literal != JNI_FALSE,
-            context_lines.max(0) as usize,
-            max_results.max(0) as usize,
-        );
-        encode(request.and_then(|request| search(&request)))
+        encode((|| {
+            // 只克隆单次搜索的信号，扫描期间不持有注册表锁。
+            let cancellation = handle
+                .map(|id| {
+                    cancellations()
+                        .active
+                        .get(&id)
+                        .cloned()
+                        .ok_or("search cancellation handle is closed")
+                })
+                .transpose()?;
+            let request = read_request(
+                &mut env,
+                path,
+                patterns,
+                file_pattern,
+                case_insensitive != JNI_FALSE,
+                literal != JNI_FALSE,
+                context_lines.max(0) as usize,
+                max_results.max(0) as usize,
+            )?;
+            match cancellation {
+                Some(cancellation) => search_with_cancellation(&request, &cancellation),
+                None => search(&request),
+            }
+        })())
     }))
     .unwrap_or_else(|_| {
         encode(Err(
@@ -86,6 +201,9 @@ pub extern "system" fn Java_com_kiyori_platform_search_KiyoriNativeSearch_search
         ))
     });
     // JNI 分配失败时 JVM 持有 pending exception，不返回伪造成功或重试读取。
+    if env.exception_check().unwrap_or(true) {
+        return std::ptr::null_mut();
+    }
     env.new_string(json)
         .map(|value| value.into_raw())
         .unwrap_or(std::ptr::null_mut())
@@ -151,16 +269,19 @@ fn read_request(
     for index in 0..count {
         // 每个 pattern 的局部引用随 frame 回收，长数组不能耗尽 JNI local reference table。
         let value = env
-            .with_local_frame(4, |env| -> Result<Result<String, String>, jni::errors::Error> {
-                let object = env.get_object_array_element(&patterns, index)?;
-                let string = JString::from(object);
-                Ok(read_java_string(
-                    env,
-                    &string,
-                    MAX_PATTERN_UNITS,
-                    &format!("pattern {index}"),
-                ))
-            })
+            .with_local_frame(
+                4,
+                |env| -> Result<Result<String, String>, jni::errors::Error> {
+                    let object = env.get_object_array_element(&patterns, index)?;
+                    let string = JString::from(object);
+                    Ok(read_java_string(
+                        env,
+                        &string,
+                        MAX_PATTERN_UNITS,
+                        &format!("pattern {index}"),
+                    ))
+                },
+            )
             .map_err(|error| format!("failed to read pattern {index}: {error}"))??;
         pattern_bytes = pattern_bytes.saturating_add(value.len());
         if pattern_bytes > kiyori_search::MAX_PATTERN_BYTES {

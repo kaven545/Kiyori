@@ -137,6 +137,14 @@ fn literal_patterns_do_not_interpret_regex_metacharacters() {
 
 #[test]
 fn streaming_context_matches_existing_union_and_unicode_preview_rules() {
+    let legacy_clip_text = |text: &str, limit| {
+        let mut chars = text.chars();
+        let mut result: String = chars.by_ref().take(limit).collect();
+        if chars.next().is_some() {
+            result.push_str("...");
+        }
+        result
+    };
     let fixture = Fixture::new();
     let text = (0..150)
         .map(|number| {
@@ -164,24 +172,28 @@ fn streaming_context_matches_existing_union_and_unicode_preview_rules() {
         }
         let expected = indexes
             .into_iter()
-            .map(|number| clip_text(lines[number - 1], 400))
+            .map(|number| legacy_clip_text(lines[number - 1], 400))
             .collect::<Vec<_>>()
             .join("\n");
         assert_eq!(
             block.match_context,
-            clip_text(&expected, 4000),
+            legacy_clip_text(&expected, 4000),
             "context={count}"
         );
         assert_eq!(block.match_count, hits.len());
         let digest = hits
             .iter()
             .take(5)
-            .map(|number| clip_text(lines[number - 1], 80))
+            .map(|number| legacy_clip_text(lines[number - 1], 80))
             .collect::<Vec<_>>()
             .join(" | ");
         assert_eq!(
             block.line_content,
-            format!("{} matches: {}...", hits.len(), clip_text(&digest, 200))
+            format!(
+                "{} matches: {}...",
+                hits.len(),
+                legacy_clip_text(&digest, 200)
+            )
         );
     }
 }
@@ -227,7 +239,7 @@ fn read_failure_after_a_match_is_not_reported_as_success() {
         &request.path,
         &mut reader,
         &mut bytes,
-        &build_matchers(&request).unwrap(),
+        &build_matchers(&request, &SearchCancellation::default()).unwrap(),
         1,
         &SearchCancellation::default(),
     );
@@ -264,7 +276,7 @@ fn many_matching_lines_count_all_hits_with_bounded_result_preview() {
         &request.path,
         &mut reader,
         &mut bytes,
-        &build_matchers(&request).unwrap(),
+        &build_matchers(&request, &SearchCancellation::default()).unwrap(),
         3,
         &SearchCancellation::default(),
     )
@@ -373,7 +385,7 @@ fn cancellation_during_read_stops_before_publishing_a_match() {
         &request.path,
         &mut reader,
         &mut bytes,
-        &build_matchers(&request).unwrap(),
+        &build_matchers(&request, &control).unwrap(),
         1,
         &control,
     )

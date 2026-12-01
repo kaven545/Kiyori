@@ -73,6 +73,35 @@ class FileManagerHistoryStoreTest {
         store.putSearch(record(3)); store.putSearch(record(2))
         assertEquals(listOf("s3", "s2"), store.state.value.searches.map { it.id })
     }
+    @Test fun `unchanged history loads without touching the temporary write path`() = runBlocking {
+        val file = File(temp.root, "history.json")
+        val store = FileManagerHistoryStore(file)
+        store.load()
+        assertFalse(file.exists())
+        store.putSearch(record(1))
+        assertTrue(File(temp.root, "history.json.tmp").mkdir())
+        val restored = FileManagerHistoryStore(file)
+        restored.load()
+        restored.removeTask(null)
+        assertEquals(listOf("s1"), restored.state.value.searches.map { it.id })
+        restored.removeSearch("absent")
+        restored.putSearch(record(2).copy(id = "absent"))
+        assertEquals(listOf("s1"), restored.state.value.searches.map { it.id })
+    }
+    @Test fun `failed recovery write does not publish and can be retried`() = runBlocking {
+        val file = File(temp.root, "history.json")
+        FileManagerHistoryStore(file).putSearch(record(1).copy(status = "搜索中"))
+        val previousBytes = file.readBytes()
+        val writeObstacle = File(temp.root, "history.json.tmp").apply { check(mkdir()) }
+        val restored = FileManagerHistoryStore(file)
+        assertTrue(runCatching { restored.load() }.isFailure)
+        assertTrue(restored.state.value.searches.isEmpty())
+        assertArrayEquals(previousBytes, file.readBytes())
+        assertTrue(writeObstacle.delete())
+        restored.load()
+        assertEquals("已中断", restored.state.value.searches.single().status)
+        assertFalse(previousBytes.contentEquals(file.readBytes()))
+    }
     @Test fun `task aggregate distinguishes partial canceled failed and unknown`() {
         fun result(outcome: FileManagerTransferOutcome) = FileManagerTransferItemResult("a", outcome)
         assertEquals("部分完成", fileManagerTaskStatus(listOf(result(FileManagerTransferOutcome.COMPLETED), result(FileManagerTransferOutcome.FAILED))))

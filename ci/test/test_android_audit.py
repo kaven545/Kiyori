@@ -87,7 +87,7 @@ class AndroidAuditTest(unittest.TestCase):
 
     def test_host_cannot_borrow_cpp_exports_from_standalone_nightmare(self):
         tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
-        defined = {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
+        defined = audit.SEARCH_SYMBOLS | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
         with zipfile.ZipFile(self.apk, "w") as package:
             for name in ("lib/arm64-v8a/libc++_shared.so", audit.SEARCH_LIBRARY, audit.RUNTIME_LIBRARY, audit.ANIMA_GENERATION_LIBRARY):
                 package.writestr(name, b"host")
@@ -144,7 +144,7 @@ class AndroidAuditTest(unittest.TestCase):
 
     def test_host_and_private_processes_cannot_borrow_each_others_cpp_symbols(self):
         tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
-        exports = {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
+        exports = audit.SEARCH_SYMBOLS | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled
         with zipfile.ZipFile(self.apk, "w") as package:
             for name in ("lib/arm64-v8a/libc++_shared.so", audit.SEARCH_LIBRARY, audit.RUNTIME_LIBRARY, audit.ANIMA_GENERATION_LIBRARY):
                 package.writestr(name, b"host")
@@ -299,7 +299,7 @@ class AndroidAuditTest(unittest.TestCase):
                     classes.append("Lcom/ai/assistance/operit/util/ripgrep/NativeRipgrep;")
                 package.writestr("classes.dex", "".join(classes).encode())
         tiled = {f"_ZN6kiyori5anima{len(name)}{name}Efixture" for name in audit.ANIMA_TILED_FUNCTIONS}
-        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled, set())):
+        with patch.object(audit, "inspect_elf", return_value=([16384], audit.SEARCH_SYMBOLS | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled, set())):
             write()
             self.assertEqual(audit.verify_native_contents(self.apk)["nativeLibraries"], 4)
             for changes in ({"forbidden": True}, {"missing": True}, {"missing_runtime": True}, {"missing_anima": True}, {"hybrid_dex": True}, {"vendor_runtime": True}, {"legacy_accessibility": True}):
@@ -308,22 +308,29 @@ class AndroidAuditTest(unittest.TestCase):
                     audit.verify_native_contents(self.apk)
 
         # 库文件存在但导出缺失也必须失败，不能由同名库或 DEX 类冒充接线成功。
-        with patch.object(audit, "inspect_elf", return_value=([16384], {audit.SEARCH_SYMBOL}, set())):
+        with patch.object(audit, "inspect_elf", return_value=([16384], audit.SEARCH_SYMBOLS, set())):
             write()
             with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
                 audit.verify_native_contents(self.apk)
 
+        for symbol in audit.SEARCH_SYMBOLS:
+            with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
+                    [16384], (audit.SEARCH_SYMBOLS - {symbol}) | audit.RUNTIME_SYMBOLS | audit.ANIMA_GENERATION_SYMBOLS | tiled, set())):
+                write()
+                with self.assertRaisesRegex(ValueError, symbol):
+                    audit.verify_native_contents(self.apk)
+
         for method in ("compileModelRequest", "applyRequestFeatures", "resolveModelProfile", "projectUsage", "observeUsage", "coordinateToolInvocation", "classifyCancellationReceipt"):
             symbol = f"Java_com_kiyori_platform_ai_KiyoriResponsesCore_{method}"
             with self.subTest(method=method), patch.object(audit, "inspect_elf", return_value=(
-                    [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
+                    [16384], audit.SEARCH_SYMBOLS | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
                     audit.verify_native_contents(self.apk)
 
         for symbol in audit.MEMORY_SYMBOLS | audit.ANIMA_SYMBOLS:
             with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
-                    [16384], {audit.SEARCH_SYMBOL} | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
+                    [16384], audit.SEARCH_SYMBOLS | (audit.RUNTIME_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Responses runtime JNI export"):
                     audit.verify_native_contents(self.apk)
@@ -331,7 +338,7 @@ class AndroidAuditTest(unittest.TestCase):
 
         for symbol in audit.ANIMA_GENERATION_SYMBOLS:
             with self.subTest(symbol=symbol), patch.object(audit, "inspect_elf", return_value=(
-                    [16384], {audit.SEARCH_SYMBOL} | audit.RUNTIME_SYMBOLS | (audit.ANIMA_GENERATION_SYMBOLS - {symbol}), set())):
+                    [16384], audit.SEARCH_SYMBOLS | audit.RUNTIME_SYMBOLS | (audit.ANIMA_GENERATION_SYMBOLS - {symbol}), set())):
                 write()
                 with self.assertRaisesRegex(ValueError, "Anima generation JNI export"):
                     audit.verify_native_contents(self.apk)

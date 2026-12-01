@@ -2,14 +2,52 @@ package com.kiyori.platform.search;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.concurrent.CompletableFuture;
 
 /** 实际 JNI ABI/JSON 验证，只读取本测试独占创建的临时夹具。 */
 public final class KiyoriNativeSearch {
     private static native String searchJson(String path, String[] patterns, String filePattern,
             boolean caseInsensitive, boolean literal, int contextLines, int maxResults);
+    private static native long openSearchCancellation();
+    private static native void cancelSearch(long handle);
+    private static native void closeSearchCancellation(long handle);
+    private static native String searchCancellableJson(long handle, String path, String[] patterns,
+            String filePattern, boolean caseInsensitive, boolean literal, int contextLines, int maxResults);
 
     private static void require(boolean condition, String message) {
         if (!condition) throw new AssertionError(message);
+    }
+
+    private static String cancellableSearch(long handle, Path sample) {
+        return searchCancellableJson(handle, sample.toString(), new String[]{"needle[1]"},
+                "*", false, true, 1, 100);
+    }
+
+    private static void verifyCancellation(Path sample, String expected) {
+        long cancelled = openSearchCancellation();
+        long current = openSearchCancellation();
+        try {
+            require(cancelled > 0 && current > cancelled, "cancellation handles must be distinct");
+            CompletableFuture.runAsync(() -> cancelSearch(cancelled)).join();
+            String failure = cancellableSearch(cancelled, sample);
+            require(failure.contains("\"error\":\"code search cancelled\"")
+                    && failure.contains("\"blocks\":[]"), "cancellation returned results: " + failure);
+            require(expected.equals(cancellableSearch(current, sample)), "another handle affected the result");
+        } finally {
+            closeSearchCancellation(cancelled);
+            closeSearchCancellation(current);
+        }
+        long next = openSearchCancellation();
+        try {
+            require(next > current, "closed cancellation handle was reused");
+            cancelSearch(current);
+            closeSearchCancellation(current);
+            require(cancellableSearch(current, sample).contains("\"error\":\"search cancellation handle is closed\""),
+                    "closed handle was accepted");
+            require(expected.equals(cancellableSearch(next, sample)), "a stale handle affected another search");
+        } finally {
+            closeSearchCancellation(next);
+        }
     }
 
     public static void main(String[] args) throws Exception {
@@ -48,7 +86,8 @@ public final class KiyoriNativeSearch {
             require(nullElem.contains("\"success\":false"), "null pattern element accepted");
             String loneSurrogate = searchJson(sample.toString(), new String[]{"bad" + '\uD800'}, "*", false, true, 0, 100);
             require(loneSurrogate.contains("\"success\":false"), "lone UTF-16 surrogate silently replaced");
-            System.out.println("Kiyori actual JNI search: 12 scenarios passed");
+            verifyCancellation(sample, literal);
+            System.out.println("Kiyori actual JNI search: existing 12 scenarios and cancellation lifecycle passed");
         } finally {
             Files.deleteIfExists(sample);
             Files.delete(root);

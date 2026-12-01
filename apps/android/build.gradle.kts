@@ -1182,12 +1182,17 @@ val hostRuntimeDirectory = layout.buildDirectory.dir("native-runtime/host")
 val buildHostRuntime = tasks.register<Exec>("buildHostRuntime") {
     workingDir(rootProject.projectDir)
     executable(if (System.getProperty("os.name").lowercase().contains("windows")) "cargo.exe" else "cargo")
-    args("+1.100.0", "build", "--locked", "-p", "kiyori_runtime_jni", "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
+    args("+1.100.0", "build", "--locked", "-p", "kiyori_runtime_jni", "-p", "kiyori_search_jni",
+        "--target-dir", hostRuntimeDirectory.get().asFile.absolutePath)
     inputs.files(rootProject.file("Cargo.toml"), rootProject.file("Cargo.lock"), rootProject.file("rust-toolchain.toml"))
     inputs.dir(rootProject.file("crates/kiyori_runtime_jni"))
     inputs.dir(rootProject.file("crates/kiyori_core"))
+    inputs.dir(rootProject.file("crates/kiyori_search_jni"))
+    inputs.dir(rootProject.file("crates/kiyori_search"))
     inputs.dir(rootProject.file("tools/android/test"))
-    outputs.file(hostRuntimeDirectory.map { it.file("debug/${System.mapLibraryName("kiyori_runtime_jni")}") })
+    outputs.files(hostRuntimeDirectory.map { directory ->
+        listOf("kiyori_runtime_jni", "kiyori_search_jni").map { directory.file("debug/${System.mapLibraryName(it)}") }
+    })
 }
 tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
     dependsOn(buildHostRuntime)

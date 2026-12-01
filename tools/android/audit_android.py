@@ -24,7 +24,10 @@ PAGE_SIZE = 16384
 IMAGE_PROCESS_PROGRAMS = frozenset(f"lib/arm64-v8a/libkiyori_{name}.so" for name in ("realsr", "realcugan", "mnnsr"))
 ANIMA_NATIVE_PROGRAM = "lib/arm64-v8a/libkiyori_anima_core.so"
 SEARCH_LIBRARY = "lib/arm64-v8a/libkiyori_search_jni.so"
-SEARCH_SYMBOL = "Java_com_kiyori_platform_search_KiyoriNativeSearch_searchJson"
+SEARCH_SYMBOLS = {
+    f"Java_com_kiyori_platform_search_KiyoriNativeSearch_{method}"
+    for method in ("searchJson", "searchCancellableJson", "openSearchCancellation", "cancelSearch", "closeSearchCancellation")
+}
 RUNTIME_LIBRARY = "lib/arm64-v8a/libkiyori_runtime_jni.so"
 RUNTIME_SYMBOL = "Java_com_kiyori_platform_ai_KiyoriResponsesCore_compileRequest"
 RUNTIME_SYMBOLS = {RUNTIME_SYMBOL} | {
@@ -427,8 +430,9 @@ def verify_native_contents(apk: Path) -> dict[str, object]:
         host_exports = {name: values for name, values in exports.items() if name not in isolated_programs}
         host_imports = {name: values for name, values in imports.items() if name not in isolated_programs}
         verify_cpp_closure(host_exports, host_imports)
-        if SEARCH_LIBRARY not in exports or SEARCH_SYMBOL not in exports[SEARCH_LIBRARY]:
-            raise ValueError("APK is missing the current search JNI export")
+        missing_search_symbols = SEARCH_SYMBOLS - exports.get(SEARCH_LIBRARY, set())
+        if missing_search_symbols:
+            raise ValueError(f"APK is missing search JNI exports: {', '.join(sorted(missing_search_symbols))}")
         if RUNTIME_LIBRARY not in exports or not RUNTIME_SYMBOLS <= exports[RUNTIME_LIBRARY]:
             raise ValueError("APK is missing the shared Responses runtime JNI export")
         if ANIMA_GENERATION_LIBRARY not in exports or not ANIMA_GENERATION_SYMBOLS <= exports[ANIMA_GENERATION_LIBRARY]:

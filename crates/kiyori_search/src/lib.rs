@@ -75,7 +75,7 @@ pub fn search_with_cancellation(
 ) -> Result<SearchResponse, String> {
     cancellation.check()?;
     validate_request(request)?;
-    let matchers = build_matchers(request)?;
+    let matchers = build_matchers(request, cancellation)?;
     let include_globs = build_include_globs(&request.file_pattern)?;
     let exclude_globs = exclude_globs();
     let mut response = SearchResponse {
@@ -182,12 +182,16 @@ fn validate_request(request: &SearchRequest) -> Result<(), String> {
     Ok(())
 }
 
-fn build_matchers(request: &SearchRequest) -> Result<Vec<RegexMatcher>, String> {
+fn build_matchers(
+    request: &SearchRequest,
+    cancellation: &SearchCancellation,
+) -> Result<Vec<RegexMatcher>, String> {
     request
         .patterns
         .iter()
         .filter(|pattern| !pattern.trim().is_empty())
         .map(|pattern| {
+            cancellation.check()?;
             let mut builder = RegexMatcherBuilder::new();
             builder
                 .case_insensitive(request.case_insensitive)
@@ -291,7 +295,11 @@ fn search_reader(
         let text = String::from_utf8_lossy(bytes);
         let text = text.trim_end_matches('\r');
         let mut matched = false;
-        for matcher in matchers {
+        for (index, matcher) in matchers.iter().enumerate() {
+            // read_line 已检查当前行。额外检查只用于同一行的后续匹配模式。
+            if index != 0 {
+                cancellation.check()?;
+            }
             if matcher
                 .is_match(text.as_bytes())
                 .map_err(|error| format!("search matcher failed: {error}"))?
@@ -325,15 +333,20 @@ fn search_reader(
             let need_output = line_number <= following_until;
             let need_ring = context_lines > 0;
             if need_output || need_ring {
-                let preview = clip_text(text, 400);
+                // 窗口已满时复用淘汰行的容量。旧预览已在上方按序处理，可以安全覆盖。
+                let mut preview = if need_ring && previous.len() == context_lines {
+                    let (_, mut preview) = previous.pop_front().expect("context window is full");
+                    preview.clear();
+                    preview
+                } else {
+                    String::new()
+                };
+                push_clipped_text(&mut preview, text, 400);
                 if need_output {
                     context.push_line(&preview);
                     last_context_line = line_number;
                 }
                 if need_ring {
-                    if previous.len() == context_lines {
-                        previous.pop_front();
-                    }
                     previous.push_back((line_number, preview));
                 }
             }
@@ -398,12 +411,22 @@ impl ContextPreview {
 }
 
 fn clip_text(text: &str, max_chars: usize) -> String {
-    let mut characters = text.chars();
-    let mut result: String = characters.by_ref().take(max_chars).collect();
-    if characters.next().is_some() {
-        result.push_str("...");
-    }
+    let mut result = String::new();
+    push_clipped_text(&mut result, text, max_chars);
     result
+}
+
+fn push_clipped_text(result: &mut String, text: &str, max_chars: usize) {
+    if text.len() <= max_chars {
+        result.push_str(text);
+        return;
+    }
+    if let Some((end, _)) = text.char_indices().nth(max_chars) {
+        result.push_str(&text[..end]);
+        result.push_str("...");
+    } else {
+        result.push_str(text);
+    }
 }
 
 #[cfg(test)]
