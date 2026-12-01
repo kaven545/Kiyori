@@ -6,8 +6,6 @@ import android.content.Intent
 import android.webkit.MimeTypeMap
 import androidx.core.content.FileProvider
 import com.ai.assistance.operit.api.chat.EnhancedAIService
-import com.ai.assistance.operit.core.chat.hooks.PromptTurn
-import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.core.tools.BinaryFileContentData
 import com.ai.assistance.operit.core.tools.DirectoryListingData
 import com.ai.assistance.operit.core.tools.FileApplyResultData
@@ -17,23 +15,16 @@ import com.ai.assistance.operit.core.tools.FileInfoData
 import com.ai.assistance.operit.core.tools.FileOperationData
 import com.ai.assistance.operit.core.tools.FilePartContentData
 import com.ai.assistance.operit.core.tools.FindFilesResultData
-import com.ai.assistance.operit.core.tools.GrepResultData
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
-import com.ai.assistance.operit.data.model.FunctionType
-import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.preferences.ApiPreferences
-import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.terminal.TerminalManager
 import com.ai.assistance.operit.terminal.provider.filesystem.FileSystemProvider
 import com.ai.assistance.operit.terminal.provider.filesystem.LocalFileSystemProvider
 import com.ai.assistance.operit.terminal.provider.filesystem.PRootMountMapping
 import com.ai.assistance.operit.terminal.utils.SSHFileConnectionManager
-import com.ai.assistance.operit.util.ripgrep.NativeGrepTarget
-import com.kiyori.platform.search.KiyoriNativeSearch
-import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.platform.network.KiyoriNetworkErrorCode
 import com.kiyori.platform.network.KiyoriNetworkException
 import com.kiyori.platform.network.KiyoriNetworkModule
@@ -43,14 +34,14 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FFmpegUtil
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.platform.util.HttpMultiPartDownloader
-import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.platform.util.PathMapper
 import com.kiyori.runtime.api.chat.enhance.FileBindingService
-import com.kiyori.runtime.api.chat.llmprovider.AIService
-import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.runtime.tools.ToolExecutionLimits
 import com.kiyori.runtime.tools.ToolProgressBus
 import com.kiyori.runtime.tools.builtin.PathValidator
+import com.kiyori.runtime.tools.builtin.standard.search.CodeContextSearch
+import com.kiyori.runtime.tools.builtin.standard.search.CodeSearchTarget
+import com.kiyori.runtime.tools.builtin.standard.search.CodeSearchTools
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.File
@@ -66,20 +57,15 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.last
@@ -176,134 +162,11 @@ open class StandardFileSystemTools(protected val context: Context) {
         return environment?.lowercase() == "linux"
     }
 
-    protected data class GrepContextCandidate(
-        val filePath: String,
-        val lineNumber: Int,
-        val lineContent: String,
-        val matchContext: String?,
-        val query: String,
-        val round: Int
-    )
-
-    protected data class RipgrepBlock(
-        val filePath: String,
-        val firstMatchLine: Int,
-        val lineContent: String,
-        val matchContext: String,
-        val matchCount: Int
-    )
-
-    private data class RipgrepQueryExecution(
-        val index: Int,
-        val query: String,
-        val parsedBlocks: List<RipgrepBlock>
-    )
-
-    protected suspend fun getGrepService(): AIService {
-        return EnhancedAIService.getAIServiceForFunction(context, FunctionType.GREP)
+    internal val codeSearchTools by lazy {
+        CodeSearchTools(::resolveLinuxCodeSearchTarget, CodeContextSearch(context, ::readFilePart))
     }
 
-    protected suspend fun getGrepModelParameters(): List<ModelParameter<*>> {
-        val functionalConfigManager = FunctionalConfigManager(context)
-        functionalConfigManager.initializeIfNeeded()
-        val modelConfigManager = ModelConfigManager(context)
-        val mapping = functionalConfigManager.getConfigMappingForFunction(FunctionType.GREP)
-        return modelConfigManager.getModelParametersForConfig(mapping.configId)
-    }
-
-    protected suspend fun runGrepModel(prompt: String): String {
-        val service = getGrepService()
-        val modelParameters = getGrepModelParameters()
-        val sb = StringBuilder()
-        val stream =
-            service.sendMessage(
-                context = context,
-                chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = prompt)),
-                modelParameters = modelParameters,
-                enableThinking = false,
-                stream = false,
-                availableTools = null
-            )
-        stream.collect { chunk -> sb.append(chunk) }
-        return sb.toString().trim()
-    }
-
-    protected fun extractFirstJsonObject(text: String): JSONObject? {
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        if (start < 0 || end <= start) return null
-        return try {
-            JSONObject(text.substring(start, end + 1))
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    protected fun parseQueryListFromModelOutput(text: String, fallback: List<String>): List<String> {
-        val obj = extractFirstJsonObject(text) ?: return fallback
-        val arr = obj.optJSONArray("queries") ?: return fallback
-        val queries = mutableListOf<String>()
-        for (i in 0 until arr.length()) {
-            val q = arr.optString(i, "").trim()
-            if (q.isNotBlank()) queries.add(q)
-        }
-        return if (queries.isEmpty()) fallback else queries
-    }
-
-    protected fun parseSelectedIdsFromModelOutput(text: String): List<Int> {
-        val obj = extractFirstJsonObject(text) ?: return emptyList()
-        val arr = obj.optJSONArray("selected") ?: return emptyList()
-        val ids = mutableListOf<Int>()
-        for (i in 0 until arr.length()) {
-            val v = arr.optInt(i, -1)
-            if (v >= 0) ids.add(v)
-        }
-        return ids
-    }
-
-    protected fun parseReadIdsFromModelOutput(text: String): List<Int> {
-        val obj = extractFirstJsonObject(text) ?: return emptyList()
-        val arr = obj.optJSONArray("read") ?: return emptyList()
-        val ids = mutableListOf<Int>()
-        for (i in 0 until arr.length()) {
-            val v = arr.optInt(i, -1)
-            if (v >= 0) ids.add(v)
-        }
-        return ids
-    }
-
-    protected fun normalizeQueries(queries: List<String>): List<String> {
-        val seen = LinkedHashSet<String>()
-        for (q in queries) {
-            val trimmed = q.trim()
-            if (trimmed.isNotBlank()) {
-                val isDotPlaceholder = trimmed.length >= 3 && trimmed.all { it == '.' }
-                val isEllipsisPlaceholder = trimmed.all { it == '…' }
-                if (isDotPlaceholder || isEllipsisPlaceholder) continue
-                seen.add(trimmed)
-            }
-        }
-        return seen.toList()
-    }
-
-    private fun shellQuote(value: String): String {
-        return "'" + value.replace("'", "'\"'\"'") + "'"
-    }
-
-    private fun clipGrepText(raw: String, maxChars: Int): String {
-        val trimmed = raw.trim()
-        if (trimmed.length <= maxChars) return trimmed
-        return trimmed.take(maxChars) + "...(truncated)"
-    }
-
-    private fun resolveNativeGrepTarget(path: String, environment: String?): NativeGrepTarget {
-        val env = environment.orEmpty().trim().lowercase().ifEmpty { "android" }
-        require(env == "android" || env == "linux") {
-            "Unsupported search environment '$env'. Use android or linux."
-        }
-        require('\u0000' !in path) { "Search path must not contain NUL" }
-        if (env == "android") return NativeGrepTarget(path, path)
-
+    private fun resolveLinuxCodeSearchTarget(path: String): CodeSearchTarget {
         // 文件提供者可能来自独立 SSH 登录；不能将远端路径误映射到本机同名文件。
         check(getLinuxFileSystem() is LocalFileSystemProvider) {
             "Native code search is unavailable for the active SSH file system. " +
@@ -313,7 +176,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         check(ubuntuRoot.isDirectory) {
             "Local Ubuntu file system is not installed. Set up the terminal environment before Linux search."
         }
-        return NativeGrepTarget.linux(path) { guestPath ->
+        return CodeSearchTarget.linux(path) { guestPath ->
             PRootMountMapping.mapLinuxPathToHostPath(
                 linuxPath = guestPath,
                 ubuntuRoot = ubuntuRoot,
@@ -322,561 +185,6 @@ open class StandardFileSystemTools(protected val context: Context) {
                 packageName = context.packageName,
                 chrootEnabled = context.getSharedPreferences("terminal_settings", Context.MODE_PRIVATE)
                     .getBoolean("chroot_enabled", false)
-            )
-        }
-    }
-
-    private fun validateNativeGrepTarget(target: NativeGrepTarget, environment: String?) {
-        val file = File(target.searchPath)
-        val env = environment.orEmpty().trim().ifBlank { "android" }
-        check(file.exists()) {
-            "Search path does not exist or is inaccessible in $env: ${target.displayPath}. " +
-                "Confirm it with file_exists/list_files using the same environment. " +
-                if (env.equals("android", ignoreCase = true)) {
-                    "For Ubuntu paths such as /root/... or /home/..., explicitly set environment=linux."
-                } else "Check the active Linux file system and file path."
-        }
-        check(file.isFile || file.isDirectory) { "Search path must be a regular file or directory: ${target.displayPath}" }
-        check(file.canRead()) { "Search path is not readable in $env: ${target.displayPath}" }
-    }
-
-    private suspend fun searchNativeRipgrepBlocks(
-        path: String,
-        patterns: List<String>,
-        filePattern: String,
-        caseInsensitive: Boolean,
-        contextLines: Int,
-        maxResults: Int,
-        environment: String? = null,
-        target: NativeGrepTarget = resolveNativeGrepTarget(path, environment)
-    ): Pair<List<RipgrepBlock>, Int> =
-        withContext(Dispatchers.IO) {
-            validateNativeGrepTarget(target, environment)
-            val rawResult =
-                KiyoriNativeSearch.search(
-                    path = target.searchPath,
-                    patterns = patterns.toTypedArray(),
-                    filePattern = filePattern,
-                    caseInsensitive = caseInsensitive,
-                    literal = false,
-                    contextLines = contextLines.coerceAtLeast(0),
-                    maxResults = maxResults.coerceAtLeast(0)
-                )
-            val (blocks, filesSearched) = parseNativeRipgrepBlocks(rawResult, target)
-            Pair(blocks.map { it.copy(filePath = target.displayFilePath(it.filePath)) }, filesSearched)
-        }
-
-    private fun parseNativeRipgrepBlocks(output: String, target: NativeGrepTarget): Pair<List<RipgrepBlock>, Int> {
-        val json = JSONObject(output)
-        if (!json.optBoolean("success", false)) {
-            val error = json.optString("error").ifBlank { "native ripgrep search failed" }
-            throw IllegalStateException(error.replace(target.searchPath, target.displayPath))
-        }
-
-        val blocksJson = json.optJSONArray("blocks")
-        val blocks = mutableListOf<RipgrepBlock>()
-        if (blocksJson != null) {
-            for (index in 0 until blocksJson.length()) {
-                val block = blocksJson.optJSONObject(index) ?: continue
-                blocks.add(
-                    RipgrepBlock(
-                        filePath = block.optString("filePath"),
-                        firstMatchLine = block.optInt("firstMatchLine", 0),
-                        lineContent = block.optString("lineContent"),
-                        matchContext = block.optString("matchContext"),
-                        matchCount = block.optInt("matchCount", 0)
-                    )
-                )
-            }
-        }
-        return Pair(blocks, json.optInt("filesSearched", 0))
-    }
-
-    protected fun buildCandidateDigestForModel(
-        candidates: List<GrepContextCandidate>,
-        maxCharsPerItem: Int
-    ): String {
-        if (candidates.isEmpty()) return "(no matches)"
-        val sb = StringBuilder()
-        candidates.forEachIndexed { idx, c ->
-            sb.append("#").append(idx)
-                .append(" file=").append(c.filePath)
-                .append(" line=").append(c.lineNumber)
-                .append(" round=").append(c.round)
-                .append(" query=\"").append(c.query.replace("\"", "'"))
-                .append("\"\n")
-
-            val ctx = (c.matchContext ?: c.lineContent).trim()
-            val limited = if (ctx.length > maxCharsPerItem) ctx.take(maxCharsPerItem) else ctx
-            sb.append(limited).append("\n\n")
-        }
-        return sb.toString().trim()
-    }
-
-    protected suspend fun enrichCandidatesWithReadContext(
-        candidates: List<GrepContextCandidate>,
-        environment: String?,
-        readContextLines: Int,
-        maxCandidatesToRead: Int,
-        selectedCandidateIndexes: List<Int>? = null
-    ): List<GrepContextCandidate> {
-        if (candidates.isEmpty()) return candidates
-
-        val indexesToRead =
-            if (selectedCandidateIndexes == null) {
-                (0 until minOf(maxCandidatesToRead, candidates.size)).toList()
-            } else {
-                selectedCandidateIndexes
-                    .asSequence()
-                    .distinct()
-                    .filter { it >= 0 && it < candidates.size }
-                    .take(maxCandidatesToRead)
-                    .toList()
-            }
-
-        if (indexesToRead.isEmpty()) return candidates
-
-        val indexSet = indexesToRead.toHashSet()
-        val enriched = ArrayList<GrepContextCandidate>(candidates.size)
-
-        for ((idx, c) in candidates.withIndex()) {
-            if (!indexSet.contains(idx)) {
-                enriched.add(c)
-                continue
-            }
-
-            val startLine = maxOf(1, c.lineNumber - readContextLines)
-            val endLine = c.lineNumber + readContextLines
-            val params = mutableListOf(
-                ToolParameter("path", c.filePath),
-                ToolParameter("start_line", startLine.toString()),
-                ToolParameter("end_line", endLine.toString())
-            )
-            if (!environment.isNullOrBlank()) {
-                params.add(ToolParameter("environment", environment))
-            }
-
-            val readRes = readFilePart(AITool(name = "read_file_part", parameters = params))
-            val snippet = (readRes.result as? FilePartContentData)?.content
-
-            if (readRes.success && !snippet.isNullOrBlank()) {
-                enriched.add(c.copy(matchContext = snippet))
-            } else {
-                enriched.add(c)
-            }
-        }
-
-        return enriched
-    }
-
-    protected suspend fun runGrepCodeBatch(
-        searchPath: String,
-        environment: String?,
-        filePattern: String,
-        queries: List<String>,
-        perQueryMaxResults: Int,
-        round: Int,
-        prefetchedFiles: List<String>? = null,
-        toolNameForProgress: String? = null,
-        progressBase: Float = 0f,
-        progressSpan: Float = 0f,
-        progressMessage: String = ""
-    ): Pair<List<GrepContextCandidate>, Int> {
-        val limitedQueries = normalizeQueries(queries).take(8)
-        val candidates = mutableListOf<GrepContextCandidate>()
-        val dedup = HashSet<String>()
-
-        if (limitedQueries.isEmpty()) {
-            return Pair(emptyList(), 0)
-        }
-
-        if (prefetchedFiles != null && prefetchedFiles.isEmpty()) {
-            return Pair(emptyList(), 0)
-        }
-
-        val indexedQueries =
-            limitedQueries.mapIndexedNotNull { index, query ->
-                if (runCatching { Regex(query, RegexOption.IGNORE_CASE) }.isSuccess) {
-                    index to query
-                } else {
-                    null
-                }
-            }
-
-        if (indexedQueries.isEmpty()) {
-            return Pair(emptyList(), 0)
-        }
-
-        val completedQueries = AtomicInteger(0)
-        // 一批查询固定一个路径空间，不能在并行查询之间切换本地/SSH 目标。
-        val target = resolveNativeGrepTarget(searchPath, environment)
-        val executions =
-            coroutineScope {
-                indexedQueries.map { (index, query) ->
-                    async {
-                        val (parsedBlocks, _) =
-                            searchNativeRipgrepBlocks(
-                                path = searchPath,
-                                patterns = listOf(query),
-                                filePattern = filePattern,
-                                caseInsensitive = true,
-                                contextLines = 3,
-                                maxResults = perQueryMaxResults,
-                                environment = environment,
-                                target = target
-                            )
-
-                        if (toolNameForProgress != null && progressSpan > 0f) {
-                            val completed = completedQueries.incrementAndGet()
-                            val fraction =
-                                (completed.toFloat() / indexedQueries.size.toFloat()).coerceIn(0f, 1f)
-                            val msg = if (progressMessage.isNotBlank()) progressMessage else "Searching..."
-                            ToolProgressBus.update(
-                                toolNameForProgress,
-                                (progressBase + progressSpan * fraction).coerceIn(0f, 0.99f),
-                                "$msg (query $completed/${indexedQueries.size})"
-                            )
-                        }
-
-                        RipgrepQueryExecution(
-                            index = index,
-                            query = query,
-                            parsedBlocks = parsedBlocks
-                        )
-                    }
-                }.awaitAll()
-            }.sortedBy { it.index }
-
-        executions.forEach { execution ->
-            if (execution.parsedBlocks.isEmpty()) {
-                return@forEach
-            }
-
-            var remaining = perQueryMaxResults
-            execution.parsedBlocks.forEach { block ->
-                if (remaining <= 0) return@forEach
-                val candidate =
-                    GrepContextCandidate(
-                        filePath = block.filePath,
-                        lineNumber = block.firstMatchLine,
-                        lineContent = block.lineContent,
-                        matchContext = block.matchContext,
-                        query = execution.query,
-                        round = round
-                    )
-                val key =
-                    "${candidate.filePath}#${candidate.lineNumber}#${(candidate.matchContext ?: "").take(120)}"
-                if (!dedup.add(key)) return@forEach
-                candidates.add(candidate)
-                remaining--
-            }
-        }
-
-        if (toolNameForProgress != null && progressSpan > 0f) {
-            val msg = if (progressMessage.isNotBlank()) progressMessage else "Searching..."
-            ToolProgressBus.update(
-                toolNameForProgress,
-                (progressBase + progressSpan).coerceIn(0f, 0.99f),
-                "$msg (query ${indexedQueries.size}/${indexedQueries.size})"
-            )
-        }
-
-        return Pair(candidates, 0)
-    }
-
-    private fun groupRipgrepBlocks(
-        blocks: List<RipgrepBlock>
-    ): List<GrepResultData.FileMatch> {
-        val grouped = LinkedHashMap<String, MutableList<GrepResultData.LineMatch>>()
-        blocks.forEach { block ->
-            val lineMatches =
-                grouped.getOrPut(block.filePath) { mutableListOf() }
-            lineMatches.add(
-                GrepResultData.LineMatch(
-                    lineNumber = block.firstMatchLine,
-                    lineContent = block.lineContent,
-                    matchContext = block.matchContext
-                )
-            )
-        }
-
-        return grouped.map { (filePath, lineMatches) ->
-            GrepResultData.FileMatch(
-                filePath = filePath,
-                lineMatches = lineMatches
-            )
-        }
-    }
-
-    protected suspend fun grepCodeWithNativeRipgrep(
-        toolName: String,
-        path: String,
-        pattern: String,
-        filePattern: String,
-        caseInsensitive: Boolean,
-        contextLines: Int,
-        maxResults: Int,
-        envLabel: String
-    ): ToolResult {
-        return try {
-            val target = resolveNativeGrepTarget(path, envLabel)
-            validateNativeGrepTarget(target, envLabel)
-            val effectiveMaxResults = maxResults.coerceAtLeast(0)
-            if (effectiveMaxResults == 0) {
-                ToolProgressBus.update(toolName, 1f, "Search completed")
-                return ToolResult(
-                    toolName = toolName,
-                    success = true,
-                    result = GrepResultData(
-                        searchPath = path,
-                        pattern = pattern,
-                        matches = emptyList(),
-                        totalMatches = 0,
-                        filesSearched = 0,
-                        env = envLabel
-                    ),
-                    error = ""
-                )
-            }
-
-            ToolProgressBus.update(toolName, 0.1f, "Running native ripgrep...")
-            val (parsedBlocks, filesSearched) =
-                searchNativeRipgrepBlocks(
-                    path = path,
-                    patterns = listOf(pattern),
-                    filePattern = filePattern,
-                    caseInsensitive = caseInsensitive,
-                    contextLines = contextLines,
-                    maxResults = effectiveMaxResults,
-                    environment = envLabel,
-                    target = target
-                )
-            val limitedBlocks = parsedBlocks.take(effectiveMaxResults)
-            val fileMatches = groupRipgrepBlocks(limitedBlocks)
-            ToolProgressBus.update(toolName, 1f, "Search completed")
-
-            ToolResult(
-                toolName = toolName,
-                success = true,
-                result = GrepResultData(
-                    searchPath = path,
-                    pattern = pattern,
-                    matches = fileMatches.take(20),
-                    totalMatches = limitedBlocks.size,
-                    filesSearched = filesSearched,
-                    env = envLabel
-                ),
-                error = ""
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error performing native ripgrep code search", e)
-            ToolProgressBus.update(toolName, 1f, "Search failed")
-            ToolResult(
-                toolName = toolName,
-                success = false,
-                result = StringResultData(""),
-                error = "Code search failed (environment=$envLabel, path=$path): ${e.message}"
-            )
-        }
-    }
-
-    protected suspend fun grepContextAgentic(
-        toolName: String,
-        displayPath: String,
-        searchPath: String,
-        environment: String?,
-        intent: String,
-        filePattern: String,
-        maxResults: Int,
-        envLabel: String
-    ): ToolResult {
-        return try {
-            validateNativeGrepTarget(resolveNativeGrepTarget(searchPath, environment), environment)
-            val overallStartTime = System.currentTimeMillis()
-            ToolProgressBus.update(toolName, 0f, "Preparing search...")
-
-            val useEnglish = LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
-
-            val fallback = listOf(intent.take(60)).filter { it.isNotBlank() }
-            var queries = normalizeQueries(fallback).take(8)
-            if (queries.isEmpty()) queries = fallback
-            ToolProgressBus.update(toolName, 0.05f, "Starting search rounds...")
-
-            val allCandidates = mutableListOf<GrepContextCandidate>()
-            val overallDedup = HashSet<String>()
-
-            val perRoundSearchSpan = 0.2f
-            val perRoundRefineSpan = 0.05f
-
-            for (round in 1..3) {
-                val roundBase = 0.1f + (round - 1) * (perRoundSearchSpan + perRoundRefineSpan)
-                AppLogger.d(TAG, "grep_context: Starting search round $round/3. queries=${queries.joinToString(" | ") { it.take(60) }}")
-                val (batchCandidates, _) =
-                    runGrepCodeBatch(
-                        searchPath = searchPath,
-                        environment = environment,
-                        filePattern = filePattern,
-                        queries = queries,
-                        perQueryMaxResults = 30,
-                        round = round,
-                        toolNameForProgress = toolName,
-                        progressBase = roundBase,
-                        progressSpan = perRoundSearchSpan,
-                        progressMessage = "Searching (round $round/3)"
-                    )
-
-                var storedBatchCandidates = batchCandidates
-
-                val digestCandidates = storedBatchCandidates.take(24)
-                val digest = buildCandidateDigestForModel(digestCandidates, 800)
-
-                val planPrompt =
-                    FunctionalPrompts.grepContextRefineWithReadPrompt(
-                        intent = intent,
-                        displayPath = displayPath,
-                        filePattern = filePattern,
-                        lastRoundDigest = digest,
-                        maxRead = 8,
-                        useEnglish = useEnglish
-                    )
-
-                ToolProgressBus.update(toolName, roundBase + perRoundSearchSpan, "Planning next steps (round $round/3)...")
-                val planStart = System.currentTimeMillis()
-                val planRaw = runGrepModel(planPrompt)
-                val plannedQueries = normalizeQueries(parseQueryListFromModelOutput(planRaw, queries)).take(8)
-                val readIds = parseReadIdsFromModelOutput(planRaw)
-                    .distinct()
-                    .filter { it >= 0 && it < digestCandidates.size }
-                    .take(8)
-
-                if (readIds.isNotEmpty()) {
-                    ToolProgressBus.update(toolName, roundBase + perRoundSearchSpan, "Reading selected snippets (round $round/3)...")
-                    val enrichedDigestCandidates =
-                        enrichCandidatesWithReadContext(
-                            candidates = digestCandidates,
-                            environment = environment,
-                            readContextLines = 25,
-                            maxCandidatesToRead = 8,
-                            selectedCandidateIndexes = readIds
-                        )
-
-                    val contextByKey = HashMap<String, String>()
-                    for (id in readIds) {
-                        val c = enrichedDigestCandidates.getOrNull(id) ?: continue
-                        val ctx = c.matchContext ?: continue
-                        contextByKey["${c.filePath}#${c.lineNumber}"] = ctx
-                    }
-
-                    storedBatchCandidates =
-                        storedBatchCandidates.map { c ->
-                            val key = "${c.filePath}#${c.lineNumber}"
-                            val ctx = contextByKey[key]
-                            if (!ctx.isNullOrBlank()) c.copy(matchContext = ctx) else c
-                        }
-                }
-
-                val planElapsed = System.currentTimeMillis() - planStart
-                if (round < 3 && plannedQueries.isNotEmpty()) {
-                    queries = plannedQueries
-                }
-                ToolProgressBus.update(toolName, roundBase + perRoundSearchSpan + perRoundRefineSpan, "Prepared next steps")
-                AppLogger.d(
-                    TAG,
-                    "grep_context: Plan after round $round/3 completed in ${planElapsed}ms. nextQueries=${plannedQueries.joinToString(" | ") { it.take(60) }} readIds=${readIds.joinToString(",") }"
-                )
-
-                storedBatchCandidates.forEach { c ->
-                    val key = "${c.filePath}#${c.lineNumber}"
-                    if (overallDedup.add(key)) {
-                        allCandidates.add(c)
-                    }
-                }
-            }
-
-            if (allCandidates.isEmpty()) {
-                ToolProgressBus.update(toolName, 1f, "Search completed, found 0")
-                return ToolResult(
-                    toolName = toolName,
-                    success = true,
-                    result =
-                    GrepResultData(
-                        searchPath = displayPath,
-                        pattern = intent,
-                        matches = emptyList(),
-                        totalMatches = 0,
-                        filesSearched = 0,
-                        env = envLabel
-                    ),
-                    error = ""
-                )
-            }
-
-            val selectionDigest = buildCandidateDigestForModel(allCandidates.take(60), 1000)
-            val selectPrompt =
-                FunctionalPrompts.grepContextSelectPrompt(
-                    intent = intent,
-                    displayPath = displayPath,
-                    candidatesDigest = selectionDigest,
-                    maxResults = maxResults,
-                    useEnglish = useEnglish
-                )
-
-            ToolProgressBus.update(toolName, 0.85f, "Selecting most relevant matches...")
-            val selectedIds = parseSelectedIdsFromModelOutput(runGrepModel(selectPrompt))
-            val selectedCandidates =
-                if (selectedIds.isNotEmpty()) {
-                    selectedIds.mapNotNull { id -> allCandidates.getOrNull(id) }.take(maxResults)
-                } else {
-                    allCandidates.take(maxResults)
-                }
-
-            val fileOrder = selectedCandidates.map { it.filePath }.distinct()
-            val fileMatches =
-                fileOrder.map { filePath ->
-                    val lineMatches =
-                        selectedCandidates
-                            .filter { it.filePath == filePath }
-                            .map {
-                                GrepResultData.LineMatch(
-                                    lineNumber = it.lineNumber,
-                                    lineContent = it.lineContent,
-                                    matchContext = it.matchContext
-                                )
-                            }
-                    GrepResultData.FileMatch(filePath = filePath, lineMatches = lineMatches)
-                }
-
-            ToolProgressBus.update(toolName, 1f, "Search completed, found ${selectedCandidates.size}")
-            val overallElapsed = System.currentTimeMillis() - overallStartTime
-            AppLogger.d(
-                TAG,
-                "grep_context: Completed in ${overallElapsed}ms. selected=${selectedCandidates.size} candidates=${allCandidates.size}"
-            )
-            ToolResult(
-                toolName = toolName,
-                success = true,
-                result =
-                GrepResultData(
-                    searchPath = displayPath,
-                    pattern = intent,
-                    matches = fileMatches,
-                    totalMatches = selectedCandidates.size,
-                    filesSearched = 0,
-                    env = envLabel
-                ),
-                error = ""
-            )
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error performing context search", e)
-            ToolResult(
-                toolName = toolName,
-                success = false,
-                result = StringResultData(""),
-                error = "Context search failed (environment=$envLabel, path=$displayPath): ${e.message}"
             )
         }
     }
@@ -4809,157 +4117,19 @@ open class StandardFileSystemTools(protected val context: Context) {
 
     /** native ripgrep 搜索；Linux 路径必须先按当前文件系统解析，结果再还原。 */
     open suspend fun grepCode(tool: AITool): ToolResult {
-        val path = tool.parameters.find { it.name == "path" }?.value ?: ""
-        val environment = tool.parameters.find { it.name == "environment" }?.value?.trim()?.lowercase()
-        val pattern = tool.parameters.find { it.name == "pattern" }?.value ?: ""
-        val filePattern = tool.parameters.find { it.name == "file_pattern" }?.value ?: "*"
-        val caseInsensitive =
-            tool.parameters.find { it.name == "case_insensitive" }?.value?.toBoolean() ?: false
-        val contextLines =
-            tool.parameters.find { it.name == "context_lines" }?.value?.toIntOrNull() ?: 3
-        val maxResults =
-            tool.parameters.find { it.name == "max_results" }?.value?.toIntOrNull() ?: 100
-
-        val envLabel = environment.orEmpty().trim().ifBlank { "android" }
-
-        AppLogger.d(TAG, "grep_code: Starting search - path=$path, pattern=\"$pattern\", file_pattern=$filePattern, max_results=$maxResults")
-
-        // 如果是Linux环境，委托给LinuxFileSystemTools
-        if (isLinuxEnvironment(environment)) {
-            return linuxTools.grepCode(tool)
-        }
-
-        if (isSafEnvironment(environment)) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "grep_code is not supported for SAF/repo environment"
-            )
-        }
-
-        PathValidator.validateAndroidPath(path, tool.name)?.let { return it }
-
-        if (path.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Path parameter is required"
-            )
-        }
-
-        if (pattern.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Pattern parameter is required"
-            )
-        }
-
-        return grepCodeWithNativeRipgrep(
-            toolName = tool.name,
-            path = path,
-            pattern = pattern,
-            filePattern = filePattern,
-            caseInsensitive = caseInsensitive,
-            contextLines = contextLines,
-            maxResults = maxResults,
-            envLabel = envLabel
-        )
+        val environment = codeSearchEnvironment(tool)
+        return if (isLinuxEnvironment(environment)) linuxTools.grepCode(tool) else
+            codeSearchTools.grepCode(tool, environment)
     }
 
     open suspend fun grepContext(tool: AITool): ToolResult {
-        val path = tool.parameters.find { it.name == "path" }?.value ?: ""
-        val environment = tool.parameters.find { it.name == "environment" }?.value?.trim()?.lowercase()
-        val intent = tool.parameters.find { it.name == "intent" }?.value ?: ""
-        val filePattern = tool.parameters.find { it.name == "file_pattern" }?.value ?: "*"
-        val maxResults = tool.parameters.find { it.name == "max_results" }?.value?.toIntOrNull() ?: 10
-
-        if (isLinuxEnvironment(environment)) {
-            return linuxTools.grepContext(tool)
-        }
-
-        if (isSafEnvironment(environment)) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "grep_context is not supported for SAF/repo environment"
-            )
-        }
-
-        PathValidator.validateAndroidPath(path, tool.name)?.let { return it }
-
-        if (path.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Path parameter is required"
-            )
-        }
-
-        if (intent.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Intent parameter is required"
-            )
-        }
-
-        return try {
-            validateNativeGrepTarget(resolveNativeGrepTarget(path, environment), environment)
-            val file = File(path)
-            if (file.isFile) {
-                grepContextInFile(
-                    path = path,
-                    intent = intent,
-                    maxResults = maxResults,
-                    toolName = tool.name
-                )
-            } else {
-                grepContextAgentic(
-                    toolName = tool.name,
-                    displayPath = path,
-                    searchPath = path,
-                    environment = null,
-                    intent = intent,
-                    filePattern = filePattern,
-                    maxResults = maxResults,
-                    envLabel = "android"
-                )
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Error performing context search", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Error performing context search: ${e.message}"
-            )
-        }
+        val environment = codeSearchEnvironment(tool)
+        return if (isLinuxEnvironment(environment)) linuxTools.grepContext(tool) else
+            codeSearchTools.grepContext(tool, environment)
     }
 
-    protected suspend fun grepContextInFile(
-        path: String,
-        intent: String,
-        maxResults: Int,
-        toolName: String
-    ): ToolResult {
-        return grepContextAgentic(
-            toolName = toolName,
-            displayPath = path,
-            searchPath = path,
-            environment = null,
-            intent = intent,
-            filePattern = "*",
-            maxResults = maxResults,
-            envLabel = "android"
-        )
-    }
+    private fun codeSearchEnvironment(tool: AITool): String =
+        tool.parameters.firstOrNull { it.name == "environment" }?.value.orEmpty().trim().lowercase().ifEmpty { "android" }
 
     /** Share file via system share dialog */
     open suspend fun shareFile(tool: AITool): ToolResult {

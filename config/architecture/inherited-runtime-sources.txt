@@ -1363,6 +1363,7 @@ apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardUIT
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWorkflowTools.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/TerminalOutputCapture.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTarget.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/calculator/Calculator.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/calculator/CalculatorTest.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/calculator/ExpressionContext.kt

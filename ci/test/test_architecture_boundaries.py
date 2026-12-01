@@ -3708,6 +3708,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
             'apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowRuntime.kt',
             'apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowSession.kt',
             'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/floating/ToolPkgFloatingWindowController.kt',
+            'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTools.kt',
         )
         for relative_path in consumer_paths:
             extra_import = (

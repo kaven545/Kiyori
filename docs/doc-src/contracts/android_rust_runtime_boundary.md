@@ -9,7 +9,7 @@
 
 | Rust 模块 | Android 消费者与职责 |
 | --- | --- |
-| `kiyori_search` / `kiyori_search_jni` | `StandardFileSystemTools` → `KiyoriNativeSearch`；唯一无状态内容搜索算法 |
+| `kiyori_search` / `kiyori_search_jni` | `StandardFileSystemTools` → `CodeSearchTools` / `NativeCodeSearch` → `KiyoriNativeSearch`，共用唯一无状态内容搜索算法 |
 | `kiyori_core` / `kiyori_runtime_jni` | `KiyoriResponsesCore`；请求编译、模型能力、工具发现、缓存摘要、用量和 HTTP 失败分类 |
 | 提交会话 | `KiyoriCommittedResponsesStream`；流候选、持久消息快照与可见投影的同一 Rust 状态 |
 | 工具协调 | `KiyoriToolInvocationCoordinator`；稳定身份、参数、授权代际、attempt 与状态转换校验 |
@@ -59,6 +59,8 @@ Android 文件工具在 IO 线程通过 JNI 注册单次搜索的取消信号。
 Rust 在遍历、分段读取和处理匹配模式时检查，退出后由 Kotlin 释放句柄。已关闭句柄不能
 影响其他搜索。协程取消沿原调用链传播，取消前的部分扫描结果不会发布；正在阻塞的系统
 I/O 在返回后才可观察取消。既有同步 `searchJson` 导出及 JSON 结果格式继续保留。
+聊天和脚本的搜索结果流在收集方的 Job 下执行，取消贯穿两种搜索和 Android/Linux 分支。
+同步工具调用仍沿用原调用接口。
 宿主 JVM 测试调用实际 JNI，实包审计覆盖同步入口和取消生命周期的全部导出。
 
 搜索的既有 `.backup`、`.operit` 与 `backup` 目录排除在下降遍历前剪枝，避免排除树的 I/O

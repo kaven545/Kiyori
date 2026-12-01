@@ -60,6 +60,11 @@ apps/android/src/
 任务协调和局域网工作台接线位于 `integration/ai/anima`。通用有界 HTTP 读取由
 `platform/network` 提供；账号平台层只发布已提交的凭据修订，语音实例失效由集成层接线。
 
+标准文件工具的代码搜索实现位于 `runtime/tools/builtin/standard/search`，JVM 测试使用同一相对目录。
+`CodeSearchTools` 共用两种路径空间的参数与结果契约，`NativeCodeSearch` 负责 JNI 调用和结果投影，
+`CodeContextSearch` 负责编排模型选段。`StandardFileSystemTools` 与 `LinuxFileSystemTools`
+继续持有文件工具入口、活动 provider 和正文读取，工具注册继续执行原网络环境与权限分流。
+
 ## 依赖与状态方向
 
 1. 应用壳装配领域能力与集成适配，持有全局导航；兼容 Activity 保留 Android 系统入口。

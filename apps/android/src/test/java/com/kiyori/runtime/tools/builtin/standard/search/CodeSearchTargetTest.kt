@@ -1,14 +1,13 @@
-package com.kiyori.platform.util.ripgrep
+package com.kiyori.runtime.tools.builtin.standard.search
 
-import com.ai.assistance.operit.util.ripgrep.NativeGrepTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
-class NativeGrepTargetTest {
+class CodeSearchTargetTest {
     private val rootfs = "/data/user/0/com.kiyori/files/usr/var/lib/proot-distro/installed-rootfs/ubuntu"
 
-    private fun linux(path: String) = NativeGrepTarget.linux(path) { rootfs + it }
+    private fun linux(path: String) = CodeSearchTarget.linux(path) { rootfs + it }
 
     @Test fun rootFileUsesHostPathAndReturnsReusableGuestPath() {
         val target = linux("/root/build_final.py")
@@ -37,7 +36,7 @@ class NativeGrepTargetTest {
     }
 
     @Test fun mountedStorageUsesProvidedMappingAndKeepsGuestAlias() {
-        val target = NativeGrepTarget.linux("/sdcard/项目") { guest ->
+        val target = CodeSearchTarget.linux("/sdcard/项目") { guest ->
             guest.replaceFirst("/sdcard", "/storage/emulated/0")
         }
         assertEquals("/storage/emulated/0/项目", target.searchPath)
@@ -63,8 +62,8 @@ class NativeGrepTargetTest {
     }
 
     @Test fun androidPathsRemainUnmapped() {
-        val target = NativeGrepTarget("/sdcard/Download", "/sdcard/Download")
+        val target = CodeSearchTarget("/sdcard/Download", "/sdcard/Download")
         assertEquals("/sdcard/Download/a.py", target.displayFilePath("/sdcard/Download/a.py"))
-        assertEquals("/etc/hosts", NativeGrepTarget("/", "/").displayFilePath("/etc/hosts"))
+        assertEquals("/etc/hosts", CodeSearchTarget("/", "/").displayFilePath("/etc/hosts"))
     }
 }

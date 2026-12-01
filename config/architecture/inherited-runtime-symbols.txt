@@ -1034,7 +1034,6 @@ com.ai.assistance.operit.util.crash.PlayerCrashJournal
 com.ai.assistance.operit.util.crash.selectCrashReportPrimaryAction
 com.ai.assistance.operit.util.crash.selectRetainedCrashReports
 com.ai.assistance.operit.util.crash.updateCrashReportStatus
-com.ai.assistance.operit.util.ripgrep.NativeGrepTarget
 com.ai.assistance.operit.util.ripgrep.NativeRipgrep
 com.ai.assistance.operit.util.streamnative.NativeMarkdownSplitter
 com.ai.assistance.operit.util.streamnative.NativeXmlSplitter
@@ -3840,7 +3839,6 @@ com.kiyori.platform.util.markdown.SmartString
 com.kiyori.platform.util.markdown.StringCollectorProcessor
 com.kiyori.platform.util.markdown.toCharStream
 com.kiyori.platform.util.resolveMediaPoolTranscodePlan
-com.kiyori.platform.util.ripgrep.NativeGrepTargetTest
 com.kiyori.platform.util.stream.ALPHANUMERIC
 com.kiyori.platform.util.stream.ANY_CHAR
 com.kiyori.platform.util.stream.AbstractStream
@@ -5816,6 +5814,8 @@ com.kiyori.runtime.tools.builtin.standard.StandardWorkflowTools
 com.kiyori.runtime.tools.builtin.standard.TerminalCommandCaptureSnapshot
 com.kiyori.runtime.tools.builtin.standard.TerminalCommandEventCapture
 com.kiyori.runtime.tools.builtin.standard.TerminalOutputCapture
+com.kiyori.runtime.tools.builtin.standard.search.CodeSearchTarget
+com.kiyori.runtime.tools.builtin.standard.search.CodeSearchTargetTest
 com.kiyori.runtime.tools.builtin.standard.TerminalOutputCaptureTest
 com.kiyori.runtime.tools.builtin.standard.TerminalOutputSnapshot
 com.kiyori.runtime.tools.builtin.standard.buildFfmpegRuntimeInformationOutput

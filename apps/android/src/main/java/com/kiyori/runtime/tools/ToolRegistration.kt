@@ -16,6 +16,7 @@ import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.builtin.ToolGetter
 import com.kiyori.runtime.tools.builtin.standard.NetworkFileSystemTools
 import com.kiyori.runtime.tools.builtin.standard.StandardSystemOperationTools
+import com.kiyori.runtime.tools.builtin.standard.search.CodeSearchToolExecutor
 import com.kiyori.runtime.tools.climode.CliToolModeSupport
 import com.kiyori.runtime.tools.climode.ToolExposureMode
 import com.kiyori.ui.common.displays.VirtualDisplayOverlay
@@ -2134,8 +2135,8 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                     s(R.string.toolreg_grep_code_desc, path, pattern, envInfo)
                 }
             },
-            executor = { tool ->
-                runBlocking(Dispatchers.IO) { NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().grepCode(tool) }
+            executor = CodeSearchToolExecutor { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().grepCode(tool)
             }
     )
 
@@ -2150,8 +2151,8 @@ fun registerAllTools(handler: AIToolHandler, context: Context) {
                 val preview = if (intent.length > 40) "${intent.take(40)}..." else intent
                 s(R.string.toolreg_grep_context_desc, path, preview, envInfo)
             },
-            executor = { tool ->
-                runBlocking(Dispatchers.IO) { NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().grepContext(tool) }
+            executor = CodeSearchToolExecutor { tool ->
+                NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().grepContext(tool)
             }
     )
 

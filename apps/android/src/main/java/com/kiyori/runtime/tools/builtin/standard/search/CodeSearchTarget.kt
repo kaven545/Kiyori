@@ -1,9 +1,7 @@
-package com.ai.assistance.operit.util.ripgrep
-
-
+package com.kiyori.runtime.tools.builtin.standard.search
 
 /** JNI 使用宿主路径，工具结果始终使用调用方的路径空间，供后续 read_file 直接使用。 */
-internal data class NativeGrepTarget(val searchPath: String, val displayPath: String) {
+internal data class CodeSearchTarget(val searchPath: String, val displayPath: String) {
     fun displayFilePath(nativePath: String): String {
         val root = searchPath.trimEnd('/').ifEmpty { "/" }
         if (nativePath == root) return displayPath
@@ -13,7 +11,7 @@ internal data class NativeGrepTarget(val searchPath: String, val displayPath: St
     }
 
     companion object {
-        fun linux(path: String, mapToHost: (String) -> String): NativeGrepTarget {
+        fun linux(path: String, mapToHost: (String) -> String): CodeSearchTarget {
             require(path.startsWith('/') || path == "~" || path.startsWith("~/")) {
                 "Linux search path must be absolute or use ~/; ~username is not supported"
             }
@@ -33,7 +31,7 @@ internal data class NativeGrepTarget(val searchPath: String, val displayPath: St
                 }
             }
             val guestPath = "/" + parts.joinToString("/")
-            return NativeGrepTarget(mapToHost(guestPath), guestPath)
+            return CodeSearchTarget(mapToHost(guestPath), guestPath)
         }
     }
 }

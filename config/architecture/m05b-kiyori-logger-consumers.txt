@@ -36,3 +36,4 @@ apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt
 apps/android/src/main/java/com/kiyori/platform/accessibility/KiyoriAccessibilityService.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTools.kt

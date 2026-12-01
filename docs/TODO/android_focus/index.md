@@ -1,5 +1,32 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-02 Android 文件工具代码搜索归位
+
+- 基线为 `main / a9fa9864f1d4808729d2d8c6f40ab075a6e12a30`，本地跟踪与远端一致，工作区、索引和终端子模块干净。
+- `ToolRegistration` 的搜索执行器从流调用进入独立的 `runBlocking`；Android `grep_context` 的外层又把取消转换为失败结果。模型最终选段使用整轮候选索引，而提示仅展示前 60 项，重复和未展示的 ID 可能占用返回额度或带入未选段落。
+- 在 `runtime.tools.builtin.standard.search` 集中代码搜索的 native 调用、结果投影、模型编排与路径类型。将内部 `NativeGrepTarget` 及对应 JVM 测试移出 compatibility／平台测试目录，统一命名为 `CodeSearchTarget`。标准和 Linux 文件工具保留入口、现有权限与后端决策，终端 provider、挂载映射及正文读取仍委托原所有者。
+- 核对注册 ID、参数、结果 DTO、稳定包名和 JNI，覆盖 Android/Linux 结果路径、普通错误、取消及模型选段回归。本轮以本节精确差异为回滚边界，推送后用普通 revert。结束前执行定向 JVM、架构基线对照、正式准备、文档、串行 Debug 与实包装配审计。设备取消延迟、Ubuntu/SSH 实机切换及真实模型保留 `verification_pending`。
+
+### 实现与回归
+
+- `grep_code` 和 `grep_context` 的注册执行器共用同步与可取消的流执行入口。流收集取消可以到达 JNI；Android 上下文搜索把取消继续抛给调用者，普通失败沿工具结果反馈。旧源码下 Android 外层取消定向回归失败，修复后通过。
+- 两后端共用参数校验、搜索和结果投影。每轮并行查询只准备一次搜索根；native 结果解析时直接生成显示路径，去掉中间的宿主路径结果副本。Linux 单文件上下文搜索与 Android 一样以该文件为准，因此附带不匹配的目录 glob 也能搜索。
+- 模型显式选段按提示展示的前 60 项解析，去掉重复 ID 后再限制数量；候选的模型排序、失败提示和结果 DTO 仍经原工具接口返回。
+- 2026-12-02 本机定向 JVM 8 套件共 41 项通过，0 失败、错误和跳过。搜索 Rust/JNI 两 crate 共 18 项通过，同范围 Clippy 通过；独立 Java `-Xcheck:jni` 夹具验证 12 个搜索场景和取消生命周期。正式开发准备、文档检查和 3 项架构日志规则夹具通过。
+- 完整 `check_architecture_boundaries.py --repository . --require-main` 在干净基线和本轮均报告 389 条。逐条对比时，将日志消费者诊断化为期望与实际路径的差集，两侧差集一致，新增和消除问题均为 0。路径清单同步这两处重命名，日志清单精确登记新消费者。
+
+### 本机产物
+
+- `gradlew.bat :app:assembleDebug --no-daemon --console=plain` 串行构建成功，耗时 9m26s，共 332 个任务。
+- `build/android/app/outputs/apk/debug/app-debug.apk` 为
+  `com.kiyori / 0.1.0 / 1 / arm64-v8a / native`，691,072,954 字节。
+  SHA-256 为 `dd704ae3f340d66b78c8890b2f085d8e9325595a6d76b4d7636dd22f31b8fb20`。
+- `audit_android.py` 使用固定 JDK 和本专项前次记录的独立可信证书摘要核验实包，V2、搜索与运行时 JNI、
+  DEX、ZIP/ELF 16 KB 和 C++ 运行时闭合检查通过。`export_android.py` 写入的旁车摘要一致。
+  旁车记录构建时的基线 HEAD 与待提交源码；候选提交、克隆与远端证据记入任务日记。
+
+后续优先追踪 Linux 上下文扩读的 provider 一致性。长搜索期间，当前 provider 可能在模型选段等待中切换，现有 `read_file_part` 仍动态取得 provider。后续用可控的本地/SSH 切换夹具验证，确保扩读与命中使用同一路径提供者，并在设备上量化取消延迟。
+
 ## 2026-12-02 搜索取消与文件历史提交
 
 - 基线为干净的 `main / 25f2acc885b1487c90d84df19485a0bbd662f87d`，与 `origin/main` 和远端 `main` 一致。

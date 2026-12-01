@@ -132,7 +132,9 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 
 - `grep_code` 与 `grep_context` 默认使用 Android 路径。本地 Ubuntu 的 `/root/...`、`/home/...`、`~/...` 必须显式传 `environment=linux`；不根据文件是否存在自动切换环境。
 - Linux native 搜索复用 `PRootMountMapping` 的 rootfs 与挂载映射，先在 guest 空间规范化路径，再交给 Android JNI ripgrep。结果文件路径还原为 Linux 路径，`env=linux`，可直接用于同环境的 `read_file` / `read_file_part`；不返回宿主 rootfs 前缀作为文件路径。
-- 单文件上下文搜索直接以该文件为搜索根，不把文件名解释成 glob。目录检索继续使用现有 native 正则、过滤和结果限制。
+- Android 和 Linux 的单文件 `grep_context` 直接搜索指定文件，`file_pattern` 用于目录下的文件过滤。
+  并行查询共用本轮验证后的搜索根。模型显式选段只接受当前摘要中显示的候选 ID，
+  保留模型选择顺序，去重后计入上限。模型未返回选择时沿用已有候选顺序。
 - native 搜索只支持 Android 与本地 Ubuntu。当前文件提供者为 SSH 时明确失败并建议同环境读取或在对应 SSH 终端运行 `grep`；不搜索本机同名文件，不安装远端依赖，不静默替换搜索引擎。
 - 未知环境、未安装 Ubuntu、无效路径、路径不存在或不可读均提供原因与下一步。路径失败后 AI 应先用同环境的 `file_exists` / `list_files` 核实；真实错误仍保持失败，不能把不可访问当成零命中。设备上的 PRoot、挂载和符号链接行为需单独验收。
 

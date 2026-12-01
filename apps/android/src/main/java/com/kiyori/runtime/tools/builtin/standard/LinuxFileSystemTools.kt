@@ -9,7 +9,6 @@ import com.ai.assistance.operit.core.tools.FileInfoData
 import com.ai.assistance.operit.core.tools.FileOperationData
 import com.ai.assistance.operit.core.tools.FilePartContentData
 import com.ai.assistance.operit.core.tools.FindFilesResultData
-import com.ai.assistance.operit.core.tools.GrepResultData
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
@@ -1177,86 +1176,9 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         )
     }
 
-    /** 在Linux代码中搜索（grep） */
-    override suspend fun grepCode(tool: AITool): ToolResult {
-        val path = tool.parameters.find { it.name == "path" }?.value ?: ""
-        val pattern = tool.parameters.find { it.name == "pattern" }?.value ?: ""
-        val filePattern = tool.parameters.find { it.name == "file_pattern" }?.value ?: "*"
-        val caseInsensitive =
-            tool.parameters.find { it.name == "case_insensitive" }?.value?.toBoolean() ?: false
-        val contextLines = tool.parameters.find { it.name == "context_lines" }?.value?.toIntOrNull() ?: 3
-        val maxResults = tool.parameters.find { it.name == "max_results" }?.value?.toIntOrNull() ?: 100
-        PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
+    override suspend fun grepCode(tool: AITool): ToolResult = codeSearchTools.grepCode(tool, "linux")
 
-        if (path.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Path parameter is required"
-            )
-        }
-
-        if (pattern.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Pattern parameter is required"
-            )
-        }
-
-        return grepCodeWithNativeRipgrep(
-            toolName = tool.name,
-            path = path,
-            pattern = pattern,
-            filePattern = filePattern,
-            caseInsensitive = caseInsensitive,
-            contextLines = contextLines,
-            maxResults = maxResults,
-            envLabel = "linux"
-        )
-    }
-
-    /** Linux上下文搜索 - 基于意图字符串查找相关文件或文件内的相关代码段 */
-    override suspend fun grepContext(tool: AITool): ToolResult {
-        val path = tool.parameters.find { it.name == "path" }?.value ?: ""
-        val intent = tool.parameters.find { it.name == "intent" }?.value ?: ""
-        val filePattern = tool.parameters.find { it.name == "file_pattern" }?.value ?: "*"
-        val maxResults = tool.parameters.find { it.name == "max_results" }?.value?.toIntOrNull() ?: 10
-        
-        PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
-
-        if (path.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Path parameter is required"
-            )
-        }
-
-        if (intent.isBlank()) {
-            return ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Intent parameter is required"
-            )
-        }
-
-        // native 支持直接搜索单文件，避免把含 [] 等 glob 字符的文件名当作目录过滤器。
-        return grepContextAgentic(
-            toolName = tool.name,
-            displayPath = path,
-            searchPath = path,
-            environment = "linux",
-            intent = intent,
-            filePattern = filePattern,
-            maxResults = maxResults,
-            envLabel = "linux"
-        )
-    }
+    override suspend fun grepContext(tool: AITool): ToolResult = codeSearchTools.grepContext(tool, "linux")
 
     /** 分享Linux文件（暂不支持） */
     override suspend fun shareFile(tool: AITool): ToolResult {
