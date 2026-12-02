@@ -407,6 +407,7 @@ M05A1_EXPECTED_IMPORT_CONSUMERS = {
         'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
     },
     "KiyoriSettingsTheme": {
+        "apps/android/src/main/java/com/kiyori/app/shell/KiyoriMinusOneQuickToolsPage.kt",
         "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt",
         "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
@@ -564,6 +565,8 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
 )
 M05A2_EXPECTED_QUALIFIED_REFERENCES = {
     "KiyoriSemanticColors": {
+        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMinusOnePage.kt",
+        "apps/android/src/test/java/com/kiyori/ui/components/KiyoriTopBarLayoutTest.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt",
         "apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt",
         "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSemanticIconBadge.kt",
@@ -702,7 +705,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 45
+M05B_KIYORI_CONSUMER_COUNT = 46
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -1100,6 +1103,8 @@ def source_files(
         paths.extend(source_files(compatibility_root, suffixes))
     return sorted(paths)
 PERSISTENCE_CALL_SPECS = {
+    "SQLiteDatabase.openOrCreateDatabase": ("index", 0),
+    "SQLiteDatabase.openDatabase": ("index", 0),
     "DataStoreFactory.create": ("named", "produceFile"),
     "preferencesDataStore": ("named", "name"),
     "getSharedPreferences": ("index", 0),
@@ -1120,6 +1125,7 @@ PERSISTENCE_CALL_PATTERN = re.compile(
 PERSISTENCE_BYPASS_IMPORT_PATTERN = re.compile(
     r"^\s*import\s+(?:static\s+)?(?:"
     r"androidx\.room\.Room\.databaseBuilder"
+    r"|android\.database\.sqlite\.SQLiteDatabase(?:\s+as\s+\S+|\.(?:openDatabase|openOrCreateDatabase))"
     r"|androidx\.datastore\.preferences\.preferencesDataStore\s+as\s+\S+"
     r")"
 )
@@ -1128,10 +1134,9 @@ UNREVIEWED_PERSISTENCE_CALL_PATTERN = re.compile(
     r"PreferenceManager\.getDefaultSharedPreferences"
     r"|PreferenceDataStoreFactory\.create"
     r"|Room\.inMemoryDatabaseBuilder"
-    r"|SQLiteDatabase\.openDatabase"
     r"|createDataStore"
     r"|getPreferences"
-    r"|openOrCreateDatabase"
+    r"|(?<!SQLiteDatabase\.)openOrCreateDatabase"
     r")\s*\("
 )
 UNREVIEWED_PERSISTENCE_IMPORT_PATTERN = re.compile(

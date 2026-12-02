@@ -500,9 +500,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                     try {
                         val enhancedService =
                             com.ai.assistance.operit.api.chat.EnhancedAIService.getInstance(context)
-                        val analysisResult = kotlinx.coroutines.runBlocking {
-                            enhancedService.analyzeImageWithIntent(path, intent)
-                        }
+                        val analysisResult = enhancedService.analyzeImageWithIntent(path, intent)
 
                         return ToolResult(
                             toolName = tool.name,
@@ -525,39 +523,58 @@ open class StandardFileSystemTools(protected val context: Context) {
 
                 // 情况3：默认OCR处理
                 try {
-                    val bitmap = withContext(Dispatchers.IO) {
-                        android.graphics.BitmapFactory.decodeFile(path)
-                    }
-                    if (bitmap != null) {
-                        val ocrText =
-                            kotlinx.coroutines.runBlocking {
-                                com.ai.assistance.operit.util.OCRUtils.recognizeText(
-                                        context,
-                                        bitmap
+                    withContext(Dispatchers.IO) {
+                        val bitmap = android.graphics.BitmapFactory.decodeFile(path)
+                        if (bitmap != null) {
+                            try {
+                                val ocrText = com.ai.assistance.operit.util.OCRUtils.recognizeText(context, bitmap)
+                                if (ocrText.isNotBlank()) {
+                                    AppLogger.d(
+                                        TAG,
+                                        "Successfully extracted text from image using OCR"
                                     )
+                                    ToolResult(
+                                        toolName = tool.name,
+                                        success = true,
+                                        result =
+                                        FileContentData(
+                                            path = path,
+                                            content = ocrText,
+                                            size =
+                                            ocrText.length
+                                                .toLong()
+                                        ),
+                                        error = ""
+                                    )
+                                } else {
+                                    AppLogger.w(
+                                        TAG,
+                                        "OCR extraction returned empty text, returning no text detected message"
+                                    )
+                                    ToolResult(
+                                        toolName = tool.name,
+                                        success = true,
+                                        result =
+                                        FileContentData(
+                                            path = path,
+                                            content =
+                                            "No text detected in image.",
+                                            size =
+                                            "No text detected in image."
+                                                .length
+                                                .toLong()
+                                        ),
+                                        error = ""
+                                    )
+                                }
+                            } finally {
+                                // OCR 的完成、空结果和取消都必须释放本次解码的图片。
+                                if (!bitmap.isRecycled) bitmap.recycle()
                             }
-                        if (ocrText.isNotBlank()) {
-                            AppLogger.d(
-                                TAG,
-                                "Successfully extracted text from image using OCR"
-                            )
-                            ToolResult(
-                                toolName = tool.name,
-                                success = true,
-                                result =
-                                FileContentData(
-                                    path = path,
-                                    content = ocrText,
-                                    size =
-                                    ocrText.length
-                                        .toLong()
-                                ),
-                                error = ""
-                            )
                         } else {
                             AppLogger.w(
                                 TAG,
-                                "OCR extraction returned empty text, returning no text detected message"
+                                "Failed to decode image file, returning error message"
                             )
                             ToolResult(
                                 toolName = tool.name,
@@ -566,35 +583,15 @@ open class StandardFileSystemTools(protected val context: Context) {
                                 FileContentData(
                                     path = path,
                                     content =
-                                    "No text detected in image.",
+                                    "Failed to decode image file.",
                                     size =
-                                    "No text detected in image."
+                                    "Failed to decode image file."
                                         .length
                                         .toLong()
                                 ),
                                 error = ""
                             )
                         }
-                    } else {
-                        AppLogger.w(
-                            TAG,
-                            "Failed to decode image file, returning error message"
-                        )
-                        ToolResult(
-                            toolName = tool.name,
-                            success = true,
-                            result =
-                            FileContentData(
-                                path = path,
-                                content =
-                                "Failed to decode image file.",
-                                size =
-                                "Failed to decode image file."
-                                    .length
-                                    .toLong()
-                            ),
-                            error = ""
-                        )
                     }
                 } catch (e: Exception) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
@@ -624,9 +621,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 if (!intent.isNullOrBlank()) {
                     try {
                         val enhancedService = com.ai.assistance.operit.api.chat.EnhancedAIService.getInstance(context)
-                        val analysisResult = kotlinx.coroutines.runBlocking {
-                            enhancedService.analyzeAudioWithIntent(path, intent)
-                        }
+                        val analysisResult = enhancedService.analyzeAudioWithIntent(path, intent)
 
                         return ToolResult(
                             toolName = tool.name,
@@ -692,9 +687,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 if (!intent.isNullOrBlank()) {
                     try {
                         val enhancedService = com.ai.assistance.operit.api.chat.EnhancedAIService.getInstance(context)
-                        val analysisResult = kotlinx.coroutines.runBlocking {
-                            enhancedService.analyzeVideoWithIntent(path, intent)
-                        }
+                        val analysisResult = enhancedService.analyzeVideoWithIntent(path, intent)
 
                         return ToolResult(
                             toolName = tool.name,

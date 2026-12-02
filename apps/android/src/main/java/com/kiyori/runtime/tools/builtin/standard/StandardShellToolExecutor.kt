@@ -7,7 +7,10 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.ai.assistance.operit.data.model.ToolValidationResult
 import com.kiyori.platform.util.AppLogger
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -22,6 +25,13 @@ open class StandardShellToolExecutor(private val context: Context) {
     }
 
     fun invoke(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
+        return runBlocking(Dispatchers.IO) {
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { invokeSuspend(tool) }
+        }
+    }
+
+    suspend fun invokeSuspend(tool: AITool): ToolResult {
         // Validate parameters
         val validationResult = validateParameters(tool)
         if (!validationResult.valid) {
@@ -39,7 +49,7 @@ open class StandardShellToolExecutor(private val context: Context) {
         return try {
             // super_admin:shell is a privileged surface. Keep the route decision in one owner so
             // a live Shizuku grant cannot be accidentally bypassed by this compatibility class.
-            val result = runBlocking { AndroidShellExecutor.executePrivilegedShellCommand(command) }
+            val result = AndroidShellExecutor.executePrivilegedShellCommand(command)
 
             if (result.success) {
                 ToolResult(
@@ -70,6 +80,7 @@ open class StandardShellToolExecutor(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error executing ADB command", e)
             ToolResult(
                     toolName = tool.name,

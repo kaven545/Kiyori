@@ -8,6 +8,7 @@ enum class KiyoriSettingsOrigin {
     FILE_MANAGER,
     MINI_APP_HOME,
     FILE_MANAGEMENT_HOME,
+    MINUS_ONE_PAGE,
     BROWSER_HOME,
     AI_HOST,
     EXTERNAL_BROWSER_PRESENTATION,
@@ -48,6 +49,7 @@ data class KiyoriSettingsNavigationState(
                     "Bottom navigation settings cannot use a source-overlay presentation"
                 }
             KiyoriSettingsOrigin.MINI_APP_HOME,
+            KiyoriSettingsOrigin.MINUS_ONE_PAGE,
             KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME,
             KiyoriSettingsOrigin.FILE_MANAGER,
             KiyoriSettingsOrigin.BROWSER_HOME,
@@ -91,6 +93,7 @@ data class KiyoriSettingsNavigationState(
                     KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                         KiyoriSettingsPresentation.PRIMARY_ROOT
                     KiyoriSettingsOrigin.MINI_APP_HOME,
+                    KiyoriSettingsOrigin.MINUS_ONE_PAGE,
                     KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME,
                     KiyoriSettingsOrigin.FILE_MANAGER,
                     KiyoriSettingsOrigin.BROWSER_HOME,
@@ -117,6 +120,7 @@ data class KiyoriSettingsNavigationState(
                     KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                         KiyoriSettingsPresentation.PRIMARY_ROOT
                     KiyoriSettingsOrigin.MINI_APP_HOME,
+                    KiyoriSettingsOrigin.MINUS_ONE_PAGE,
                     KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME,
                     KiyoriSettingsOrigin.FILE_MANAGER,
                     KiyoriSettingsOrigin.BROWSER_HOME,

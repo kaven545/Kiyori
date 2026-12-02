@@ -336,7 +336,7 @@ internal fun ToolRegistrationContext.registerSettingsAndAiTools() {
 
     // Register the document-level profile update. The normal tool confirmation UI is the safety
     // boundary; unlike the released analyzer, no background process may rewrite user.md.
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "update_user_profile",
             descriptionGenerator = { tool ->
                 s(
@@ -346,19 +346,19 @@ internal fun ToolRegistrationContext.registerSettingsAndAiTools() {
             },
             executor = { tool ->
                 val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                memoryTool.invoke(tool)
+                memoryTool.invokeSuspend(tool)
             }
     )
 
     // Compatibility for released packages and persisted calls. It is intentionally absent from
     // the current system-tool prompt, so new conversations use only update_user_profile.
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "update_user_preferences",
             descriptionGenerator = {
                 s(R.string.toolreg_update_user_profile_desc, "user.md")
             },
             executor = { tool ->
-                ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool)
+                ToolGetter.getMemoryQueryToolExecutor(context).invokeSuspend(tool)
             }
     )
 

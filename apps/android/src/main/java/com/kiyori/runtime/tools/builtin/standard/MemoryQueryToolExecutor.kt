@@ -24,8 +24,12 @@ import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.*
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
@@ -54,9 +58,8 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     private val memoryRepositories = ConcurrentHashMap<String, MemoryRepository>()
     private val settingsRepositories = ConcurrentHashMap<String, MemorySearchSettingsPreferences>()
 
-    private fun resolveGlobalActiveProfileId(): String {
-        return kotlinx.coroutines.runBlocking { preferencesManager.activeMemorySpaceIdFlow.first() }
-    }
+    private suspend fun resolveGlobalActiveProfileId(): String =
+        preferencesManager.activeMemorySpaceIdFlow.first()
 
     private fun resolveCallerCardId(tool: AITool): String? {
         val explicitCallerCardId =
@@ -190,29 +193,38 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
     }
 
     override fun invoke(tool: AITool): ToolResult {
-        return kotlinx.coroutines.runBlocking {
-            return@runBlocking when (tool.name) {
-                "query_memory" -> executeQueryMemory(tool)
-                "get_memory_by_title" -> executeGetMemoryByTitle(tool)
-                "create_memory" -> executeCreateMemory(tool)
-                "update_memory" -> executeUpdateMemory(tool)
-                "delete_memory" -> executeDeleteMemory(tool)
-                "move_memory" -> executeMoveMemory(tool)
-                "memory_folders" -> executeMemoryFolders(tool)
-                "append_diary" -> executeAppendDiary(tool)
-                "update_user_profile" -> executeUpdateUserProfile(tool)
-                "update_user_preferences" -> executeLegacyUserPreferencesUpdate(tool)
-                "link_memories" -> executeLinkMemories(tool)
-                "query_memory_links" -> executeQueryMemoryLinks(tool)
-                "update_memory_link" -> executeUpdateMemoryLink(tool)
-                "delete_memory_link" -> executeDeleteMemoryLink(tool)
-                else -> ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = "Unknown tool: ${tool.name}"
-                )
-            }
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
+        return runBlocking(Dispatchers.IO) {
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { invokeSuspend(tool) }
+        }
+    }
+
+    override fun invokeAndStream(tool: AITool): Flow<ToolResult> = flow {
+        emit(withContext(Dispatchers.IO) { invokeSuspend(tool) })
+    }
+
+    suspend fun invokeSuspend(tool: AITool): ToolResult {
+        return when (tool.name) {
+            "query_memory" -> executeQueryMemory(tool)
+            "get_memory_by_title" -> executeGetMemoryByTitle(tool)
+            "create_memory" -> executeCreateMemory(tool)
+            "update_memory" -> executeUpdateMemory(tool)
+            "delete_memory" -> executeDeleteMemory(tool)
+            "move_memory" -> executeMoveMemory(tool)
+            "memory_folders" -> executeMemoryFolders(tool)
+            "append_diary" -> executeAppendDiary(tool)
+            "update_user_profile" -> executeUpdateUserProfile(tool)
+            "update_user_preferences" -> executeLegacyUserPreferencesUpdate(tool)
+            "link_memories" -> executeLinkMemories(tool)
+            "query_memory_links" -> executeQueryMemoryLinks(tool)
+            "update_memory_link" -> executeUpdateMemoryLink(tool)
+            "delete_memory_link" -> executeDeleteMemoryLink(tool)
+            else -> ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = "Unknown tool: ${tool.name}"
+            )
         }
     }
 
@@ -332,7 +344,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             )
             ToolResult(toolName = tool.name, success = true, result = formattedResult)
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Memory query failed", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Failed to execute memory query: ${e.message}")
         }
@@ -402,7 +414,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = formattedResult
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to get memory by title", e)
             ToolResult(
                 toolName = tool.name,
@@ -515,7 +527,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 error = "Invalid number format in chunk parameters: ${e.message}"
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to retrieve document chunks", e)
             ToolResult(
                 toolName = toolName,
@@ -584,7 +596,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 )
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to create memory", e)
             ToolResult(
                 toolName = tool.name,
@@ -639,7 +651,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
             AppLogger.d(TAG, message)
             ToolResult(toolName = tool.name, success = true, result = StringResultData(message))
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to append diary entry", e)
             ToolResult(
                 toolName = tool.name, success = false, result = StringResultData(""),
@@ -727,7 +739,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 )
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to update memory", e)
             ToolResult(
                 toolName = tool.name,
@@ -783,7 +795,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 )
             }
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to delete memory", e)
             ToolResult(
                 toolName = tool.name,
@@ -821,7 +833,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = StringResultData(message)
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to update user.md", e)
             ToolResult(
                 toolName = tool.name,
@@ -878,6 +890,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = StringResultData("Successfully preserved the preference update in user.md")
             )
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             AppLogger.e(TAG, "Failed to preserve legacy preference update in user.md", error)
             ToolResult(
                 toolName = tool.name,
@@ -959,7 +972,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = resultData
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to link memories", e)
             ToolResult(
                 toolName = tool.name,
@@ -1055,7 +1068,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 )
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to query memory links", e)
             ToolResult(
                 toolName = tool.name,
@@ -1157,7 +1170,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = StringResultData("Moved ${memoryIds.size} memories to '$destination'. UUIDs: ${uniqueMemories.values.joinToString { it.uuid }}")
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to move memories", e)
             ToolResult(
                 toolName = tool.name,
@@ -1192,7 +1205,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 "Folders: ${folders.size}; offset: $offset; next_offset: ${if (offset + page.size < folders.size) offset + page.size else -1}\n" +
                     page.joinToString("\n") + "\nFolder deletion preserves content and moves it to the root. Use query_memory(query=*, folder_path=...) to list entries."))
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = e.message ?: e.javaClass.simpleName)
         }
     }
@@ -1313,7 +1326,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 )
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to update memory link", e)
             ToolResult(
                 toolName = tool.name,
@@ -1401,7 +1414,7 @@ class MemoryQueryToolExecutor(private val context: Context) : ToolExecutor {
                 result = StringResultData("Successfully deleted memory link: $resolvedLinkId")
             )
         } catch (e: Exception) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to delete memory link", e)
             ToolResult(
                 toolName = tool.name,

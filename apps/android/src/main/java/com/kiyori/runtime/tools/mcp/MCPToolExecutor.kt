@@ -11,13 +11,18 @@ import com.kiyori.data.mcp.plugins.MCPBridgeClient
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
 import com.kiyori.platform.util.OperitPaths
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.ToolExecutionLimits
 import com.kiyori.runtime.tools.ToolExecutor
 import java.io.File
 import java.util.UUID
-import java.util.concurrent.locks.ReentrantLock
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 /**
@@ -98,6 +103,7 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
                                             try {
                                                 formatJson(text)
                                             } catch (e: Exception) {
+                                                if (e is CancellationException) throw e
                                                 text
                                             }
                                         } else {
@@ -208,6 +214,7 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
             }
             true
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             false
         }
     }
@@ -234,12 +241,29 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
                 jsonString
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.w(TAG, "JSON 格式化失败: ${e.javaClass.simpleName}")
             jsonString
         }
     }
 
     override fun invoke(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
+        return try {
+            runBlocking {
+                ToolExecutionManager.withToolRuntimeContext(runtimeContext) { invokeSuspend(tool) }
+            }
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw interrupted
+        }
+    }
+
+    override fun invokeAndStream(tool: AITool): Flow<ToolResult> = flow {
+        emit(withContext(Dispatchers.IO) { invokeSuspend(tool) })
+    }
+
+    suspend fun invokeSuspend(tool: AITool): ToolResult {
         // 从工具名称中提取服务器名称和工具名称
         // 格式：服务器名称:工具名称
         val toolNameParts = tool.name.split(":")
@@ -256,7 +280,7 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
         val actualToolName = toolNameParts.subList(1, toolNameParts.size).joinToString(":")
 
         // 获取MCP桥接客户端
-        val mcpClient = mcpManager.getOrCreateClient(serverName)
+        val mcpClient = mcpManager.getOrCreateClientSuspend(serverName)
         if (mcpClient == null) {
             val detailedReason = mcpManager.getLastConnectionFailureReason(serverName)
             return ToolResult(
@@ -273,7 +297,7 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
 
         // 在调用工具前，检查服务是否处于激活状态
         val isActive = try {
-            runBlocking { mcpClient.isActive() }
+            mcpClient.isActive()
         } catch (interrupted: InterruptedException) {
             Thread.currentThread().interrupt()
             throw interrupted
@@ -294,16 +318,16 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
         val parameters = tool.parameters.associate { it.name to it.value }
 
         // 获取工具参数类型信息 (如果可用)
-        val toolInfo = getToolInfo(serverName, actualToolName)
+        val toolInfo = getToolInfoSuspend(serverName, actualToolName)
 
         // 自动类型转换处理
         val convertedParameters = convertParameterTypes(parameters, toolInfo)
 
-        // 调用MCP工具 - 使用同步版本
+        // 挂起调用继承收集者 Job，参数转换与同步桥共用同一实现。
         val result =
                 try {
                     // 直接调用工具，返回完整的响应（包括 success, result, error）
-                    val response = mcpClient.callToolSync(actualToolName, convertedParameters)
+                    val response = mcpClient.callTool(actualToolName, MCPBridgeClient.toolParametersToJson(convertedParameters))
 
                     if (response == null) {
                         // 如果响应为空（不应该发生，但做个保护）
@@ -360,6 +384,7 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
                     Thread.currentThread().interrupt()
                     throw interrupted
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     val errorMessage = "Exception occurred while calling tool: ${e.message}"
                     AppLogger.e(TAG, "调用MCP工具时发生异常: ${e.javaClass.simpleName}")
                     ToolResult(
@@ -374,10 +399,10 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
     }
 
     /** 尝试获取工具的参数类型信息 */
-    private fun getToolInfo(serverName: String, toolName: String): JSONObject? {
+    private suspend fun getToolInfoSuspend(serverName: String, toolName: String): JSONObject? {
         try {
-            val client = mcpManager.getOrCreateClient(serverName) ?: return null
-            val tools = kotlinx.coroutines.runBlocking { client.getTools() }
+            val client = mcpManager.getOrCreateClientSuspend(serverName) ?: return null
+            val tools = client.getTools()
 
             return tools.find { it.optString("name") == toolName }
         } catch (cancelled: CancellationException) {
@@ -386,6 +411,7 @@ class MCPToolExecutor(private val context: Context, private val mcpManager: MCPM
             Thread.currentThread().interrupt()
             throw interrupted
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.w(TAG, "获取工具信息失败: ${e.javaClass.simpleName}")
             return null
         }
@@ -468,7 +494,7 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
     }
 
     private class ServerEntry(var config: MCPServerConfig?) {
-        val connectionLock = ReentrantLock()
+        val connectionLock = Mutex()
         var generation = 0L
         var activeCalls = 0
         var client: MCPBridgeClient? = null
@@ -518,6 +544,20 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
      * @return MCP桥接客户端，如果服务器不存在或无法连接则返回null
      */
     fun getOrCreateClient(serverName: String): MCPBridgeClient? {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
+        return try {
+            runBlocking {
+                ToolExecutionManager.withToolRuntimeContext(runtimeContext) {
+                    getOrCreateClientSuspend(serverName)
+                }
+            }
+        } catch (interrupted: InterruptedException) {
+            Thread.currentThread().interrupt()
+            throw interrupted
+        }
+    }
+
+    suspend fun getOrCreateClientSuspend(serverName: String): MCPBridgeClient? {
         val (entry, generation) = synchronized(registrationLock) {
             val current = servers[serverName] ?: return null
             if (current.config == null) return null
@@ -525,7 +565,8 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
             current to current.generation
         }
         try {
-            entry.connectionLock.lockInterruptibly()
+            // 挂起连接可能切换线程，互斥锁不能依赖线程所有权；等待本身也必须可取消。
+            entry.connectionLock.lock()
             try {
                 return connectCurrentRegistration(serverName, entry, generation)
             } finally {
@@ -545,7 +586,7 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
         }
     }
 
-    private fun connectCurrentRegistration(
+    private suspend fun connectCurrentRegistration(
         serverName: String,
         entry: ServerEntry,
         generation: Long,
@@ -560,7 +601,7 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
             synchronized(registrationLock) {
                 if (!isCurrentRegistration(serverName, entry, generation)) return null
             }
-            val connected = currentClient.isConnected() || runBlocking { currentClient.connect() }
+            val connected = currentClient.isConnected() || currentClient.connect()
             val failure = if (connected) {
                 null
             } else {
@@ -579,6 +620,7 @@ class MCPManager internal constructor(private val clientFactory: (String) -> MCP
         } catch (interrupted: InterruptedException) {
             throw interrupted
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             synchronized(registrationLock) {
                 if (isCurrentRegistration(serverName, entry, generation)) {
                     entry.client = null

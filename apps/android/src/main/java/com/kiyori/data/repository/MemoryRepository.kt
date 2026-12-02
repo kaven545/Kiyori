@@ -49,10 +49,12 @@ import java.util.Locale
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.sqrt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
@@ -1044,7 +1046,12 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 }
             } catch (failure: Throwable) {
                 // 事务回滚后条目仍然存在，索引必须跟着回滚，否则它会永久搜不到。
-                runCatching { addMemoryToIndexInternal(memory) }
+                try {
+                    addMemoryToIndexInternal(memory)
+                } catch (cleanup: Exception) {
+                    if (cleanup is CancellationException) throw cleanup
+                    failure.addSuppressed(cleanup)
+                }
                 throw failure
             }
         }
@@ -2648,6 +2655,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 addMemoryToIndexInternal(memory)
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             com.kiyori.platform.util.AppLogger.e("MemoryRepo", "Error during memory merge transaction.", e)
             return@withContext null
         }
@@ -2717,6 +2725,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             }
             com.kiyori.platform.util.AppLogger.d("MemoryRepo", "Transaction completed successfully.")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             com.kiyori.platform.util.AppLogger.e("MemoryRepo", "Error during bulk delete transaction.", e)
             return@withContext false
         }
@@ -2920,16 +2929,18 @@ class MemoryRepository(private val context: Context, profileId: String) {
         jsonString: String,
         strategy: ImportStrategy = ImportStrategy.SKIP
     ): MemoryImportResult = withContext(Dispatchers.IO) {
-        val json = Json { 
+        val importContext = currentCoroutineContext()
+        val json = Json {
             ignoreUnknownKeys = true
         }
-        
+
         try {
             val exportData = json.decodeFromString<MemoryExportData>(jsonString)
             
             require(exportData.version in listOf("1.0", "2.0")) { "不支持的记忆备份版本" }
             require(exportData.memories.map { it.uuid }.distinct().size == exportData.memories.size) { "备份包含重复 UUID" }
             exportData.memories.forEach { item ->
+                importContext.ensureActive()
                 require(item.uuid.isNotBlank() && item.title.isNotBlank()) { "备份条目标识无效" }
                 require(item.credibility.isFinite() && item.importance.isFinite()) { "备份评分无效" }
                 require(item.content.length <= MemoryLibraryPolicy.MAX_DOCUMENT_CHARS && item.chunks.sumOf { it.length.toLong() } <= 3_000_000L) { "备份条目过大" }
@@ -2945,6 +2956,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             
                 // 导入记忆
                 exportData.memories.forEach { serializableMemory ->
+                importContext.ensureActive()
                     val existingMemory = memoryBox.query(Memory_.uuid.equal(serializableMemory.uuid))
                         .build().use { it.findFirst() }
                 
@@ -2999,6 +3011,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 // 导入链接关系
                 var newLinksCount = 0
                 exportData.links.forEach { serializableLink ->
+                importContext.ensureActive()
                     val sourceMemory = uuidMap[serializableLink.sourceUuid]
                     val targetMemory = uuidMap[serializableLink.targetUuid]
                 
@@ -3038,6 +3051,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 })
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             com.kiyori.platform.util.AppLogger.e("MemoryRepo", "Failed to import memories", e)
             throw e
         }

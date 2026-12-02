@@ -3671,6 +3671,7 @@ class ArchitectureBoundaryTest(unittest.TestCase):
 
         consumer_paths = (
             "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt",
+            "apps/android/src/main/java/com/kiyori/app/ai/shell/MinusOneQuickToolsPreferenceState.kt",
             M03_APPLICATION_PATH,
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt',
             'apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt',
@@ -8285,6 +8286,69 @@ class KiyoriPathsTest {
                 ValueError,
                 "unreviewed persistence API requires a contract extractor",
             ):
+                persistence_api_records(root)
+
+    def test_sqlite_database_contracts_require_exact_registration(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-b", "main")
+            relative = "apps/android/src/main/java/com/example/Store.kt"
+            source = root / relative
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text(
+                "val writable = SQLiteDatabase.openOrCreateDatabase( /* target */ file, null)\n"
+                "val readonly = SQLiteDatabase.openDatabase(\n"
+                "    file.absolutePath, null, SQLiteDatabase.OPEN_READONLY)\n"
+                '// SQLiteDatabase.openDatabase("ignored", null, 0)\n',
+                encoding="utf-8",
+            )
+            expected = Counter({
+                f"{relative}\tSQLiteDatabase.openOrCreateDatabase\tfile": 1,
+                f"{relative}\tSQLiteDatabase.openDatabase\tfile.absolutePath": 1,
+            })
+            self.assertEqual(persistence_api_records(root), expected)
+            snapshot = root / "persistence-api-calls.txt"
+            snapshot.write_text("\n".join(expected.elements()) + "\n", encoding="utf-8")
+            errors: list[str] = []
+            check_persistence_api_calls(root, snapshot, errors)
+            self.assertEqual(errors, [])
+            source.write_text(source.read_text(encoding="utf-8") +
+                "val newWrite = SQLiteDatabase.openOrCreateDatabase(otherFile, null)\n"
+                "val newRead = SQLiteDatabase.openDatabase(otherPath, null, 0)\n",
+                encoding="utf-8")
+            check_persistence_api_calls(root, snapshot, errors)
+            self.assertEqual(len(errors), 2)
+            self.assertTrue(all(error.startswith("ARCH009 unexpected") for error in errors))
+            self.assertTrue(any("\tSQLiteDatabase.openOrCreateDatabase\totherFile" in error for error in errors))
+            self.assertTrue(any("\tSQLiteDatabase.openDatabase\totherPath" in error for error in errors))
+
+    def test_sqlite_extractor_does_not_allow_unreviewed_calls_or_import_bypasses(self) -> None:
+        cases = (
+            'val db = context.openOrCreateDatabase("hidden", 0, null)',
+            'val db = Room.inMemoryDatabaseBuilder(context, Db::class.java)',
+            'val prefs = PreferenceManager.getDefaultSharedPreferences(context)',
+            'import android.database.sqlite.SQLiteDatabase as Hidden\nval db = Hidden.openDatabase(path, null, 0)',
+            'import android.database.sqlite.SQLiteDatabase.openDatabase\nval db = openDatabase(path, null, 0)',
+        )
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-b", "main")
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
+            for content in cases:
+                with self.subTest(content=content):
+                    source.write_text(content + "\n", encoding="utf-8")
+                    with self.assertRaisesRegex(ValueError, "unreviewed persistence API|persistence API import bypass"):
+                        persistence_api_records(root)
+
+    def test_sqlite_contract_without_first_argument_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            git(root, "init", "-b", "main")
+            source = root / "apps/android/src/main/java/com/example/Store.kt"
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.write_text("val db = SQLiteDatabase.openDatabase()\n", encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "cannot resolve SQLiteDatabase.openDatabase contract argument"):
                 persistence_api_records(root)
 
     def test_repository_text_excludes_git_ignored_dependency_trees(self) -> None:

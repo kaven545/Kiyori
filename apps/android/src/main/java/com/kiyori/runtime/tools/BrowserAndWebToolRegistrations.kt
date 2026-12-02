@@ -23,7 +23,7 @@ internal fun ToolRegistrationContext.registerBrowserAndWebTools() {
     }
 
     // Web搜索工具
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "visit_web",
             descriptionGenerator = { tool ->
                 val url = tool.parameters.find { it.name == "url" }?.value
@@ -43,7 +43,7 @@ internal fun ToolRegistrationContext.registerBrowserAndWebTools() {
             },
             executor = { tool ->
                 val webVisitTool = ToolGetter.getWebVisitTool(context)
-                webVisitTool.invoke(tool)
+                webVisitTool.invokeSuspend(tool)
             }
     )
 

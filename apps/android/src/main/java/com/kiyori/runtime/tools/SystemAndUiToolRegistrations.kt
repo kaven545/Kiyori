@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.flow
 
 internal fun ToolRegistrationContext.registerSystemAndUiTools() {
     // 不在提示词加入的工具
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "execute_shell",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
@@ -24,7 +24,7 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val adbTool = ToolGetter.getShellToolExecutor(context)
-                adbTool.invoke(tool)
+                adbTool.invokeSuspend(tool)
             }
     )
 
@@ -51,7 +51,7 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
     )
 
     // 终端命令执行工具 - 一次性收集输出
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "create_terminal_session",
             descriptionGenerator = { tool ->
                 val sessionName = tool.parameters.find { it.name == "session_name" }?.value
@@ -60,11 +60,11 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val terminalTool = ToolGetter.getTerminalCommandExecutor(context)
-                terminalTool.createOrGetSession(tool)
+                terminalTool.createOrGetSessionSuspend(tool)
             }
     )
 
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "execute_in_terminal_session",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
@@ -73,7 +73,7 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val terminalTool = ToolGetter.getTerminalCommandExecutor(context)
-                terminalTool.executeCommandInSession(tool)
+                terminalTool.executeCommandInSessionSuspend(tool)
             }
     )
 
@@ -100,7 +100,7 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
                     }
     )
 
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "execute_hidden_terminal_command",
             descriptionGenerator = { tool ->
                 val command = tool.parameters.find { it.name == "command" }?.value ?: ""
@@ -110,11 +110,11 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val terminalTool = ToolGetter.getTerminalCommandExecutor(context)
-                terminalTool.executeHiddenCommand(tool)
+                terminalTool.executeHiddenCommandSuspend(tool)
             }
     )
 
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "close_terminal_session",
             descriptionGenerator = { tool ->
                 val sessionId = tool.parameters.find { it.name == "session_id" }?.value
@@ -122,11 +122,11 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val terminalTool = ToolGetter.getTerminalCommandExecutor(context)
-                terminalTool.closeSession(tool)
+                terminalTool.closeSessionSuspend(tool)
             }
     )
 
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "input_in_terminal_session",
             descriptionGenerator = { tool ->
                 val sessionId = tool.parameters.find { it.name == "session_id" }?.value
@@ -135,11 +135,11 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val terminalTool = ToolGetter.getTerminalCommandExecutor(context)
-                terminalTool.inputInSession(tool)
+                terminalTool.inputInSessionSuspend(tool)
             }
     )
 
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "get_terminal_session_screen",
             descriptionGenerator = { tool ->
                 val sessionId = tool.parameters.find { it.name == "session_id" }?.value ?: ""
@@ -147,7 +147,7 @@ internal fun ToolRegistrationContext.registerSystemAndUiTools() {
             },
             executor = { tool ->
                 val terminalTool = ToolGetter.getTerminalCommandExecutor(context)
-                terminalTool.getSessionScreen(tool)
+                terminalTool.getSessionScreenSuspend(tool)
             }
     )
 

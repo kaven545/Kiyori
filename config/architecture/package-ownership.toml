@@ -1,5 +1,58 @@
 schema_version = 1
 
+# 共享展示适配器只持有加载、保存和错误状态，不复制持久化事实。
+[[ownership]]
+id = "kiyori-minus-one-quick-tools-preference-ui"
+path = "apps/android/src/main/java/com/kiyori/app/ai/shell/MinusOneQuickToolsPreferenceState.kt"
+owner = "kiyori-product-shell"
+sync_zone = "C"
+phase = "minus-one-quick-tools"
+allowed_import_roots = [
+  "com.kiyori.data.preferences.MinusOneQuickToolsPreferences",
+  "com.kiyori.data.preferences.MinusOneQuickToolsState",
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.platform.logging.KiyoriLogger",
+]
+forbidden_import_roots = ["com.kiyori.feature", "com.kiyori.runtime", "com.kiyori.integration"]
+forbid_inherited_runtime = true
+
+# 负一屏显示偏好唯一 owner；不依赖任何产品、UI 或运行时实现。
+[[ownership]]
+id = "kiyori-minus-one-quick-tools-preferences"
+path = "apps/android/src/main/java/com/kiyori/data/preferences/MinusOneQuickToolsPreferences.kt"
+owner = "kiyori-minus-one-quick-tools-preferences"
+sync_zone = "C"
+phase = "minus-one-quick-tools"
+allowed_import_roots = []
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.feature", "com.kiyori.runtime", "com.kiyori.integration", "com.kiyori.ui", "com.kiyori.design"]
+forbid_inherited_runtime = true
+
+[[ownership]]
+id = "kiyori-minus-one-quick-tools-page"
+path = "apps/android/src/main/java/com/kiyori/app/shell/KiyoriMinusOneQuickToolsPage.kt"
+owner = "kiyori-product-shell"
+sync_zone = "C"
+phase = "minus-one-quick-tools"
+allowed_import_roots = [
+  "com.kiyori.app.ai.shell.KiyoriMinusOneColorPickerDrawer",
+  "com.kiyori.app.ai.shell.KiyoriMinusOneQuickTool",
+  "com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolAction",
+  "com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolIconBadge",
+  "com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolSource",
+  "com.kiyori.app.ai.shell.MinusOneQuickToolsPreferenceNotice",
+  "com.kiyori.app.ai.shell.buildMinusOneQuickToolCatalog",
+  "com.kiyori.app.ai.shell.rememberMinusOneQuickToolsPreferences",
+  "com.kiyori.data.preferences.MinusOneQuickToolMove",
+  "com.kiyori.data.preferences.moveMinusOneQuickToolTo",
+  "com.kiyori.data.preferences.projectMinusOnePinnedTools",
+  "com.kiyori.design.theme.KiyoriSettingsTheme",
+  "com.kiyori.design.theme.LocalKiyoriSettingsColors",
+  "com.kiyori.ui.components.KiyoriAlertDialog",
+  "com.kiyori.ui.components.KiyoriSearchField",
+]
+forbidden_import_roots = ["com.kiyori.feature", "com.kiyori.runtime", "com.kiyori.integration"]
+forbid_inherited_runtime = false
+
 # 拍照工作台：逐文件登记现有依赖；入口只传 Intent，历史分组由数据合同持有。
 
 [[ownership]]

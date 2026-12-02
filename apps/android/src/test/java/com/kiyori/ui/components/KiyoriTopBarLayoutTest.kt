@@ -143,6 +143,54 @@ class KiyoriTopBarLayoutTest {
         }
     }
 
+    @Test fun minusOneCustomOrderColorAndAllButtonRemainReachableWithFiveItems() {
+        val tools = kiyoriMinusOneQuickTools.take(4).reversed() + kiyoriMinusOneExtraBuiltinQuickTools.first()
+        val clicked = mutableListOf<String>()
+        var all = 0
+        val resolved = mutableListOf<com.kiyori.design.theme.KiyoriSemanticColors>()
+        render(280) {
+            resolved += resolveMinusOneQuickToolColors(tools.first(), "BROWSER")
+            KiyoriMinusOneQuickToolsSection(tools, mapOf(tools.first().id to "BROWSER"),
+                onClick = { clicked += it.id }, onOpenAll = { all++ }, onLongClick = {})
+        }.use { rendered ->
+            val actions = rendered.actions()
+            val allButton = actions.first { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "全部" } == true }
+            rendered.tap(allButton.boundsInRoot.center.x, allButton.boundsInRoot.center.y)
+            val toolActions = actions.filter { it.config.getOrNull(SemanticsActions.OnLongClick) != null }.sortedWith(compareBy({ it.boundsInRoot.top }, { it.boundsInRoot.left }))
+            assertEquals(5, toolActions.size)
+            toolActions.forEach { rendered.tap(it.boundsInRoot.center.x, it.boundsInRoot.center.y) }
+            assertEquals(tools.map { it.id }, clicked)
+            assertEquals(1, all)
+            assertEquals(toolActions.first().boundsInRoot.left, toolActions.last().boundsInRoot.left, .1f)
+            assertEquals(com.kiyori.design.theme.resolveKiyoriSettingsHomeIconColors(com.kiyori.design.theme.KiyoriSettingsHomeIconPalette.BROWSER, false), resolved.last())
+        }
+    }
+
+    @Test fun minusOneLongPressHasAnAccessibleLabelAndTriggersTheCallback() {
+        var pressed: String? = null
+        render(280) {
+            KiyoriMinusOneQuickToolsSection(kiyoriMinusOneQuickTools.take(1), onClick = {}, onLongClick = { pressed = it.id })
+        }.use { rendered ->
+            val node = rendered.actions().single()
+            assertEquals("管理新版", node.config[SemanticsActions.OnLongClick].label)
+            assertTrue(node.config[SemanticsActions.OnLongClick].action!!.invoke())
+            assertEquals(kiyoriMinusOneQuickTools.first().id, pressed)
+        }
+    }
+
+    @Test fun minusOneExplicitEmptyListOffersAnAddAction() {
+        var all = 0
+        render(280) {
+            KiyoriMinusOneQuickToolsSection(emptyList(), onClick = { fail("empty tool clicked") }, onOpenAll = { all++ })
+        }.use { rendered ->
+            val actions = rendered.actions()
+            assertEquals(2, actions.size)
+            val add = actions.first { it.config.getOrNull(SemanticsProperties.Text)?.any { text -> text.text == "添加或显示快捷工具" } == true }
+            rendered.tap(add.boundsInRoot.center.x, add.boundsInRoot.center.y)
+            assertEquals(1, all)
+        }
+    }
+
     @Test fun searchAndBodyActionsRetainTheirIndependentGeometry() {
         render(320) {
             Column {

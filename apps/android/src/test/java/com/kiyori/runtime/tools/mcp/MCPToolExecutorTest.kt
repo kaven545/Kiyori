@@ -19,6 +19,8 @@ import org.junit.Test
 import org.mockito.MockedStatic
 import org.mockito.Mockito
 import org.mockito.kotlin.any
+import org.mockito.kotlin.argThat
+import org.mockito.kotlin.eq
 import org.mockito.kotlin.mock
 import org.mockito.kotlin.never
 import org.mockito.kotlin.verify
@@ -55,49 +57,49 @@ class MCPToolExecutorTest {
     fun `tool information cancellation prevents tool submission`(): Unit = runBlocking {
         val cancellation = CancellationException("cancelled during metadata")
         whenever(client.getTools()).thenAnswer { throw cancellation }
-        assertSame(cancellation, assertThrows(CancellationException::class.java) { executor.invoke(tool) })
-        verify(client, never()).callToolSync(any(), any<Map<String, Any>>())
+        assertOriginalCancellation(cancellation) { executor.invoke(tool) }
+        verify(client, never()).callTool(any(), any<JSONObject>())
     }
 
     @Test
-    fun `tool information interruption is restored and prevents submission`() {
+    fun `tool information interruption is restored and prevents submission`(): Unit = runBlocking {
         runBlocking {
             whenever(client.getTools()).thenAnswer { throw InterruptedException("interrupted metadata") }
         }
         assertThrows(InterruptedException::class.java) { executor.invoke(tool) }
         assertTrue(Thread.currentThread().isInterrupted)
-        verify(client, never()).callToolSync(any(), any<Map<String, Any>>())
+        verify(client, never()).callTool(any(), any<JSONObject>())
     }
 
     @Test
-    fun `service status interruption is restored and prevents submission`() {
+    fun `service status interruption is restored and prevents submission`(): Unit = runBlocking {
         runBlocking {
             whenever(client.isActive()).thenAnswer { throw InterruptedException("interrupted status") }
         }
         assertThrows(InterruptedException::class.java) { executor.invoke(tool) }
         assertTrue(Thread.currentThread().isInterrupted)
-        verify(client, never()).callToolSync(any(), any<Map<String, Any>>())
+        verify(client, never()).callTool(any(), any<JSONObject>())
     }
 
     @Test
-    fun `submitted tool cancellation propagates`() {
+    fun `submitted tool cancellation propagates`(): Unit = runBlocking {
         val cancellation = CancellationException("cancelled tool")
-        whenever(client.callToolSync(any(), any<Map<String, Any>>())).thenAnswer { throw cancellation }
-        assertSame(cancellation, assertThrows(CancellationException::class.java) { executor.invoke(tool) })
-        verify(client).callToolSync("write", emptyMap<String, Any>())
+        whenever(client.callTool(any(), any<JSONObject>())).thenAnswer { throw cancellation }
+        assertOriginalCancellation(cancellation) { executor.invoke(tool) }
+        verify(client).callTool(eq("write"), argThat { length() == 0 })
     }
 
     @Test
-    fun `submitted tool interruption is restored`() {
-        whenever(client.callToolSync(any(), any<Map<String, Any>>())).thenAnswer { throw InterruptedException("interrupted tool") }
+    fun `submitted tool interruption is restored`(): Unit = runBlocking {
+        whenever(client.callTool(any(), any<JSONObject>())).thenAnswer { throw InterruptedException("interrupted tool") }
         assertThrows(InterruptedException::class.java) { executor.invoke(tool) }
         assertTrue(Thread.currentThread().isInterrupted)
-        verify(client).callToolSync("write", emptyMap<String, Any>())
+        verify(client).callTool(eq("write"), argThat { length() == 0 })
     }
 
     @Test
-    fun `tool error remains in caller result but is absent from logs`() {
-        whenever(client.callToolSync(any(), any<Map<String, Any>>())).thenReturn(
+    fun `tool error remains in caller result but is absent from logs`(): Unit = runBlocking {
+        whenever(client.callTool(any(), any<JSONObject>())).thenReturn(
             JSONObject().put("success", false).put("error", JSONObject().put("code", 403).put("message", "private-error-body"))
         )
         val result = executor.invoke(tool)
@@ -107,17 +109,25 @@ class MCPToolExecutorTest {
     }
 
     @Test
-    fun `parameter conversion keeps types without logging values`() = runBlocking {
+    fun `parameter conversion keeps types without logging values`(): Unit = runBlocking {
         whenever(client.getTools()).thenReturn(listOf(JSONObject()
             .put("name", "write")
             .put("inputSchema", JSONObject().put("properties", JSONObject()
                 .put("input", JSONObject().put("type", "array"))
             ))
         ))
-        whenever(client.callToolSync(any(), any<Map<String, Any>>())).thenReturn(JSONObject().put("success", true))
+        whenever(client.callTool(any(), any<JSONObject>())).thenReturn(JSONObject().put("success", true))
         val result = executor.invoke(AITool("service:write", listOf(ToolParameter("input", "[\"private-input-body\"]"))))
         assertTrue(result.success)
         assertFalse(messages.any { it.contains("private-input-body") })
         assertTrue(messages.any { it.contains("input") && it.contains("转换") })
+    }
+
+    private fun assertOriginalCancellation(expected: CancellationException, action: () -> Unit) {
+        val actual = assertThrows(CancellationException::class.java) { action() }
+        assertEquals(expected.message, actual.message)
+        // Stack recovery may copy the exception at the new suspend boundary; the original must
+        // still be the terminal cause, with no ordinary ToolResult substituted for cancellation.
+        assertSame(expected, generateSequence<Throwable>(actual) { it.cause }.last())
     }
 }

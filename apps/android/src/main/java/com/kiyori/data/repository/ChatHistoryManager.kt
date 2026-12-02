@@ -85,6 +85,10 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -211,6 +215,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
         }
     }
 
+    // 单例生命周期内只由这一作用域持有预加载、共享流与当前选择观察。
+    private val managerScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     // 使用Room数据库
     private val database = AppDatabase.getDatabase(context)
     private val chatDao = database.chatDao()
@@ -280,6 +287,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
     private suspend fun loadDisplayHistories(chatHistories: List<ChatHistory>): List<ChatHistory> {
         val completeHistories = mutableListOf<ChatHistory>()
         for (chatHistory in chatHistories) {
+            currentCoroutineContext().ensureActive()
             completeHistories.add(loadDisplayHistory(chatHistory))
         }
         return completeHistories
@@ -295,44 +303,63 @@ class ChatHistoryManager private constructor(private val context: Context) {
         return auditSnapshot.toOperitArchivedChat(includeAudit = true)
     }
 
+    private suspend fun <T> writeExportFile(file: File, write: suspend (FileOutputStream) -> T): T {
+        currentCoroutineContext().ensureActive()
+        try {
+            return FileOutputStream(file).use { output ->
+                val result = write(output)
+                currentCoroutineContext().ensureActive()
+                result
+            }
+        } catch (failure: Throwable) {
+            if (file.exists() && !file.delete()) {
+                AppLogger.w(TAG, "无法删除未完成的聊天导出文件: ${file.absolutePath}")
+            }
+            throw failure
+        }
+    }
+
     private suspend fun exportOperitArchiveJsonStream(
         file: File,
         chatHistories: List<ChatHistory>,
     ) {
         AppLogger.d(TAG, "开始流式导出 Operit 聊天记录，共 ${chatHistories.size} 个会话，目标=${file.absolutePath}")
-        BufferedWriter(
-            OutputStreamWriter(FileOutputStream(file), StandardCharsets.UTF_8),
-        ).use { writer ->
-            writer.append("{\n")
-            writer.append("  \"archiveType\": ")
-            writer.append(operitArchiveJson.encodeToString(OperitChatArchive.ARCHIVE_TYPE))
-            writer.append(",\n")
-            writer.append("  \"formatVersion\": ${OperitChatArchive.CURRENT_FORMAT_VERSION},\n")
-            writer.append("  \"exportedAt\": ${System.currentTimeMillis()},\n")
-            writer.append("  \"chats\": [")
-
-            chatHistories.forEachIndexed { index, chatHistory ->
-                val archivedChat = buildOperitArchivedChat(chatHistory)
-                if (index == 0) {
-                    writer.append('\n')
-                } else {
+        writeExportFile(file) { output ->
+            OutputStreamWriter(output, StandardCharsets.UTF_8).use { streamWriter ->
+                BufferedWriter(streamWriter).use { writer ->
+                    writer.append("{\n")
+                    writer.append("  \"archiveType\": ")
+                    writer.append(operitArchiveJson.encodeToString(OperitChatArchive.ARCHIVE_TYPE))
                     writer.append(",\n")
-                }
-                writer.append(operitArchiveJson.encodeToString(archivedChat))
-                writer.flush()
-                if ((index + 1) % 20 == 0 || index == chatHistories.lastIndex) {
-                    AppLogger.d(
-                        TAG,
-                        "流式导出进度: ${index + 1}/${chatHistories.size}，chatId=${archivedChat.id}，messages=${archivedChat.messages.size}",
-                    )
-                }
-            }
+                    writer.append("  \"formatVersion\": ${OperitChatArchive.CURRENT_FORMAT_VERSION},\n")
+                    writer.append("  \"exportedAt\": ${System.currentTimeMillis()},\n")
+                    writer.append("  \"chats\": [")
 
-            if (chatHistories.isNotEmpty()) {
-                writer.append('\n')
+                    chatHistories.forEachIndexed { index, chatHistory ->
+                        currentCoroutineContext().ensureActive()
+                        val archivedChat = buildOperitArchivedChat(chatHistory)
+                        if (index == 0) {
+                            writer.append('\n')
+                        } else {
+                            writer.append(",\n")
+                        }
+                        writer.append(operitArchiveJson.encodeToString(archivedChat))
+                        writer.flush()
+                        if ((index + 1) % 20 == 0 || index == chatHistories.lastIndex) {
+                            AppLogger.d(
+                                TAG,
+                                "流式导出进度: ${index + 1}/${chatHistories.size}，chatId=${archivedChat.id}，messages=${archivedChat.messages.size}",
+                            )
+                        }
+                    }
+
+                    if (chatHistories.isNotEmpty()) {
+                        writer.append('\n')
+                    }
+                    writer.append("  ]\n")
+                    writer.append("}\n")
+                }
             }
-            writer.append("  ]\n")
-            writer.append("}\n")
         }
         AppLogger.d(TAG, "流式导出 Operit 聊天记录完成，共 ${chatHistories.size} 个会话，目标=${file.absolutePath}")
     }
@@ -351,6 +378,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
         counters: ImportCounters,
         importedIndex: Int,
     ) {
+        currentCoroutineContext().ensureActive()
         when (imported) {
             is StreamImportedChat.Archive -> {
                 val archivedChat = imported.chat
@@ -373,8 +401,16 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             archive = auditArchive,
                         )
                     } catch (error: Exception) {
-                        chatDao.deleteChat(archivedChat.id)
-                        conversationAuditRepository.cleanupUnreferencedPayloads()
+                        // 审计导入失败时不能留下已经保存但审计不完整的对话。
+                        withContext(NonCancellable) {
+                            try {
+                                chatDao.deleteChat(archivedChat.id)
+                                conversationAuditRepository.cleanupUnreferencedPayloads()
+                            } catch (cleanupError: Exception) {
+                                if (cleanupError is CancellationException) throw cleanupError
+                                error.addSuppressed(cleanupError)
+                            }
+                        }
                         throw error
                     }
                     counters.newCount++
@@ -436,100 +472,107 @@ class ChatHistoryManager private constructor(private val context: Context) {
         var archiveType: String? = null
         var formatVersion: Int? = null
 
-        JsonReader(InputStreamReader(inputStream, StandardCharsets.UTF_8)).use { reader ->
-            reader.isLenient = true
-            when (reader.peek()) {
-                JsonToken.END_DOCUMENT -> {
-                    throw Exception(context.getString(R.string.chat_history_imported_file_empty))
-                }
+        inputStream.use { input ->
+            InputStreamReader(input, StandardCharsets.UTF_8).use { streamReader ->
+                JsonReader(streamReader).use { reader ->
+                    reader.isLenient = true
+                    when (reader.peek()) {
+                        JsonToken.END_DOCUMENT -> {
+                            throw Exception(context.getString(R.string.chat_history_imported_file_empty))
+                        }
 
-                JsonToken.BEGIN_OBJECT -> {
-                    AppLogger.d(TAG, "检测到 Operit 归档对象，开始流式导入")
-                    reader.beginObject()
-                    while (reader.hasNext()) {
-                        when (reader.nextName()) {
-                            "archiveType" -> {
-                                archiveType = reader.nextString()
-                                require(archiveType == OperitChatArchive.ARCHIVE_TYPE) {
-                                    "不支持的聊天归档类型：$archiveType"
-                                }
-                            }
-
-                            "formatVersion" -> {
-                                formatVersion = reader.nextInt()
-                                require(formatVersion in 1..OperitChatArchive.CURRENT_FORMAT_VERSION) {
-                                    "不支持的聊天归档版本：$formatVersion"
-                                }
-                            }
-
-                            "chats" -> {
-                                require(archiveType == OperitChatArchive.ARCHIVE_TYPE) {
-                                    "聊天归档缺少有效 archiveType"
-                                }
-                                val resolvedFormatVersion =
-                                    requireNotNull(formatVersion) {
-                                        "聊天归档缺少 formatVersion"
-                                    }
-                                reader.beginArray()
-                                while (reader.hasNext()) {
-                                    importedIndex++
-                                    val archivedChat =
-                                        decodeStreamElement(reader) {
-                                            operitArchiveJson.decodeFromString<OperitArchivedChat>(it)
+                        JsonToken.BEGIN_OBJECT -> {
+                            AppLogger.d(TAG, "检测到 Operit 归档对象，开始流式导入")
+                            reader.beginObject()
+                            while (reader.hasNext()) {
+                                currentCoroutineContext().ensureActive()
+                                when (reader.nextName()) {
+                                    "archiveType" -> {
+                                        archiveType = reader.nextString()
+                                        require(archiveType == OperitChatArchive.ARCHIVE_TYPE) {
+                                            "不支持的聊天归档类型：$archiveType"
                                         }
-                                    require(
-                                        resolvedFormatVersion < 3 ||
-                                            archivedChat.conversationAudit != null
-                                    ) {
-                                        "聊天归档 v3 缺少完整审计：${archivedChat.id}"
                                     }
-                                    consumeImportedChat(
-                                        StreamImportedChat.Archive(archivedChat),
-                                        existingIds,
-                                        counters,
-                                        importedIndex,
-                                    )
-                                }
-                                reader.endArray()
-                            }
 
-                            else -> reader.skipValue()
+                                    "formatVersion" -> {
+                                        formatVersion = reader.nextInt()
+                                        require(formatVersion in 1..OperitChatArchive.CURRENT_FORMAT_VERSION) {
+                                            "不支持的聊天归档版本：$formatVersion"
+                                        }
+                                    }
+
+                                    "chats" -> {
+                                        require(archiveType == OperitChatArchive.ARCHIVE_TYPE) {
+                                            "聊天归档缺少有效 archiveType"
+                                        }
+                                        val resolvedFormatVersion =
+                                            requireNotNull(formatVersion) {
+                                                "聊天归档缺少 formatVersion"
+                                            }
+                                        reader.beginArray()
+                                        while (reader.hasNext()) {
+                                            currentCoroutineContext().ensureActive()
+                                            importedIndex++
+                                            val archivedChat =
+                                                decodeStreamElement(reader) {
+                                                    operitArchiveJson.decodeFromString<OperitArchivedChat>(it)
+                                                }
+                                            require(
+                                                resolvedFormatVersion < 3 ||
+                                                    archivedChat.conversationAudit != null
+                                            ) {
+                                                "聊天归档 v3 缺少完整审计：${archivedChat.id}"
+                                            }
+                                            consumeImportedChat(
+                                                StreamImportedChat.Archive(archivedChat),
+                                                existingIds,
+                                                counters,
+                                                importedIndex,
+                                            )
+                                        }
+                                        reader.endArray()
+                                    }
+
+                                    else -> reader.skipValue()
+                                }
+                            }
+                            reader.endObject()
+                            require(archiveType == OperitChatArchive.ARCHIVE_TYPE) {
+                                "聊天归档缺少有效 archiveType"
+                            }
+                            requireNotNull(formatVersion) {
+                                "聊天归档缺少 formatVersion"
+                            }
+                        }
+
+                        JsonToken.BEGIN_ARRAY -> {
+                            AppLogger.d(TAG, "检测到旧版聊天数组，开始流式导入")
+                            reader.beginArray()
+                            while (reader.hasNext()) {
+                                currentCoroutineContext().ensureActive()
+                                importedIndex++
+                                val chatHistory =
+                                    decodeStreamElement(reader) {
+                                        operitArchiveJson.decodeFromString<ChatHistory>(it)
+                                    }
+                                consumeImportedChat(
+                                    StreamImportedChat.Legacy(chatHistory),
+                                    existingIds,
+                                    counters,
+                                    importedIndex,
+                                )
+                            }
+                            reader.endArray()
+                        }
+
+                        else -> {
+                            throw Exception(context.getString(R.string.chat_history_parse_backup_failed, "unexpected json token"))
                         }
                     }
-                    reader.endObject()
-                    require(archiveType == OperitChatArchive.ARCHIVE_TYPE) {
-                        "聊天归档缺少有效 archiveType"
-                    }
-                    requireNotNull(formatVersion) {
-                        "聊天归档缺少 formatVersion"
-                    }
                 }
 
-                JsonToken.BEGIN_ARRAY -> {
-                    AppLogger.d(TAG, "检测到旧版聊天数组，开始流式导入")
-                    reader.beginArray()
-                    while (reader.hasNext()) {
-                        importedIndex++
-                        val chatHistory =
-                            decodeStreamElement(reader) {
-                                operitArchiveJson.decodeFromString<ChatHistory>(it)
-                            }
-                        consumeImportedChat(
-                            StreamImportedChat.Legacy(chatHistory),
-                            existingIds,
-                            counters,
-                            importedIndex,
-                        )
-                    }
-                    reader.endArray()
-                }
-
-                else -> {
-                    throw Exception(context.getString(R.string.chat_history_parse_backup_failed, "unexpected json token"))
-                }
             }
         }
-
         AppLogger.d(
             TAG,
             "流式导入完成: total=$importedIndex, new=${counters.newCount}, updated=${counters.updatedCount}, skipped=${counters.skippedCount}",
@@ -549,72 +592,78 @@ class ChatHistoryManager private constructor(private val context: Context) {
         var entryCount = 0
         var totalUncompressedBytes = 0L
 
-        ZipInputStream(BufferedInputStream(inputStream)).use { zip ->
-            var entry = zip.nextEntry
-            while (entry != null) {
-                entryCount++
-                require(entryCount <= MAX_AUDIT_PACKAGE_ENTRY_COUNT) {
-                    "对话审计包条目数量超过限制"
-                }
-                val entryName = entry.name
-                require(isSafeAuditPackageEntry(entryName)) {
-                    "对话审计包包含不安全路径：$entryName"
-                }
-                require(seenEntries.add(entryName)) {
-                    "对话审计包包含重复条目：$entryName"
-                }
-                if (!entry.isDirectory) {
-                    val capture =
-                        entryName == AUDIT_PACKAGE_MANIFEST_ENTRY ||
-                            entryName == AUDIT_PACKAGE_CHAT_ENTRY ||
-                            entryName == AUDIT_PACKAGE_AUDIT_ENTRY
-                    val output = if (capture) ByteArrayOutputStream() else null
-                    val payloadDigest =
-                        if (entryName.startsWith("payloads/")) {
-                            MessageDigest.getInstance("SHA-256")
-                        } else {
-                            null
+        inputStream.use { input ->
+            BufferedInputStream(input).use { buffered ->
+                ZipInputStream(buffered).use { zip ->
+                    var entry = zip.nextEntry
+                    while (entry != null) {
+                        currentCoroutineContext().ensureActive()
+                        entryCount++
+                        require(entryCount <= MAX_AUDIT_PACKAGE_ENTRY_COUNT) {
+                            "对话审计包条目数量超过限制"
                         }
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var entryBytes = 0L
-                    while (true) {
-                        val read = zip.read(buffer)
-                        if (read < 0) {
-                            break
+                        val entryName = entry.name
+                        require(isSafeAuditPackageEntry(entryName)) {
+                            "对话审计包包含不安全路径：$entryName"
                         }
-                        entryBytes += read
-                        totalUncompressedBytes += read
-                        require(entryBytes <= MAX_AUDIT_PACKAGE_ENTRY_BYTES) {
-                            "对话审计包条目超过大小限制：$entryName"
+                        require(seenEntries.add(entryName)) {
+                            "对话审计包包含重复条目：$entryName"
                         }
-                        require(totalUncompressedBytes <= MAX_AUDIT_PACKAGE_TOTAL_BYTES) {
-                            "对话审计包解压后总大小超过限制"
+                        if (!entry.isDirectory) {
+                            val capture =
+                                entryName == AUDIT_PACKAGE_MANIFEST_ENTRY ||
+                                    entryName == AUDIT_PACKAGE_CHAT_ENTRY ||
+                                    entryName == AUDIT_PACKAGE_AUDIT_ENTRY
+                            val output = if (capture) ByteArrayOutputStream() else null
+                            val payloadDigest =
+                                if (entryName.startsWith("payloads/")) {
+                                    MessageDigest.getInstance("SHA-256")
+                                } else {
+                                    null
+                                }
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var entryBytes = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val read = zip.read(buffer)
+                                if (read < 0) {
+                                    break
+                                }
+                                entryBytes += read
+                                totalUncompressedBytes += read
+                                require(entryBytes <= MAX_AUDIT_PACKAGE_ENTRY_BYTES) {
+                                    "对话审计包条目超过大小限制：$entryName"
+                                }
+                                require(totalUncompressedBytes <= MAX_AUDIT_PACKAGE_TOTAL_BYTES) {
+                                    "对话审计包解压后总大小超过限制"
+                                }
+                                output?.write(buffer, 0, read)
+                                payloadDigest?.update(buffer, 0, read)
+                            }
+                            val bytes = output?.toByteArray()
+                            when (entryName) {
+                                AUDIT_PACKAGE_MANIFEST_ENTRY -> manifestBytes = requireNotNull(bytes)
+                                AUDIT_PACKAGE_CHAT_ENTRY -> chatBytes = requireNotNull(bytes)
+                                AUDIT_PACKAGE_AUDIT_ENTRY -> auditBytes = requireNotNull(bytes)
+                            }
+                            if (payloadDigest != null) {
+                                payloadEvidence[entryName] =
+                                    AuditPackagePayloadEvidence(
+                                        byteCount = entryBytes,
+                                        sha256 =
+                                            payloadDigest
+                                                .digest()
+                                                .joinToString("") { byte -> "%02x".format(byte) },
+                                    )
+                            }
                         }
-                        output?.write(buffer, 0, read)
-                        payloadDigest?.update(buffer, 0, read)
+                        zip.closeEntry()
+                        entry = zip.nextEntry
                     }
-                    val bytes = output?.toByteArray()
-                    when (entryName) {
-                        AUDIT_PACKAGE_MANIFEST_ENTRY -> manifestBytes = requireNotNull(bytes)
-                        AUDIT_PACKAGE_CHAT_ENTRY -> chatBytes = requireNotNull(bytes)
-                        AUDIT_PACKAGE_AUDIT_ENTRY -> auditBytes = requireNotNull(bytes)
-                    }
-                    if (payloadDigest != null) {
-                        payloadEvidence[entryName] =
-                            AuditPackagePayloadEvidence(
-                                byteCount = entryBytes,
-                                sha256 =
-                                    payloadDigest
-                                        .digest()
-                                        .joinToString("") { byte -> "%02x".format(byte) },
-                            )
-                    }
                 }
-                zip.closeEntry()
-                entry = zip.nextEntry
+
             }
         }
-
         val manifest =
             JSONObject(
                 requireNotNull(manifestBytes) {
@@ -700,13 +749,14 @@ class ChatHistoryManager private constructor(private val context: Context) {
     init {
         // 确保数据库被初始化
         AppLogger.d(TAG, "ChatHistoryManager初始化，预加载数据库")
-        // 使用独立的协程作用域触发数据库初始化
-        CoroutineScope(Dispatchers.IO).launch {
+        // 与共享流和当前选择观察共用单例作用域。
+        managerScope.launch {
             try {
                 // 预先尝试执行一个简单查询
                 val chats = chatDao.getAllChats().first()
                 AppLogger.d(TAG, "数据库预加载完成，现有聊天数：${chats.size}")
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "数据库预加载失败", e)
             }
         }
@@ -717,7 +767,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
     private val chatMutexes = ConcurrentHashMap<String, Mutex>()
 
     private fun chatMutex(chatId: String): Mutex {
-        return chatMutexes.getOrPut(chatId) { Mutex() }
+        return chatMutexes.computeIfAbsent(chatId) { Mutex() }
     }
 
     // DataStore键
@@ -783,7 +833,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
     // 转换为StateFlow以便共享
     val chatHistoriesFlow =
         _chatHistoriesFlow.stateIn(
-            CoroutineScope(Dispatchers.IO + SupervisorJob()),
+            managerScope,
             SharingStarted.Lazily,
             emptyList()
         )
@@ -810,6 +860,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageDao.getMessageCountsByChatId().associate { it.chatId to it.count }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to get message counts by chatId", e)
                 emptyMap()
             }
@@ -848,7 +899,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
     }
 
     private val currentSelectionObserver = CurrentChatSelectionObserver(
-        CoroutineScope(Dispatchers.IO + SupervisorJob()),
+        managerScope,
     ) { context.currentChatIdDataStore.data.map { it[PreferencesKeys.CURRENT_CHAT_ID] } }
     val currentChatIdFlow = currentSelectionObserver.currentChatId
     val currentChatSelectionReadState = currentSelectionObserver.state
@@ -949,6 +1000,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     messageVariantDao.insertVariants(variantEntities)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 throw e
             }
         }
@@ -974,6 +1026,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 // UI 打开后对话仍可能被另一入口删除；零行更新不能冒充保存成功。
                 check(chatDao.updateChatLocked(chatId, locked) == 1) { "Chat no longer exists" }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat locked state for chat $chatId", e)
                 throw e
             }
@@ -986,6 +1039,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 check(chatDao.updateChatPinned(chatId, pinned) == 1) { "Chat no longer exists" }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat pinned state for chat $chatId", e)
                 throw e
             }
@@ -1123,6 +1177,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 return persistMessageLocked(chatId, message)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to add message for chat $chatId", e)
                 throw e
             }
@@ -1220,6 +1275,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 } catch (cancelled: kotlinx.coroutines.CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
                     throw ChatGroupCleanupException(deletedIds, failure.javaClass.simpleName)
                 }
             }
@@ -1244,6 +1300,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     chatDao.updateGroupName(oldName, newName)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(
                     TAG,
                     "Failed to rename group from $oldName to $newName (character: $characterCardName)",
@@ -1285,6 +1342,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(
                     TAG,
                     "Failed to delete group $groupName (deleteChats: $deleteChats, character: $characterCardName)",
@@ -1360,6 +1418,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to delete message with timestamp $timestamp for chat $chatId", e)
                 throw e
             }
@@ -1498,6 +1557,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(
                     TAG,
                     "Failed to delete variant $variantIndex for message $messageTimestamp in chat $chatId",
@@ -1603,6 +1663,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     }
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 throw e
             }
         }
@@ -2107,6 +2168,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 }
                 messageDao.updateMessageFavorite(chatId, timestamp, isFavorite)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(
                     TAG,
                     "Failed to update favorite state for message $timestamp in chat $chatId",
@@ -2312,6 +2374,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "从 $timestamp 开始为聊天 $chatId 删除消息失败", e)
                 throw e
             }
@@ -2381,6 +2444,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "为聊天 $chatId 清除消息失败", e)
                 throw e
             }
@@ -2413,6 +2477,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateChatTitle(chatId, title)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat title for chat $chatId", e)
                 throw e
             }
@@ -2425,6 +2490,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateChatCharacterCardName(chatId, characterCardName)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat character card for chat $chatId", e)
                 throw e
             }
@@ -2467,6 +2533,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 throw e
             }
         }
@@ -2626,6 +2693,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     context.getString(R.string.workspace_binding_changed)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat workspace for chat $chatId", e)
                 throw e
             }
@@ -2704,6 +2772,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateChatGroup(chatId, group)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat group for chat $chatId", e)
                 throw e
             }
@@ -2715,6 +2784,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.getChatById(chatId)?.title
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to get chat title for chat $chatId", e)
                 null
             }
@@ -2730,6 +2800,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 // AppLogger.d(TAG, "聊天 $chatId 共加载 ${messages.size} 条消息")
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "加载聊天消息失败", e)
                 emptyList()
             }
@@ -2766,6 +2837,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "加载聊天消息失败", e)
                 emptyList()
             }
@@ -2790,6 +2862,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
 
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按区间加载聊天消息失败", e)
                 emptyList()
             }
@@ -2912,51 +2985,55 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         )
                         messageCount
                     } catch (error: Exception) {
-                        try {
-                            chatDao.deleteChat(branchEntity.id)
-                            conversationAuditRepository.cleanupUnreferencedPayloads()
-                        } catch (cleanupError: Exception) {
-                            error.addSuppressed(cleanupError)
-                        }
-                        parentBranchEvent?.let { createdEvent ->
+                        withContext(NonCancellable) {
                             try {
-                                conversationAuditRepository.appendEvent(
-                                    ConversationAuditEventRequest(
-                                        chatId = parentChatId,
-                                        category = "BRANCH",
-                                        eventType = "BRANCH_CREATION_ABORTED",
-                                        actor = "KIYORI",
-                                        summary =
-                                            "分支 ${branchEntity.id} 创建未完成，已删除目标对话",
-                                        sourceChatId = parentChatId,
-                                        sourceEventId = createdEvent.eventId,
-                                        visibility =
-                                            com.ai.assistance.operit.data.model.ConversationAuditVisibility.TOMBSTONE,
-                                        terminalState = "FAILED",
-                                        payloads =
-                                            listOf(
-                                                ConversationAuditPayloadInput.text(
-                                                    label = "branch_abort",
-                                                    role = "metadata",
-                                                    value =
-                                                        JSONObject()
-                                                            .put("targetChatId", branchEntity.id)
-                                                            .put(
-                                                                "failureType",
-                                                                error.javaClass.name,
-                                                            )
-                                                            .toString(),
-                                                    mediaType = "application/json",
-                                                )
-                                            ),
+                                chatDao.deleteChat(branchEntity.id)
+                                conversationAuditRepository.cleanupUnreferencedPayloads()
+                            } catch (cleanupError: Exception) {
+                                if (cleanupError is CancellationException) throw cleanupError
+                                error.addSuppressed(cleanupError)
+                            }
+                            parentBranchEvent?.let { createdEvent ->
+                                try {
+                                    conversationAuditRepository.appendEvent(
+                                        ConversationAuditEventRequest(
+                                            chatId = parentChatId,
+                                            category = "BRANCH",
+                                            eventType = "BRANCH_CREATION_ABORTED",
+                                            actor = "KIYORI",
+                                            summary =
+                                                "分支 ${branchEntity.id} 创建未完成，已删除目标对话",
+                                            sourceChatId = parentChatId,
+                                            sourceEventId = createdEvent.eventId,
+                                            visibility =
+                                                com.ai.assistance.operit.data.model.ConversationAuditVisibility.TOMBSTONE,
+                                            terminalState = "FAILED",
+                                            payloads =
+                                                listOf(
+                                                    ConversationAuditPayloadInput.text(
+                                                        label = "branch_abort",
+                                                        role = "metadata",
+                                                        value =
+                                                            JSONObject()
+                                                                .put("targetChatId", branchEntity.id)
+                                                                .put(
+                                                                    "failureType",
+                                                                    error.javaClass.name,
+                                                                )
+                                                                .toString(),
+                                                        mediaType = "application/json",
+                                                    )
+                                                ),
+                                        )
                                     )
-                                )
-                                conversationAuditRepository.seal(
-                                    parentChatId,
-                                    reason = "BRANCH_CREATION_ABORTED",
-                                )
-                            } catch (compensationError: Exception) {
-                                error.addSuppressed(compensationError)
+                                    conversationAuditRepository.seal(
+                                        parentChatId,
+                                        reason = "BRANCH_CREATION_ABORTED",
+                                    )
+                                } catch (compensationError: Exception) {
+                                    if (compensationError is CancellationException) throw compensationError
+                                    error.addSuppressed(compensationError)
+                                }
                             }
                         }
                         throw error
@@ -2973,6 +3050,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 )
                 branchHistory
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "创建分支对话失败", e)
                 throw e
             }
@@ -3030,6 +3108,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "获取分支对话失败: $parentChatId", e)
                 emptyList()
             }
@@ -3124,7 +3203,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
         withContext(Dispatchers.IO) {
             var pendingExportFile: File? = null
             try {
-                val allChatHistories = chatHistoriesFlow.first()
+                // 直接从 Room 读取快照，避免惰性 StateFlow 尚未发出首帧时误读初始空列表。
+                val allChatHistories = chatDao.getAllChats().first().map { it.toChatHistory() }
                 val chatHistoriesBasic =
                     selectChatHistoriesForExport(allChatHistories, selectedChatIds)
                 if (chatHistoriesBasic.isEmpty()) {
@@ -3168,29 +3248,34 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         val zipFile = File(exportDir, "chat_backup_$timestamp.zip")
                         pendingExportFile = zipFile
                         val usedNames = HashSet<String>()
-                        ZipOutputStream(BufferedOutputStream(FileOutputStream(zipFile))).use { zos ->
-                            for (history in completeHistories) {
-                                val content = MarkdownExporter.exportSingle(context, history)
-                                // 处理文件名中的非法字符
-                                var safeTitle = history.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                                // 避免文件名过长
-                                if (safeTitle.length > 50) {
-                                    safeTitle = safeTitle.substring(0, 50)
-                                }
-                                safeTitle = safeTitle.trim()
+                        writeExportFile(zipFile) { output ->
+                            BufferedOutputStream(output).use { buffered ->
+                                ZipOutputStream(buffered).use { zos ->
+                                    for (history in completeHistories) {
+                                        currentCoroutineContext().ensureActive()
+                                        val content = MarkdownExporter.exportSingle(context, history)
+                                        // 处理文件名中的非法字符
+                                        var safeTitle = history.title.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                                        // 避免文件名过长
+                                        if (safeTitle.length > 50) {
+                                            safeTitle = safeTitle.substring(0, 50)
+                                        }
+                                        safeTitle = safeTitle.trim()
                                 
-                                // 确保文件名唯一
-                                var baseName = "$safeTitle.md"
-                                var counter = 1
-                                while (usedNames.contains(baseName)) {
-                                    baseName = "$safeTitle ($counter).md"
-                                    counter++
-                                }
-                                usedNames.add(baseName)
+                                        // 确保文件名唯一
+                                        var baseName = "$safeTitle.md"
+                                        var counter = 1
+                                        while (usedNames.contains(baseName)) {
+                                            baseName = "$safeTitle ($counter).md"
+                                            counter++
+                                        }
+                                        usedNames.add(baseName)
 
-                                zos.putNextEntry(ZipEntry(baseName))
-                                zos.write(content.toByteArray())
-                                zos.closeEntry()
+                                        zos.putNextEntry(ZipEntry(baseName))
+                                        zos.write(content.toByteArray())
+                                        zos.closeEntry()
+                                    }
+                                }
                             }
                         }
                         zipFile
@@ -3267,6 +3352,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         )
                     }
                 }
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "导出聊天记录失败", e)
                 null
             }
@@ -3285,73 +3371,77 @@ class ChatHistoryManager private constructor(private val context: Context) {
         val progressReporter = ChatExportProgressReporter(totalTextCharacters, onProgress)
         progressReporter.report(force = true)
 
-        BufferedWriter(
-            OutputStreamWriter(FileOutputStream(file), StandardCharsets.UTF_8),
-            TEXT_EXPORT_WRITER_BUFFER_SIZE,
-        ).use { writer ->
-            when (format) {
-                ExportFormat.HTML ->
-                    HtmlExporter.writeMultipleHeader(
-                        context = context,
-                        chatHistories = chatHistories,
-                        totalMessageCount = totalMessageCount,
-                        writer = writer,
-                    )
+        val exportContext = currentCoroutineContext()
+        writeExportFile(file) { output ->
+            OutputStreamWriter(output, StandardCharsets.UTF_8).use { streamWriter ->
+                BufferedWriter(streamWriter, TEXT_EXPORT_WRITER_BUFFER_SIZE).use { writer ->
+                    when (format) {
+                        ExportFormat.HTML ->
+                            HtmlExporter.writeMultipleHeader(
+                                context = context,
+                                chatHistories = chatHistories,
+                                totalMessageCount = totalMessageCount,
+                                writer = writer,
+                            )
 
-                ExportFormat.TXT ->
-                    TextExporter.writeMultipleHeader(
-                        context = context,
-                        chatHistories = chatHistories,
-                        totalMessageCount = totalMessageCount,
-                        writer = writer,
-                    )
+                        ExportFormat.TXT ->
+                            TextExporter.writeMultipleHeader(
+                                context = context,
+                                chatHistories = chatHistories,
+                                totalMessageCount = totalMessageCount,
+                                writer = writer,
+                            )
 
-                ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
-            }
+                        ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
+                    }
 
-            chatHistories.forEachIndexed { index, chatHistoryBasic ->
-                when (format) {
-                    ExportFormat.HTML -> HtmlExporter.writeConversationSeparator(writer, index)
-                    ExportFormat.TXT -> TextExporter.writeConversationSeparator(writer, index)
-                    ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
+                    chatHistories.forEachIndexed { index, chatHistoryBasic ->
+                        currentCoroutineContext().ensureActive()
+                        when (format) {
+                            ExportFormat.HTML -> HtmlExporter.writeConversationSeparator(writer, index)
+                            ExportFormat.TXT -> TextExporter.writeConversationSeparator(writer, index)
+                            ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
+                        }
+
+                        val completeHistory = loadDisplayHistory(chatHistoryBasic)
+                        val onContentCharactersWritten: (Long) -> Unit = { characterCount ->
+                            exportContext.ensureActive()
+                            progressReporter.recordCharacters(characterCount)
+                        }
+                        when (format) {
+                            ExportFormat.HTML ->
+                                HtmlExporter.writeConversationToWriter(
+                                    context = context,
+                                    writer = writer,
+                                    chatHistory = completeHistory,
+                                    onContentCharactersWritten = onContentCharactersWritten,
+                                )
+
+                            ExportFormat.TXT ->
+                                TextExporter.writeSingleToWriter(
+                                    context = context,
+                                    chatHistory = completeHistory,
+                                    writer = writer,
+                                    onContentCharactersWritten = onContentCharactersWritten,
+                                )
+
+                            ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
+                        }
+                        writer.flush()
+                        progressReporter.report(force = true)
+                        yield()
+                    }
+
+                    when (format) {
+                        ExportFormat.HTML -> HtmlExporter.writeMultipleFooter(context, writer)
+                        ExportFormat.TXT -> TextExporter.writeMultipleFooter(context, writer)
+                        ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
+                    }
                 }
 
-                val completeHistory = loadDisplayHistory(chatHistoryBasic)
-                val onContentCharactersWritten: (Long) -> Unit = { characterCount ->
-                    progressReporter.recordCharacters(characterCount)
-                }
-                when (format) {
-                    ExportFormat.HTML ->
-                        HtmlExporter.writeConversationToWriter(
-                            context = context,
-                            writer = writer,
-                            chatHistory = completeHistory,
-                            onContentCharactersWritten = onContentCharactersWritten,
-                        )
-
-                    ExportFormat.TXT ->
-                        TextExporter.writeSingleToWriter(
-                            context = context,
-                            chatHistory = completeHistory,
-                            writer = writer,
-                            onContentCharactersWritten = onContentCharactersWritten,
-                        )
-
-                    ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
-                }
-                writer.flush()
-                progressReporter.report(force = true)
-                yield()
-            }
-
-            when (format) {
-                ExportFormat.HTML -> HtmlExporter.writeMultipleFooter(context, writer)
-                ExportFormat.TXT -> TextExporter.writeMultipleFooter(context, writer)
-                ExportFormat.JSON, ExportFormat.MARKDOWN, ExportFormat.CSV -> check(false)
+                progressReporter.complete()
             }
         }
-
-        progressReporter.complete()
     }
 
     /**
@@ -3382,6 +3472,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                                             val data = ByteArray(4096)
                                             var count: Int
                                             while (zipStream.read(data).also { count = it } != -1) {
+                                                currentCoroutineContext().ensureActive()
                                                 buffer.write(data, 0, count)
                                             }
                                             val content = buffer.toString("UTF-8")
@@ -3397,6 +3488,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                             }
                         }
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         AppLogger.w(TAG, "尝试解析 Zip 失败，将尝试作为普通文件读取: ${e.message}")
                     }
                 }
@@ -3427,7 +3519,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     } else {
                         val inputStream = context.contentResolver.openInputStream(uri)
                             ?: return@withContext ChatImportResult(0, 0, 0)
-                        val content = inputStream.bufferedReader().use { it.readText() }
+                        val content = inputStream.use { input -> input.bufferedReader().use { it.readText() } }
 
                         if (content.isBlank()) {
                             throw Exception(context.getString(R.string.chat_history_imported_file_empty))
@@ -3450,6 +3542,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 var skippedCount = 0
 
                 for (chatHistory in chatHistories) {
+                    currentCoroutineContext().ensureActive()
                     if (chatHistory.messages.isEmpty()) {
                         skippedCount++
                         continue
@@ -3468,6 +3561,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 AppLogger.d(TAG, "导入完成: 新增=$newCount, 更新=$updatedCount, 跳过=$skippedCount")
                 ChatImportResult(newCount, updatedCount, skippedCount)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "导入聊天记录失败", e)
                 throw e
             }
@@ -3477,6 +3571,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
         try {
             return operitArchiveJson.decodeFromString<List<ChatHistory>>(content)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             val gson =
                 GsonBuilder()
                     .setDateFormat("yyyy-MM-dd'T'HH:mm:ss")
@@ -3530,6 +3625,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
         } catch (e: ConversionException) {
             throw Exception(context.getString(R.string.chat_history_convert_format_failed, e.message ?: ""), e)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             throw Exception(context.getString(R.string.chat_history_parse_backup_failed, e.message ?: ""), e)
         }
     }
@@ -3545,6 +3641,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 AppLogger.d(TAG, "已清理绑定角色卡 '$characterCardName' 的对话")
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "清理角色卡绑定失败: $characterCardName", e)
         }
     }
@@ -3570,6 +3667,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 )
                 updated
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(
                         TAG,
                         "重命名角色卡绑定失败: ${sourceCharacterCardName ?: "未绑定"} -> $targetCharacterCardName",
@@ -3585,6 +3683,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageDao.existsUserMessage(chatId)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "检查聊天是否存在用户消息失败", e)
                 false
             }
@@ -3606,6 +3705,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     }
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "加载运行态聊天消息失败", e)
                 emptyList()
             }
@@ -3706,6 +3806,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "加载聊天定位轻量预览失败", e)
                 emptyList()
             }
@@ -3725,6 +3826,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按起始时间加载聊天消息失败", e)
                 emptyList()
             }
@@ -3746,6 +3848,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按时间窗口加载聊天消息失败", e)
                 emptyList()
             }
@@ -3767,6 +3870,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按起始时间后分页加载聊天消息失败", e)
                 emptyList()
             }
@@ -3789,6 +3893,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         ).asReversed()
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "加载更早聊天消息失败", e)
                 emptyList()
             }
@@ -3803,6 +3908,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageDao.existsMessagesBeforeTimestamp(chatId, beforeTimestampExclusive)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "检查是否存在更早聊天消息失败", e)
                 false
             }
@@ -3817,6 +3923,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageDao.existsMessagesAfterTimestamp(chatId, afterTimestampExclusive)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "检查是否存在更新聊天消息失败", e)
                 false
             }
@@ -3842,6 +3949,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     }
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按倒序分页加载聊天消息失败", e)
                 emptyList()
             }
@@ -3863,6 +3971,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     )
                 hydrateMessages(chatId, messageEntities)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "按截止时间倒序分页加载聊天消息失败", e)
                 emptyList()
             }
@@ -3890,6 +3999,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 )
                 updated
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(
                     TAG,
                     "重命名角色群组绑定失败: ${sourceCharacterGroupId ?: "未绑定"} -> $targetCharacterGroupId",
@@ -3906,6 +4016,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateChatCharacterGroupId(chatId, characterGroupId)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat character group for chat $chatId", e)
                 throw e
             }
@@ -3922,6 +4033,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateChatCharacterBinding(chatId, characterCardName, characterGroupId)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat character binding for chat $chatId", e)
                 throw e
             }
@@ -3939,6 +4051,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 AppLogger.d(TAG, "已清理绑定角色群组 '$characterGroupId' 的对话: $updated")
                 updated
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "清理角色群组绑定失败: $characterGroupId", e)
                 throw e
             }
@@ -3987,6 +4100,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 )
                 deletedCount
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "删除缺失角色卡残留对话失败: ${sourceCharacterCardName ?: "未绑定"}", e)
                 throw e
             }
@@ -4008,6 +4122,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateCharacterCardForChats(chatIds, targetCharacterCardName)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "批量更新聊天角色卡失败: $targetCharacterCardName, chatIds=$chatIds", e)
                 throw e
             }
@@ -4029,6 +4144,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateCharacterGroupForChats(chatIds, targetCharacterGroupId)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "批量更新聊天角色群组失败: $targetCharacterGroupId, chatIds=$chatIds", e)
                 throw e
             }
@@ -4049,6 +4165,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.clearCharacterGroupForChats(chatIds)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "批量清理聊天角色群组失败: chatIds=$chatIds", e)
                 throw e
             }
@@ -4070,6 +4187,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.updateGroupForChats(chatIds, groupName)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "批量更新聊天分组失败: $groupName, chatIds=$chatIds", e)
                 throw e
             }
@@ -4085,6 +4203,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 chatDao.renameCharacterCardBinding(oldName, newName)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "批量重命名对话绑定角色卡失败: $oldName -> $newName", e)
                 throw e
             }
@@ -4100,6 +4219,7 @@ class ChatHistoryManager private constructor(private val context: Context) {
             try {
                 messageDao.renameRoleName(oldName, newName)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "批量重命名消息中的角色名失败: $oldName -> $newName", e)
                 throw e
             }

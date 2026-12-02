@@ -34,7 +34,7 @@ class MemoryLibraryPluginTest {
         val handler = mock(AIToolHandler::class.java)
         val context = mock(Context::class.java)
         MemoryLibraryPlugin.registerTools(handler, context)
-        val names = mockingDetails(handler).invocations.filter { it.method.name == "registerTool" }
+        val names = mockingDetails(handler).invocations.filter { it.method.name == "registerSuspendTool" }
             .map { it.arguments[0] as String }
         assertEquals(setOf("query_memory", "get_memory_by_title", "create_memory", "update_memory", "delete_memory",
             "append_diary", "memory_folders", "move_memory", "link_memories", "query_memory_links",

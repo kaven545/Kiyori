@@ -58,6 +58,15 @@ import com.kiyori.app.ai.shell.KiyoriDownloadSettingsPage
 import com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage
 import com.kiyori.app.ai.shell.KiyoriMinusOnePage
 import com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolAction
+import com.kiyori.app.ai.shell.KiyoriMinusOneQuickTool
+import com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolSource
+import com.kiyori.app.ai.navigation.LocalAppNavigationModel
+import com.kiyori.data.preferences.minusOneToolboxShortcutId
+import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.feature.toolbox.buildToolboxCatalog
+import com.kiyori.feature.toolbox.DOCUMENT_TOOL_ID
+import com.kiyori.feature.toolbox.MUSIC_TOOL_ID
+import com.kiyori.feature.toolbox.READING_TOOL_ID
 import com.kiyori.app.ai.shell.KiyoriMoreFeaturesSettingsPage
 import com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage
 import com.kiyori.app.ai.shell.KiyoriPlayerSettingsPage
@@ -255,6 +264,51 @@ internal fun KiyoriAppShell(
     // 使每次进入分类页都要重新遍历整个内部存储。首页停留期间保留实例，返回即命中缓存。
     val documentContext = LocalContext.current
     val documentWorkspace = remember(documentContext) { com.kiyori.feature.documents.DocumentWorkspace.getInstance(documentContext) }
+    val navigationEntries = LocalAppNavigationModel.current?.navigationEntries.orEmpty()
+    val minusOneToolboxCatalog = remember(navigationEntries) { buildToolboxCatalog(navigationEntries) }
+    val minusOneToolboxQuickTools = remember(minusOneToolboxCatalog) { minusOneToolboxCatalog.map { tool ->
+        KiyoriMinusOneQuickTool(tool.title, tool.icon, KiyoriIconRole.TOOLS, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX_ITEM,
+            minusOneToolboxShortcutId(tool.id), KiyoriMinusOneQuickToolSource.TOOLBOX, tool.description,
+            tool.keywords, toolboxItemId = tool.id, useGlyphRoleWhenDefault = true)
+    } }
+    fun handleMinusOneQuickTool(tool: KiyoriMinusOneQuickTool) {
+        when (tool.action) {
+            KiyoriMinusOneQuickToolAction.NONE -> Unit
+            KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH -> latestOnStateChange(latestState.openChild(KiyoriShellChild.FULL_SCREEN_WEB_SEARCH))
+            KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX -> latestOnStateChange(latestState.openToolbox(fromAi = false))
+            KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP -> latestOnStateChange(latestState.openChild(KiyoriShellChild.DATA_CLEANUP))
+            KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP -> onOpenDataSettingsFromKiyoriSettings()
+            KiyoriMinusOneQuickToolAction.EXIT_APP -> onExitApp()
+            KiyoriMinusOneQuickToolAction.OPEN_AI_HOME -> onOpenAiHome()
+            KiyoriMinusOneQuickToolAction.OPEN_BROWSER -> latestOnStateChange(latestState.openBrowser(KiyoriBrowserReturnTarget.MINUS_ONE_PAGE))
+            KiyoriMinusOneQuickToolAction.OPEN_FILES_HOME -> latestOnStateChange(latestState.selectPrimary(PrimaryDestination.FILE_MANAGEMENT_HOME))
+            KiyoriMinusOneQuickToolAction.OPEN_DUAL_PANE_FILES -> latestOnStateChange(latestState.openFileManager())
+            KiyoriMinusOneQuickToolAction.OPEN_PHOTO_WORKBENCH -> com.kiyori.integration.camera.launchPhotoWorkbench(documentContext)
+            KiyoriMinusOneQuickToolAction.OPEN_SCANNER -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.SCANNER))
+            KiyoriMinusOneQuickToolAction.OPEN_SETTINGS_HOME -> latestOnStateChange(latestState.selectPrimary(PrimaryDestination.SETTINGS_HOME))
+            KiyoriMinusOneQuickToolAction.OPEN_SETTINGS_SEARCH -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.SEARCH))
+            KiyoriMinusOneQuickToolAction.OPEN_ACCOUNT_CONNECTIONS -> onOpenAccountConnectionsFromKiyoriSettings()
+            KiyoriMinusOneQuickToolAction.OPEN_APPEARANCE_SETTINGS -> onOpenAppearanceSettingsFromKiyoriSettings()
+            KiyoriMinusOneQuickToolAction.OPEN_NETWORK_PROXY -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.NETWORK_PROXY))
+            KiyoriMinusOneQuickToolAction.OPEN_AD_BLOCK -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.AD_BLOCK_OVERVIEW))
+            KiyoriMinusOneQuickToolAction.OPEN_PERMISSIONS -> latestOnStateChange(latestState.openSettings(KiyoriSettingsOrigin.MINUS_ONE_PAGE, KiyoriSettingsRoute.PERMISSIONS))
+            KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX_ITEM -> when (tool.toolboxItemId) {
+                DOCUMENT_TOOL_ID -> {
+                    if (latestState.child == KiyoriShellChild.MINUS_ONE_QUICK_TOOLS) latestOnStateChange(latestState.closeChild())
+                    documentWorkspace.show()
+                }
+                MUSIC_TOOL_ID -> latestOnStateChange(latestState.closeChild().copy(musicVisible = true, musicSessionOpen = true))
+                READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(documentContext)
+                "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(documentContext)
+                else -> {
+                    // 动态扩展可能被停用或卸载，失效入口给出明确提示而不是崩溃。
+                    val entry = minusOneToolboxCatalog.firstOrNull { it.id == tool.toolboxItemId }?.entry
+                    if (entry != null) onOpenToolboxEntry(entry)
+                    else android.widget.Toast.makeText(documentContext, "快捷工具入口当前不可用：${tool.title}", android.widget.Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
     val fileManagerViewModel = if (state.musicSessionOpen || state.musicVisible || documentWorkspace.visible || state.fileManagerSessionOpen || state.child == KiyoriShellChild.FILE_MANAGER ||
         state.primaryDestination == PrimaryDestination.FILE_MANAGEMENT_HOME) rememberFileManagerViewModel(LocalContext.current) else null
     val catalogContext = LocalContext.current
@@ -380,19 +434,12 @@ internal fun KiyoriAppShell(
                         onOpenDownloadDrawer = {
                             latestOnStateChange(latestState.openDownloadDrawer())
                         },
-                        onQuickToolAction = { action ->
-                            when (action) {
-                                KiyoriMinusOneQuickToolAction.NONE -> Unit
-                                KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH ->
-                                    latestOnStateChange(latestState.openChild(KiyoriShellChild.FULL_SCREEN_WEB_SEARCH))
-                                KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX ->
-                                    latestOnStateChange(latestState.openToolbox(fromAi = false))
-                                KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP ->
-                                    latestOnStateChange(latestState.openChild(KiyoriShellChild.DATA_CLEANUP))
-                                KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP -> onOpenDataSettingsFromKiyoriSettings()
-                                KiyoriMinusOneQuickToolAction.EXIT_APP -> onExitApp()
-                            }
-                        },
+                        onQuickToolClick = ::handleMinusOneQuickTool,
+                        toolboxQuickTools = minusOneToolboxQuickTools,
+                        onOpenAllQuickTools = { latestOnStateChange(latestState.openChild(KiyoriShellChild.MINUS_ONE_QUICK_TOOLS)) },
+                        active = state.primaryDestination == PrimaryDestination.SOFTWARE_HOME && state.softwareHomePage == SoftwareHomePage.MINUS_ONE &&
+                            state.child == null && state.settingsNavigation == null && !state.musicVisible && !documentWorkspace.visible &&
+                            !state.isBookmarkDrawerOpen && !state.isHistoryDrawerOpen && !state.isDownloadDrawerOpen,
                         onClose = {
                             latestOnStateChange(
                                 latestState.showSoftwareHomePage(SoftwareHomePage.HOME),
@@ -604,6 +651,10 @@ internal fun KiyoriAppShell(
                 settingsRoute = null,
             ) {
                 when (state.child) {
+                    KiyoriShellChild.MINUS_ONE_QUICK_TOOLS -> KiyoriMinusOneQuickToolsPage(
+                        toolboxQuickTools = minusOneToolboxQuickTools,
+                        onBack = { latestOnStateChange(latestState.closeChild()) }, onOpen = ::handleMinusOneQuickTool,
+                    )
                     KiyoriShellChild.FULL_SCREEN_WEB_SEARCH ->
                         KiyoriFullScreenWebSearchPage(
                             onBack = { onStateChange(state.closeChild()) },
@@ -1160,7 +1211,8 @@ internal fun shouldPresentKiyoriSettingsOverlay(state: KiyoriShellState): Boolea
 }
 
 internal fun shouldAnimateKiyoriShellChildOverlay(state: KiyoriShellState): Boolean =
-    state.child == KiyoriShellChild.FULL_SCREEN_WEB_SEARCH || state.child == KiyoriShellChild.DATA_CLEANUP
+    state.child == KiyoriShellChild.FULL_SCREEN_WEB_SEARCH || state.child == KiyoriShellChild.DATA_CLEANUP ||
+        state.child == KiyoriShellChild.MINUS_ONE_QUICK_TOOLS
 
 internal fun shouldAcceptKiyoriHomePagerInput(
     state: KiyoriShellState,

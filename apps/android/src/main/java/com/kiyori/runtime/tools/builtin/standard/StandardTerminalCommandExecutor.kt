@@ -16,6 +16,7 @@ import com.ai.assistance.operit.terminal.provider.type.HiddenExecResult
 import com.ai.assistance.operit.terminal.view.domain.ansi.TerminalChar
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.*
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.system.Terminal
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.*
@@ -45,152 +46,162 @@ class StandardTerminalCommandExecutor(private val context: Context) {
 
     /** 创建或获取一个终端会话 */
     fun createOrGetSession(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking {
-            try {
-                val sessionName = tool.parameters.find { it.name == "session_name" }?.value
-                if (sessionName.isNullOrBlank()) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_session_name)
-                    )
-                }
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { createOrGetSessionSuspend(tool) }
+        }
+    }
 
-                val terminal = Terminal.getInstance(context)
-
-                sessionCreationMutex.withLock {
-                    // 修正：直接检查 Terminal 单例中是否已存在同名会话，而不是依赖本地缓存
-                    val existingSession = terminal.terminalState.value.sessions.find { it.title == sessionName }
-                    if (existingSession != null) {
-                        if (!terminal.ensureSessionReady(existingSession.id)) {
-                            throw IllegalStateException("Terminal session is not ready: ${existingSession.id}")
-                        }
-                        // 如果存在，更新本地缓存并返回该会话
-                        sessionNameToIdMap[sessionName] = existingSession.id
-                        return@withLock ToolResult(
-                            toolName = tool.name,
-                            success = true,
-                            result = TerminalSessionCreationResultData(
-                                sessionId = existingSession.id,
-                                sessionName = sessionName,
-                                isNewSession = false
-                            )
-                        )
-                    }
-
-                    // 如果 Terminal 中不存在，则创建新会话
-                    val workingDirectory = tool.parameters.find { it.name == "working_directory" }?.value?.takeIf { it.isNotBlank() }
-                    val newSessionId = terminal.createSession(sessionName, workingDirectory)
-                    sessionNameToIdMap[sessionName] = newSessionId
-
-                    ToolResult(
-                        toolName = tool.name,
-                        success = true,
-                        result = TerminalSessionCreationResultData(
-                            sessionId = newSessionId,
-                            sessionName = sessionName,
-                            isNewSession = true
-                        )
-                    )
-                }
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                AppLogger.e(TAG, "创建或获取终端会话时出错", e)
-                ToolResult(
+    suspend fun createOrGetSessionSuspend(tool: AITool): ToolResult {
+        return try {
+            val sessionName = tool.parameters.find { it.name == "session_name" }?.value
+            if (sessionName.isNullOrBlank()) {
+                return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = context.getString(R.string.terminal_error_create_session, e.message ?: "")
+                    error = context.getString(R.string.terminal_error_missing_session_name)
                 )
             }
+
+            val terminal = Terminal.getInstance(context)
+
+            sessionCreationMutex.withLock {
+                // 修正：直接检查 Terminal 单例中是否已存在同名会话，而不是依赖本地缓存
+                val existingSession = terminal.terminalState.value.sessions.find { it.title == sessionName }
+                if (existingSession != null) {
+                    if (!terminal.ensureSessionReady(existingSession.id)) {
+                        throw IllegalStateException("Terminal session is not ready: ${existingSession.id}")
+                    }
+                    // 如果存在，更新本地缓存并返回该会话
+                    sessionNameToIdMap[sessionName] = existingSession.id
+                    return@withLock ToolResult(
+                        toolName = tool.name,
+                        success = true,
+                        result = TerminalSessionCreationResultData(
+                            sessionId = existingSession.id,
+                            sessionName = sessionName,
+                            isNewSession = false
+                        )
+                    )
+                }
+
+                // 如果 Terminal 中不存在，则创建新会话
+                val workingDirectory = tool.parameters.find { it.name == "working_directory" }?.value?.takeIf { it.isNotBlank() }
+                val newSessionId = terminal.createSession(sessionName, workingDirectory)
+                sessionNameToIdMap[sessionName] = newSessionId
+
+                ToolResult(
+                    toolName = tool.name,
+                    success = true,
+                    result = TerminalSessionCreationResultData(
+                        sessionId = newSessionId,
+                        sessionName = sessionName,
+                        isNewSession = true
+                    )
+                )
+            }
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "创建或获取终端会话时出错", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = context.getString(R.string.terminal_error_create_session, e.message ?: "")
+            )
         }
     }
 
     /** 在指定的终端会话中执行命令 */
     fun executeCommandInSession(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking {
-            try {
-                val command = tool.parameters.find { param -> param.name == "command" }?.value ?: ""
-                val sessionId = tool.parameters.find { param -> param.name == "session_id" }?.value
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { executeCommandInSessionSuspend(tool) }
+        }
+    }
 
-                if (sessionId.isNullOrBlank()) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_session_id)
-                    )
-                }
+    suspend fun executeCommandInSessionSuspend(tool: AITool): ToolResult {
+        return try {
+            val command = tool.parameters.find { param -> param.name == "command" }?.value ?: ""
+            val sessionId = tool.parameters.find { param -> param.name == "session_id" }?.value
 
-                val timeout = resolveCommandTimeout(tool)
-
-                val terminal = Terminal.getInstance(context)
-
-                // 检查会话是否存在
-                if (terminal.terminalState.value.sessions.none { it.id == sessionId }) {
-                    // 如果会话不存在，也从我们的映射中移除
-                    sessionNameToIdMap.entries.removeIf { it.value == sessionId }
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_session_not_exist, sessionId)
-                    )
-                }
-
-                val collection = collectTerminalCommand(
-                    terminal = terminal,
-                    sessionId = sessionId,
-                    command = command,
-                    timeoutMs = timeout,
-                )
-                AppLogger.d(
-                    TAG,
-                    "Command output collected: ${collection.capture.originalChars} chars, " +
-                        "exitCode: ${collection.capture.exitCode}"
-                )
-                val errorMessage =
-                    when {
-                        collection.timedOut -> "Command timed out after ${timeout}ms"
-                        !collection.capture.hasCompleted ->
-                            context.getString(R.string.terminal_error_command_failed)
-                        collection.capture.exitCode != 0 -> "Command exited with code ${collection.capture.exitCode}"
-                        else -> null
-                    }
-
-                ToolResult(
+            if (sessionId.isNullOrBlank()) {
+                return ToolResult(
                     toolName = tool.name,
-                    success = errorMessage == null,
-                    result = TerminalCommandResultData(
-                        command = command,
-                        output = collection.capture.output,
-                        exitCode = if (collection.timedOut) -1 else collection.capture.exitCode,
-                        sessionId = sessionId,
-                        timedOut = collection.timedOut,
-                        outputTruncated = collection.capture.truncated,
-                        originalOutputChars = collection.capture.originalChars,
-                        sessionHealthy = collection.sessionHealthy,
-                        sessionRecovered = collection.sessionRecovered,
-                        contextPreserved = collection.contextPreserved,
-                    ),
-                    error = errorMessage
-                )
-            } catch (cancelled: CancellationException) {
-                if (cancelled.suppressed.isNotEmpty()) {
-                    AppLogger.w(TAG, "Terminal cancellation cleanup could not be confirmed")
-                }
-                throw cancelled
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                AppLogger.e(TAG, "执行终端命令时出错", e)
-                ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_execute_command, e.message ?: "")
+                    success = false,
+                    result = StringResultData(""),
+                    error = context.getString(R.string.terminal_error_missing_session_id)
                 )
             }
+
+            val timeout = resolveCommandTimeout(tool)
+
+            val terminal = Terminal.getInstance(context)
+
+            // 检查会话是否存在
+            if (terminal.terminalState.value.sessions.none { it.id == sessionId }) {
+                // 如果会话不存在，也从我们的映射中移除
+                sessionNameToIdMap.entries.removeIf { it.value == sessionId }
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = context.getString(R.string.terminal_error_session_not_exist, sessionId)
+                )
+            }
+
+            val collection = collectTerminalCommand(
+                terminal = terminal,
+                sessionId = sessionId,
+                command = command,
+                timeoutMs = timeout,
+            )
+            AppLogger.d(
+                TAG,
+                "Command output collected: ${collection.capture.originalChars} chars, " +
+                    "exitCode: ${collection.capture.exitCode}"
+            )
+            val errorMessage =
+                when {
+                    collection.timedOut -> "Command timed out after ${timeout}ms"
+                    !collection.capture.hasCompleted ->
+                        context.getString(R.string.terminal_error_command_failed)
+                    collection.capture.exitCode != 0 -> "Command exited with code ${collection.capture.exitCode}"
+                    else -> null
+                }
+
+            ToolResult(
+                toolName = tool.name,
+                success = errorMessage == null,
+                result = TerminalCommandResultData(
+                    command = command,
+                    output = collection.capture.output,
+                    exitCode = if (collection.timedOut) -1 else collection.capture.exitCode,
+                    sessionId = sessionId,
+                    timedOut = collection.timedOut,
+                    outputTruncated = collection.capture.truncated,
+                    originalOutputChars = collection.capture.originalChars,
+                    sessionHealthy = collection.sessionHealthy,
+                    sessionRecovered = collection.sessionRecovered,
+                    contextPreserved = collection.contextPreserved,
+                ),
+                error = errorMessage
+            )
+        } catch (cancelled: CancellationException) {
+            if (cancelled.suppressed.isNotEmpty()) {
+                AppLogger.w(TAG, "Terminal cancellation cleanup could not be confirmed")
+            }
+            throw cancelled
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "执行终端命令时出错", e)
+            ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = context.getString(R.string.terminal_error_execute_command, e.message ?: "")
+            )
         }
     }
 
@@ -340,84 +351,89 @@ class StandardTerminalCommandExecutor(private val context: Context) {
 
     /** 在隐藏终端执行器中执行命令 */
     fun executeHiddenCommand(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking {
-            try {
-                val command = tool.parameters.find { it.name == "command" }?.value ?: ""
-                if (command.isBlank()) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_command)
-                    )
-                }
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { executeHiddenCommandSuspend(tool) }
+        }
+    }
 
-                val executorKey =
-                    tool.parameters
-                        .find { it.name == "executor_key" }
-                        ?.value
-                        ?.trim()
-                        ?.ifEmpty { "default" }
-                        ?: "default"
-                val timeoutMs =
-                    tool.parameters
-                        .find { it.name == "timeout_ms" }
-                        ?.value
-                        ?.toLongOrNull()
-                        ?: 120000L
-
-                val terminal = Terminal.getInstance(context)
-                val hiddenResult =
-                    terminal.executeHiddenCommand(
-                        command = prepareSshCommand(tool, command),
-                        executorKey = executorKey,
-                        timeoutMs = timeoutMs,
-                        localOnly = tool.parameters.any { it.name == "local_only" && it.value == "true" },
-                    )
-                val output = extractHiddenExecOutput(hiddenResult)
-                val didTimeout = hiddenResult.state == HiddenExecResult.State.TIMEOUT
-                val errorMessage =
-                    when {
-                        didTimeout -> "Command timed out after ${timeoutMs}ms"
-                        !hiddenResult.isOk ->
-                            context.getString(
-                                R.string.terminal_error_execute_hidden_command,
-                                buildHiddenExecFailureDetail(hiddenResult)
-                            )
-                        hiddenResult.exitCode != 0 -> "Command exited with code ${hiddenResult.exitCode}"
-                        else -> null
-                    }
-
-                ToolResult(
-                    toolName = tool.name,
-                    success = errorMessage == null,
-                    result =
-                        HiddenTerminalCommandResultData(
-                            command = command,
-                            output = output,
-                            exitCode = hiddenResult.exitCode,
-                            executorKey = executorKey,
-                            timedOut = didTimeout,
-                            outputTruncated = hiddenResult.outputTruncated,
-                            durationMs = hiddenResult.durationMs,
-                            processId = hiddenResult.processId
-                        ),
-                    error = errorMessage
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                AppLogger.e(TAG, "执行隐藏终端命令时出错", e)
-                ToolResult(
+    suspend fun executeHiddenCommandSuspend(tool: AITool): ToolResult {
+        return try {
+            val command = tool.parameters.find { it.name == "command" }?.value ?: ""
+            if (command.isBlank()) {
+                return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error =
-                        context.getString(
-                            R.string.terminal_error_execute_hidden_command,
-                            e.message ?: ""
-                        )
+                    error = context.getString(R.string.terminal_error_missing_command)
                 )
             }
+
+            val executorKey =
+                tool.parameters
+                    .find { it.name == "executor_key" }
+                    ?.value
+                    ?.trim()
+                    ?.ifEmpty { "default" }
+                    ?: "default"
+            val timeoutMs =
+                tool.parameters
+                    .find { it.name == "timeout_ms" }
+                    ?.value
+                    ?.toLongOrNull()
+                    ?: 120000L
+
+            val terminal = Terminal.getInstance(context)
+            val hiddenResult =
+                terminal.executeHiddenCommand(
+                    command = prepareSshCommand(tool, command),
+                    executorKey = executorKey,
+                    timeoutMs = timeoutMs,
+                    localOnly = tool.parameters.any { it.name == "local_only" && it.value == "true" },
+                )
+            val output = extractHiddenExecOutput(hiddenResult)
+            val didTimeout = hiddenResult.state == HiddenExecResult.State.TIMEOUT
+            val errorMessage =
+                when {
+                    didTimeout -> "Command timed out after ${timeoutMs}ms"
+                    !hiddenResult.isOk ->
+                        context.getString(
+                            R.string.terminal_error_execute_hidden_command,
+                            buildHiddenExecFailureDetail(hiddenResult)
+                        )
+                    hiddenResult.exitCode != 0 -> "Command exited with code ${hiddenResult.exitCode}"
+                    else -> null
+                }
+
+            ToolResult(
+                toolName = tool.name,
+                success = errorMessage == null,
+                result =
+                    HiddenTerminalCommandResultData(
+                        command = command,
+                        output = output,
+                        exitCode = hiddenResult.exitCode,
+                        executorKey = executorKey,
+                        timedOut = didTimeout,
+                        outputTruncated = hiddenResult.outputTruncated,
+                        durationMs = hiddenResult.durationMs,
+                        processId = hiddenResult.processId
+                    ),
+                error = errorMessage
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "执行隐藏终端命令时出错", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error =
+                    context.getString(
+                        R.string.terminal_error_execute_hidden_command,
+                        e.message ?: ""
+                    )
+            )
         }
     }
 
@@ -434,7 +450,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
         val module = if (scriptPackage == null) com.kiyori.platform.network.KiyoriNetworkModule.AI_TOOLS
             else com.kiyori.platform.network.KiyoriNetworkModule.SCRIPTS
         val proxies = com.kiyori.platform.network.KiyoriNetworkProxyManager.getInstance(context)
-            .proxySelectorBlocking(module, scriptPackage)
+            .proxySelector(module, scriptPackage)
             .select(java.net.URI("socket", null, host, port, null, null, null))
         val proxy = proxies.firstOrNull { it.type() == java.net.Proxy.Type.SOCKS }
             ?: proxies.firstOrNull { candidate ->
@@ -453,177 +469,192 @@ class StandardTerminalCommandExecutor(private val context: Context) {
     }
 
     fun inputInSession(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking {
-            val sessionId = tool.parameters.find { it.name == "session_id" }?.value
-            try {
-                if (sessionId.isNullOrBlank()) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_session_id)
-                    )
-                }
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { inputInSessionSuspend(tool) }
+        }
+    }
 
-                val inputParam = tool.parameters.find { it.name == "input" }
-                val hasInput = inputParam != null
-                val input = inputParam?.value ?: ""
-                val control = normalizeControl(tool.parameters.find { it.name == "control" }?.value)
-
-                if (!hasInput && control == null) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_input_or_control)
-                    )
-                }
-
-                val terminal = Terminal.getInstance(context)
-
-                // 检查会话是否存在
-                if (terminal.terminalState.value.sessions.none { it.id == sessionId }) {
-                    sessionNameToIdMap.entries.removeIf { it.value == sessionId }
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_session_not_exist, sessionId)
-                    )
-                }
-
-                val acceptedChars = applyTerminalInput(
-                    terminal = terminal,
-                    sessionId = sessionId,
-                    hasInput = hasInput,
-                    input = input,
-                    control = control
-                )
-
-                ToolResult(
-                    toolName = tool.name,
-                    success = true,
-                    result = StringResultData(
-                        context.getString(
-                            R.string.terminal_input_sent,
-                            sessionId,
-                            acceptedChars
-                        )
-                    )
-                )
-            } catch (e: IllegalArgumentException) {
-                ToolResult(
+    suspend fun inputInSessionSuspend(tool: AITool): ToolResult {
+        val sessionId = tool.parameters.find { it.name == "session_id" }?.value
+        return try {
+            if (sessionId.isNullOrBlank()) {
+                return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = e.message ?: context.getString(R.string.terminal_error_input)
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                AppLogger.e(TAG, "向终端会话写入输入时出错", e)
-                ToolResult(
-                    toolName = tool.name,
-                    success = false,
-                    result = StringResultData(""),
-                    error = context.getString(R.string.terminal_error_input_with_reason, e.message ?: "")
+                    error = context.getString(R.string.terminal_error_missing_session_id)
                 )
             }
+
+            val inputParam = tool.parameters.find { it.name == "input" }
+            val hasInput = inputParam != null
+            val input = inputParam?.value ?: ""
+            val control = normalizeControl(tool.parameters.find { it.name == "control" }?.value)
+
+            if (!hasInput && control == null) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = context.getString(R.string.terminal_error_missing_input_or_control)
+                )
+            }
+
+            val terminal = Terminal.getInstance(context)
+
+            // 检查会话是否存在
+            if (terminal.terminalState.value.sessions.none { it.id == sessionId }) {
+                sessionNameToIdMap.entries.removeIf { it.value == sessionId }
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = context.getString(R.string.terminal_error_session_not_exist, sessionId)
+                )
+            }
+
+            val acceptedChars = applyTerminalInput(
+                terminal = terminal,
+                sessionId = sessionId,
+                hasInput = hasInput,
+                input = input,
+                control = control
+            )
+
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = StringResultData(
+                    context.getString(
+                        R.string.terminal_input_sent,
+                        sessionId,
+                        acceptedChars
+                    )
+                )
+            )
+        } catch (e: IllegalArgumentException) {
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = e.message ?: context.getString(R.string.terminal_error_input)
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "向终端会话写入输入时出错", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = context.getString(R.string.terminal_error_input_with_reason, e.message ?: "")
+            )
         }
     }
 
     /** 关闭一个终端会话 */
     fun closeSession(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking {
-            val sessionId = tool.parameters.find { it.name == "session_id" }?.value
-            try {
-                if (sessionId.isNullOrBlank()) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_session_id)
-                    )
-                }
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { closeSessionSuspend(tool) }
+        }
+    }
 
-                val terminal = Terminal.getInstance(context)
-                terminal.closeSession(sessionId)
-
-                // 从名称映射中移除
-                sessionNameToIdMap.entries.removeIf { it.value == sessionId }
-
-                ToolResult(
-                    toolName = tool.name,
-                    success = true,
-                    result = TerminalSessionCloseResultData(
-                        sessionId = sessionId,
-                        success = true,
-                        message = context.getString(R.string.terminal_session_closed, sessionId)
-                    )
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                AppLogger.e(TAG, "关闭终端会话时出错", e)
-                ToolResult(
+    suspend fun closeSessionSuspend(tool: AITool): ToolResult {
+        val sessionId = tool.parameters.find { it.name == "session_id" }?.value
+        return try {
+            if (sessionId.isNullOrBlank()) {
+                return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = context.getString(R.string.terminal_error_close_session, sessionId, e.message ?: "")
+                    error = context.getString(R.string.terminal_error_missing_session_id)
                 )
             }
+
+            val terminal = Terminal.getInstance(context)
+            terminal.closeSession(sessionId)
+
+            // 从名称映射中移除
+            sessionNameToIdMap.entries.removeIf { it.value == sessionId }
+
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = TerminalSessionCloseResultData(
+                    sessionId = sessionId,
+                    success = true,
+                    message = context.getString(R.string.terminal_session_closed, sessionId)
+                )
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "关闭终端会话时出错", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = context.getString(R.string.terminal_error_close_session, sessionId, e.message ?: "")
+            )
         }
     }
 
     /** 获取终端会话当前屏幕内容（不包含历史滚动缓冲） */
     fun getSessionScreen(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
         return runBlocking {
-            val sessionId = tool.parameters.find { it.name == "session_id" }?.value
-            try {
-                if (sessionId.isNullOrBlank()) {
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_missing_session_id)
-                    )
-                }
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { getSessionScreenSuspend(tool) }
+        }
+    }
 
-                val terminal = Terminal.getInstance(context)
-                val session = terminal.terminalState.value.sessions.find { it.id == sessionId }
-                if (session == null) {
-                    sessionNameToIdMap.entries.removeIf { it.value == sessionId }
-                    return@runBlocking ToolResult(
-                        toolName = tool.name,
-                        success = false,
-                        result = StringResultData(""),
-                        error = context.getString(R.string.terminal_error_session_not_exist, sessionId)
-                    )
-                }
-
-                val screen = session.ansiParser.getScreenContent()
-                val content = renderSingleScreen(screen)
-                val rows = screen.size
-                val cols = if (rows > 0) screen[0].size else 0
-
-                ToolResult(
-                    toolName = tool.name,
-                    success = true,
-                    result = TerminalSessionScreenResultData(
-                        sessionId = sessionId,
-                        rows = rows,
-                        cols = cols,
-                        content = content
-                    )
-                )
-            } catch (e: Exception) {
-                if (e is CancellationException) throw e
-                AppLogger.e(TAG, "获取终端会话屏幕内容时出错", e)
-                ToolResult(
+    suspend fun getSessionScreenSuspend(tool: AITool): ToolResult {
+        val sessionId = tool.parameters.find { it.name == "session_id" }?.value
+        return try {
+            if (sessionId.isNullOrBlank()) {
+                return ToolResult(
                     toolName = tool.name,
                     success = false,
                     result = StringResultData(""),
-                    error = context.getString(R.string.terminal_error_get_screen, e.message ?: "")
+                    error = context.getString(R.string.terminal_error_missing_session_id)
                 )
             }
+
+            val terminal = Terminal.getInstance(context)
+            val session = terminal.terminalState.value.sessions.find { it.id == sessionId }
+            if (session == null) {
+                sessionNameToIdMap.entries.removeIf { it.value == sessionId }
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = context.getString(R.string.terminal_error_session_not_exist, sessionId)
+                )
+            }
+
+            val screen = session.ansiParser.getScreenContent()
+            val content = renderSingleScreen(screen)
+            val rows = screen.size
+            val cols = if (rows > 0) screen[0].size else 0
+
+            ToolResult(
+                toolName = tool.name,
+                success = true,
+                result = TerminalSessionScreenResultData(
+                    sessionId = sessionId,
+                    rows = rows,
+                    cols = cols,
+                    content = content
+                )
+            )
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            AppLogger.e(TAG, "获取终端会话屏幕内容时出错", e)
+            ToolResult(
+                toolName = tool.name,
+                success = false,
+                result = StringResultData(""),
+                error = context.getString(R.string.terminal_error_get_screen, e.message ?: "")
+            )
         }
     }
 

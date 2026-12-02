@@ -387,6 +387,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             val rawPackages = jsonConfig.decodeFromString<List<String>>(packagesJson ?: "[]")
             normalizeEnabledPackageNames(rawPackages)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error decoding enabled package names", e)
             emptyList()
         }
@@ -399,6 +400,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             val jsonConfig = Json { ignoreUnknownKeys = true }
             jsonConfig.decodeFromString<Map<String, Boolean>>(statesJson ?: "{}")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error decoding toolpkg subpackage states", e)
             emptyMap()
         }
@@ -428,7 +430,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         toolPkgManager.notifyToolPkgRuntimeChangeListeners(getEnabledToolPkgContainerRuntimes())
         runCatching {
             ToolPkgDesktopWidgetHost.refreshAll(context)
-        }.onFailure { error ->
+        }.onFailure { if (it is CancellationException) throw it }.onFailure { error ->
             logToolPkgError(
                 "toolpkg desktop widget refresh failed: ${error.message ?: error.javaClass.simpleName}",
                 error
@@ -520,7 +522,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 listener = listener,
                 activeContainers = getEnabledToolPkgContainerRuntimes()
             )
-        }.onFailure { error ->
+        }.onFailure { if (it is CancellationException) throw it }.onFailure { error ->
             logToolPkgError(
                 "toolpkg runtime change listener initial sync failed: ${error.message ?: error.javaClass.simpleName}",
                 error
@@ -559,7 +561,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
 
         return runCatching {
             toolPkgManager.cancelExecutionsForChat(normalizedChatId, reason)
-        }.getOrElse { error ->
+        }.onFailure { if (it is CancellationException) throw it }.getOrElse { error ->
             AppLogger.e(
                 TAG,
                 "Failed to cancel toolpkg execution for chatId=$normalizedChatId: ${error.message ?: error.javaClass.simpleName}",
@@ -618,9 +620,9 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         }
 
         val candidateCanonicalPath =
-            runCatching { File(sourcePath).canonicalPath }.getOrElse { return false }
+            runCatching { File(sourcePath).canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { return false }
         val externalRootCanonicalPath =
-            runCatching { externalPackagesDir.canonicalPath }.getOrElse { externalPackagesDir.absolutePath }
+            runCatching { externalPackagesDir.canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { externalPackagesDir.absolutePath }
         val externalRootPrefix =
             if (externalRootCanonicalPath.endsWith(File.separator)) {
                 externalRootCanonicalPath
@@ -652,6 +654,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         try {
             future.get()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             val threadName = Thread.currentThread().name
             logToolPkgError("ensureInitialized failed on background thread, thread=$threadName, reason=${e.message ?: e.javaClass.simpleName}", e)
             throw IllegalStateException("PackageManager initialization failed", e)
@@ -675,6 +678,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         } catch (error: CancellationException) {
             throw error
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             logToolPkgError(
                 "awaitInitialization failed, reason=${e.message ?: e.javaClass.simpleName}",
                 e,
@@ -721,6 +725,10 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                     logToolPkgInfo("initialization coroutine success, totalMs=${System.currentTimeMillis() - initStart}")
                     future.complete(Unit)
                 } catch (e: Exception) {
+                    if (e is CancellationException) {
+                        future.completeExceptionally(e)
+                        throw e
+                    }
                     logToolPkgError(
                         "initialization coroutine failed after ${System.currentTimeMillis() - initStart}ms, reason=${e.message ?: e.javaClass.simpleName}",
                         e
@@ -829,7 +837,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             val signatureFileExists = signatureFile.exists()
             val signatureMatches =
                 if (signatureFileExists) {
-                    runCatching { signatureFile.readText() == signature }.getOrDefault(false)
+                    runCatching { signatureFile.readText() == signature }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
                 } else {
                     false
                 }
@@ -854,6 +862,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                     cacheDir
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 deleteToolPkgCacheDir(packageName)
                 AppLogger.e(TAG, "Failed to extract toolpkg cache: $packageName", e)
                 null
@@ -1135,6 +1144,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                     )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Unexpected error while loading $phase package: ${candidate.sourcePath}", e)
             logToolPkgError("loadAvailablePackages $phase parse failed, source=${candidate.sourcePath}", e)
             stagedPackageLoadErrors[candidate.fileName.substringBeforeLast('.')] =
@@ -1302,7 +1312,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         val externalFiles =
             (toolPkgArtifactStore.activeArtifactFiles() + inboxFiles)
                 .distinctBy { file ->
-                    runCatching { file.canonicalPath }.getOrElse { file.absolutePath }
+                    runCatching { file.canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { file.absolutePath }
                 }
         val previousCache = externalPackageScanCache
         val nextCache = LinkedHashMap<String, ExternalPackageScanCacheEntry>()
@@ -1651,6 +1661,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             )
             script
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(
                 TAG,
                 "Failed to read toolpkg main script: ${runtime.packageName}:${runtime.mainEntry}",
@@ -1757,6 +1768,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             val raw = prefs.getString(key, null) ?: continue
             val names = try { Json.decodeFromString<List<String>>(raw) }
                 catch (failure: Exception) {
+                    if (failure is CancellationException) throw failure
                     AppLogger.e(TAG, "Cannot retire UI package state for key $key", failure)
                     continue
                 }
@@ -1948,6 +1960,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             normalizeJsPackageMetadata(metadata)
             packageMetadataJson.decodeFromString<ToolPackage>(metadata.toString())
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             // 配置可能携带认证值，解析错误不能复制原正文到日志或错误列表。
             reportPackageLoadError(file.nameWithoutExtension, "Invalid HJSON package metadata (${error.javaClass.simpleName})")
             null
@@ -1973,6 +1986,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error loading package from JS file: ${file.path}", e)
             reportPackageLoadError(
                 file.nameWithoutExtension,
@@ -2005,6 +2019,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error loading package from JS asset: $assetPath", e)
             reportPackageLoadError(
                 assetPath.substringAfterLast("/").removeSuffix(".js"),
@@ -2056,6 +2071,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error loading toolpkg from external file: ${file.absolutePath}", e)
             logToolPkgError(
                 "loadToolPkgFromExternalFile failed, source=${file.absolutePath}, elapsedMs=${System.currentTimeMillis() - startMs}, reason=${e.message ?: e.javaClass.simpleName}",
@@ -2149,6 +2165,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error loading toolpkg from asset: $assetPath", e)
             logToolPkgError(
                 "loadToolPkgFromAsset failed, source=$assetPath, elapsedMs=${System.currentTimeMillis() - startMs}, reason=${e.message ?: e.javaClass.simpleName}",
@@ -2252,19 +2269,21 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
 
     private fun zipToolPkgResourceDirectory(sourceDirectory: File, destinationZip: File): Boolean {
         val zipRootParent = sourceDirectory.parentFile ?: return false
-        destinationZip.outputStream().buffered().use { fileOutput ->
-            ZipOutputStream(fileOutput).use { zipOutput ->
-                sourceDirectory
-                    .walkTopDown()
-                    .filter { it.isFile }
-                    .sortedBy { it.relativeTo(zipRootParent).invariantSeparatorsPath }
-                    .forEach { file ->
-                        val entryName = file.relativeTo(zipRootParent).invariantSeparatorsPath
-                        val entry = ZipEntry(entryName)
-                        zipOutput.putNextEntry(entry)
-                        zipOutput.write(file.readBytes())
-                        zipOutput.closeEntry()
-                    }
+        destinationZip.outputStream().use { output ->
+            output.buffered().use { fileOutput ->
+                ZipOutputStream(fileOutput).use { zipOutput ->
+                    sourceDirectory
+                        .walkTopDown()
+                        .filter { it.isFile }
+                        .sortedBy { it.relativeTo(zipRootParent).invariantSeparatorsPath }
+                        .forEach { file ->
+                            val entryName = file.relativeTo(zipRootParent).invariantSeparatorsPath
+                            val entry = ZipEntry(entryName)
+                            zipOutput.putNextEntry(entry)
+                            zipOutput.write(file.readBytes())
+                            zipOutput.closeEntry()
+                        }
+                }
             }
         }
         return true
@@ -2348,12 +2367,14 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
 
             return packageMetadata.copy(tools = tools, states = states)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error parsing JS package: ${e.message}", e)
             val errorKey = try {
                 val metadataString = extractMetadataFromJs(jsContent)
                 val metadataJson = org.json.JSONObject(JsonValue.readHjson(metadataString).toString())
                 metadataJson.optString("name").takeIf { it.isNotBlank() } ?: "unknown"
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 "unknown"
             }
             onError(errorKey, e.stackTraceToString())
@@ -2447,7 +2468,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
 
         val targetFile = File(normalizedSourcePath)
         val targetCanonicalPath =
-            runCatching { targetFile.canonicalPath }.getOrElse { return false }
+            runCatching { targetFile.canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { return false }
         if (!isExternalPackageSourcePath(targetCanonicalPath)) {
             AppLogger.w(TAG, "Refusing to delete non-external package source: $normalizedSourcePath")
             return false
@@ -2461,7 +2482,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             externalPackageScanCache =
                 externalPackageScanCache.filterKeys { cachedPath ->
                     val cachedCanonicalPath =
-                        runCatching { File(cachedPath).canonicalPath }.getOrElse { cachedPath }
+                        runCatching { File(cachedPath).canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { cachedPath }
                     !cachedCanonicalPath.equals(targetCanonicalPath, ignoreCase = true)
                 }
         }
@@ -2554,6 +2575,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             AppLogger.e(TAG, "External package import failed (${error.javaClass.simpleName})")
             "Error importing package: ${error.message}"
         }
@@ -2663,7 +2685,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             throw error
         } finally {
             try { java.nio.file.Files.deleteIfExists(staging.toPath()) }
-            catch (cleanup: Exception) { if (failure != null) failure.addSuppressed(cleanup) else throw cleanup }
+            catch (cleanup: Exception) { if (cleanup is CancellationException) throw cleanup; if (failure != null) failure.addSuppressed(cleanup) else throw cleanup }
         }
     }
 
@@ -2673,7 +2695,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
     ): List<File> {
         val normalizedPackageName = normalizePackageName(containerPackageName)
         val preferredCanonicalPath =
-            runCatching { File(preferredFilePath).canonicalPath }
+            runCatching { File(preferredFilePath).canonicalPath }.onFailure { if (it is CancellationException) throw it }
                 .getOrElse { File(preferredFilePath).absolutePath }
 
         return (externalPackagesDir.listFiles() ?: emptyArray())
@@ -2683,7 +2705,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             }
             .filterNot { candidate ->
                 val candidateCanonicalPath =
-                    runCatching { candidate.canonicalPath }.getOrElse { candidate.absolutePath }
+                    runCatching { candidate.canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { candidate.absolutePath }
                 candidateCanonicalPath == preferredCanonicalPath
             }
             .filter { candidate ->
@@ -2692,7 +2714,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                         ToolPkgArchiveParser.readToolPkgManifestPreview {
                             candidate.inputStream()
                         }
-                    }.getOrNull()
+                    }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 preview
                     ?.manifest
                     ?.toolpkgId
@@ -2835,14 +2857,14 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             invalidateExternalPackageScanCache()
             runCatching {
                 loadAvailablePackages(refreshExternalOnly = true)
-            }.onFailure { restoreError ->
+            }.onFailure { if (it is CancellationException) throw it }.onFailure { restoreError ->
                 logToolPkgError(
                     "Failed to restore ToolPkg package snapshot after install error: ${restoreError.message}",
                     restoreError,
                 )
             }
             transactionDir.deleteRecursively()
-            runCatching { toolPkgArtifactStore.cleanupUnreferencedArtifacts() }
+            runCatching { toolPkgArtifactStore.cleanupUnreferencedArtifacts() }.onFailure { if (it is CancellationException) throw it }
                 .onFailure { cleanupError ->
                     logToolPkgError(
                         "Failed to clean unreferenced ToolPkg artifacts after install error: ${cleanupError.message}",
@@ -2907,9 +2929,9 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         pluginDenylistRejection(targetFile)?.let { return it }
 
         val externalPackagesCanonicalPath =
-            runCatching { externalPackagesDir.canonicalPath }.getOrElse { externalPackagesDir.absolutePath }
+            runCatching { externalPackagesDir.canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { externalPackagesDir.absolutePath }
         val targetParentCanonicalPath =
-            runCatching { targetFile.parentFile?.canonicalPath }
+            runCatching { targetFile.parentFile?.canonicalPath }.onFailure { if (it is CancellationException) throw it }
                 .getOrElse { targetFile.parentFile?.absolutePath }
                 .orEmpty()
         if (targetParentCanonicalPath != externalPackagesCanonicalPath) {
@@ -2985,9 +3007,9 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         }
 
         val runtimeSourceCanonicalPath =
-            runCatching { File(runtime.sourcePath).canonicalPath }.getOrElse { File(runtime.sourcePath).absolutePath }
+            runCatching { File(runtime.sourcePath).canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { File(runtime.sourcePath).absolutePath }
         val targetCanonicalPath =
-            runCatching { targetFile.canonicalPath }.getOrElse { targetFile.absolutePath }
+            runCatching { targetFile.canonicalPath }.onFailure { if (it is CancellationException) throw it }.getOrElse { targetFile.absolutePath }
         if (runtimeSourceCanonicalPath != targetCanonicalPath) {
             return buildString {
                 append("Reloaded toolpkg source does not match pushed archive for '")
@@ -3461,6 +3483,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                             )
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(
                         TAG,
                         "Error reading declared environment variable for package '$normalizedPackageName'",
@@ -3749,7 +3772,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 initializationScope.launch {
                     runCatching {
                         loadAvailablePackages(refreshExternalOnly = true, scanGeneration = scanGeneration)
-                    }
+                    }.onFailure { if (it is CancellationException) throw it }
                         .onFailure { error ->
                             AppLogger.e(TAG, "Failed to refresh packages on background", error)
                             logToolPkgError("forceRefresh background reload failed", error)
@@ -3835,6 +3858,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             val jsonConfig = Json { ignoreUnknownKeys = true }
             jsonConfig.decodeFromString<List<String>>(packagesJson ?: "[]")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error decoding disabled packages", e)
             emptyList()
         }

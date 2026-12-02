@@ -44,7 +44,7 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
     override fun registerTools(handler: AIToolHandler, context: Context) {
         fun s(resId: Int, vararg args: Any): String = context.getString(resId, *args)
         // 注册记忆库查询工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "query_memory",
                 descriptionGenerator = { tool ->
                     val query = tool.parameters.find { it.name == "query" }?.value ?: ""
@@ -52,12 +52,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val problemLibraryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    problemLibraryTool.invoke(tool)
+                    problemLibraryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册根据标题获取单个记忆工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "get_memory_by_title",
                 descriptionGenerator = { tool ->
                     val title = tool.parameters.find { it.name == "title" }?.value ?: ""
@@ -65,12 +65,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册创建记忆工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "create_memory",
                 descriptionGenerator = { tool ->
                     val title = tool.parameters.find { it.name == "title" }?.value ?: ""
@@ -78,12 +78,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册更新记忆工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "update_memory",
                 descriptionGenerator = { tool ->
                     val oldTitle = tool.parameters.find { it.name == "old_title" }?.value ?: ""
@@ -92,12 +92,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册删除记忆工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "delete_memory",
                 descriptionGenerator = { tool ->
                     val title = tool.parameters.find { it.name == "title" }?.value ?: ""
@@ -105,12 +105,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 日记续写只追加一节，和 update_memory 的“覆盖正文”是不同的写入语义，因此单独注册。
-        handler.registerTool(
+        handler.registerSuspendTool(
             name = "append_diary",
             descriptionGenerator = { tool ->
                 s(
@@ -120,17 +120,17 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                         ?: ""
                 )
             },
-            executor = { tool -> ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool) },
+            executor = { tool -> ToolGetter.getMemoryQueryToolExecutor(context).invokeSuspend(tool) },
         )
 
-        handler.registerTool(
+        handler.registerSuspendTool(
             name = "memory_folders",
             descriptionGenerator = { tool -> s(R.string.toolreg_memory_folders_desc, tool.parameters.find { it.name == "action" }?.value ?: "list") },
-            executor = { tool -> ToolGetter.getMemoryQueryToolExecutor(context).invoke(tool) },
+            executor = { tool -> ToolGetter.getMemoryQueryToolExecutor(context).invokeSuspend(tool) },
         )
 
         // 注册批量移动记忆工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "move_memory",
                 descriptionGenerator = { tool ->
                     val sourceFolder = tool.parameters.find { it.name == "source_folder_path" }?.value
@@ -148,12 +148,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册链接记忆工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "link_memories",
                 descriptionGenerator = { tool ->
                     val sourceTitle = tool.parameters.find { it.name == "source_title" }?.value ?: ""
@@ -163,12 +163,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册查询记忆链接工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "query_memory_links",
                 descriptionGenerator = { tool ->
                     val linkId = tool.parameters.find { it.name == "link_id" }?.value
@@ -184,12 +184,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册更新记忆链接工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "update_memory_link",
                 descriptionGenerator = { tool ->
                     val linkId = tool.parameters.find { it.name == "link_id" }?.value
@@ -204,12 +204,12 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
 
         // 注册删除记忆链接工具
-        handler.registerTool(
+        handler.registerSuspendTool(
                 name = "delete_memory_link",
                 descriptionGenerator = { tool ->
                     val linkId = tool.parameters.find { it.name == "link_id" }?.value
@@ -224,7 +224,7 @@ object MemoryLibraryPlugin : NativeCapabilityPlugin {
                 },
                 executor = { tool ->
                     val memoryTool = ToolGetter.getMemoryQueryToolExecutor(context)
-                    memoryTool.invoke(tool)
+                    memoryTool.invokeSuspend(tool)
                 }
         )
     }

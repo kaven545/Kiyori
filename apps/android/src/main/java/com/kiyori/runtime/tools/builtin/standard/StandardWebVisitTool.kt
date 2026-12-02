@@ -82,6 +82,7 @@ import com.kiyori.platform.network.KiyoriScriptNetworkCallIdentity
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
+import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
 import com.kiyori.runtime.tools.ToolExecutor
 import java.io.File
 import java.util.UUID
@@ -92,9 +93,12 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
@@ -142,6 +146,17 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
     private val isCaptchaDetectedState = mutableStateOf(false)
 
     override fun invoke(tool: AITool): ToolResult {
+        val runtimeContext = ToolExecutionManager.currentToolRuntimeContext()
+        return runBlocking(Dispatchers.IO) {
+            ToolExecutionManager.withToolRuntimeContext(runtimeContext) { invokeSuspend(tool) }
+        }
+    }
+
+    override fun invokeAndStream(tool: AITool): Flow<ToolResult> = flow {
+        emit(withContext(Dispatchers.IO) { invokeSuspend(tool) })
+    }
+
+    suspend fun invokeSuspend(tool: AITool): ToolResult {
         val url = tool.parameters.find { it.name == "url" }?.value
         val visitKey = tool.parameters.find { it.name == "visit_key" }?.value
         val linkNumberStr = tool.parameters.find { it.name == "link_number" }?.value
@@ -240,7 +255,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
         return try {
             val pageContent =
                 if (scriptPackageName != null) {
-                    runBlocking(Dispatchers.IO) {
+                    withContext(Dispatchers.IO) {
                         visitScriptWebPage(
                             url = targetUrl,
                             headers = headers,
@@ -404,9 +419,9 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
     }
 
     /** Visit web page and extract content */
-    private fun visitWebPage(url: String, headers: Map<String, String>, userAgent: String, includeImageLinks: Boolean): VisitWebResultData {
+    private suspend fun visitWebPage(url: String, headers: Map<String, String>, userAgent: String, includeImageLinks: Boolean): VisitWebResultData {
         // Use WebView to visit the page and extract content
-        val extractedJson = runBlocking { loadWebPageAndExtractContent(url, headers, userAgent, includeImageLinks) }
+        val extractedJson = loadWebPageAndExtractContent(url, headers, userAgent, includeImageLinks)
 
         return try {
             val json = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
@@ -693,173 +708,135 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
     /** 使用WebView加载页面并提取内容 */
     private suspend fun loadWebPageAndExtractContent(url: String, headers: Map<String, String>, userAgent: String, includeImageLinks: Boolean): String {
         return suspendCancellableCoroutine { continuation ->
-            AppLogger.d(TAG, "Starting to load web page: $url")
+            val mainHandler = Handler(Looper.getMainLooper())
+            // 以下资源只在主线程读写。完成、取消和迟到的 WebView 回调共用一次清理，
+            // 旧请求只能释放自己持有的视图，不能清掉新请求的窗口引用。
+            var cleaned = false
+            var added = false
+            var ownedView: ComposeView? = null
+            var ownedWebView: WebView? = null
+            var ownedWindowManager: WindowManager? = null
+            var ownedLifecycle: ServiceLifecycleOwner? = null
 
-            // 确保UI操作在主线程上执行
-            Handler(Looper.getMainLooper()).post {
+            fun cleanup() {
+                if (cleaned) return
+                cleaned = true
+                val view = ownedView
+                var cancellation: CancellationException? = null
+                fun release(action: () -> Unit) {
+                    try {
+                        action()
+                    } catch (e: Exception) {
+                        // 某一资源释放失败仍须释放其余资源，取消在清理结束后原样传播。
+                        if (e is CancellationException) {
+                            cancellation?.addSuppressed(e) ?: run { cancellation = e }
+                        } else {
+                            AppLogger.e(TAG, "Error cleaning up web visit resources: ${e.message}")
+                        }
+                    }
+                }
+                release { ownedLifecycle?.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE) }
+                release { ownedLifecycle?.handleLifecycleEvent(Lifecycle.Event.ON_STOP) }
+                release { ownedLifecycle?.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY) }
+                release { ownedLifecycle?.viewModelStore?.clear() }
+                release { cleanupWebView(ownedWebView) }
+                ownedWebView = null
+                release { view?.disposeComposition() }
+                if (added) {
+                    added = false
+                    release { ownedWindowManager?.removeView(view) }
+                }
+                if (view != null && overlayComposeView === view) {
+                    release { removeIndicatorWindow() }
+                    overlayComposeView = null
+                    overlayWindowManager = null
+                    overlayLayoutParams = null
+                    overlayLifecycleOwner = null
+                    webViewReference = null
+                }
+                cancellation?.let { throw it }
+            }
+
+            // 先安装取消回调；取消发生在 addView 之前也不会漏掉清理。
+            continuation.invokeOnCancellation {
+                mainHandler.post { cleanup() }
+            }
+            mainHandler.post {
+                if (!continuation.isActive) {
+                    cleanup()
+                    return@post
+                }
                 try {
-                    val windowManager =
-                            context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-                    overlayWindowManager = windowManager
-
-                    // 创建生命周期管理器
-                    val lifecycleOwner =
-                            ServiceLifecycleOwner().apply {
-                                handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-                                handleLifecycleEvent(Lifecycle.Event.ON_START)
-                                handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
-                            }
-
-                    overlayLifecycleOwner = lifecycleOwner
+                    val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+                    ownedWindowManager = windowManager
+                    val lifecycleOwner = ServiceLifecycleOwner().also { ownedLifecycle = it }
+                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_START)
+                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
                     isExpandedState.value = false
                     isExpandedByUserState.value = false
                     isCaptchaDetectedState.value = false
-
-                    if (indicatorLayoutParams == null) {
-                        indicatorLayoutParams = createIndicatorLayoutParams()
-                    }
-
+                    if (indicatorLayoutParams == null) indicatorLayoutParams = createIndicatorLayoutParams()
                     val params = setupWindowParams()
-                    overlayLayoutParams = params
-
-                    val composeView =
-                            ComposeView(context).apply {
-                                // 设置视图组合策略
-                                setViewCompositionStrategy(
-                                        ViewCompositionStrategy.DisposeOnDetachedFromWindow
-                                )
-
-                                // 使用自定义的生命周期所有者
-                                setViewTreeLifecycleOwner(lifecycleOwner)
-                                setViewTreeViewModelStoreOwner(lifecycleOwner)
-                                setViewTreeSavedStateRegistryOwner(lifecycleOwner)
-                            }
+                    val composeView = ComposeView(context).also { ownedView = it }
+                    composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
+                    composeView.setViewTreeLifecycleOwner(lifecycleOwner)
+                    composeView.setViewTreeViewModelStoreOwner(lifecycleOwner)
+                    composeView.setViewTreeSavedStateRegistryOwner(lifecycleOwner)
                     overlayComposeView = composeView
-
+                    overlayWindowManager = windowManager
+                    overlayLayoutParams = params
+                    overlayLifecycleOwner = lifecycleOwner
                     composeView.setContent {
                         WebVisitUI(
-                                url = url,
-                                headers = headers,
-                                userAgent = userAgent,
-                                includeImageLinks = includeImageLinks,
-                                onWebViewCreated = { webView ->
-                                    // 存储WebView引用以便清理
-                                    webViewReference = webView
-                                },
-                                onContentExtracted = { content ->
-                                    AppLogger.d(TAG, "Content extracted, length: ${content.length}")
-
-                                    // 在完成内容提取后进行资源清理
-                                    try {
-                                        // 清理生命周期资源
-                                        lifecycleOwner.handleLifecycleEvent(
-                                                Lifecycle.Event.ON_PAUSE
-                                        )
-                                        lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-                                        lifecycleOwner.handleLifecycleEvent(
-                                                Lifecycle.Event.ON_DESTROY
-                                        )
-
-                                        // 清理WebView
-                                        cleanupWebView(webViewReference)
-
-                                        removeIndicatorWindow()
-
-                                        // 清理Compose View并移除窗口
-                                        CoroutineScope(Dispatchers.Main).launch {
-                                            // 首先设置内容为空，释放组合资源
-                                            composeView.setContent {}
-
-                                            // 使用try-catch以确保即使移除窗口失败也能继续
-                                            try {
-                                                windowManager.removeView(composeView)
-                                                AppLogger.d(TAG, "ComposeView removed from window")
-                                            } catch (e: Exception) {
-                                                if (e is CancellationException) throw e
-                                                AppLogger.e(
-                                                        TAG,
-                                                        "Error removing ComposeView: ${e.message}"
-                                                )
-                                            }
-
-                                            if (overlayComposeView === composeView) {
-                                                overlayComposeView = null
-                                                overlayWindowManager = null
-                                                overlayLayoutParams = null
-                                                overlayLifecycleOwner = null
-                                            }
-
-                                            // 恢复协程
-                                            if (continuation.isActive) {
-                                                continuation.resume(content)
-                                            }
-                                        }
-                                    } catch (e: Exception) {
-                                        if (e is CancellationException) throw e
-                                        AppLogger.e(TAG, "Error cleaning up resources: ${e.message}")
-                                        if (continuation.isActive) {
-                                            continuation.resume(
-                                                    "Error extracting content: ${e.message}"
-                                            )
-                                        }
-                                    }
-                                },
-                                onCaptchaStateChanged = { isCaptcha ->
-                                    updateOverlayWindowLayout(isCaptcha)
-                                },
-                                isExpanded = isExpandedState,
-                                onMinimizeRequested = {
-                                    setExpanded(false)
+                            url = url,
+                            headers = headers,
+                            userAgent = userAgent,
+                            includeImageLinks = includeImageLinks,
+                            onWebViewCreated = { webView ->
+                                if (cleaned) {
+                                    cleanupWebView(webView)
+                                } else {
+                                    ownedWebView = webView
+                                    if (overlayComposeView === composeView) webViewReference = webView
                                 }
+                            },
+                            onContentExtracted = { content ->
+                                if (!cleaned) {
+                                    cleanup()
+                                    if (continuation.isActive) continuation.resume(content)
+                                }
+                            },
+                            onCaptchaStateChanged = { isCaptcha ->
+                                if (!cleaned && overlayComposeView === composeView) updateOverlayWindowLayout(isCaptcha)
+                            },
+                            isExpanded = isExpandedState,
+                            onMinimizeRequested = {
+                                if (!cleaned && overlayComposeView === composeView) setExpanded(false)
+                            },
                         )
                     }
-
                     try {
                         windowManager.addView(composeView, params)
-                        AppLogger.d(TAG, "Web browser window added")
-
+                        added = true
                         showIndicatorWindow()
-
-                        // 添加取消回调以处理协程取消
-                        continuation.invokeOnCancellation {
-                            // 确保在主线程上执行UI操作
-                            Handler(Looper.getMainLooper()).post {
-                                try {
-                                    // 清理生命周期资源
-                                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
-                                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
-                                    lifecycleOwner.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
-
-                                    // 清理WebView资源
-                                    cleanupWebView(webViewReference)
-
-                                    removeIndicatorWindow()
-
-                                    // 移除视图
-                                    composeView.setContent {}
-                                    windowManager.removeView(composeView)
-                                    AppLogger.d(TAG, "Web browser window removed on cancellation")
-                                    if (overlayComposeView === composeView) {
-                                        overlayComposeView = null
-                                        overlayWindowManager = null
-                                        overlayLayoutParams = null
-                                        overlayLifecycleOwner = null
-                                    }
-                                } catch (e: Exception) {
-                                    if (e is CancellationException) throw e
-                                    AppLogger.e(TAG, "Error removing view on cancellation: ${e.message}")
-                                }
-                            }
-                        }
                     } catch (e: Exception) {
-                        if (e is CancellationException) throw e
+                        cleanup()
+                        if (e is CancellationException) {
+                            continuation.cancel(e)
+                            throw e
+                        }
                         AppLogger.e(TAG, "Error showing web browser: ${e.message}")
-                        continuation.resume("Error displaying web browser: ${e.message}")
+                        if (continuation.isActive) continuation.resume("Error displaying web browser: ${e.message}")
                     }
                 } catch (e: Exception) {
-                    if (e is CancellationException) throw e
+                    cleanup()
+                    if (e is CancellationException) {
+                        continuation.cancel(e)
+                        throw e
+                    }
                     AppLogger.e(TAG, "Error in loadWebPageAndExtractContent: ${e.message}")
-                    continuation.resume("General error: ${e.message}")
+                    if (continuation.isActive) continuation.resume("General error: ${e.message}")
                 }
             }
         }
@@ -1478,8 +1455,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                 },
                                 modifier = Modifier.fillMaxWidth().weight(1f),
                                 update = { webView ->
-                                    // 存储最新的WebView引用
-                                    webViewReference = webView
+                                    // 引用由创建回调按请求代际登记，重组不能覆盖新请求的引用。
                                     // 只更新重要属性以避免重新创建
                                     webView.requestFocus()
                                 }

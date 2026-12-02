@@ -153,6 +153,7 @@ object OCRUtils {
             val result = processImage(image, language)
             OCRResult.Success(result)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error recognizing text from bitmap: ${e.message}", e)
             OCRResult.Error(e.message ?: "Unknown error")
         } finally {

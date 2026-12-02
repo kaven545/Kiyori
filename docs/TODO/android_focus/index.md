@@ -1,5 +1,196 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-02 Wave 3（核心大所有者并发/取消/流清理加固与 ARCH000 持久化门禁修复）
+
+目标与边界：在 `main / af454ed315c621a24b10fe3963c7006b9a35c78d` 的 Wave 1/2 已复核工作区上，
+仅加固 `ChatHistoryManager`、`MemoryRepository`、ToolPkg `PackageManager`，追加真实 JVM 回归，
+为题库两处 `SQLiteDatabase.open*` 增加精确持久化提取器与登记。保护起点文件的 SHA-256，
+共用检查器、单测和清单只增加本波所需内容，专项正文除顶部本节外保持原始字节。
+不新增生产 Kotlin 文件，不改版本、依赖、终端子模块、根 README，不构建 APK、不提交、不推送。
+
+计划与验收：先保存起点源码和架构报告，再审计所有捕获/流资源、实现取消与补偿边界，
+以真实 Room/ObjectBox/临时目录回归并运行持久化正反例、正式准备、文档和差异检查。
+风险与回滚：保留普通业务/IO 异常原有返回语义及文案；取消继续传播，已经开始的事实补偿
+在不可取消上下文中完成，清理本身的取消继续抛出。回滚只撤销本波精确差异。
+
+本轮精确实现：
+
+- `ChatHistoryManager` 预加载、惰性共享 Flow、当前选择观察共用唯一 `managerScope`；
+  `chatMutexes.computeIfAbsent` 保持同一 ID 的单一锁，不在删除时移除等待中的锁。
+  宽泛捕获显式透传取消；分支/审计导入失败先补偿，再传播原异常，普通补偿失败保留 suppressed。
+  JSON、长文本和 Markdown ZIP 使用同一底层流所有权及失败目标清理，逐层 `.use`；
+  导入 reader/ZIP 包装链逐层闭合，并在聊天、条目、数据块和写入回调粒度检查取消。
+- `MemoryRepository` 合并、批删和导入异常边界重抛取消；删除失败后的索引恢复不再吞取消，
+  普通恢复失败附于原错误。记忆/链接导入循环检查当前 Job，原 ObjectBox 查询均保持 `.use`。
+- `PackageManager` 加载/安装/协程刷新调用链的宽泛捕获和 `runCatching` 透传取消，
+  初始化被取消时先完成共享 future；同步能力探测保持现有容错语义。
+  ZIP 输出的底层流与缓冲包装分别 `.use`，资产输入/文件输出/解析器回调的流所有权均已核对。
+- SQLite 提取器仅审阅 `SQLiteDatabase.openOrCreateDatabase` 与 `SQLiteDatabase.openDatabase`，
+  首参数分别登记 `file` 与 `file.absolutePath`；Context 同名 API、其他未审阅 API 和导入别名
+  仍拒绝，不改 `QuestionBankSqlite.kt`。同时核验并补登此前被 `ARCH000` 遮蔽的既有
+  `KiyoriTtsRelayPreferences.kt`（`"kiyori_tts_relay"`），保留所有既有登记行（含 Wave 1 快捷工具 DataStore）。
+- 协调收尾另修复 `ChatHistoryManager.exportChatHistoriesToDownloadsInternal` 冷启动直接读取惰性
+  `chatHistoriesFlow.first()` 返回空列表的竞态，改为直接读取 Room 快照 `chatDao.getAllChats().first()`。
+
+2026-12-02 验证结果：
+
+- 指定 6 类 JVM 单测（`ChatHistoryManagerHardeningTest` 9、`MemoryRepositoryHardeningTest` 2、
+  `PackageManagerHardeningTest` 2、`RustResponsesRoomToolIntegrationTest` 9、
+  `PackageManagerRefreshLifecycleContractTest` 1、`PhoneAutomationRetirementTest` 1）共 **24 项通过**，
+  失败/错误/跳过均为 0（`BUILD SUCCESSFUL in 5m 2s`）。
+- Python 架构行为测试（SQLite 提取器 3 项 + 持久化扫描 4 项 + 平台日志 2 项）共 9 项通过；
+  独立调用 `check_persistence_api_calls`、`check_m04b_shell_state_owner`、`check_m05b_platform_logging`
+  均为 **0 错误**（全仓 `ARCH000` 持久化检查器错误从 1 归零）。
+- 正式准备检查 PASS；文档检查 617 文件 0 问题；本地化检查 `errors=0 warnings=0`；`git diff --check` 通过。
+- **协调收尾（本轮 Wave 1–3 汇总串行 Debug APK 与实包审计，2026-12-02）**：
+  - 串行执行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 4m 21s`，
+    332 个任务（25 执行、307 up-to-date）；`verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、
+    `verifyDebugPlayerRuntimePackaging` 全部通过。
+  - 实际产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 `com.kiyori / 0.1.0 / 1 / arm64-v8a / native`，
+    大小 `691,072,954` 字节，SHA-256 为 `8ebc4c630ca8c52edcc900fa738d436686aeea703aac538bc1ebd4bee7c7ab5b`。
+  - 使用固定 JDK 27（`D:\01_Environment\Toolchains\Java\jdk-27.0.1.0.2+1`）与独立可信证书锚点
+    `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e` 运行 `tools/android/audit_android.py` 通过：
+    80 个 native 库全部 16 KB ELF/ZIP 对齐、V2 签名、搜索与运行时 JNI、C++ 闭合与内置无障碍契约均通过
+    （`deviceVerified = false`，报告位于忽略的 `work/final-apk-audit-20261202-w123.json`）。
+- 真机交互与视觉、真实 WebView/Ubuntu/MCP/覆盖升级保持 `verification_pending`。
+
+
+## 2026-12-02 Wave 2（工具目录剩余 runBlocking 收口与取消边界加固）
+
+基线为 `main / af454ed315c621a24b10fe3963c7006b9a35c78d`，在本轮 Wave 1 已复核工作区上追加。
+保护起点的 22 个既有路径：除本专项顶部增加本节外，其余内容逐字节保留；
+不新增生产 Kotlin 文件，不改架构清单、版本、依赖、终端子模块或根 README，
+不构建 Debug APK、不提交、不推送。
+
+计划与验收：为网页、六项终端、特权 Shell、十四项记忆及 MCP 保留携带工具运行上下文的
+同步薄桥，挂起入口与注册路径继承收集者 Job；清理 WebView 取消竞态与 OCR Bitmap 所有权。
+MCP 沿用锁外连接、registrationLock 内代际校验、在途计数与卸载重装互斥，以可取消的协程 Mutex
+取代不能跨挂起点持有的线程锁。同步与挂起调用共用原递归 Map/List/null 参数转换。
+风险与回滚：保留工具名、顺序、描述与默认验证语义，普通错误消息不变；
+取消不得成为失败结果。回滚仅限本轮精确差异，Wave 1 不参与回退。
+
+本轮精确变更：
+
+- `StandardWebVisitTool` 提供 `invokeSuspend` 与原生挂起 Flow，`visit_web` 改为挂起注册；
+  WebView/ComposeView/WindowManager 按单次请求持有资源，取消回调在投递创建前安装，完成与取消共用一次清理。
+- `StandardTerminalCommandExecutor` 六项 `*Suspend` 与六项挂起注册落地，保留原同步方法与原流式工具；
+  `prepareSshCommand` 使用 `KiyoriNetworkProxyManager.proxySelector` 挂起入口，避免路由等待中藏有阻塞桥。
+- `StandardShellToolExecutor.invokeSuspend` 直接挂起执行并重抛取消，`execute_shell` 改为挂起注册。
+- `MemoryQueryToolExecutor` 的全局空间解析及十四项分发挂起化，十五处宽泛异常边界均重抛取消；
+  `MemoryLibraryPlugin` 十二项和 `SettingsAndAiToolRegistrations` 两项改为挂起注册。
+- `StandardFileSystemTools` 移除四处媒体识别嵌套阻塞桥，OCR 解码和 `finally` 回收位于同一 IO 上下文；
+  `OCRUtils.recognizeTextFromBitmap` 补齐取消重抛，避免取消被识别空结果掩盖。
+- `MCPToolExecutor` 与 `MCPManager` 增加挂起入口，连接、激活检查、工具信息和调用均直接挂起；
+  `MCPBridgeClient` 提取原有递归转换供同步/挂起共用，保持嵌套 Map/List/null、基础类型及非字符串键处理一致。
+- 新增 `Wave2SuspendToolsCancellationTest`；适配 `MCPToolExecutorTest`、`MCPManagerTest`、
+  `MemoryLibraryPluginTest` 的挂起边界。MCP 互斥等待测试接受协程桥的 `TIMED_WAITING`，保留并发与代际断言；
+  取消断言核对协程栈恢复后的原始因果链。OCR 夹具初始化 ML Kit 上下文，实际执行图片解码及回收。
+
+注册兼容：保留全部 181 个内建名和 12 个记忆插件名，共 193 项，0 缺失、0 新增、0 重复；
+描述生成器与顺序不变。`visit_web` 沿用原注册层默认验证语义，参数检查仍由执行器完成。
+同步桥均携带 `ToolExecutionManager.currentToolRuntimeContext()`。
+
+| 目标文件 | 起点 runBlocking 调用数 | 收口后 |
+| --- | ---: | ---: |
+| StandardWebVisitTool.kt | 2 | 1 |
+| StandardTerminalCommandExecutor.kt | 6 | 6 |
+| StandardShellToolExecutor.kt | 1 | 1 |
+| MemoryQueryToolExecutor.kt | 2 | 1 |
+| StandardFileSystemTools.kt | 4 | 0 |
+| MCPToolExecutor.kt（含 MCPManager） | 3 | 2 |
+| 合计 | 18 | 11 |
+
+以上按调用表达式计数，不含 import/标签；保留的 11 处全部属于同步兼容入口，挂起/注册路径不经过它们。
+无未使用的 `runBlocking` import，无新增生产文件、`AppLogger` 引用或架构清单修改。
+
+2026-12-02 JVM 验证：执行用户指定的六类及相关七类测试，使用
+`:app:testDebugUnitTest --no-daemon --console=plain` 的十三项 `--tests` 过滤器。
+命令退出码为 0，`BUILD SUCCESSFUL in 2m 30s`（257 tasks：2 executed / 255 up-to-date）。
+最终 XML 合计 **149 tests / 0 failures / 0 errors / 0 skipped**：
+
+| 测试类 | tests | failures | errors | skipped |
+| --- | ---: | ---: | ---: | ---: |
+| ToolExecutorTest | 11 | 0 | 0 | 0 |
+| ProxyToolRegistrationsTest | 9 | 0 | 0 | 0 |
+| MCPToolExecutorTest | 7 | 0 | 0 | 0 |
+| CancellableHttpAndToolsTest | 24 | 0 | 0 | 0 |
+| LinuxFileSystemToolsConsistencyTest | 26 | 0 | 0 | 0 |
+| Wave2SuspendToolsCancellationTest | 23 | 0 | 0 | 0 |
+| ToolRegistrationInventoryTest | 1 | 0 | 0 | 0 |
+| MemoryLibraryPluginTest | 2 | 0 | 0 | 0 |
+| MCPManagerTest | 15 | 0 | 0 | 0 |
+| MCPBridgeClientTest | 14 | 0 | 0 | 0 |
+| MCPBridgeConnectionTest | 4 | 0 | 0 | 0 |
+| TerminalCommandRunnerTest | 8 | 0 | 0 | 0 |
+| KiyoriNetworkProxyMatrixTest | 5 | 0 | 0 | 0 |
+
+新用例包括真实 loopback 的响应头/正文阻塞取消、底层 OkHttp Call 取消与 1.5s 结束上限，
+Shell 参数/普通异常/取消区分，六项终端校验和等待清理、SSH 路由等待取消，十四项记忆分发及文档块查询取消，
+MCP connect/isActive/getTools/callTool 取消、互斥等待与代际隔离、同步/挂起参数等价，
+OCR 正常/空结果/普通异常/等待取消/直接取消异常五条 Bitmap 回收路径。
+
+本地证据位于 `work/wave2-tools-tests-final.log`、`work/wave2-tools-audit-final.log`、
+`work/wave2-tools-formal.log`、`work/wave2-tools-documentation.log` 与
+`work/wave2-tools-architecture-comparison-final.log`；工作记录不纳入提交。
+正式准备检查 `check_formal_readiness.py --repository . --require-main` 为 PASS；
+文档 `check_documentation.py --repository . --base af454ed315c621a24b10fe3963c7006b9a35c78d`
+检查 617 个文件、0 个问题，`git diff --check` 通过。
+Wave 1 的 21 个独立路径 SHA-256 与起点一致，共用 TODO 除顶部本节外原始字节不变。
+
+架构全量检查仍报告 **387 项既有错误，Wave 2 新增 0 项**，不能记作全仓通过。
+其中 383 项与保存的 Wave 1 报告一致；额外四项稳定标识/固定文件哈希诊断已用原检查器、
+只读起点源码覆盖复现，确属起点已存在（未回退磁盘文件或改清单）。
+真机 WebView 窗口生命周期/验证码交互、真实 Ubuntu/SSH 终端与真实 MCP 服务保持 `verification_pending`；
+JVM 证据不代表这些现场验收。不构建 Debug APK、不提交、不推送。
+
+## 2026-12-02 Wave 4（本轮 Wave 1）：负一屏快捷工具长按底部抽屉与“全部”管理页
+
+目标与范围：保留默认 8 项的名称、顺序、图标、功能色与动作语义，在唯一
+`MinusOneQuickToolsPreferences` 上实现显示清单、排序、配色与重置；增加长按底部抽屉、
+“全部”管理页、13 个常用页面与设置入口及实时工具箱投影。本轮不构建 APK、不提交、不推送，
+不改版本、依赖、终端子模块或根 README。
+
+计划与验收：先实现偏好事务与稳定 ID 算法，再接入共享组件、管理页与来源导航，
+最后执行指定 JVM 测试、定向架构、正式准备、文档、本地化和差异检查。
+风险与回滚：不可见扩展不得丢槽，拖拽草稿不得覆盖并发增删，显式空清单不得重新插入默认项；
+失败保留原持久化事实并显示错误。回滚只撤销本轮精确差异。
+
+实现事实：
+
+- 显示清单、顺序与颜色只归独立 DataStore `kiyori_minus_one_quick_tools`；首次缺键与显式 `[]`
+  区分，重置原子移除两个键，读写与解码失败向 UI 传播并记录平台日志，取消继续重抛。
+- 保留原 8 项顶层列表与旧单参数 UI 重载。长按抽屉支持打开、四种移动、配色、移除和管理；
+  “全部”管理页支持搜索、按来源添加、开关、菜单及稳定 ID 拖拽，搜索期间禁用拖拽，松手一次落盘。
+- Shell 从完整 `LocalAppNavigationModel.navigationEntries` 投影工具箱，页面不导入 toolbox 实现。
+  `MINUS_ONE_QUICK_TOOLS` 子页与 `MINUS_ONE_PAGE` 设置来源保持来源返回；设置直达子页不插入设置首页，
+  更深设置先逐级返回。工具箱 Router 入口保存原 Shell 快照，文档、音乐、阅读、图片生成委托既有 owner。
+
+本轮验证（2026-12-02）：
+
+- 指定五类加 `MinusOneQuickToolsNavigationTest` 的 `:app:testDebugUnitTest` 命令最终
+  `BUILD SUCCESSFUL in 6m 38s`，257 个任务（10 执行、247 up-to-date）。逐份 XML 核对共 141 项，
+  失败、错误、跳过均为 0：偏好 9、导航新增 6、壳状态 86、设置页 27、清理 5、顶栏布局 8。
+  偏好测试使用真实临时 DataStore，并销毁实例后重新打开文件核对状态；长按测试验证无障碍语义动作，
+  触屏长按、震动与实际拖拽仍需现场验收。首轮 6 个测试失败分别来自普通 JVM 的 Android rename
+  宿主和长按触屏夹具，改为 Robolectric 磁盘宿主与语义动作验证后通过，未改生产存储以绕过失败。
+- 日志检查三项 Python 行为测试通过；导航 policy 与语义设计四项行为测试通过。
+  本轮只精确登记三个生产文件的 ownership、新 DataStore、共享适配器 logger consumer、
+  Shell 状态指纹、新 Shell 导入与颜色/主题消费者，保留规则及其他基线快照。
+- 最终全量架构命令退出 1：与 `work/arch-check-baseline.log` 均为 383 条报告，
+  各规则数量相同，按规则与诊断身份比较为零新增（已有失配指纹的实际摘要随源码变化，单独保留原始输出）。
+  定向 `check_ownership` 的 346 条报告全部属于基线；Shell owner、导航 policy、日志分别为 0 错误。
+  全仓持久化扫描仍被题库 `QuestionBankSqlite.kt:52` 的既有 extractor 缺失阻塞，
+  已核对该文件与起点逐字节一致；相同检查器限制到本轮 8 个生产源码后为 0 错误。
+  AppShell 与语义设计各保留 1 条基线已有失配，没有修改无关旧快照来清除它们。
+  完整日志与比较位于 `work/wave1-minus-one-architecture-full-final.log`、
+  `work/wave1-minus-one-architecture-comparison-final.log` 和 `work/wave1-minus-one-architecture-final.log`。
+- 正式准备检查通过；文档检查 617 个文件、0 问题；`git diff --check` 通过。
+  原本地化命令缺少脚本实际必需的 `--candidate`，补 `--candidate HEAD` 后为
+  `Localization: errors=0 warnings=0`；另行确认相对起点无 XML 资源差异，未以 HEAD 检查替代修改资源验收。
+
+真机长按/拖拽/抽屉动画、视觉、动态扩展现场与真实入口往返保持 `verification_pending`，
+协调者完成所有波次后统一串行构建交付。本轮未构建 APK、提交或推送。
+
 ## 2026-12-02 Wave 3：HTTP 与核心工具取消、日志清理
 
 目标与范围：在 Wave 1/2 未提交工作区上追加可取消 OkHttp、12 个核心工具取消传播、

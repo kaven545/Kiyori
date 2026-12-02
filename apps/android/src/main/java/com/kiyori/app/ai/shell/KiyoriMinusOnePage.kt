@@ -2,6 +2,13 @@ package com.kiyori.app.ai.shell
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +30,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.outlined.ManageSearch
+import androidx.compose.material3.*
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
@@ -32,6 +43,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +52,12 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -50,6 +68,14 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveKiyoriIconColors
+import com.kiyori.design.theme.KiyoriSemanticColors
+import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
+import com.kiyori.design.theme.resolveSettingsHomeIconColors
+import com.kiyori.data.preferences.*
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.kiyoriIconColors
+import kotlinx.coroutines.launch
 import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.browser.resolveColors
@@ -84,6 +110,13 @@ internal enum class KiyoriMinusOneQuickToolAction {
     OPEN_DATA_CLEANUP,
     OPEN_DATA_BACKUP,
     EXIT_APP,
+    OPEN_AI_HOME, OPEN_BROWSER, OPEN_FILES_HOME, OPEN_DUAL_PANE_FILES, OPEN_PHOTO_WORKBENCH,
+    OPEN_SCANNER, OPEN_SETTINGS_HOME, OPEN_SETTINGS_SEARCH, OPEN_ACCOUNT_CONNECTIONS,
+    OPEN_APPEARANCE_SETTINGS, OPEN_NETWORK_PROXY, OPEN_AD_BLOCK, OPEN_PERMISSIONS, OPEN_TOOLBOX_ITEM,
+}
+
+internal enum class KiyoriMinusOneQuickToolSource(val label: String) {
+    DEFAULT_BUILTIN("默认内置"), EXTRA_BUILTIN("常用页面与设置"), TOOLBOX("工具箱"),
 }
 
 internal data class KiyoriMinusOneQuickTool(
@@ -91,6 +124,12 @@ internal data class KiyoriMinusOneQuickTool(
     val icon: ImageVector,
     val role: KiyoriIconRole,
     val action: KiyoriMinusOneQuickToolAction,
+    val id: String,
+    val source: KiyoriMinusOneQuickToolSource = KiyoriMinusOneQuickToolSource.DEFAULT_BUILTIN,
+    val description: String = "",
+    val keywords: String = "",
+    val toolboxItemId: String? = null,
+    val useGlyphRoleWhenDefault: Boolean = false,
 )
 
 internal val kiyoriMinusOneDataItems =
@@ -128,15 +167,34 @@ internal val kiyoriMinusOneDataItems =
 // 与其他页面共用动作字形和按主题解析的功能色，不另外绘制饱和渐变图标。
 internal val kiyoriMinusOneQuickTools =
     listOf(
-        KiyoriMinusOneQuickTool("新版", KiyoriActionIcons.update, KiyoriIconRole.VIDEO, KiyoriMinusOneQuickToolAction.NONE),
-        KiyoriMinusOneQuickTool("手册", KiyoriActionIcons.reader, KiyoriIconRole.MEMORY, KiyoriMinusOneQuickToolAction.NONE),
-        KiyoriMinusOneQuickTool("版本", KiyoriActionIcons.information, KiyoriIconRole.LINK, KiyoriMinusOneQuickToolAction.NONE),
-        KiyoriMinusOneQuickTool("搜索", KiyoriActionIcons.search, KiyoriIconRole.BROWSER, KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH),
-        KiyoriMinusOneQuickTool("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.FOLDER, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX),
-        KiyoriMinusOneQuickTool("清理", KiyoriActionIcons.clean, KiyoriIconRole.DOWNLOAD, KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP),
-        KiyoriMinusOneQuickTool("备份", KiyoriActionIcons.backup, KiyoriIconRole.BACKUP, KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP),
-        KiyoriMinusOneQuickTool("退出", KiyoriActionIcons.exit, KiyoriIconRole.DANGER, KiyoriMinusOneQuickToolAction.EXIT_APP),
+        KiyoriMinusOneQuickTool("新版", KiyoriActionIcons.update, KiyoriIconRole.VIDEO, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_UPDATE, description = "新版保留入口", keywords = "更新"),
+        KiyoriMinusOneQuickTool("手册", KiyoriActionIcons.reader, KiyoriIconRole.MEMORY, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_MANUAL, description = "手册保留入口", keywords = "帮助 使用说明"),
+        KiyoriMinusOneQuickTool("版本", KiyoriActionIcons.information, KiyoriIconRole.LINK, KiyoriMinusOneQuickToolAction.NONE, MINUS_ONE_TOOL_VERSION, description = "版本保留入口", keywords = "关于"),
+        KiyoriMinusOneQuickTool("搜索", KiyoriActionIcons.search, KiyoriIconRole.BROWSER, KiyoriMinusOneQuickToolAction.OPEN_WEB_SEARCH, MINUS_ONE_TOOL_SEARCH, description = "全屏网页搜索", keywords = "联网 search"),
+        KiyoriMinusOneQuickTool("工具箱", KiyoriActionIcons.toolbox, KiyoriIconRole.FOLDER, KiyoriMinusOneQuickToolAction.OPEN_TOOLBOX, MINUS_ONE_TOOL_TOOLBOX, description = "全部内置工具与扩展", keywords = "工具 目录"),
+        KiyoriMinusOneQuickTool("清理", KiyoriActionIcons.clean, KiyoriIconRole.DOWNLOAD, KiyoriMinusOneQuickToolAction.OPEN_DATA_CLEANUP, MINUS_ONE_TOOL_CLEANUP, description = "数据与缓存清理", keywords = "存储 空间"),
+        KiyoriMinusOneQuickTool("备份", KiyoriActionIcons.backup, KiyoriIconRole.BACKUP, KiyoriMinusOneQuickToolAction.OPEN_DATA_BACKUP, MINUS_ONE_TOOL_BACKUP, description = "数据备份与恢复", keywords = "导出 导入"),
+        KiyoriMinusOneQuickTool("退出", KiyoriActionIcons.exit, KiyoriIconRole.DANGER, KiyoriMinusOneQuickToolAction.EXIT_APP, MINUS_ONE_TOOL_EXIT, description = "退出应用", keywords = "关闭"),
     )
+
+internal val kiyoriMinusOneExtraBuiltinQuickTools: List<KiyoriMinusOneQuickTool> = listOf(
+    KiyoriMinusOneQuickTool("AI 对话", KiyoriActionIcons.aiAssistant, KiyoriIconRole.AI, KiyoriMinusOneQuickToolAction.OPEN_AI_HOME, "builtin.ai_chat", description = "进入 AI 对话首页", keywords = "聊天 助手 chat"),
+    KiyoriMinusOneQuickTool("浏览器", Icons.Outlined.Language, KiyoriIconRole.BROWSER, KiyoriMinusOneQuickToolAction.OPEN_BROWSER, "builtin.browser", description = "共享浏览器工作区", keywords = "网页 上网 web"),
+    KiyoriMinusOneQuickTool("文件管理", Icons.Outlined.Folder, KiyoriIconRole.FOLDER, KiyoriMinusOneQuickToolAction.OPEN_FILES_HOME, "builtin.files", description = "文件管理首页", keywords = "文件 存储"),
+    KiyoriMinusOneQuickTool("双栏文件", Icons.Outlined.FolderOpen, KiyoriIconRole.STORAGE, KiyoriMinusOneQuickToolAction.OPEN_DUAL_PANE_FILES, "builtin.file_dual_pane", description = "双栏文件工作区", keywords = "复制 移动 文件"),
+    KiyoriMinusOneQuickTool("拍题", Icons.Outlined.PhotoCamera, KiyoriIconRole.IMAGE, KiyoriMinusOneQuickToolAction.OPEN_PHOTO_WORKBENCH, "builtin.photo_workbench", description = "拍照与题目工作台", keywords = "相机 识题"),
+    KiyoriMinusOneQuickTool("扫一扫", Icons.Outlined.QrCodeScanner, KiyoriIconRole.SCANNER, KiyoriMinusOneQuickToolAction.OPEN_SCANNER, "builtin.scanner", description = "扫描二维码与条形码", keywords = "扫码 QR"),
+    KiyoriMinusOneQuickTool("设置", Icons.Outlined.Settings, KiyoriIconRole.SETTINGS, KiyoriMinusOneQuickToolAction.OPEN_SETTINGS_HOME, "builtin.settings", description = "全局设置首页", keywords = "配置 偏好"),
+    KiyoriMinusOneQuickTool("搜设置", Icons.AutoMirrored.Outlined.ManageSearch, KiyoriIconRole.SITE_SETTINGS, KiyoriMinusOneQuickToolAction.OPEN_SETTINGS_SEARCH, "builtin.settings_search", description = "搜索设置项目", keywords = "查找 配置"),
+    KiyoriMinusOneQuickTool("我的账号", Icons.Outlined.AccountCircle, KiyoriIconRole.ACCOUNT, KiyoriMinusOneQuickToolAction.OPEN_ACCOUNT_CONNECTIONS, "builtin.accounts", description = "账号与连接管理", keywords = "登录 GitHub 哔哩哔哩"),
+    KiyoriMinusOneQuickTool("外观", Icons.Outlined.Palette, KiyoriIconRole.APPEARANCE, KiyoriMinusOneQuickToolAction.OPEN_APPEARANCE_SETTINGS, "builtin.appearance", description = "主题与界面外观", keywords = "配色 深色 字体"),
+    KiyoriMinusOneQuickTool("代理", Icons.Outlined.Router, KiyoriIconRole.NETWORK, KiyoriMinusOneQuickToolAction.OPEN_NETWORK_PROXY, "builtin.network_proxy", description = "网络代理设置", keywords = "网络 VPN Mihomo"),
+    KiyoriMinusOneQuickTool("广告拦截", Icons.Outlined.Shield, KiyoriIconRole.SECURITY, KiyoriMinusOneQuickToolAction.OPEN_AD_BLOCK, "builtin.ad_block", description = "广告拦截规则与状态", keywords = "过滤 规则 安全"),
+    KiyoriMinusOneQuickTool("权限", Icons.Outlined.VerifiedUser, KiyoriIconRole.SUCCESS, KiyoriMinusOneQuickToolAction.OPEN_PERMISSIONS, "builtin.permissions", description = "权限与设备能力", keywords = "授权 系统"),
+).map { it.copy(source = KiyoriMinusOneQuickToolSource.EXTRA_BUILTIN) }
+
+internal fun buildMinusOneQuickToolCatalog(toolboxTools: List<KiyoriMinusOneQuickTool> = emptyList()): List<KiyoriMinusOneQuickTool> =
+    (kiyoriMinusOneQuickTools + kiyoriMinusOneExtraBuiltinQuickTools + toolboxTools).distinctBy { it.id }
 
 @Composable
 internal fun KiyoriMinusOnePage(
@@ -146,11 +204,21 @@ internal fun KiyoriMinusOnePage(
     onOpenBookmarkDrawer: () -> Unit,
     onOpenHistoryDrawer: () -> Unit,
     onOpenDownloadDrawer: () -> Unit,
-    onQuickToolAction: (KiyoriMinusOneQuickToolAction) -> Unit,
+    onQuickToolAction: (KiyoriMinusOneQuickToolAction) -> Unit = {},
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
+    toolboxQuickTools: List<KiyoriMinusOneQuickTool> = emptyList(),
+    onQuickToolClick: (KiyoriMinusOneQuickTool) -> Unit = { onQuickToolAction(it.action) },
+    onOpenAllQuickTools: () -> Unit = {},
+    active: Boolean = true,
 ) {
     val context = LocalContext.current
+    val preferences = rememberMinusOneQuickToolsPreferences()
+    val catalog = remember(toolboxQuickTools) { buildMinusOneQuickToolCatalog(toolboxQuickTools).associateBy { it.id } }
+    val visibleTools = preferences.value?.let { projectMinusOnePinnedTools(catalog, it.pinnedIds) }.orEmpty()
+    var selectedId by remember { mutableStateOf<String?>(null) }
+    var coloringId by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(active) { if (!active) { selectedId = null; coloringId = null } }
     val downloadManager = remember(context) { BrowserDownloadManager.getInstance(context) }
     val historyStore = remember(context) { WebSessionHistoryStore.getInstance(context) }
     val downloadTasks by downloadManager.taskSnapshots.collectAsState()
@@ -185,8 +253,26 @@ internal fun KiyoriMinusOnePage(
                 onOpenHistoryDrawer = onOpenHistoryDrawer,
                 onOpenDownloadDrawer = onOpenDownloadDrawer,
             )
-            KiyoriMinusOneQuickToolsSection(onQuickToolAction)
+            MinusOneQuickToolsPreferenceNotice(preferences)
+            if (preferences.value != null) KiyoriMinusOneQuickToolsSection(
+                tools = visibleTools, colors = preferences.value?.colors.orEmpty(), onClick = onQuickToolClick,
+                onOpenAll = onOpenAllQuickTools, onLongClick = { preferences.clearTransientError(); selectedId = it.id },
+            )
         }
+    }
+    if (active) selectedId?.let(catalog::get)?.takeIf { it in visibleTools }?.let { tool ->
+        KiyoriMinusOneQuickToolActionSheet(tool, preferences.value?.colors?.get(tool.id),
+            visibleTools.indexOf(tool), visibleTools.size, preferences.saving, preferences.errorMessage,
+            onOpen = { onQuickToolClick(tool) }, onMove = { move ->
+                preferences.save { moveVisible(tool.id, visibleTools.map { it.id }, move) }
+            }, onRemove = { preferences.save { removeShortcut(tool.id) } },
+            onColor = { preferences.clearTransientError(); coloringId = tool.id },
+            onManageAll = onOpenAllQuickTools, onDismiss = { selectedId = null })
+    }
+    if (active) coloringId?.let(catalog::get)?.let { tool ->
+        KiyoriMinusOneColorPickerDrawer(tool, preferences.value?.colors?.get(tool.id), preferences.saving,
+            preferences.errorMessage, onSelectColor = { color -> preferences.save { setColor(tool.id, color) } },
+            onDismiss = { coloringId = null })
     }
 }
 
@@ -329,28 +415,49 @@ private fun KiyoriMinusOneDataSection(
 
 @Composable
 internal fun KiyoriMinusOneQuickToolsSection(onAction: (KiyoriMinusOneQuickToolAction) -> Unit) {
+    KiyoriMinusOneQuickToolsSection(kiyoriMinusOneQuickTools, onClick = { onAction(it.action) })
+}
+
+@Composable
+internal fun KiyoriMinusOneQuickToolsSection(
+    tools: List<KiyoriMinusOneQuickTool>,
+    colors: Map<String, String> = emptyMap(),
+    onClick: (KiyoriMinusOneQuickTool) -> Unit,
+    onOpenAll: (() -> Unit)? = null,
+    onLongClick: ((KiyoriMinusOneQuickTool) -> Unit)? = null,
+) {
     Card(
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 14.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
                 "快捷工具",
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.padding(horizontal = 6.dp),
+                modifier = Modifier.weight(1f).padding(start = 6.dp).semantics { heading() },
             )
+            if (onOpenAll != null) TextButton(onClick = onOpenAll, contentPadding = PaddingValues(start = 12.dp, end = 0.dp)) {
+                Text("全部", style = MaterialTheme.typography.bodySmall)
+                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, "管理快捷工具", Modifier.size(18.dp))
+            }
+            }
             Spacer(modifier = Modifier.height(12.dp))
+            if (tools.isEmpty() && onOpenAll != null) TextButton(onClick = onOpenAll, modifier = Modifier.fillMaxWidth()) {
+                Text("添加或显示快捷工具")
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                kiyoriMinusOneQuickTools.chunked(4).forEach { rowItems ->
+                tools.chunked(4).forEach { rowItems ->
                     Row(modifier = Modifier.fillMaxWidth()) {
                         rowItems.forEach { tool ->
                             Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.TopCenter) {
-                                KiyoriMinusOneQuickToolCell(tool) { onAction(tool.action) }
+                                KiyoriMinusOneQuickToolCell(tool, colors[tool.id], { onClick(tool) }, onLongClick?.let { { it(tool) } })
                             }
                         }
+                        repeat(4 - rowItems.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -359,31 +466,140 @@ internal fun KiyoriMinusOneQuickToolsSection(onAction: (KiyoriMinusOneQuickToolA
 }
 
 @Composable
-private fun KiyoriMinusOneQuickToolCell(tool: KiyoriMinusOneQuickTool, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun KiyoriMinusOneQuickToolCell(tool: KiyoriMinusOneQuickTool, customColorName: String?, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
+    val haptic = LocalHapticFeedback.current
     Column(
         modifier =
             Modifier
                 .width(72.dp)
                 .clip(KiyoriUiShapes.card)
-                .clickable(role = Role.Button, onClickLabel = tool.title, onClick = onClick)
+                .heightIn(min = 48.dp)
+                .combinedClickable(role = Role.Button, onClickLabel = tool.title, onClick = onClick,
+                    onLongClickLabel = "管理${tool.title}", onLongClick = onLongClick?.let { {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress); it()
+                    } })
                 .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        KiyoriSemanticIconBadge(
-            imageVector = tool.icon,
-            tone = KiyoriSemanticTone.BLUE,
-            contentDescription = null,
-            containerSize = 44.dp,
-            iconSize = 24.dp,
-            colorsOverride = resolveKiyoriIconColors(tool.role, MaterialTheme.colorScheme.background.luminance() < 0.5f),
-        )
+        KiyoriMinusOneQuickToolIconBadge(tool, customColorName, 44.dp, 24.dp)
         Text(
             text = tool.title,
             style = MaterialTheme.typography.bodyMedium,
             fontWeight = FontWeight.Medium,
             color = MaterialTheme.colorScheme.onSurface,
             textAlign = TextAlign.Center,
+            maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+internal val kiyoriMinusOneColorLabels = mapOf(
+    KiyoriSettingsHomeIconPalette.ACCOUNT_CONNECTION to "绿色", KiyoriSettingsHomeIconPalette.AI_ASSISTANT to "紫色",
+    KiyoriSettingsHomeIconPalette.MINI_APP to "青绿", KiyoriSettingsHomeIconPalette.BROWSER to "蓝色",
+    KiyoriSettingsHomeIconPalette.DOWNLOADS to "橙色", KiyoriSettingsHomeIconPalette.FILE_MANAGER to "橄榄绿",
+    KiyoriSettingsHomeIconPalette.VIDEO_PLAYER to "红色", KiyoriSettingsHomeIconPalette.MUSIC_PLAYER to "金色",
+    KiyoriSettingsHomeIconPalette.AD_BLOCKER to "棕色", KiyoriSettingsHomeIconPalette.APPEARANCE to "粉色",
+    KiyoriSettingsHomeIconPalette.DATA_BACKUP to "靛蓝", KiyoriSettingsHomeIconPalette.MORE_FEATURES to "青色",
+)
+
+@Composable
+internal fun resolveMinusOneQuickToolColors(tool: KiyoriMinusOneQuickTool, customColorName: String?): KiyoriSemanticColors =
+    KiyoriSettingsHomeIconPalette.entries.firstOrNull { it.name == customColorName }?.resolveSettingsHomeIconColors()
+        ?: if (tool.useGlyphRoleWhenDefault) kiyoriIconColors(tool.icon)
+        else resolveKiyoriIconColors(tool.role, MaterialTheme.colorScheme.background.luminance() < 0.5f)
+
+@Composable
+internal fun KiyoriMinusOneQuickToolIconBadge(tool: KiyoriMinusOneQuickTool, customColorName: String?, containerSize: Dp = 38.dp, iconSize: Dp = 20.dp) {
+    KiyoriSemanticIconBadge(tool.icon, KiyoriSemanticTone.BLUE, null, containerSize = containerSize, iconSize = iconSize,
+        colorsOverride = resolveMinusOneQuickToolColors(tool, customColorName))
+}
+
+@Composable
+internal fun KiyoriMinusOneColorPickerDrawer(
+    tool: KiyoriMinusOneQuickTool, selectedColorName: String?, saving: Boolean, errorMessage: String?,
+    onSelectColor: suspend (String?) -> Boolean, onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss, confirmDismiss = { !saving }) { dismiss ->
+        KiyoriDrawerScaffold(title = "设置图标颜色", onClose = dismiss, scrollableContent = false) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                KiyoriMinusOneQuickToolIconBadge(tool, selectedColorName)
+                Column {
+                    Text(tool.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text("当前：${KiyoriSettingsHomeIconPalette.entries.firstOrNull { it.name == selectedColorName }?.let(kiyoriMinusOneColorLabels::getValue) ?: "默认 · 功能配色"}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            errorMessage?.let { Text(it, Modifier.padding(horizontal = 20.dp), color = MaterialTheme.colorScheme.error) }
+            HorizontalDivider()
+            LazyColumn(Modifier.weight(1f).selectableGroup(), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+                items(listOf<KiyoriSettingsHomeIconPalette?>(null) + KiyoriSettingsHomeIconPalette.entries, key = { it?.name ?: "default" }) { color ->
+                    val selected = selectedColorName == color?.name
+                    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(KiyoriUiShapes.control).selectable(
+                        selected = selected, enabled = !saving, role = Role.RadioButton,
+                        onClick = { scope.launch { if (onSelectColor(color?.name)) dismiss() } },
+                    ).padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        KiyoriMinusOneQuickToolIconBadge(tool, color?.name, 34.dp, 18.dp)
+                        Text(color?.let(kiyoriMinusOneColorLabels::getValue) ?: "默认 · 功能配色", Modifier.weight(1f))
+                        RadioButton(selected, onClick = null, enabled = !saving)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun KiyoriMinusOneQuickToolActionSheet(
+    tool: KiyoriMinusOneQuickTool, customColorName: String?, visibleIndex: Int, visibleCount: Int,
+    saving: Boolean, errorMessage: String?, onOpen: () -> Unit, onMove: suspend (MinusOneQuickToolMove) -> Boolean,
+    onRemove: suspend () -> Boolean, onColor: () -> Unit, onManageAll: () -> Unit, onDismiss: () -> Unit,
+) {
+    var afterDismiss by remember { mutableStateOf<(() -> Unit)?>(null) }
+    val scope = rememberCoroutineScope()
+    KiyoriModalBottomDrawer(onDismissRequest = { onDismiss(); afterDismiss?.invoke() }, confirmDismiss = { !saving }) { dismiss ->
+        KiyoriDrawerScaffold(title = tool.title, onClose = dismiss,
+            footer = { TextButton(dismiss, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = !saving) { Text("取消") } }) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                KiyoriMinusOneQuickToolIconBadge(tool, customColorName)
+                Column(Modifier.weight(1f)) {
+                    Text(tool.title, fontWeight = FontWeight.SemiBold)
+                    Text("快捷工具 · 第 ${visibleIndex + 1}/$visibleCount 位 · ${tool.source.label}",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    if (tool.description.isNotBlank()) Text(tool.description, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+            if (tool.action != KiyoriMinusOneQuickToolAction.NONE) MinusOneMenuAction("打开${tool.title}", tool.icon, !saving) { afterDismiss = onOpen; dismiss() }
+            HorizontalDivider()
+            MinusOneMenuAction("置顶", Icons.Outlined.VerticalAlignTop, !saving && visibleIndex > 0) { scope.launch { if (onMove(MinusOneQuickToolMove.FIRST)) dismiss() } }
+            MinusOneMenuAction("置底", Icons.Outlined.VerticalAlignBottom, !saving && visibleIndex < visibleCount - 1) { scope.launch { if (onMove(MinusOneQuickToolMove.LAST)) dismiss() } }
+            MinusOneMenuAction("前移", Icons.Outlined.ArrowUpward, !saving && visibleIndex > 0) { scope.launch { if (onMove(MinusOneQuickToolMove.PREVIOUS)) dismiss() } }
+            MinusOneMenuAction("后移", Icons.Outlined.ArrowDownward, !saving && visibleIndex < visibleCount - 1) { scope.launch { if (onMove(MinusOneQuickToolMove.NEXT)) dismiss() } }
+            HorizontalDivider()
+            MinusOneMenuAction("设置图标颜色", Icons.Outlined.Palette, !saving) { afterDismiss = onColor; dismiss() }
+            MinusOneMenuAction("从负一屏移除", Icons.Outlined.VisibilityOff, !saving, destructive = true) {
+                scope.launch { if (onRemove()) dismiss() }
+            }
+            MinusOneMenuAction("管理全部快捷工具", Icons.Outlined.Tune, !saving) { afterDismiss = onManageAll; dismiss() }
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun MinusOneMenuAction(label: String, icon: ImageVector, enabled: Boolean, destructive: Boolean = false, onClick: () -> Unit) {
+    val colors = kiyoriIconColors(icon)
+    TextButton(onClick, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = enabled, shape = KiyoriUiShapes.control,
+        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) {
+        Surface(shape = KiyoriUiShapes.small, color = (if (destructive) MaterialTheme.colorScheme.errorContainer else colors.container).copy(alpha = if (enabled) 1f else 0.38f)) {
+            Icon(icon, null, Modifier.padding(6.dp).size(20.dp), tint = (if (destructive) MaterialTheme.colorScheme.error else colors.icon).copy(alpha = if (enabled) 1f else 0.38f))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(label, Modifier.weight(1f), color = (if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface).copy(alpha = if (enabled) 1f else 0.38f))
     }
 }

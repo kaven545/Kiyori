@@ -347,10 +347,14 @@ class MCPManagerTest {
 
     private fun awaitWaiting(request: Request) {
         val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (request.thread.state != Thread.State.WAITING && System.nanoTime() < deadline) {
+        // ReentrantLock parks with WAITING; runBlocking waiting for the same service's
+        // coroutine Mutex uses parkNanos and TIMED_WAITING. Both must remain pending.
+        val waitingStates = setOf(Thread.State.WAITING, Thread.State.TIMED_WAITING)
+        while (request.thread.state !in waitingStates && System.nanoTime() < deadline) {
             assertFalse("Request completed before reaching the connection lock", request.future.isDone)
             Thread.yield()
         }
-        assertEquals(Thread.State.WAITING, request.thread.state)
+        assertFalse("Request completed while waiting for the connection lock", request.future.isDone)
+        assertTrue("Request must park while waiting for the connection lock", request.thread.state in waitingStates)
     }
 }

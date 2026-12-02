@@ -1360,11 +1360,16 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     fun proxySelectorBlocking(
         module: KiyoriNetworkModule,
         scriptPackageName: String? = null,
+    ): ProxySelector = runBlocking(Dispatchers.IO) {
+        proxySelector(module, scriptPackageName)
+    }
+
+    /** 挂起调用者直接等待同一路由快照，取消不能被同步兼容桥隔离。 */
+    suspend fun proxySelector(
+        module: KiyoriNetworkModule,
+        scriptPackageName: String? = null,
     ): ProxySelector {
-        val snapshot =
-            runBlocking(Dispatchers.IO) {
-                resolveRouteSnapshot(module, scriptPackageName)
-            }
+        val snapshot = resolveRouteSnapshot(module, scriptPackageName)
         return scopedProxySelector(snapshot, module)
     }
 

@@ -43,6 +43,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 领域 | 唯一边界与关键符号 | 详细契约 |
 | --- | --- | --- |
 | 应用壳 | `KiyoriApplication` → `KiyoriApp` → `KiyoriAppShell`；`KiyoriShellState` 持有壳状态 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
+| 负一屏快捷工具 | `MinusOneQuickToolsPreferences` 唯一持有显示清单、顺序、配色与重置；负一屏和“全部”管理页只消费/委托，显式空清单保持为空，暂不可见工具箱扩展保留稳定 ID | [快捷工具](docs/doc-src/contracts/product_shell.md#负一屏快捷工具) |
 | 浏览器 | `StandardBrowserSessionTools.getSharedInstance` 构造唯一 Browser Runtime；人工与 AI 共用 WebSession / 真实 WebView | [浏览器](docs/doc-src/contracts/browser.md) |
 | 下载 | `BrowserDownloadManager` 持有内部任务；系统下载留在 Android DownloadManager | [媒体与下载](docs/doc-src/contracts/media_downloads.md) |
 | 播放器 | 主进程 `PlayerSession`；非导出的 `:player` 进程持有 mpv，Surface 通过 lease 交接 | [播放器架构](docs/doc-src/dev-core/PLAYER_ARCHITECTURE.md) |

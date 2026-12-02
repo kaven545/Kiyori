@@ -27,6 +27,46 @@ class MCPBridgeClient internal constructor(
         private const val TAG = "MCPBridgeClient"
         private const val DEFAULT_SPAWN_TIMEOUT_MS = 180000L
 
+        internal fun toolParametersToJson(params: Map<String, Any>): JSONObject {
+            val paramsJson = JSONObject()
+            params.forEach { (key, value) ->
+                // 将值转换为正确的 JSON 类型
+                val jsonValue = convertToJsonType(value)
+                paramsJson.put(key, jsonValue)
+            }
+            return paramsJson
+        }
+
+        /**
+         * 将 Kotlin 类型转换为 JSON 类型
+         * - List -> JSONArray
+         * - Map -> JSONObject
+         * - 其他 -> 保持原样
+         */
+        private fun convertToJsonType(value: Any?): Any? {
+            return when (value) {
+                null -> JSONObject.NULL
+                is List<*> -> {
+                    val jsonArray = JSONArray()
+                    value.forEach { item ->
+                        jsonArray.put(convertToJsonType(item))
+                    }
+                    jsonArray
+                }
+                is Map<*, *> -> {
+                    val jsonObject = JSONObject()
+                    value.forEach { (k, v) ->
+                        if (k is String) {
+                            jsonObject.put(k, convertToJsonType(v))
+                        }
+                    }
+                    jsonObject
+                }
+                // 基本类型和 JSONObject/JSONArray 保持原样
+                else -> value
+            }
+        }
+
         private fun bridgeSender(context: Context): suspend (JSONObject) -> JSONObject? {
             // 保留公开构造器建立共享 Bridge 上下文的时机；测试只替换命令边界。
             MCPBridge.getInstance(context)
@@ -532,43 +572,7 @@ class MCPBridgeClient internal constructor(
 
     /** Synchronous tool call with Map */
     fun callToolSync(method: String, params: Map<String, Any>): JSONObject? {
-        val paramsJson = JSONObject()
-        params.forEach { (key, value) -> 
-            // 将值转换为正确的 JSON 类型
-            val jsonValue = convertToJsonType(value)
-            paramsJson.put(key, jsonValue)
-        }
-        return callToolSync(method, paramsJson)
-    }
-
-    /**
-     * 将 Kotlin 类型转换为 JSON 类型
-     * - List -> JSONArray
-     * - Map -> JSONObject
-     * - 其他 -> 保持原样
-     */
-    private fun convertToJsonType(value: Any?): Any? {
-        return when (value) {
-            null -> JSONObject.NULL
-            is List<*> -> {
-                val jsonArray = JSONArray()
-                value.forEach { item ->
-                    jsonArray.put(convertToJsonType(item))
-                }
-                jsonArray
-            }
-            is Map<*, *> -> {
-                val jsonObject = JSONObject()
-                value.forEach { (k, v) ->
-                    if (k is String) {
-                        jsonObject.put(k, convertToJsonType(v))
-                    }
-                }
-                jsonObject
-            }
-            // 基本类型和 JSONObject/JSONArray 保持原样
-            else -> value
-        }
+        return callToolSync(method, toolParametersToJson(params))
     }
 
     /** Get all tools provided by the service */

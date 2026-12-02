@@ -1,5 +1,6 @@
 # Format: source path<TAB>persistence API<TAB>canonical contract argument.
 # Duplicate rows preserve exact call-site multiplicity.
+apps/android/src/main/java/com/kiyori/data/preferences/MinusOneQuickToolsPreferences.kt	preferencesDataStore	"kiyori_minus_one_quick_tools"
 apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt	getSharedPreferences	"anima_models"
 apps/android/src/main/java/com/kiyori/data/preferences/SettingsSearchHistoryStore.kt	preferencesDataStore	"settings_search_history"
 apps/android/src/main/java/com/kiyori/runtime/player/PlayerSettingsStore.kt	getSharedPreferences	PREFERENCES_NAME
@@ -88,3 +89,6 @@ apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageWorkspaceSt
 apps/android/src/main/java/com/kiyori/data/anima/AnimaOutputSettingsStore.kt	getSharedPreferences	PREFERENCES
 apps/android/src/main/java/com/kiyori/data/anima/AnimaOutputSettingsStore.kt	getSharedPreferences	PREFERENCES
 apps/android/src/main/java/com/kiyori/data/anima/AnimaWorkspacePreset.kt	getSharedPreferences	"anima_workspace"
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/QuestionBankSqlite.kt	SQLiteDatabase.openOrCreateDatabase	file
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/QuestionBankSqlite.kt	SQLiteDatabase.openDatabase	file.absolutePath
+apps/android/src/main/java/com/kiyori/runtime/api/voice/relay/KiyoriTtsRelayPreferences.kt	preferencesDataStore	"kiyori_tts_relay"

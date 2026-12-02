@@ -39,6 +39,8 @@ enum class KiyoriShellChild {
     FILE_MANAGER,
     /** 负一屏“清理”：覆盖在来源页之上，关闭后回到原页面而不经过设置首页。 */
     DATA_CLEANUP,
+    /** 负一屏“全部”快捷工具管理页：覆盖在负一屏之上，返回直接回到负一屏。 */
+    MINUS_ONE_QUICK_TOOLS,
 }
 
 enum class KiyoriShellExternalDestination {
@@ -311,12 +313,14 @@ data class KiyoriShellState(
         )
 
     fun restoreSettingsAfterOperitRoute(): KiyoriShellState =
-        copy(
-            settingsNavigation =
-                checkNotNull(settingsNavigation) {
-                    "Restoring an Operit settings route requires an active settings session."
-                }.restoreSettingsPresentation(),
-        )
+        checkNotNull(settingsNavigation) {
+            "Restoring an Operit settings route requires an active settings session."
+        }.let { navigation ->
+            // 负一屏直接打开账号/外观/备份时只有虚拟 HOME 根；返回不能插入设置首页。
+            if (navigation.origin == KiyoriSettingsOrigin.MINUS_ONE_PAGE && navigation.routes.size == 1) {
+                copy(settingsNavigation = null)
+            } else copy(settingsNavigation = navigation.restoreSettingsPresentation())
+        }
 
     fun suspendSettingsForBrowserWorkspace(): KiyoriShellState =
         copy(
@@ -334,6 +338,7 @@ data class KiyoriShellState(
                         KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,
                         -> KiyoriBrowserReturnTarget.SOFTWARE_HOME
                         KiyoriSettingsOrigin.AI_HOST -> KiyoriBrowserReturnTarget.AI_HOME
+                        KiyoriSettingsOrigin.MINUS_ONE_PAGE -> KiyoriBrowserReturnTarget.MINUS_ONE_PAGE
                         KiyoriSettingsOrigin.MINI_APP_HOME -> KiyoriBrowserReturnTarget.MINI_APP_HOME
                         KiyoriSettingsOrigin.FILE_MANAGER -> KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME
                         KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME -> KiyoriBrowserReturnTarget.FILE_MANAGEMENT_HOME
@@ -352,6 +357,7 @@ data class KiyoriShellState(
                 KiyoriSettingsOrigin.EXTERNAL_BROWSER_PRESENTATION,
                 -> PrimaryDestination.BROWSER_HOME
                 KiyoriSettingsOrigin.AI_HOST -> PrimaryDestination.SOFTWARE_HOME
+                KiyoriSettingsOrigin.MINUS_ONE_PAGE -> PrimaryDestination.SOFTWARE_HOME
                 KiyoriSettingsOrigin.MINI_APP_HOME -> PrimaryDestination.MINI_APP_HOME
                 KiyoriSettingsOrigin.FILE_MANAGER -> PrimaryDestination.FILE_MANAGEMENT_HOME
                 KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME -> PrimaryDestination.FILE_MANAGEMENT_HOME
@@ -361,6 +367,8 @@ data class KiyoriShellState(
             softwareHomePage =
                 if (navigation.origin == KiyoriSettingsOrigin.AI_HOST) {
                     SoftwareHomePage.AI_HOME
+                } else if (navigation.origin == KiyoriSettingsOrigin.MINUS_ONE_PAGE) {
+                    SoftwareHomePage.MINUS_ONE
                 } else {
                     softwareHomePage
                 },
@@ -387,7 +395,8 @@ data class KiyoriShellState(
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.MINI_APPS)
         val returnToFileHome = navigation.origin == KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME &&
             navigation.routes == listOf(KiyoriSettingsRoute.HOME, KiyoriSettingsRoute.FILE_MANAGER)
-        if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps && !returnToFileHome) {
+        val returnToMinusOne = navigation.origin == KiyoriSettingsOrigin.MINUS_ONE_PAGE && navigation.routes.size == 2
+        if (navigation.canPopRoute && !returnToFileManager && !returnToMiniApps && !returnToFileHome && !returnToMinusOne) {
             return copy(settingsNavigation = navigation.popRoute())
         }
         return when (navigation.origin) {
@@ -398,6 +407,7 @@ data class KiyoriShellState(
             KiyoriSettingsOrigin.BOTTOM_NAVIGATION ->
                 showSoftwareHomePage(SoftwareHomePage.HOME)
             KiyoriSettingsOrigin.MINI_APP_HOME,
+            KiyoriSettingsOrigin.MINUS_ONE_PAGE,
             KiyoriSettingsOrigin.FILE_MANAGEMENT_HOME,
             KiyoriSettingsOrigin.BROWSER_HOME,
             KiyoriSettingsOrigin.AI_HOST,
@@ -621,6 +631,7 @@ internal fun KiyoriShellState.openExternalChild(
         when (destination) {
             KiyoriShellChild.FULL_SCREEN_WEB_SEARCH,
             KiyoriShellChild.DATA_CLEANUP,
+            KiyoriShellChild.MINUS_ONE_QUICK_TOOLS,
             -> PrimaryDestination.SOFTWARE_HOME
             KiyoriShellChild.FILE_MANAGER -> PrimaryDestination.FILE_MANAGEMENT_HOME
         }

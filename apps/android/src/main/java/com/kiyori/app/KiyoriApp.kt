@@ -646,7 +646,9 @@ fun KiyoriApp(
         saveCurrentAiPrimaryStack()
         isNavigatingBack = false
         val nextShellState = shellState.openSettings(
-            origin = KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
+            origin = if (shellState.primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
+                shellState.softwareHomePage == SoftwareHomePage.MINUS_ONE) KiyoriSettingsOrigin.MINUS_ONE_PAGE
+                else KiyoriSettingsOrigin.BOTTOM_NAVIGATION,
         ).showSettingsOperitRoute()
         routerState.resetTo(
             operitNavigation
@@ -993,6 +995,8 @@ fun KiyoriApp(
                         runToolPkgNavigationEntryAction(entry)
                     } else if (
                         shellState.primaryDestination == PrimaryDestination.MINI_APP_HOME ||
+                        (shellState.primaryDestination == PrimaryDestination.SOFTWARE_HOME &&
+                            shellState.softwareHomePage == SoftwareHomePage.MINUS_ONE) ||
                         shellState.settingsNavigation?.currentRoute == KiyoriSettingsRoute.MINI_APPS
                     ) {
                         val route = routerState.navigate(routeId = entry.routeId, args = entry.routeArgs,

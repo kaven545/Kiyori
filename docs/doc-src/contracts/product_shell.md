@@ -23,7 +23,7 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
 
 ## 首页与 Back
 
-- 负一屏“我的数据”和“快捷工具”使用相同的 `bodyLarge`、半粗字重和主文字色；快捷工具复用共享轮廓动作与主题徽章，八项顺序和导航意图保持。
+- 负一屏“我的数据”和“快捷工具”使用相同的 `bodyLarge`、半粗字重和主文字色；快捷工具复用共享轮廓动作与主题徽章，未自定义时八项顺序和导航意图保持。
 - 负一屏收藏/历史复用同一浏览器历史抽屉，收藏只投影 `DocumentWorkspace` 和 `MusicWorkspace`；
   历史分为全部、网页、视频、音乐、文档，取消“其他”，音乐与文档分别进入原播放器/工作台。
   搜索、分类计数、长按操作和批量选择读取当前 owner，不建立第二资料库，不把本地来源写入浏览器历史。
@@ -52,6 +52,31 @@ MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 
   文件首页设置使用 `FILE_MANAGEMENT_HOME` 来源，权限子页逐级返回、设置根回原文件首页；
   双栏文件会话继续使用原 `FILE_MANAGER` 来源。详细布局与索引边界见[文件管理器架构](../architecture/kiyori_file_manager.md#首页存储位置)。
 
+
+## 负一屏快捷工具
+
+`MinusOneQuickToolsPreferences` 是显示清单、顺序、颜色与重置的唯一持久化 owner，
+独立 DataStore 为 `kiyori_minus_one_quick_tools`。负一屏与 `KiyoriMinusOneQuickToolsPage`
+只消费同一流并委托事务，不保存第二份配置。首次没有 `pinned_ids_v1` 返回原 8 项；
+显式 `[]` 保持为空。`colors_v1` 以稳定快捷 ID 保存十二色板名称，null 移除覆盖。
+重置同时移除两个键，恢复默认八项及功能色。读写/解码失败显式报错，不覆盖配置，取消继续传播。
+
+原 `kiyoriMinusOneQuickTools` 及其 title/icon/role/action 保留；新版、手册、版本仍为空点击保留入口。
+新增十三个常用页面与设置项，工具箱项以 `toolbox:` 加目录稳定 ID 标识。Shell 使用完整
+`LocalAppNavigationModel.navigationEntries` 构造 `ToolboxCatalog` 后投影，负一屏页面不能导入工具箱实现。
+暂不可用扩展只从可见投影跳过，保留持久化 ID 与槽位。按钮排序与拖拽提交都在事务内读取最新清单；
+拖拽只提交一次，保留期间并发增删及不可见槽位，搜索过滤期间禁用拖拽。
+
+长按单元格震动并打开底部抽屉，提供打开、置顶/置底/前移/后移、设置图标颜色、移除和管理全部。
+颜色抽屉与负一屏、管理页共用解析器及十二色板；默认八项保持原 role 色，工具箱默认按原 glyph 功能色解析。
+抽屉关闭动画完成后才打开配色或管理页；负一屏不活跃或被子页覆盖时关闭抽屉。
+右侧“全部”打开 `KiyoriShellChild.MINUS_ONE_QUICK_TOOLS`，隐藏底栏，Back 直接回负一屏。
+管理页支持搜索名称/说明/来源/关键词、显示开关、分来源添加、更多菜单、重置确认与长按拖拽。
+
+直达设置子页使用 `KiyoriSettingsOrigin.MINUS_ONE_PAGE` 的来源覆盖层；仅 HOME 与直达子页两层时
+Back 直接回负一屏，更深子页先逐级弹出。Browser workspace 挂起与恢复保持负一屏来源和设置栈。
+账号、外观和数据备份的 Router 设置根复用同一来源会话；普通工具路由保存完整 Shell 返回快照，
+能还原负一屏或“全部”管理页，避免写入 AI 一级导航缓存。文档、音乐、阅读与图片生成委托已有 owner。
 
 ## 负一屏清理
 
@@ -248,7 +273,7 @@ AI/音乐左抽屉和浏览器/文件菜单的图标底行也共用50dp；保留
 - Kiyori 固定配色与语义色属于 `com.kiyori.design.theme`；偏好、字体和 Glass 由应用主题适配，不能另建颜色或偏好所有者。
 - 设置首页扫一扫采用浅绿色功能图标；负一屏收藏抽屉的标题徽标、选中分类与勾选状态采用红色强调，历史维持原功能色；书签卡片轻微增强蓝紫色背景，以便与历史卡片区分，左侧图标不叠加独立底色。
 - 浅色主操作蓝为 `#256DB0`，实心按钮配白字，大面积背景与文字保持中性；浏览器动作颜色表消费共享功能身份。选中底栏填充 `#FFC153`，天气太阳独立使用 `#B87300 / #FFD166`；浅色太阳针对灰画布加深以保持图形对比度。
-- 首启与重看引导遵循应用宿主的实际明暗模式。负一屏四张数据卡和八个快捷工具保持原顺序，快捷工具使用共享轮廓图标和语义色徽章。新版、手册、版本保留空点击，其余入口见[负一屏](../architecture/kiyori_product_shell_and_navigation.md#负一屏)。详细规则见[图标规范](../architecture/kiyori_iconography.md)。
+- 首启与重看引导遵循应用宿主的实际明暗模式。负一屏四张数据卡保持原顺序，快捷工具未自定义时保持原八项顺序，使用共享轮廓图标和语义色徽章。新版、手册、版本保留空点击，其余入口见[负一屏](../architecture/kiyori_product_shell_and_navigation.md#负一屏)。详细规则见[图标规范](../architecture/kiyori_iconography.md)。
 - 已接受产品契约决定行为，Operit 原版决定通用视觉处理，固定旧 Kiyori 参考决定页面内容结构；参考源不是运行时依赖。
 - 每个 Activity 根建立自己的 `KiyoriStatusBarAppearanceScope`；声明按稳定 owner 更新、释放。`KiyoriApplicationSystemBars` 是应用 Window 外观唯一写入者，独立播放器全屏策略另有所有者。
 - 页面背景延伸到物理顶边，可见状态栏透明，图标亮度跟随实际前景。抽屉遮罩全屏，面板顶边从状态栏底部开始，仅处理横向与底部安全区。

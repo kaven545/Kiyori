@@ -39,3 +39,12 @@ com.kiyori.capability.settings.navigation.KiyoriSettingsDetail
 com.kiyori.feature.scanner.KiyoriCodeScannerPage
 com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolAction
 com.kiyori.ui.components.KiyoriAlertDialog
+com.kiyori.app.ai.shell.KiyoriMinusOneQuickTool
+com.kiyori.app.ai.shell.KiyoriMinusOneQuickToolSource
+com.kiyori.app.ai.navigation.LocalAppNavigationModel
+com.kiyori.data.preferences.minusOneToolboxShortcutId
+com.kiyori.design.theme.KiyoriIconRole
+com.kiyori.feature.toolbox.buildToolboxCatalog
+com.kiyori.feature.toolbox.DOCUMENT_TOOL_ID
+com.kiyori.feature.toolbox.MUSIC_TOOL_ID
+com.kiyori.feature.toolbox.READING_TOOL_ID
