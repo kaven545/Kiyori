@@ -3,6 +3,7 @@ package com.kiyori.data.preferences
 import android.content.Context
 import androidx.core.content.edit
 import com.ai.assistance.operit.data.model.CloudEmbeddingConfig
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryScoreMode
 import com.ai.assistance.operit.data.model.MemorySearchConfig
 
@@ -21,12 +22,20 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
     fun saveGraphVisible(visible: Boolean) { searchPrefs.edit { putBoolean("graph_visible", visible) } }
 
     fun load(): MemorySearchConfig {
+        val rawMode = searchPrefs.getInt(KEY_SCORE_MODE, MemoryScoreMode.BALANCED.ordinal)
+        val scoreMode = MemoryScoreMode.entries.getOrElse(rawMode) { MemoryScoreMode.BALANCED }
         val config = MemorySearchConfig(
-            scoreMode = MemoryScoreMode.entries[searchPrefs.getInt(KEY_SCORE_MODE, MemoryScoreMode.BALANCED.ordinal)],
+            scoreMode = scoreMode,
             keywordWeight = searchPrefs.getFloat(KEY_KEYWORD_WEIGHT, 10.0f),
             tagWeight = searchPrefs.getFloat(KEY_TAG_WEIGHT, 0.0f),
             vectorWeight = searchPrefs.getFloat(KEY_VECTOR_WEIGHT, 0.0f),
-            edgeWeight = searchPrefs.getFloat(KEY_EDGE_WEIGHT, 0.4f)
+            edgeWeight = searchPrefs.getFloat(KEY_EDGE_WEIGHT, 0.4f),
+            cognitiveWeight = searchPrefs.getFloat(KEY_COGNITIVE_WEIGHT, 0.25f),
+            decayHalfLifeDays = searchPrefs.getInt(
+                KEY_DECAY_HALF_LIFE_DAYS,
+                MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS
+            ),
+            prioritizePinned = searchPrefs.getBoolean(KEY_PRIORITIZE_PINNED, true)
         )
         return config.normalized()
     }
@@ -39,6 +48,9 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
             .putFloat(KEY_TAG_WEIGHT, normalized.tagWeight)
             .putFloat(KEY_VECTOR_WEIGHT, normalized.vectorWeight)
             .putFloat(KEY_EDGE_WEIGHT, normalized.edgeWeight)
+            .putFloat(KEY_COGNITIVE_WEIGHT, normalized.cognitiveWeight)
+            .putInt(KEY_DECAY_HALF_LIFE_DAYS, normalized.decayHalfLifeDays)
+            .putBoolean(KEY_PRIORITIZE_PINNED, normalized.prioritizePinned)
             .apply()
     }
 
@@ -117,6 +129,9 @@ class MemorySearchSettingsPreferences(context: Context, profileId: String) {
         private const val KEY_TAG_WEIGHT = "tag_weight"
         private const val KEY_VECTOR_WEIGHT = "vector_weight"
         private const val KEY_EDGE_WEIGHT = "edge_weight"
+        private const val KEY_COGNITIVE_WEIGHT = "cognitive_weight"
+        private const val KEY_DECAY_HALF_LIFE_DAYS = "decay_half_life_days"
+        private const val KEY_PRIORITIZE_PINNED = "prioritize_pinned"
         private const val KEY_AUTO_SAVE_INTERVAL_MINUTES = "auto_save_interval_minutes"
         private const val KEY_NEXT_AUTO_SAVE_RUN_AT_MS = "next_auto_save_run_at_ms"
         private const val KEY_MEMORY_EXTRACTION_CUSTOM_RULES = "memory_extraction_custom_rules"

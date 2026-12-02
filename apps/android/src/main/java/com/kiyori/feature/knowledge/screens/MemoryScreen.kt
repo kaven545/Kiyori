@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Link
 import androidx.compose.material.icons.outlined.SelectAll
@@ -49,8 +50,13 @@ import com.kiyori.feature.knowledge.screens.dialogs.EdgeInfoDialog
 import com.kiyori.feature.knowledge.screens.dialogs.EditEdgeDialog
 import com.kiyori.feature.knowledge.screens.dialogs.EditMemoryDialog
 import com.kiyori.feature.knowledge.screens.dialogs.LinkMemoryDialog
+import com.kiyori.feature.knowledge.screens.dialogs.MemoryImportStrategyDialog
 import com.kiyori.feature.knowledge.screens.dialogs.MemoryInfoDialog
+import com.kiyori.feature.knowledge.screens.dialogs.MemoryInsightsSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemoryLibrarySettingsSheet
+import com.kiyori.feature.knowledge.screens.dialogs.MemoryLinkPickerSheet
+import com.kiyori.feature.knowledge.screens.dialogs.MemoryMergeSheet
+import com.kiyori.feature.knowledge.screens.dialogs.MemoryMoveFolderSheet
 import com.kiyori.feature.knowledge.screens.dialogs.MemorySearchSimulationDialog
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModelFactory
@@ -58,8 +64,10 @@ import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -89,6 +97,9 @@ fun MemoryScreen() {
     val pendingImportViewModel = importProfileId?.let { id ->
         viewModel<MemoryViewModel>(key = id, factory = MemoryViewModelFactory(context, id))
     }
+    var pendingExportJson by remember { mutableStateOf<String?>(null) }
+    var pendingImportJsonContent by remember { mutableStateOf<String?>(null) }
+
     val keyboardController = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     val isCurrentScreen = LocalIsCurrentScreen.current
@@ -112,10 +123,10 @@ fun MemoryScreen() {
     // 加载所有配置文件名称
     LaunchedEffect(profileList) {
         try {
-        profileList.forEach { profileId ->
-            val profile = preferencesManager.getMemorySpaceFlow(profileId).first()
-            profileNameMap[profileId] = profile.name
-        }
+            profileList.forEach { profileId ->
+                val profile = preferencesManager.getMemorySpaceFlow(profileId).first()
+                profileNameMap[profileId] = profile.name
+            }
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) { spaceError = resources.getString(R.string.library_space_error, e.message ?: e.javaClass.simpleName) }
     }
@@ -136,6 +147,51 @@ fun MemoryScreen() {
             if (uris.isNotEmpty()) {
                 if (target == null) feedback.show(resources.getString(R.string.library_import_retry))
                 else target.importDocuments(uris, importFolderPath)
+            }
+        }
+    )
+
+    val exportJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json"),
+        onResult = { uri ->
+            val json = pendingExportJson
+            pendingExportJson = null
+            if (uri != null && json != null) {
+                scope.launch {
+                    val written = runCatching {
+                        withContext(Dispatchers.IO) {
+                            context.contentResolver.openOutputStream(uri)?.use { out ->
+                                out.write(json.toByteArray(Charsets.UTF_8))
+                            } ?: error("无法打开输出文件")
+                        }
+                    }
+                    if (written.isSuccess) {
+                        feedback.show(resources.getString(R.string.library_export_success))
+                    } else {
+                        feedback.show(written.exceptionOrNull()?.message ?: "Export failed")
+                    }
+                }
+            }
+        }
+    )
+
+    val importJsonLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = { uri ->
+            if (uri != null) {
+                scope.launch {
+                    val loaded = runCatching {
+                        withContext(Dispatchers.IO) {
+                            context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                                ?: error("无法读取备份文件")
+                        }
+                    }
+                    if (loaded.isSuccess) {
+                        pendingImportJsonContent = loaded.getOrNull()
+                    } else {
+                        feedback.show(loaded.exceptionOrNull()?.message ?: "Import failed")
+                    }
+                }
             }
         }
     )
@@ -166,8 +222,19 @@ fun MemoryScreen() {
             horizontalAlignment = Alignment.End,
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            // 只有在框选模式下才显示"确认删除"按钮
+            // 图谱框选模式下：移动目录 + 删除选中
             if (uiState.showGraph && !uiState.isLoading && uiState.isBoxSelectionMode && uiState.boxSelectedNodeIds.isNotEmpty()) {
+                FloatingActionButton(
+                    onClick = {
+                        val ids = uiState.memories.filter { it.uuid in uiState.boxSelectedNodeIds }.map { it.id }
+                        if (ids.isNotEmpty()) viewModel.openMoveDialog(ids)
+                    },
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    modifier = Modifier.size(48.dp),
+                ) {
+                    Icon(Icons.AutoMirrored.Outlined.DriveFileMove, contentDescription = stringResource(R.string.library_move_to_folder))
+                }
+
                 FloatingActionButton(
                     onClick = { viewModel.showBatchDeleteConfirm() },
                     containerColor = MaterialTheme.colorScheme.errorContainer,
@@ -178,15 +245,8 @@ fun MemoryScreen() {
             }
 
             if (uiState.showGraph && !uiState.isLoading && uiState.memories.isNotEmpty() && !showFolderNavigator) {
-                // 框选模式切换按钮
                 FloatingActionButton(
-                    onClick = {
-                        com.kiyori.platform.util.AppLogger.d(
-                            "MemoryScreen",
-                            "Box selection button clicked. Current mode: ${uiState.isBoxSelectionMode}, toggling to ${!uiState.isBoxSelectionMode}",
-                        )
-                        viewModel.toggleBoxSelectionMode(!uiState.isBoxSelectionMode)
-                    },
+                    onClick = { viewModel.toggleBoxSelectionMode(!uiState.isBoxSelectionMode) },
                     containerColor = if (uiState.isBoxSelectionMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.secondaryContainer,
                     modifier = Modifier.size(48.dp),
                 ) {
@@ -194,13 +254,7 @@ fun MemoryScreen() {
                 }
 
                 FloatingActionButton(
-                    onClick = {
-                        com.kiyori.platform.util.AppLogger.d(
-                            "MemoryScreen",
-                            "Linking button clicked. Current mode: ${uiState.isLinkingMode}, toggling to ${!uiState.isLinkingMode}",
-                        )
-                        viewModel.toggleLinkingMode(!uiState.isLinkingMode)
-                    },
+                    onClick = { viewModel.toggleLinkingMode(!uiState.isLinkingMode) },
                     containerColor = if (uiState.isLinkingMode) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primaryContainer,
                     modifier = Modifier.size(48.dp),
                 ) {
@@ -217,21 +271,16 @@ fun MemoryScreen() {
                     .navigationBarsPadding(),
             )
         }
-            if (showFolderNavigator && isCurrentScreen) {
-                KiyoriModalBottomDrawer(
-                    onDismissRequest = { showFolderNavigator = false },
-                ) { dismissDrawer ->
+
+        if (showFolderNavigator && isCurrentScreen) {
+            KiyoriModalBottomDrawer(
+                onDismissRequest = { showFolderNavigator = false },
+            ) { dismissDrawer ->
                 FolderNavigator(
                     folderPaths = uiState.folderPaths,
                     selectedFolderPath = uiState.selectedFolderPath,
-                    // 先结束共享退出动画再卸载，目录状态仍由同一 ViewModel 持有。
                     onFolderSelected = { folderPath -> viewModel.selectFolder(folderPath); dismissDrawer() },
-                    onFolderRename = { oldPath, newPath ->
-                        viewModel.renameFolder(
-                            oldPath,
-                            newPath
-                        )
-                    },
+                    onFolderRename = { oldPath, newPath -> viewModel.renameFolder(oldPath, newPath) },
                     onFolderDelete = { folderPath -> viewModel.deleteFolder(folderPath) },
                     onFolderCreate = { folderPath -> viewModel.createFolder(folderPath) },
                     isBusy = spaceBusy || uiState.isSaving || isImporting,
@@ -241,9 +290,7 @@ fun MemoryScreen() {
                     profileNameMap = profileNameMap,
                     selectedProfileId = selectedProfileId,
                     onProfileSelected = { id ->
-                        manageSpace {
-                            preferencesManager.setActiveMemorySpace(id)
-                        }
+                        manageSpace { preferencesManager.setActiveMemorySpace(id) }
                     },
                     onMemorySpaceCreate = { name ->
                         manageSpace {
@@ -266,11 +313,48 @@ fun MemoryScreen() {
                     },
                     onDismissRequest = dismissDrawer
                 )
-                }
+            }
+        }
+
+        // 对话框与工作台抽屉层
+        if (isCurrentScreen) {
+            if (uiState.isInsightsSheetVisible) {
+                MemoryInsightsSheet(
+                    insights = uiState.insights,
+                    isLoading = uiState.isInsightsLoading,
+                    isSaving = uiState.isSaving,
+                    onDismiss = { viewModel.openInsightsSheet(false) },
+                    onOpenMemory = { memory -> viewModel.selectMemory(memory) },
+                    onUnpinMemory = { memory -> viewModel.togglePinMemory(memory) },
+                    onArchiveAllExpired = { viewModel.archiveAllExpiredMemories() },
+                    onMergeGroup = { group -> viewModel.openMergeDialog(group) },
+                    onExportJson = {
+                        viewModel.exportMemoriesJson { json ->
+                            pendingExportJson = json
+                            val safeName = (profileNameMap[selectedProfileId] ?: selectedProfileId)
+                                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                            exportJsonLauncher.launch("kiyori_memory_${safeName}.json")
+                        }
+                    },
+                    onImportJson = {
+                        importJsonLauncher.launch(arrayOf("application/json", "text/plain"))
+                    },
+                )
             }
 
-            // 对话框层
-            if (isCurrentScreen) {
+            if (pendingImportJsonContent != null) {
+                MemoryImportStrategyDialog(
+                    onDismiss = { pendingImportJsonContent = null },
+                    onSelect = { strategy ->
+                        val payload = pendingImportJsonContent
+                        pendingImportJsonContent = null
+                        if (payload != null) {
+                            viewModel.importMemoriesJson(payload, strategy)
+                        }
+                    },
+                )
+            }
+
             if (uiState.isSearchSettingsDialogVisible) {
                 MemoryLibrarySettingsSheet(
                     currentConfig = uiState.searchConfig,
@@ -285,11 +369,7 @@ fun MemoryScreen() {
                     onRetryUsage = viewModel::refreshEmbeddingDimensionUsage,
                     isRebuilding = uiState.isEmbeddingRebuildRunning,
                     onDismiss = { viewModel.showSearchSettingsDialog(false) },
-                    onSave = {
-                            config,
-                            cloudConfig,
-                            autoSaveIntervalMinutes,
-                            memoryExtractionCustomRules ->
+                    onSave = { config, cloudConfig, autoSaveIntervalMinutes, memoryExtractionCustomRules ->
                         viewModel.saveSearchSettings(
                             config,
                             cloudConfig,
@@ -307,6 +387,7 @@ fun MemoryScreen() {
                     query = uiState.searchSimulationQuery,
                     isRunning = uiState.isSearchSimulationRunning,
                     result = uiState.searchSimulationResult,
+                    payloadPreview = uiState.searchSimulationPayloadPreview,
                     error = uiState.searchSimulationError,
                     onQueryChange = { viewModel.onSearchSimulationQueryChange(it) },
                     onRun = { viewModel.runSearchSimulation() },
@@ -326,7 +407,6 @@ fun MemoryScreen() {
                         uiState.selectedDocumentChunks.forEach { put(it.id, it.content) }
                     }
                 }
-                // 当chunks列表变化时，同步状态
                 LaunchedEffect(uiState.selectedDocumentChunks) {
                     uiState.selectedDocumentChunks.forEach { chunk ->
                         if (chunk.id !in chunkStates) chunkStates[chunk.id] = chunk.content
@@ -354,8 +434,8 @@ fun MemoryScreen() {
                     folderPath = uiState.selectedMemory?.folderPath ?: ""
                 )
             } else if (uiState.selectedMemory != null &&
-                MemoryLibraryPolicy.kind(uiState.selectedMemory!!) == MemoryLibraryPolicy.DIARY) {
-                // 日记有自己的阅读与续写形态；套用普通条目详情会把时间线压成一整段正文。
+                MemoryLibraryPolicy.kind(uiState.selectedMemory!!) == MemoryLibraryPolicy.DIARY
+            ) {
                 val diary = uiState.selectedMemory!!
                 DiaryViewDialog(
                     memory = diary,
@@ -368,18 +448,63 @@ fun MemoryScreen() {
                     onAppend = { body, phase -> viewModel.appendDiaryEntry(diary, body, phase) },
                 )
             } else if (uiState.selectedMemory != null) {
+                val selected = uiState.selectedMemory!!
                 MemoryInfoDialog(
-                    memory = uiState.selectedMemory!!,
+                    memory = selected,
                     onDismiss = { viewModel.clearSelection() },
                     onEdit = {
-                        viewModel.startEditing(uiState.selectedMemory)
-                        viewModel.clearSelection() // 关闭当前对话框
+                        viewModel.startEditing(selected)
+                        viewModel.clearSelection()
                     },
-                    onDelete = { viewModel.deleteMemory(uiState.selectedMemory!!.id) },
-                    onArchive = { viewModel.archiveMemory(uiState.selectedMemory!!) },
+                    onDelete = { viewModel.deleteMemory(selected.id) },
+                    onArchive = { viewModel.archiveMemory(selected) },
                     isSaving = uiState.isSaving,
                     error = uiState.error,
-                    cloudConfig = uiState.cloudEmbeddingConfig
+                    cloudConfig = uiState.cloudEmbeddingConfig,
+                    neighbors = uiState.selectedMemoryNeighbors,
+                    supersededByMemory = uiState.supersededByMemory,
+                    decayHalfLifeDays = uiState.searchConfig.decayHalfLifeDays,
+                    onTogglePin = { viewModel.togglePinMemory(selected) },
+                    onReinforce = { viewModel.reinforceMemory(selected) },
+                    onAddLink = { viewModel.openLinkPicker(selected) },
+                    onMoveFolder = { viewModel.openMoveDialog(listOf(selected.id)) },
+                    onOpenNeighbor = { peer -> viewModel.selectMemory(peer) },
+                    onDeleteLink = { linkId -> viewModel.deleteEdge(linkId) },
+                    onCopiedFeedback = { msg -> scope.launch { feedback.show(msg) } },
+                )
+            }
+
+            val linkingSource = uiState.linkingSourceMemory
+            if (linkingSource != null) {
+                MemoryLinkPickerSheet(
+                    sourceMemory = linkingSource,
+                    candidateMemories = uiState.memories,
+                    isSaving = uiState.isSaving,
+                    onDismiss = { viewModel.dismissLinkPicker() },
+                    onConfirmLink = { targetUuid, type, weight, description ->
+                        viewModel.linkMemories(linkingSource.uuid, targetUuid, type, weight, description)
+                    },
+                )
+            }
+
+            if (uiState.movingMemoryIds.isNotEmpty()) {
+                MemoryMoveFolderSheet(
+                    itemCount = uiState.movingMemoryIds.size,
+                    folderPaths = uiState.folderPaths,
+                    isSaving = uiState.isSaving,
+                    onDismiss = { viewModel.dismissMoveDialog() },
+                    onConfirmMove = { target -> viewModel.moveMemoriesToFolder(uiState.movingMemoryIds, target) },
+                )
+            }
+
+            if (uiState.mergingMemories.size >= 2) {
+                MemoryMergeSheet(
+                    sources = uiState.mergingMemories,
+                    isSaving = uiState.isSaving,
+                    onDismiss = { viewModel.dismissMergeDialog() },
+                    onConfirmMerge = { uuids, title, content, tags, folder ->
+                        viewModel.mergeMemories(uuids, title, content, tags, folder)
+                    },
                 )
             }
 
@@ -391,7 +516,7 @@ fun MemoryScreen() {
                     onDismiss = { viewModel.clearSelection() },
                     onEdit = {
                         viewModel.startEditingEdge(selectedEdge)
-                        viewModel.clearSelection() // 同样, 点击编辑后关闭
+                        viewModel.clearSelection()
                     },
                     onDelete = { viewModel.deleteEdge(selectedEdge.id) }
                 )
@@ -427,10 +552,23 @@ fun MemoryScreen() {
                     isSaving = uiState.isSaving,
                     error = uiState.error,
                     onDismiss = { viewModel.cancelEditing() },
-                    onSave = { memory, title, content, contentType, source, credibility, importance, folderPath, tags, category, diaryPhase ->
+                    onSave = { memory, title, content, contentType, source, credibility, importance, folderPath, tags, category, diaryPhase, pinned, validFromMs, validUntilMs, clearValidFrom, clearValidUntil ->
                         if (memory == null) {
-                            // 新建条目；日记的开篇会被仓库包装成第一条带时间戳的记录。
-                            viewModel.createMemory(title, content, contentType, source, credibility, importance, folderPath, tags, category, diaryPhase)
+                            viewModel.createMemory(
+                                title = title,
+                                content = content,
+                                contentType = contentType,
+                                source = source,
+                                credibility = credibility,
+                                importance = importance,
+                                folderPath = folderPath,
+                                tags = tags,
+                                category = category,
+                                diaryPhase = diaryPhase,
+                                pinned = pinned,
+                                validFromMs = validFromMs,
+                                validUntilMs = validUntilMs,
+                            )
                         } else {
                             viewModel.updateMemory(
                                 memory = memory,
@@ -442,7 +580,12 @@ fun MemoryScreen() {
                                 newImportance = importance,
                                 newFolderPath = folderPath,
                                 newTags = tags,
-                                newCategory = category
+                                newCategory = category,
+                                newPinned = pinned,
+                                newValidFromMs = validFromMs,
+                                newValidUntilMs = validUntilMs,
+                                clearValidFrom = clearValidFrom,
+                                clearValidUntil = clearValidUntil,
                             )
                         }
                     }
@@ -467,6 +610,6 @@ fun MemoryScreen() {
                     onConfirm = { viewModel.deleteSelectedNodes() }
                 )
             }
-            }
         }
+    }
 }

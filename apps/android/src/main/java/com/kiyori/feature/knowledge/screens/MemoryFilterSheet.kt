@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
+import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.viewmodel.MemoryUiState
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
@@ -48,10 +49,29 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
         ) {
             LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 24.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 item {
+                    val effectiveSort = if (state.sortByTitle) MemorySearchSort.TITLE else state.sortMode
                     Text(stringResource(R.string.library_sort), style = MaterialTheme.typography.titleSmall)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        FilterChip(selected = !state.sortByTitle, onClick = { viewModel.setSortByTitle(false) }, label = { Text(stringResource(if (state.appliedSearchQuery.isBlank()) R.string.library_sort_recent else R.string.library_sort_relevance)) })
-                        FilterChip(selected = state.sortByTitle, onClick = { viewModel.setSortByTitle(true) }, label = { Text(stringResource(R.string.library_sort_title)) })
+                        FilterChip(
+                            selected = effectiveSort == MemorySearchSort.RELEVANCE || effectiveSort == MemorySearchSort.RECENT,
+                            onClick = { viewModel.setSortMode(MemorySearchSort.RELEVANCE) },
+                            label = { Text(stringResource(if (state.appliedSearchQuery.isBlank()) R.string.library_sort_recent else R.string.library_sort_relevance)) }
+                        )
+                        FilterChip(
+                            selected = effectiveSort == MemorySearchSort.ACTIVATION,
+                            onClick = { viewModel.setSortMode(MemorySearchSort.ACTIVATION) },
+                            label = { Text(stringResource(R.string.library_sort_activation)) }
+                        )
+                        FilterChip(
+                            selected = effectiveSort == MemorySearchSort.IMPORTANCE,
+                            onClick = { viewModel.setSortMode(MemorySearchSort.IMPORTANCE) },
+                            label = { Text(stringResource(R.string.library_sort_importance)) }
+                        )
+                        FilterChip(
+                            selected = effectiveSort == MemorySearchSort.TITLE,
+                            onClick = { viewModel.setSortMode(MemorySearchSort.TITLE) },
+                            label = { Text(stringResource(R.string.library_sort_title)) }
+                        )
                     }
                 }
                 // 主题是记忆的分类语义；日记按推进状态筛选，知识按主题归类仍然成立。
@@ -77,6 +97,20 @@ internal fun MemoryFilterSheet(state: MemoryUiState, viewModel: MemoryViewModel,
                     }
                 }
                 item {
+                    HorizontalDivider()
+                    Row(
+                        Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = state.pinnedOnlyFilter, role = Role.Switch, onClick = { viewModel.setPinnedOnlyFilter(!state.pinnedOnlyFilter) })
+                            .padding(vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f).padding(end = 16.dp)) {
+                            Text(stringResource(R.string.library_pinned_only), style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.library_pin_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        Switch(checked = state.pinnedOnlyFilter, onCheckedChange = null)
+                    }
                     HorizontalDivider()
                     Row(Modifier.fillMaxWidth().selectable(selected = state.showArchived, role = Role.Switch, onClick = { viewModel.setArchivedFilter(!state.showArchived) }).padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(end = 16.dp)) {

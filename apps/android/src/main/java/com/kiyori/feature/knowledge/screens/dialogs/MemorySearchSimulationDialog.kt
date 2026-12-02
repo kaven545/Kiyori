@@ -1,125 +1,214 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
-import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriCompactTextField
-
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
+import com.ai.assistance.operit.data.model.MemorySearchDebugCandidate
 import com.ai.assistance.operit.data.model.MemorySearchDebugInfo
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import java.util.Locale
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun MemorySearchSimulationDialog(
     query: String,
     isRunning: Boolean,
     result: MemorySearchDebugInfo?,
+    payloadPreview: String = "",
     error: String?,
     onQueryChange: (String) -> Unit,
     onRun: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    KiyoriAlertDialog(
-        modifier = Modifier.fillMaxHeight(0.9f),
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.memory_search_simulation_title)) },
-        text = {
-            Column(
+    var activeTab by rememberSaveable { mutableIntStateOf(0) }
+
+    KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+            title = stringResource(R.string.memory_search_simulation_title),
+            onClose = dismissDrawer,
+            scrollableContent = false,
+            footer = {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(onClick = dismissDrawer) {
+                        Text(stringResource(R.string.memory_close))
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    Button(
+                        onClick = onRun,
+                        enabled = !isRunning && query.isNotBlank(),
+                    ) {
+                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(stringResource(R.string.memory_search_simulation_run))
+                    }
+                }
+            },
+        ) {
+            LazyColumn(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .weight(1f)
+                    .fillMaxWidth(),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                KiyoriCompactTextField(
-                    value = query,
-                    onValueChange = onQueryChange,
-                    modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.memory_search_simulation_query)) },
-                    minLines = 2,
-                    maxLines = 5,
-                    readOnly = isRunning,
-                    shape = KiyoriUiShapes.field,
-                )
+                item {
+                    KiyoriCompactTextField(
+                        value = query,
+                        onValueChange = onQueryChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text(stringResource(R.string.memory_search_simulation_query)) },
+                        minLines = 2,
+                        maxLines = 4,
+                        readOnly = isRunning,
+                        shape = KiyoriUiShapes.field,
+                    )
+                }
 
                 if (isRunning) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        CircularProgressIndicator()
+                    item {
+                        Box(Modifier.fillMaxWidth().padding(vertical = 16.dp), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 3.dp)
+                        }
                     }
                 }
 
                 if (!error.isNullOrBlank()) {
-                    Text(
-                        text = error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall
-                    )
+                    item {
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
                 }
 
                 if (result != null) {
-                    SummaryCard(result = result)
-                    TokensCard(result = result)
-                    CandidatesCard(result = result)
+                    item {
+                        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                            listOf(R.string.library_sim_tab_scores, R.string.library_sim_tab_payload).forEachIndexed { idx, labelRes ->
+                                SegmentedButton(
+                                    selected = activeTab == idx,
+                                    onClick = { activeTab = idx },
+                                    shape = SegmentedButtonDefaults.itemShape(idx, 2),
+                                    icon = {},
+                                ) {
+                                    Text(stringResource(labelRes), style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+
+                    if (activeTab == 0) {
+                        item { SummaryCard(result = result) }
+                        if (result.lexicalTokens.isNotEmpty()) {
+                            item { TokensCard(result = result) }
+                        }
+                        val topCandidates = result.candidates.take(30)
+                        val maxTotal = topCandidates.maxOfOrNull { it.totalScore }?.coerceAtLeast(0.0001) ?: 1.0
+                        item {
+                            Text(
+                                text = stringResource(
+                                    R.string.memory_search_simulation_top_candidates,
+                                    topCandidates.size,
+                                    result.candidates.size,
+                                ),
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                        }
+                        itemsIndexed(topCandidates, key = { _, item -> item.memoryId }) { index, candidate ->
+                            CandidateScoreCard(index = index, candidate = candidate, maxTotal = maxTotal)
+                        }
+                    } else {
+                        item {
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = KiyoriUiShapes.card,
+                                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                            ) {
+                                SelectionContainer {
+                                    Text(
+                                        text = payloadPreview.ifBlank { "No relevant memories found." },
+                                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                        modifier = Modifier.padding(14.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onRun,
-                enabled = !isRunning && query.isNotBlank(),
-                shape = KiyoriUiShapes.control,
-            ) {
-                Text(stringResource(R.string.memory_search_simulation_run))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss, shape = KiyoriUiShapes.control) {
-                Text(stringResource(R.string.memory_close))
-            }
         }
-    )
+    }
 }
 
 @Composable
 private fun SummaryCard(result: MemorySearchDebugInfo) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        )
+        shape = KiyoriUiShapes.card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
+            Text(text = stringResource(R.string.memory_search_simulation_summary), style = MaterialTheme.typography.titleSmall)
             Text(
-                text = stringResource(R.string.memory_search_simulation_summary),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = stringResource(
-                    R.string.memory_search_simulation_scope_count,
-                    result.memoriesInScopeCount
-                ),
-                style = MaterialTheme.typography.bodySmall
+                text = stringResource(R.string.memory_search_simulation_scope_count, result.memoriesInScopeCount),
+                style = MaterialTheme.typography.bodySmall,
             )
             Text(
                 text = stringResource(
@@ -127,18 +216,18 @@ private fun SummaryCard(result: MemorySearchDebugInfo) {
                     result.keywordMatchesCount,
                     result.tagMatchesCount,
                     result.reverseContainmentMatchesCount,
-                    result.semanticMatchesCount
+                    result.semanticMatchesCount,
                 ),
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
             )
             Text(
                 text = stringResource(
                     R.string.memory_search_simulation_result_count,
                     result.scoredCount,
                     result.passedThresholdCount,
-                    result.relevanceThreshold
+                    result.relevanceThreshold,
                 ),
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.bodySmall,
             )
             Text(
                 text = stringResource(
@@ -147,101 +236,139 @@ private fun SummaryCard(result: MemorySearchDebugInfo) {
                     result.effectiveTagWeight,
                     result.effectiveSemanticWeight,
                     result.effectiveEdgeWeight,
-                    result.semanticKeywordNormFactor
+                    result.semanticKeywordNormFactor,
                 ),
-                style = MaterialTheme.typography.bodySmall
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TokensCard(result: MemorySearchDebugInfo) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        )
+        shape = KiyoriUiShapes.card,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text(
-                text = stringResource(R.string.memory_search_simulation_fragments),
-                style = MaterialTheme.typography.titleSmall
-            )
-            Text(
-                text = stringResource(
-                    R.string.memory_search_simulation_raw_keywords,
-                    result.keywords.size,
-                    result.keywords.joinToString(" | ")
-                ),
-                style = MaterialTheme.typography.bodySmall
-            )
-            Text(
-                text = stringResource(
-                    R.string.memory_search_simulation_lexical_tokens,
-                    result.lexicalTokens.size,
-                    result.lexicalTokens.joinToString(" | ")
-                ),
-                style = MaterialTheme.typography.bodySmall
-            )
+            Text(text = stringResource(R.string.memory_search_simulation_fragments), style = MaterialTheme.typography.titleSmall)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                result.lexicalTokens.take(18).forEach { token ->
+                    Surface(shape = KiyoriUiShapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+                        Text(
+                            text = token,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        )
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun CandidatesCard(result: MemorySearchDebugInfo) {
-    val candidates = result.candidates.take(30)
+private fun CandidateScoreCard(
+    index: Int,
+    candidate: MemorySearchDebugCandidate,
+    maxTotal: Double,
+) {
+    val lexSum = (candidate.keywordScore + candidate.tagScore + candidate.reverseContainmentScore).coerceAtLeast(0.0)
+    val sem = candidate.semanticScore.coerceAtLeast(0.0)
+    val edge = candidate.edgeScore.coerceAtLeast(0.0)
+    val cogPos = candidate.cognitiveScore.coerceAtLeast(0.0)
+    val denom = maxTotal.coerceAtLeast(0.0001)
+
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
-        )
+        shape = KiyoriUiShapes.control,
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
     ) {
         Column(
-            modifier = Modifier
+            Modifier
                 .fillMaxWidth()
-                .padding(10.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text(
-                text = stringResource(
-                    R.string.memory_search_simulation_top_candidates,
-                    candidates.size,
-                    result.candidates.size
-                ),
-                style = MaterialTheme.typography.titleSmall
-            )
-            candidates.forEachIndexed { index, candidate ->
-                val marker = if (candidate.passedThreshold) "PASS" else "DROP"
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Surface(
+                    shape = KiyoriUiShapes.extraSmall,
+                    color = if (candidate.passedThreshold) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
+                ) {
+                    Text(
+                        text = "#${index + 1} ${if (candidate.passedThreshold) "PASS" else "DROP"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (candidate.passedThreshold) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
                 Text(
-                    text = stringResource(
-                        R.string.memory_search_simulation_candidate_title,
-                        index + 1,
-                        marker,
-                        candidate.title
-                    ),
-                    style = MaterialTheme.typography.bodySmall
+                    text = candidate.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
                 )
                 Text(
-                    text = stringResource(
-                        R.string.memory_search_simulation_candidate_scores,
-                        candidate.keywordScore,
-                        candidate.tagScore,
-                        candidate.reverseContainmentScore,
-                        candidate.semanticScore,
-                        candidate.edgeScore,
-                        candidate.totalScore,
-                        candidate.matchedKeywordTokenCount
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = String.format(Locale.US, "%.3f", candidate.totalScore),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
+
+            // 多通道叠加得分可视化条（词法 / 语义 / 图谱 / 认知）
+            val totalRatio = (candidate.totalScore / denom).toFloat().coerceIn(0.03f, 1f)
+            val channelSum = (lexSum + sem + edge + cogPos).coerceAtLeast(0.0001)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth(totalRatio)
+                    .height(6.dp)
+                    .clip(KiyoriUiShapes.pill),
+            ) {
+                if (lexSum > 0.0) {
+                    Box(Modifier.weight((lexSum / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(MaterialTheme.colorScheme.primary))
+                }
+                if (sem > 0.0) {
+                    Box(Modifier.weight((sem / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(MaterialTheme.colorScheme.tertiary))
+                }
+                if (edge > 0.0) {
+                    Box(Modifier.weight((edge / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(MaterialTheme.colorScheme.secondary))
+                }
+                if (cogPos > 0.0) {
+                    Box(Modifier.weight((cogPos / channelSum).toFloat().coerceAtLeast(0.01f)).height(6.dp).background(Color(0xFFF59E0B)))
+                }
+            }
+
+            Text(
+                text = stringResource(
+                    R.string.library_sim_cognitive_line,
+                    lexSum,
+                    sem,
+                    edge,
+                    candidate.cognitiveScore,
+                    candidate.activationScore * 100.0,
+                ) + buildString {
+                    if (candidate.isPinned) append(" · PIN")
+                    if (candidate.temporalStatus != MemoryCognitivePolicy.TEMPORAL_ACTIVE) append(" · ${candidate.temporalStatus.uppercase(Locale.US)}")
+                },
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -1983,6 +1983,38 @@ export interface MemoryQueryResultMemoryInfo {
     chunkInfo?: string | null;
     /** Optional matched chunk indices for document memories */
     chunkIndices?: number[] | null;
+    /** Stable memory UUID */
+    uuid?: string;
+    /** Content kind: memory | diary | knowledge */
+    libraryKind?: string;
+    /** Semantic category */
+    category?: string;
+    /** Formatted last update time */
+    updatedAt?: string;
+    /** Whether archived */
+    archived?: boolean;
+    /** Folder path */
+    folderPath?: string;
+    /** Credibility 0..1 */
+    credibility?: number;
+    /** Importance 0..1 */
+    importance?: number;
+    /** Core memory anchor flag */
+    pinned?: boolean;
+    /** Bi-temporal status: active | expired | upcoming | superseded */
+    temporalStatus?: string;
+    /** Bi-temporal valid start date */
+    validFrom?: string | null;
+    /** Bi-temporal valid end date */
+    validUntil?: string | null;
+    /** UUID of superseding memory if superseded */
+    supersededBy?: string | null;
+    /** Explicit recall count */
+    recallCount?: number;
+    /** Computed ACT-R cognitive activation score */
+    activation?: number | null;
+    /** Optional 1-hop graph neighbor links */
+    links?: string[];
 }
 
 /**
@@ -1997,6 +2029,8 @@ export interface MemoryQueryResultData {
     snapshotCreated?: boolean;
     /** Number of matched memories excluded because they were already seen in the snapshot */
     excludedBySnapshotCount?: number;
+    /** Number of matched memories omitted due to char_budget */
+    omittedByBudgetCount?: number;
     /** Returns a formatted string representation */
     toString(): string;
 }

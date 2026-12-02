@@ -4,11 +4,28 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CenterFocusStrong
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.ZoomOut
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -1101,6 +1118,72 @@ fun GraphVisualizer(
                         isLinkingCandidate = isLinkingCandidate,
                         isBoxSelected = isBoxSelected // 新增：传递框选状态
                     )
+                }
+            }
+        }
+
+        // 图谱交互缩放与视图居中 HUD
+        if (graph.nodes.isNotEmpty()) {
+            Surface(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(16.dp)
+                    .navigationBarsPadding(),
+                shape = KiyoriUiShapes.pill,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.92f),
+                tonalElevation = 2.dp,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    IconButton(
+                        onClick = {
+                            val center = Offset(width / 2f, height / 2f)
+                            val newScale = (scale * 0.8f).coerceIn(0.12f, 3.0f)
+                            val ratio = newScale / scale
+                            offset = center - (center - offset) * ratio
+                            scale = newScale
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(Icons.Outlined.ZoomOut, stringResource(R.string.library_graph_zoom_out), Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            if (nodePositions.isNotEmpty()) {
+                                val minX = nodePositions.values.minOf { it.x }
+                                val maxX = nodePositions.values.maxOf { it.x }
+                                val minY = nodePositions.values.minOf { it.y }
+                                val maxY = nodePositions.values.maxOf { it.y }
+                                val spanX = (maxX - minX).coerceAtLeast(240f) + 280f
+                                val spanY = (maxY - minY).coerceAtLeast(240f) + 280f
+                                val fitScale = min(width / spanX, height / spanY).coerceIn(0.18f, 1.4f)
+                                val graphCenter = Offset((minX + maxX) / 2f, (minY + maxY) / 2f)
+                                scale = fitScale
+                                offset = Offset(width / 2f, height / 2f) - graphCenter * fitScale
+                            } else {
+                                scale = 1f
+                                offset = Offset.Zero
+                            }
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(Icons.Outlined.CenterFocusStrong, stringResource(R.string.library_graph_reset_view), Modifier.size(20.dp))
+                    }
+                    IconButton(
+                        onClick = {
+                            val center = Offset(width / 2f, height / 2f)
+                            val newScale = (scale * 1.25f).coerceIn(0.12f, 3.0f)
+                            val ratio = newScale / scale
+                            offset = center - (center - offset) * ratio
+                            scale = newScale
+                        },
+                        modifier = Modifier.size(44.dp),
+                    ) {
+                        Icon(Icons.Outlined.ZoomIn, stringResource(R.string.library_graph_zoom_in), Modifier.size(20.dp))
+                    }
                 }
             }
         }

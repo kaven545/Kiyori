@@ -166,4 +166,78 @@ class MemoryRepositoryCompatibilityTest {
         assertEquals("保留正文", store.boxFor(DocumentChunk::class.java).get(chunk.id).content)
         assertEquals(3L, box.count())
     }
+
+    @Test fun cognitivePinBiTemporalSupersedeRecallNeighborsAndBackupRoundTrip() = withRepository { repository, _ ->
+        val now = System.currentTimeMillis()
+        val oldFact = requireNotNull(
+            repository.createMemory(
+                title = "服务器端口",
+                content = "旧端口 8080",
+                pinned = true,
+                validFromMs = now - 86_400_000L,
+                validUntilMs = now + 86_400_000L,
+            )
+        )
+        assertTrue(com.ai.assistance.operit.data.model.MemoryCognitivePolicy.isPinned(requireNotNull(repository.findMemoryById(oldFact.id))))
+        val beforeUpdated = requireNotNull(repository.findMemoryById(oldFact.id)).updatedAt.time
+        val recalls = repository.recordRecall(oldFact.id)
+        assertEquals(1, recalls)
+        val afterRecall = requireNotNull(repository.findMemoryById(oldFact.id))
+        assertEquals(beforeUpdated, afterRecall.updatedAt.time)
+        assertEquals(1, com.ai.assistance.operit.data.model.MemoryCognitivePolicy.read(afterRecall).recallCount)
+
+        // 新事实替代旧事实：自动建 supersedes 边、关闭旧有效期、归档旧条目
+        val newFact = requireNotNull(
+            repository.createMemory(
+                title = "服务器端口（新版）",
+                content = "新端口 9090",
+                pinned = true,
+                supersedesUuid = oldFact.uuid,
+                archiveSuperseded = true,
+            )
+        )
+        val reloadedOld = requireNotNull(repository.findMemoryById(oldFact.id))
+        assertTrue(reloadedOld.archived)
+        assertEquals(newFact.uuid, com.ai.assistance.operit.data.model.MemoryCognitivePolicy.read(reloadedOld).supersededByUuid)
+
+        val neighbors = repository.getMemoryNeighbors(newFact.id)
+        assertEquals(1, neighbors.size)
+        assertEquals("supersedes", neighbors.single().type)
+        assertEquals(oldFact.id, neighbors.single().peer.id)
+
+        // 仅查置顶活跃记忆只返回新事实
+        val pinnedActive = repository.searchMemories("*", pinnedOnly = true, semanticWeight = 0f, edgeWeight = 0f)
+        assertEquals(listOf(newFact.id), pinnedActive.map { it.id })
+
+        // JSON 导出导入完整保留认知属性
+        val exported = repository.exportMemoriesToJson()
+        val imported = repository.importMemoriesFromJson(exported, ImportStrategy.CREATE_NEW)
+        assertEquals(2, imported.newMemories)
+        val allPinned = repository.searchMemories("*", pinnedOnly = true, semanticWeight = 0f, edgeWeight = 0f)
+        assertEquals(2, allPinned.size)
+    }
+
+    @Test fun uuidMergeRedirectsLinksDropsSelfLoopsAndArchivesOriginals() = withRepository { repository, _ ->
+        val a = requireNotNull(repository.createMemory("条目A", "内容A", tags = listOf("t1"), pinned = true))
+        val b = requireNotNull(repository.createMemory("条目B", "内容B", tags = listOf("t2")))
+        val c = requireNotNull(repository.createMemory("外部关联", "内容C"))
+        repository.linkMemories(a, b, "related")
+        repository.linkMemories(a, c, "supports")
+
+        val merged = requireNotNull(
+            repository.mergeMemoriesByUuids(
+                sourceUuids = listOf(a.uuid, b.uuid),
+                newTitle = "合并条目",
+                newContent = "整合内容",
+                newTags = listOf("t3"),
+                folderPath = "归整",
+            )
+        )
+        assertTrue(requireNotNull(repository.findMemoryById(a.id)).archived)
+        assertTrue(requireNotNull(repository.findMemoryById(b.id)).archived)
+        assertTrue(com.ai.assistance.operit.data.model.MemoryCognitivePolicy.isPinned(merged))
+        val neighbors = repository.getMemoryNeighbors(merged.id)
+        assertEquals(1, neighbors.size)
+        assertEquals(c.id, neighbors.single().peer.id)
+    }
 }

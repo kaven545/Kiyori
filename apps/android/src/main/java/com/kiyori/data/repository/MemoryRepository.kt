@@ -12,6 +12,7 @@ import com.ai.assistance.operit.data.model.EmbeddingDimensionUsage
 import com.ai.assistance.operit.data.model.EmbeddingRebuildProgress
 import com.ai.assistance.operit.data.model.ImportStrategy
 import com.ai.assistance.operit.data.model.Memory
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.ai.assistance.operit.data.model.MemoryExportData
 import com.ai.assistance.operit.data.model.MemoryImportResult
@@ -21,6 +22,7 @@ import com.ai.assistance.operit.data.model.MemoryProperty
 import com.ai.assistance.operit.data.model.MemoryScoreMode
 import com.ai.assistance.operit.data.model.MemorySearchDebugCandidate
 import com.ai.assistance.operit.data.model.MemorySearchDebugInfo
+import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.ai.assistance.operit.data.model.MemoryTag
 import com.ai.assistance.operit.data.model.MemoryTag_
 import com.ai.assistance.operit.data.model.Memory_
@@ -133,6 +135,16 @@ class MemoryRepository(private val context: Context, profileId: String) {
     private val tagBox = store.boxFor<MemoryTag>()
     private val linkBox = store.boxFor<MemoryLink>()
     private val chunkBox = store.boxFor<DocumentChunk>()
+    private val propertyBox = store.boxFor<MemoryProperty>()
+
+    data class MemoryNeighborLink(
+        val linkId: Long,
+        val outgoing: Boolean,
+        val type: String,
+        val weight: Float,
+        val description: String,
+        val peer: Memory,
+    )
 
     private val searchSettingsPreferences = MemorySearchSettingsPreferences(context, profileId)
     private val cloudEmbeddingService = CloudEmbeddingService(context)
@@ -240,7 +252,11 @@ class MemoryRepository(private val context: Context, profileId: String) {
         var tagScore: Double = 0.0,
         var reverseContainmentScore: Double = 0.0,
         var semanticScore: Double = 0.0,
-        var edgeScore: Double = 0.0
+        var edgeScore: Double = 0.0,
+        var cognitiveScore: Double = 0.0,
+        var activationScore: Double = 0.0,
+        var isPinned: Boolean = false,
+        var temporalStatus: String = MemoryCognitivePolicy.TEMPORAL_ACTIVE
     )
 
     private data class SearchComputationResult(
@@ -786,52 +802,41 @@ class MemoryRepository(private val context: Context, profileId: String) {
         }
     }
 
-    private fun queryTitleCandidatesByFragments(
+    private fun queryLexicalCandidatesByFragments(
+        rawQuery: String,
         fragments: List<String>,
         scopedMemories: List<Memory>
-    ): List<TitleMatchCandidate> {
+    ): List<MemoryRetrievalScorer.LexicalCandidate> {
         if (fragments.isEmpty() || scopedMemories.isEmpty()) return emptyList()
 
         val scopedMemoryIds = scopedMemories.map { it.id }.toHashSet()
-        val scopedMemoriesById = scopedMemories.associateBy { it.id }
-
-        val memoryById = mutableMapOf<Long, Memory>()
-        val hitTokensByMemoryId = mutableMapOf<Long, MutableSet<String>>()
+        val chunkMatchesByFragment = HashMap<String, Set<Long>>(fragments.size)
 
         fragments.forEach { fragment ->
-            val matches = scopedMemories.filter { memory ->
-                textMatchesLexicalToken(memory.title, fragment) ||
-                    textMatchesLexicalToken(memory.content, fragment) ||
-                    memory.tags.any { textMatchesLexicalToken(it.name, fragment) }
-            }
-
             // DB 先用最长字面片段缩小候选，再验证通配顺序；不能把 a*b 当成 ab。
             val anchor = fragment.split('*').maxByOrNull { it.length }.orEmpty()
-            val documentMatches = chunkBox.query(DocumentChunk_.content.contains(anchor, QueryBuilder.StringOrder.CASE_INSENSITIVE))
-                .build().use { query -> query.find().asSequence()
-                    .filter { it.memory.targetId in scopedMemoryIds && textMatchesLexicalToken(it.content, fragment) }
-                    .map { it.memory.targetId }.toHashSet() }
-            val combinedMatches = (matches + scopedMemories.filter { it.isDocumentNode && it.id in documentMatches }).distinctBy { it.id }
-            combinedMatches.forEach { memory ->
-                if (!scopedMemoryIds.contains(memory.id)) return@forEach
-                val scopedMemory = scopedMemoriesById[memory.id] ?: memory
-                memoryById.putIfAbsent(memory.id, scopedMemory)
-                hitTokensByMemoryId.getOrPut(memory.id) { linkedSetOf() }.add(fragment)
+            val documentMatches = if (anchor.isNotEmpty()) {
+                chunkBox.query(DocumentChunk_.content.contains(anchor, QueryBuilder.StringOrder.CASE_INSENSITIVE))
+                    .build().use { query ->
+                        query.find().asSequence()
+                            .filter { it.memory.targetId in scopedMemoryIds && textMatchesLexicalToken(it.content, fragment) }
+                            .map { it.memory.targetId }
+                            .toHashSet()
+                    }
+            } else {
+                emptySet()
+            }
+            if (documentMatches.isNotEmpty()) {
+                chunkMatchesByFragment[fragment] = documentMatches
             }
         }
 
-        return memoryById.values
-            .map { memory ->
-                TitleMatchCandidate(
-                    memory = memory,
-                    matchedTokenCount = hitTokensByMemoryId[memory.id]?.size ?: 0
-                )
-            }
-            .sortedWith(
-                compareByDescending<TitleMatchCandidate> { it.matchedTokenCount }
-                    .thenByDescending { it.memory.importance }
-                    .thenByDescending { it.memory.updatedAt.time }
-            )
+        return MemoryRetrievalScorer.scoreLexicalCandidates(
+            rawQuery = rawQuery,
+            fragments = fragments,
+            scopedMemories = scopedMemories,
+            chunkMatchesByFragment = chunkMatchesByFragment,
+        )
     }
 
     private fun queryTagCandidatesByFragments(
@@ -978,6 +983,34 @@ class MemoryRepository(private val context: Context, profileId: String) {
      * @param id The ID of the memory to find.
      * @return The found Memory object, or null if not found.
      */
+    private fun applyPropertiesInTx(memory: Memory, updates: Map<String, String?>) {
+        if (updates.isEmpty()) return
+        runCatching { memory.properties.reset() }
+        val toRemoveFromBox = mutableListOf<Long>()
+        updates.forEach { (key, value) ->
+            val existing = memory.properties.filter { it.key == key }
+            if (value == null) {
+                existing.forEach { prop ->
+                    memory.properties.remove(prop)
+                    if (prop.id != 0L) toRemoveFromBox += prop.id
+                }
+            } else if (existing.isEmpty()) {
+                memory.properties.add(MemoryProperty(key = key, value = value))
+            } else {
+                val primary = existing.first()
+                primary.value = value
+                if (primary.id != 0L) propertyBox.put(primary)
+                existing.drop(1).forEach { dup ->
+                    memory.properties.remove(dup)
+                    if (dup.id != 0L) toRemoveFromBox += dup.id
+                }
+            }
+        }
+        if (toRemoveFromBox.isNotEmpty()) {
+            propertyBox.removeByIds(toRemoveFromBox)
+        }
+    }
+
     suspend fun setArchived(id: Long, archived: Boolean) = withContext(Dispatchers.IO) {
         store.runInTx {
             val memory = requireNotNull(memoryBox.get(id)) { "条目已被删除" }
@@ -985,6 +1018,201 @@ class MemoryRepository(private val context: Context, profileId: String) {
             memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
             memoryBox.put(memory)
         }
+    }
+
+    suspend fun setPinned(id: Long, pinned: Boolean): Memory = withContext(Dispatchers.IO) {
+        store.callInTx(java.util.concurrent.Callable {
+            val memory = requireNotNull(memoryBox.get(id)) { "条目已被删除" }
+            applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_PINNED to if (pinned) "true" else null))
+            memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
+            memoryBox.put(memory)
+            memory
+        })
+    }
+
+    suspend fun batchSetArchived(memoryIds: List<Long>, archived: Boolean): Int = withContext(Dispatchers.IO) {
+        if (memoryIds.isEmpty()) return@withContext 0
+        store.callInTx(java.util.concurrent.Callable {
+            var count = 0
+            memoryIds.distinct().forEach { id ->
+                val memory = memoryBox.get(id) ?: return@forEach
+                if (memory.archived != archived) {
+                    memory.archived = archived
+                    memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
+                    memoryBox.put(memory)
+                    count++
+                }
+            }
+            count
+        })
+    }
+
+    suspend fun batchSetPinned(memoryIds: List<Long>, pinned: Boolean): Int = withContext(Dispatchers.IO) {
+        if (memoryIds.isEmpty()) return@withContext 0
+        store.callInTx(java.util.concurrent.Callable {
+            var count = 0
+            memoryIds.distinct().forEach { id ->
+                val memory = memoryBox.get(id) ?: return@forEach
+                applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_PINNED to if (pinned) "true" else null))
+                memory.updatedAt = Date(maxOf(System.currentTimeMillis(), memory.updatedAt.time + 1))
+                memoryBox.put(memory)
+                count++
+            }
+            count
+        })
+    }
+
+    /**
+     * 记录一次显式回忆/强化：更新 `lastAccessedAt` 并递增 `cog.recall_count`。
+     * 不改动 `updatedAt`，避免破坏普通编辑的并发修订检查；仅在显式查阅或强化时调用，绝不在列表搜索中自动触发。
+     */
+    suspend fun recordRecall(memoryId: Long): Int = withContext(Dispatchers.IO) {
+        store.callInTx(java.util.concurrent.Callable {
+            val memory = memoryBox.get(memoryId) ?: return@Callable 0
+            val nextCount = MemoryCognitivePolicy.read(memory).recallCount + 1
+            memory.lastAccessedAt = Date()
+            applyPropertiesInTx(memory, mapOf(MemoryCognitivePolicy.PROP_RECALL_COUNT to nextCount.toString()))
+            memoryBox.put(memory)
+            nextCount
+        })
+    }
+
+    /**
+     * 双时态事实替代（Fact Succession）：新事实替代旧事实，保留完整历史审计链。
+     */
+    suspend fun supersedeMemory(
+        oldMemoryId: Long,
+        newMemoryId: Long,
+        archiveOld: Boolean = true,
+        reason: String = "",
+    ) = withContext(Dispatchers.IO) {
+        require(oldMemoryId != newMemoryId) { "不能用条目自身替代自己" }
+        val nowMs = System.currentTimeMillis()
+        store.runInTx {
+            val oldMemory = requireNotNull(memoryBox.get(oldMemoryId)) { "原条目已被删除" }
+            val newMemory = requireNotNull(memoryBox.get(newMemoryId)) { "新条目已被删除" }
+            applyPropertiesInTx(
+                oldMemory,
+                mapOf(
+                    MemoryCognitivePolicy.PROP_VALID_UNTIL to nowMs.toString(),
+                    MemoryCognitivePolicy.PROP_SUPERSEDED_BY to newMemory.uuid,
+                )
+            )
+            if (archiveOld) {
+                oldMemory.archived = true
+            }
+            oldMemory.updatedAt = Date(maxOf(nowMs, oldMemory.updatedAt.time + 1))
+            memoryBox.put(oldMemory)
+
+            applyPropertiesInTx(
+                newMemory,
+                mapOf(MemoryCognitivePolicy.PROP_SUPERSEDES to oldMemory.uuid)
+            )
+            val hasSupersedesLink = newMemory.links.any {
+                it.target.targetId == oldMemory.id && it.type == "supersedes"
+            }
+            if (!hasSupersedesLink) {
+                val link = MemoryLink(
+                    type = "supersedes",
+                    weight = STRONG_LINK,
+                    description = reason.ifBlank { "Superseded by newer memory" }
+                )
+                link.source.target = newMemory
+                link.target.target = oldMemory
+                newMemory.links.add(link)
+            }
+            newMemory.updatedAt = Date(maxOf(nowMs, newMemory.updatedAt.time + 1))
+            memoryBox.put(newMemory)
+        }
+    }
+
+    /** 获取指定条目的全部一跳邻接关系（出边 + 入边），用于详情页知识图谱卡片与 Agent 一跳上下文展开。 */
+    suspend fun getMemoryNeighbors(memoryId: Long): List<MemoryNeighborLink> = withContext(Dispatchers.IO) {
+        val memory = memoryBox.get(memoryId) ?: return@withContext emptyList()
+        memory.links.reset()
+        memory.backlinks.reset()
+        val result = mutableListOf<MemoryNeighborLink>()
+        memory.links.forEach { link ->
+            val target = link.target.target ?: return@forEach
+            if (target.id != memoryId && !isFolderPlaceholderMemory(target)) {
+                result += MemoryNeighborLink(
+                    linkId = link.id,
+                    outgoing = true,
+                    type = link.type,
+                    weight = link.weight,
+                    description = link.description,
+                    peer = target,
+                )
+            }
+        }
+        memory.backlinks.forEach { link ->
+            val source = link.source.target ?: return@forEach
+            if (source.id != memoryId && !isFolderPlaceholderMemory(source)) {
+                result += MemoryNeighborLink(
+                    linkId = link.id,
+                    outgoing = false,
+                    type = link.type,
+                    weight = link.weight,
+                    description = link.description,
+                    peer = source,
+                )
+            }
+        }
+        result.sortedWith(compareByDescending<MemoryNeighborLink> { it.weight }.thenBy { it.linkId })
+    }
+
+    /** O(E) 一次性统计每个条目的图谱度（关联数），避免列表渲染 N+1 查询。 */
+    suspend fun getAllLinkCounts(): Map<Long, Int> = withContext(Dispatchers.IO) {
+        val counts = HashMap<Long, Int>()
+        linkBox.all.forEach { link ->
+            val src = link.source.targetId
+            val tgt = link.target.targetId
+            if (src > 0L && tgt > 0L && src != tgt) {
+                counts[src] = (counts[src] ?: 0) + 1
+                counts[tgt] = (counts[tgt] ?: 0) + 1
+            }
+        }
+        counts
+    }
+
+    /** 计算当前记忆空间的认知体检报告与治理洞察。 */
+    suspend fun getSpaceInsights(
+        halfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS
+    ): MemorySpaceInsights = withContext(Dispatchers.IO) {
+        cleanupDanglingLinksIfNeeded()
+        MemoryHealthAnalyzer.analyze(
+            allMemories = memoryBox.all,
+            allLinks = linkBox.all,
+            halfLifeDays = halfLifeDays,
+        )
+    }
+
+    /** 查找与给定标题/正文高度相似的既有活跃记忆，供 Agent 写入时去重或自动建链提示。 */
+    suspend fun findSimilarMemories(
+        title: String,
+        content: String,
+        excludeId: Long = 0L,
+        limit: Int = 3,
+    ): List<Pair<Memory, Double>> = withContext(Dispatchers.IO) {
+        val targetTitleKey = MemoryRetrievalScorer.normalizeTitleKey(title)
+        val combinedProbe = "$title ${content.take(400)}"
+        memoryBox.all
+            .asSequence()
+            .filter { !it.archived && it.id != excludeId && !isFolderPlaceholderMemory(it) }
+            .mapNotNull { candidate ->
+                val titleSim = if (targetTitleKey.length >= 2 &&
+                    MemoryRetrievalScorer.normalizeTitleKey(candidate.title) == targetTitleKey
+                ) 1.0 else MemoryRetrievalScorer.textSimilarity(title, candidate.title)
+                val bodySim = MemoryRetrievalScorer.textSimilarity(
+                    combinedProbe,
+                    "${candidate.title} ${candidate.content.take(400)}"
+                )
+                val score = maxOf(titleSim, bodySim)
+                if (score >= 0.45) candidate to score else null
+            }
+            .sortedByDescending { it.second }
+            .take(limit)
+            .toList()
     }
 
     suspend fun findMemoryById(id: Long): Memory? = withContext(Dispatchers.IO) {
@@ -1281,7 +1509,18 @@ class MemoryRepository(private val context: Context, profileId: String) {
         createdAtStartMs: Long? = null,
         createdAtEndMs: Long? = null,
         libraryKind: String? = null,
-        archived: Boolean = false
+        archived: Boolean = false,
+        category: String? = null,
+        tags: List<String>? = null,
+        pinnedOnly: Boolean = false,
+        validAtMs: Long? = null,
+        excludeExpired: Boolean = false,
+        minImportance: Float? = null,
+        minCredibility: Float? = null,
+        cognitiveWeight: Float = 0.25f,
+        decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS,
+        prioritizePinned: Boolean = true,
+        sortBy: MemorySearchSort = MemorySearchSort.RELEVANCE,
     ): List<Memory> {
         return runSearchMemoriesWithDebug(
             query = query,
@@ -1295,7 +1534,18 @@ class MemoryRepository(private val context: Context, profileId: String) {
             createdAtStartMs = createdAtStartMs,
             createdAtEndMs = createdAtEndMs,
             libraryKind = libraryKind,
-            archived = archived
+            archived = archived,
+            category = category,
+            tags = tags,
+            pinnedOnly = pinnedOnly,
+            validAtMs = validAtMs,
+            excludeExpired = excludeExpired,
+            minImportance = minImportance,
+            minCredibility = minCredibility,
+            cognitiveWeight = cognitiveWeight,
+            decayHalfLifeDays = decayHalfLifeDays,
+            prioritizePinned = prioritizePinned,
+            sortBy = sortBy,
         ).memories
     }
 
@@ -1311,7 +1561,18 @@ class MemoryRepository(private val context: Context, profileId: String) {
         createdAtStartMs: Long? = null,
         createdAtEndMs: Long? = null,
         libraryKind: String? = null,
-        archived: Boolean = false
+        archived: Boolean = false,
+        category: String? = null,
+        tags: List<String>? = null,
+        pinnedOnly: Boolean = false,
+        validAtMs: Long? = null,
+        excludeExpired: Boolean = false,
+        minImportance: Float? = null,
+        minCredibility: Float? = null,
+        cognitiveWeight: Float = 0.25f,
+        decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS,
+        prioritizePinned: Boolean = true,
+        sortBy: MemorySearchSort = MemorySearchSort.RELEVANCE,
     ): MemorySearchDebugInfo {
         return runSearchMemoriesWithDebug(
             query = query,
@@ -1325,7 +1586,18 @@ class MemoryRepository(private val context: Context, profileId: String) {
             createdAtStartMs = createdAtStartMs,
             createdAtEndMs = createdAtEndMs,
             libraryKind = libraryKind,
-            archived = archived
+            archived = archived,
+            category = category,
+            tags = tags,
+            pinnedOnly = pinnedOnly,
+            validAtMs = validAtMs,
+            excludeExpired = excludeExpired,
+            minImportance = minImportance,
+            minCredibility = minCredibility,
+            cognitiveWeight = cognitiveWeight,
+            decayHalfLifeDays = decayHalfLifeDays,
+            prioritizePinned = prioritizePinned,
+            sortBy = sortBy,
         ).debug
     }
 
@@ -1341,8 +1613,25 @@ class MemoryRepository(private val context: Context, profileId: String) {
         createdAtStartMs: Long? = null,
         createdAtEndMs: Long? = null,
         libraryKind: String? = null,
-        archived: Boolean = false
+        archived: Boolean = false,
+        category: String? = null,
+        tags: List<String>? = null,
+        pinnedOnly: Boolean = false,
+        validAtMs: Long? = null,
+        excludeExpired: Boolean = false,
+        minImportance: Float? = null,
+        minCredibility: Float? = null,
+        cognitiveWeight: Float = 0.25f,
+        decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS,
+        prioritizePinned: Boolean = true,
+        sortBy: MemorySearchSort = MemorySearchSort.RELEVANCE,
     ): SearchComputationResult = withContext(Dispatchers.IO) {
+        val nowMs = System.currentTimeMillis()
+        val effectiveCognitiveWeight = cognitiveWeight.coerceIn(0f, 2f).toDouble()
+        val normalizedHalfLifeDays = decayHalfLifeDays.coerceIn(
+            MemoryCognitivePolicy.MIN_DECAY_HALF_LIFE_DAYS,
+            MemoryCognitivePolicy.MAX_DECAY_HALF_LIFE_DAYS
+        )
         val normalizedFolderPath = normalizeStoredFolderPath(folderPath)
 
         val memoriesInScope = if (normalizedFolderPath == null) {
@@ -1356,16 +1645,31 @@ class MemoryRepository(private val context: Context, profileId: String) {
             getMemoriesByFolderPath(normalizedFolderPath)
         }
 
-        val searchableMemoriesInScope = memoriesInScope.filterNot(::isFolderPlaceholderMemory).filter { MemoryLibraryPolicy.matches(it, libraryKind, archived) }
+        val searchableMemoriesInScope = memoriesInScope
+            .filterNot(::isFolderPlaceholderMemory)
+            .filter { MemoryLibraryPolicy.matches(it, libraryKind, archived) }
 
-        val timeFilteredMemoriesInScope = if (createdAtStartMs == null && createdAtEndMs == null) {
-            searchableMemoriesInScope
-        } else {
-            searchableMemoriesInScope.filter { memory ->
-                val createdAtMs = memory.createdAt.time
-                (createdAtStartMs == null || createdAtMs >= createdAtStartMs) &&
-                    (createdAtEndMs == null || createdAtMs <= createdAtEndMs)
+        val normalizedCategory = category?.trim()?.lowercase(Locale.ROOT)?.takeIf { it.isNotEmpty() }
+        val normalizedFilterTags = tags?.map { it.trim().lowercase(Locale.ROOT) }?.filter { it.isNotEmpty() }?.toSet().orEmpty()
+
+        val timeFilteredMemoriesInScope = searchableMemoriesInScope.filter { memory ->
+            val createdAtMs = memory.createdAt.time
+            if (createdAtStartMs != null && createdAtMs < createdAtStartMs) return@filter false
+            if (createdAtEndMs != null && createdAtMs > createdAtEndMs) return@filter false
+            if (normalizedCategory != null && MemoryLibraryPolicy.category(memory) != normalizedCategory) return@filter false
+            if (minImportance != null && memory.importance < minImportance) return@filter false
+            if (minCredibility != null && memory.credibility < minCredibility) return@filter false
+            if (normalizedFilterTags.isNotEmpty()) {
+                val memTags = runCatching { memory.tags.map { it.name.trim().lowercase(Locale.ROOT) } }.getOrDefault(emptyList())
+                if (normalizedFilterTags.none { it in memTags }) return@filter false
             }
+            if (pinnedOnly || validAtMs != null || excludeExpired) {
+                val snap = MemoryCognitivePolicy.read(memory)
+                if (pinnedOnly && !snap.pinned) return@filter false
+                if (validAtMs != null && !snap.isValidAt(validAtMs)) return@filter false
+                if (excludeExpired && (snap.isExpired(nowMs) || snap.isSuperseded())) return@filter false
+            }
+            true
         }
 
         val keywords = splitSearchKeywords(query)
@@ -1383,6 +1687,26 @@ class MemoryRepository(private val context: Context, profileId: String) {
         val effectiveEdgeWeight = resolvedWeights.effectiveEdgeWeight
         val semanticKeywordNormFactor = resolvedWeights.semanticKeywordNormFactor
         val effectiveRelevanceThreshold = relevanceThreshold.coerceAtLeast(0.0)
+
+        fun sortUnscored(records: List<Memory>): List<Memory> {
+            val cognitiveSnapshots = records.associate { it.id to MemoryCognitivePolicy.read(it) }
+            val activations = records.associate {
+                it.id to MemoryCognitivePolicy.computeActivation(it, nowMs, normalizedHalfLifeDays, cognitiveSnapshots.getValue(it.id))
+            }
+            val comparator = when (sortBy) {
+                MemorySearchSort.TITLE -> compareBy<Memory> { it.title.lowercase(Locale.ROOT) }
+                MemorySearchSort.IMPORTANCE -> compareByDescending<Memory> { it.importance }.thenByDescending { it.updatedAt.time }
+                MemorySearchSort.ACTIVATION -> compareByDescending<Memory> { activations[it.id] ?: 0.0 }.thenByDescending { it.updatedAt.time }
+                MemorySearchSort.RECENT, MemorySearchSort.RELEVANCE -> compareByDescending<Memory> { it.updatedAt.time }
+            }
+            return if (prioritizePinned && sortBy != MemorySearchSort.TITLE) {
+                records.sortedWith(
+                    compareByDescending<Memory> { cognitiveSnapshots[it.id]?.pinned == true }.then(comparator)
+                )
+            } else {
+                records.sortedWith(comparator)
+            }
+        }
 
         fun buildDebug(
             debugKeywords: List<String> = keywords,
@@ -1418,22 +1742,18 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 scoredCount = scoredCount,
                 passedThresholdCount = passedThresholdCount,
                 candidates = candidates,
-                finalResultIds = finalResultIds
+                finalResultIds = finalResultIds,
+                effectiveCognitiveWeight = effectiveCognitiveWeight,
+                decayHalfLifeDays = normalizedHalfLifeDays
             )
         }
 
         // 支持通配符搜索：如果查询是 "*"，返回所有记忆（在文件夹过滤后）
-        if (query.trim() == "*") {
+        if (query.trim() == "*" || query.isBlank()) {
+            val ordered = sortUnscored(timeFilteredMemoriesInScope)
             return@withContext SearchComputationResult(
-                memories = timeFilteredMemoriesInScope,
-                debug = buildDebug(finalResultIds = timeFilteredMemoriesInScope.map { it.id })
-            )
-        }
-
-        if (query.isBlank()) {
-            return@withContext SearchComputationResult(
-                memories = timeFilteredMemoriesInScope,
-                debug = buildDebug(finalResultIds = timeFilteredMemoriesInScope.map { it.id })
+                memories = ordered,
+                debug = buildDebug(finalResultIds = ordered.map { it.id })
             )
         }
 
@@ -1455,24 +1775,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
             "search settings => mode=${resolvedWeights.scoreMode}, keyword=${String.format(java.util.Locale.getDefault(), "%.2f", effectiveKeywordWeight)}, " +
                 "tag=${String.format(java.util.Locale.getDefault(), "%.2f", effectiveTagWeight)}, " +
                 "semantic=${String.format(java.util.Locale.getDefault(), "%.2f", effectiveSemanticWeight)}, " +
-                "semanticNorm=${String.format(java.util.Locale.getDefault(), "%.4f", semanticKeywordNormFactor)}, edge=${String.format(java.util.Locale.getDefault(), "%.2f", effectiveEdgeWeight)}"
+                "semanticNorm=${String.format(java.util.Locale.getDefault(), "%.4f", semanticKeywordNormFactor)}, edge=${String.format(java.util.Locale.getDefault(), "%.2f", effectiveEdgeWeight)}, cognitive=${String.format(java.util.Locale.getDefault(), "%.2f", effectiveCognitiveWeight)}"
         )
-        com.kiyori.platform.util.AppLogger.d(
-            "MemoryRepo",
-            "keyword fragments: raw=${keywords.size}, lexical=${keywordTokensForLexicalMatch.size}"
-        )
-        if (keywordTokensForLexicalMatch.isNotEmpty()) {
-            com.kiyori.platform.util.AppLogger.d(
-                "MemoryRepo",
-                "keyword fragments preview: ${
-                    keywordTokensForLexicalMatch.take(12).joinToString(" | ")
-                }"
-            )
-        }
 
-        // --- PRE-FILTERING BY FOLDER ---
-        // If a folder path is provided, all subsequent searches will be performed on this subset.
-        // Otherwise, search all memories.
         val memoriesToSearch = timeFilteredMemoriesInScope
 
         if (memoriesToSearch.isEmpty()) {
@@ -1487,20 +1792,15 @@ class MemoryRepository(private val context: Context, profileId: String) {
             )
         }
 
-
-        // 1. Keyword-based search (DB title contains any fragment from the query)
-        val keywordResults = queryTitleCandidatesByFragments(
+        // 1. Field-Weighted BM25 Lexical Search (Title 3x, Tag 2.2x, Chunk 1.2x, Content 1x + Exact Title Bonus)
+        val keywordResults = queryLexicalCandidatesByFragments(
+            rawQuery = query,
             fragments = keywordTokensForLexicalMatch,
             scopedMemories = memoriesToSearch
         )
 
-        if (keywordResults.isNotEmpty()) {
-            com.kiyori.platform.util.AppLogger.d(
-                "MemoryRepo",
-                "Keyword search (title fragments): ${keywordResults.size} matches"
-            )
-        }
         if (effectiveKeywordWeight > 0.0) {
+            val maxBm25 = keywordResults.maxOfOrNull { it.bm25Score }?.coerceAtLeast(1.0) ?: 1.0
             keywordResults.forEachIndexed { index, candidate ->
                 val memory = candidate.memory
                 val rank = index + 1
@@ -1509,7 +1809,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
                     matchedTokenCount = candidate.matchedTokenCount,
                     totalTokenCount = keywordTokensForLexicalMatch.size
                 )
-                val weightedScore = baseScore * memory.importance * effectiveKeywordWeight * coverageMultiplier
+                val bm25Normalized = (candidate.bm25Score / maxBm25).coerceIn(0.15, 1.5)
+                val exactBonus = if (candidate.exactTitleMatch) 1.25 else 1.0
+                val weightedScore = baseScore * memory.importance.coerceAtLeast(0.1f) *
+                    effectiveKeywordWeight * coverageMultiplier * (0.65 + 0.35 * bm25Normalized) * exactBonus
                 scores[memory.id] = scores.getOrDefault(memory.id, 0.0) + weightedScore
                 val parts = getScoreParts(memory.id)
                 parts.keywordScore += weightedScore
@@ -1664,15 +1967,38 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 scopedById[current.id]?.folderPath == current.folderPath }
             .associateBy { it.id }
         scores.keys.retainAll(scoredMemoryMap.keys)
+
+        // 5. ACT-R 认知激活与双时态重排（仅作用于已命中候选，不把零匹配条目抬升为命中）
+        val cognitiveRefTimeMs = validAtMs ?: nowMs
+        scoredMemoryMap.forEach { (memoryId, memory) ->
+            val baseScore = scores[memoryId] ?: return@forEach
+            val snap = MemoryCognitivePolicy.read(memory)
+            val activation = MemoryCognitivePolicy.computeActivation(
+                memory = memory,
+                nowMs = cognitiveRefTimeMs,
+                halfLifeDays = normalizedHalfLifeDays,
+                snapshot = snap,
+            )
+            val temporalStatus = snap.temporalStatus(cognitiveRefTimeMs)
+            val cogDelta = MemoryRetrievalScorer.computeCognitiveContribution(
+                baseRelevanceScore = baseScore,
+                activationScore = activation,
+                isPinned = snap.pinned,
+                temporalStatus = temporalStatus,
+                cognitiveWeight = effectiveCognitiveWeight,
+                prioritizePinned = prioritizePinned,
+            )
+            scores[memoryId] = (baseScore + cogDelta).coerceAtLeast(0.0)
+            val parts = getScoreParts(memoryId)
+            parts.cognitiveScore = cogDelta
+            parts.activationScore = activation
+            parts.isPinned = snap.pinned
+            parts.temporalStatus = temporalStatus
+        }
+
         val filteredScores = scores.entries.filter { it.value >= effectiveRelevanceThreshold }
         val sortedScoresForLogging = scores.entries.sortedWith(
             compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key })
-        sortedScoresForLogging.take(3).forEach { (id, score) ->
-            val memory = scoredMemoryMap[id] ?: memoriesToSearch.find { it.id == id }
-            if (memory != null) {
-                com.kiyori.platform.util.AppLogger.d("MemoryRepo", "  Top: [${memory.title}] = ${String.format(java.util.Locale.getDefault(), "%.4f", score)}")
-            }
-        }
 
         val candidateRows = sortedScoresForLogging.filter { it.key in scoredMemoryMap }.map { (memoryId, totalScore) ->
             val memory = scoredMemoryMap[memoryId]
@@ -1688,9 +2014,28 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 semanticScore = parts.semanticScore,
                 edgeScore = parts.edgeScore,
                 totalScore = totalScore,
-                passedThreshold = totalScore >= effectiveRelevanceThreshold
+                passedThreshold = totalScore >= effectiveRelevanceThreshold,
+                cognitiveScore = parts.cognitiveScore,
+                activationScore = parts.activationScore,
+                isPinned = parts.isPinned,
+                temporalStatus = parts.temporalStatus
             )
         }
+
+        val sortedFilteredEntries = when (sortBy) {
+            MemorySearchSort.TITLE -> filteredScores.filter { it.key in scoredMemoryMap }
+                .sortedWith(compareBy<Map.Entry<Long, Double>> { scoredMemoryMap[it.key]?.title?.lowercase(Locale.ROOT).orEmpty() }.thenBy { it.key })
+            MemorySearchSort.RECENT -> filteredScores.filter { it.key in scoredMemoryMap }
+                .sortedWith(compareByDescending<Map.Entry<Long, Double>> { scoredMemoryMap[it.key]?.updatedAt?.time ?: 0L }.thenByDescending { it.value })
+            MemorySearchSort.IMPORTANCE -> filteredScores.filter { it.key in scoredMemoryMap }
+                .sortedWith(compareByDescending<Map.Entry<Long, Double>> { scoredMemoryMap[it.key]?.importance ?: 0f }.thenByDescending { it.value })
+            MemorySearchSort.ACTIVATION -> filteredScores.filter { it.key in scoredMemoryMap }
+                .sortedWith(compareByDescending<Map.Entry<Long, Double>> { scorePartsByMemoryId[it.key]?.activationScore ?: 0.0 }.thenByDescending { it.value })
+            MemorySearchSort.RELEVANCE -> filteredScores.filter { it.key in scoredMemoryMap }
+                .sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key })
+        }
+
+        val sortedMemoryIds = sortedFilteredEntries.map { it.key }
 
         val debugInfo = buildDebug(
             debugKeywords = keywords,
@@ -1704,7 +2049,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
             scoredCount = scores.size,
             passedThresholdCount = filteredScores.size,
             candidates = candidateRows,
-            finalResultIds = filteredScores.filter { it.key in scoredMemoryMap }.sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key }).map { it.key }
+            finalResultIds = sortedMemoryIds
         )
 
         if (filteredScores.isEmpty()) {
@@ -1714,8 +2059,6 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 debug = debugInfo
             )
         }
-
-        val sortedMemoryIds = filteredScores.filter { it.key in scoredMemoryMap }.sortedWith(compareByDescending<Map.Entry<Long, Double>> { it.value }.thenBy { it.key }).map { it.key }
 
         // Fetch the sorted entities from the database
         val sortedMemories = sortedMemoryIds.mapNotNull(scoredMemoryMap::get)
@@ -2394,9 +2737,17 @@ class MemoryRepository(private val context: Context, profileId: String) {
         importance: Float = 0.5f,
         libraryKind: String = MemoryLibraryPolicy.MEMORY,
         category: String = "other",
-        diaryPhase: String = MemoryDiaryPolicy.NOTE
+        diaryPhase: String = MemoryDiaryPolicy.NOTE,
+        pinned: Boolean = false,
+        validFromMs: Long? = null,
+        validUntilMs: Long? = null,
+        supersedesUuid: String? = null,
+        archiveSuperseded: Boolean = true,
     ): Memory? = withContext(Dispatchers.IO) {
         require(title.isNotBlank() && content.isNotBlank()) { "标题和正文不能为空" }
+        if (validFromMs != null && validUntilMs != null) {
+            require(validFromMs <= validUntilMs) { "生效时间不能晚于失效时间" }
+        }
         MemoryLibraryPolicy.requireWritableKind(libraryKind)
         require(category in MemoryLibraryPolicy.categories)
         // 日记的开篇内容就是第一条记录：正文结构只在这里生成一次，
@@ -2421,6 +2772,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
             )
         }
 
+        val supersededTarget = supersedesUuid?.trim()?.takeIf { it.isNotEmpty() }?.let { uuid ->
+            requireNotNull(findMemoryByUuid(uuid)) { "要替代的原记忆不存在（uuid: $uuid）" }
+        }
+
         val memory = Memory(
             title = title,
             content = storedContent,
@@ -2441,8 +2796,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 memory.tags.add(tag)
             }
         }
+        if (pinned) memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_PINNED, value = "true"))
+        validFromMs?.let { memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_VALID_FROM, value = it.toString())) }
+        validUntilMs?.let { memory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_VALID_UNTIL, value = it.toString())) }
         // ToMany 随主体 put 事务一起保存，不在正文成功之后执行第二次标签写入。
         saveMemory(memory)
+        if (supersededTarget != null) {
+            supersedeMemory(supersededTarget.id, memory.id, archiveOld = archiveSuperseded)
+        }
         memory
     }
 
@@ -2460,13 +2821,24 @@ class MemoryRepository(private val context: Context, profileId: String) {
         newFolderPath: String? = memory.folderPath,
         newTags: List<String>? = null,
         newLibraryKind: String = MemoryLibraryPolicy.kind(memory),
-        newCategory: String = MemoryLibraryPolicy.category(memory)
+        newCategory: String = MemoryLibraryPolicy.category(memory),
+        newPinned: Boolean? = null,
+        newValidFromMs: Long? = null,
+        newValidUntilMs: Long? = null,
+        clearValidFrom: Boolean = false,
+        clearValidUntil: Boolean = false,
     ): Memory? = withContext(Dispatchers.IO) {
         newFolderPath?.let(::validateFolderPath)
         require(!memory.isDocumentNode || newContent == memory.content) { "文档正文请按区块编辑，不能只覆盖摘要" }
         val expectedUpdatedAt = memory.updatedAt.time
         val draft = requireNotNull(memoryBox.get(memory.id)) { "条目已被删除" }
         check(draft.updatedAt.time == expectedUpdatedAt) { "条目已被其他操作修改，请刷新后重试" }
+        val existingSnap = MemoryCognitivePolicy.read(draft)
+        val resolvedValidFrom = if (clearValidFrom) null else (newValidFromMs ?: existingSnap.validFromMs)
+        val resolvedValidUntil = if (clearValidUntil) null else (newValidUntilMs ?: existingSnap.validUntilMs)
+        if (resolvedValidFrom != null && resolvedValidUntil != null) {
+            require(resolvedValidFrom <= resolvedValidUntil) { "生效时间不能晚于失效时间" }
+        }
         MemoryLibraryPolicy.requireWritableKind(newLibraryKind)
         require(newCategory == MemoryLibraryPolicy.category(memory) || newCategory.isBlank() || newCategory in MemoryLibraryPolicy.categories)
         val cloudConfig = searchSettingsPreferences.loadCloudEmbedding()
@@ -2529,6 +2901,14 @@ class MemoryRepository(private val context: Context, profileId: String) {
             this.updatedAt = Date(maxOf(System.currentTimeMillis(), expectedUpdatedAt + 1))
         }
 
+        val propertyUpdates = buildMap<String, String?> {
+            if (newPinned != null) put(MemoryCognitivePolicy.PROP_PINNED, if (newPinned) "true" else null)
+            if (clearValidFrom) put(MemoryCognitivePolicy.PROP_VALID_FROM, null)
+            else if (newValidFromMs != null) put(MemoryCognitivePolicy.PROP_VALID_FROM, newValidFromMs.toString())
+            if (clearValidUntil) put(MemoryCognitivePolicy.PROP_VALID_UNTIL, null)
+            else if (newValidUntilMs != null) put(MemoryCognitivePolicy.PROP_VALID_UNTIL, newValidUntilMs.toString())
+        }
+
         // 这里不再需要调用 saveMemory，因为 memory 对象已经被修改，
         // 最后的 memoryBox.put(memory) 会保存所有更改。
         synchronized(indexLock) {
@@ -2536,6 +2916,9 @@ class MemoryRepository(private val context: Context, profileId: String) {
             store.runInTx {
                 check(memoryBox.get(draft.id)?.updatedAt?.time == expectedUpdatedAt) { "条目已被其他操作修改，请刷新后重试" }
                 requireUniqueTitle(draft)
+                if (propertyUpdates.isNotEmpty()) {
+                    applyPropertiesInTx(draft, propertyUpdates)
+                }
                 memoryBox.put(draft)
             }
         }
@@ -2567,6 +2950,106 @@ class MemoryRepository(private val context: Context, profileId: String) {
             newContent = MemoryDiaryPolicy.append(current.content, body, phase, Date()),
             newLibraryKind = MemoryLibraryPolicy.DIARY,
         )
+    }
+
+    /**
+     * 按稳定 UUID 列表合并多条记忆，自动重定向图谱关系并将原条目标记为已替代并归档。
+     */
+    suspend fun mergeMemoriesByUuids(
+        sourceUuids: List<String>,
+        newTitle: String,
+        newContent: String,
+        newTags: List<String>,
+        folderPath: String,
+    ): Memory? = withContext(Dispatchers.IO) {
+        val sources = sourceUuids.distinct().mapNotNull { findMemoryByUuid(it) }.filter { !it.archived }
+        if (sources.size < 2) return@withContext null
+        require(newTitle.isNotBlank() && newContent.isNotBlank()) { "合并后的标题和正文不能为空" }
+        val normalizedTargetFolder = normalizeStoredFolderPath(folderPath)
+        var newMemory: Memory? = null
+        val nowMs = System.currentTimeMillis()
+        store.runInTx {
+            val mergedMemory = Memory(
+                title = ConversationAuditRedactor.redactText(newTitle.trim()).value,
+                content = ConversationAuditRedactor.redactText(newContent.trim()).value,
+                folderPath = normalizedTargetFolder,
+                source = "merged_from_memory",
+                importance = sources.maxOf { it.importance },
+                credibility = sources.maxOf { it.credibility },
+                category = MemoryLibraryPolicy.category(sources.first()),
+                libraryKind = MemoryLibraryPolicy.MEMORY,
+            )
+            val anyPinned = sources.any { MemoryCognitivePolicy.isPinned(it) }
+            if (anyPinned) {
+                mergedMemory.properties.add(MemoryProperty(key = MemoryCognitivePolicy.PROP_PINNED, value = "true"))
+            }
+            memoryBox.put(mergedMemory)
+            val mergedTags = (newTags + sources.flatMap { s -> runCatching { s.tags.map { it.name } }.getOrDefault(emptyList()) })
+                .map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            mergedTags.forEach { tagName ->
+                val tag = tagBox.query(MemoryTag_.name.equal(tagName, QueryBuilder.StringOrder.CASE_SENSITIVE))
+                    .build().use { it.findFirst() } ?: MemoryTag(name = tagName)
+                mergedMemory.tags.add(tag)
+            }
+            memoryBox.put(mergedMemory)
+
+            val allLinksToProcess = linkedMapOf<Long, MemoryLink>()
+            val sourceIdsSet = sources.map { it.id }.toSet()
+            sources.forEach {
+                it.links.reset()
+                it.backlinks.reset()
+                it.links.forEach { link -> allLinksToProcess[link.id] = link }
+                it.backlinks.forEach { link -> allLinksToProcess[link.id] = link }
+            }
+            val linksToKeep = mutableListOf<MemoryLink>()
+            val linksToRemoveIds = mutableListOf<Long>()
+            val seenEdges = mutableSetOf<Triple<Long, Long, String>>()
+            allLinksToProcess.values.forEach { link ->
+                if (link.source.targetId in sourceIdsSet) link.source.target = mergedMemory
+                if (link.target.targetId in sourceIdsSet) link.target.target = mergedMemory
+                val resolvedSourceId = link.source.targetId
+                val resolvedTargetId = link.target.targetId
+                val edgeKey = Triple(resolvedSourceId, resolvedTargetId, link.type)
+                if (resolvedSourceId == resolvedTargetId || !seenEdges.add(edgeKey)) {
+                    linksToRemoveIds += link.id
+                } else {
+                    linksToKeep += link
+                }
+            }
+            // ObjectBox 中 Memory.links 是独立 ToMany 关联表（非 @Backlink），仅改 link.source.target
+            // 不会更新 mergedMemory.links，导致 getMemoryNeighbors/getOutgoingLinks 查不到重定向后的出边；
+            // 必须同步维护 mergedMemory.links 并清空旧源条目的出边表，同时清理自环与重复边。
+            if (linksToRemoveIds.isNotEmpty()) linkBox.removeByIds(linksToRemoveIds)
+            if (linksToKeep.isNotEmpty()) linkBox.put(linksToKeep)
+            linksToKeep
+                .filter { it.source.targetId == mergedMemory.id }
+                .forEach { mergedMemory.links.add(it) }
+            memoryBox.put(mergedMemory)
+
+            sources.forEach { src ->
+                src.links.clear()
+                applyPropertiesInTx(
+                    src,
+                    mapOf(
+                        MemoryCognitivePolicy.PROP_VALID_UNTIL to nowMs.toString(),
+                        MemoryCognitivePolicy.PROP_SUPERSEDED_BY to mergedMemory.uuid,
+                    )
+                )
+                src.archived = true
+                src.updatedAt = Date(maxOf(nowMs, src.updatedAt.time + 1))
+            }
+            memoryBox.put(sources)
+            newMemory = mergedMemory
+        }
+        newMemory?.let { memory ->
+            val cloudConfig = searchSettingsPreferences.loadCloudEmbedding()
+            memory.embedding = generateEmbedding(generateTextForEmbedding(memory), cloudConfig)
+            markEmbedding(memory, cloudConfig)
+            memoryBox.put(memory)
+            sources.forEach(::removeMemoryFromIndexInternal)
+            addMemoryToIndexInternal(memory)
+        }
+        newMemory
     }
 
     /**
@@ -2615,28 +3098,48 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 memoryBox.put(mergedMemory)
 
                 // 4. Collect all unique links and redirect them
-                val allLinksToProcess = mutableSetOf<MemoryLink>()
+                val allLinksToProcess = linkedMapOf<Long, MemoryLink>()
                 val sourceIdsSet = sourceMemories.map { it.id }.toSet()
 
                 sourceMemories.forEach {
                     it.links.reset()
                     it.backlinks.reset()
-                    allLinksToProcess.addAll(it.links)
-                    allLinksToProcess.addAll(it.backlinks)
+                    it.links.forEach { link -> allLinksToProcess[link.id] = link }
+                    it.backlinks.forEach { link -> allLinksToProcess[link.id] = link }
                 }
 
-                allLinksToProcess.forEach { link ->
+                val linksToKeep = mutableListOf<MemoryLink>()
+                val linksToRemoveIds = mutableListOf<Long>()
+                val seenEdges = mutableSetOf<Triple<Long, Long, String>>()
+                allLinksToProcess.values.forEach { link ->
                     if (link.source.targetId in sourceIdsSet) {
                         link.source.target = mergedMemory
                     }
                     if (link.target.targetId in sourceIdsSet) {
                         link.target.target = mergedMemory
                     }
+                    val resolvedSourceId = link.source.targetId
+                    val resolvedTargetId = link.target.targetId
+                    val edgeKey = Triple(resolvedSourceId, resolvedTargetId, link.type)
+                    if (resolvedSourceId == resolvedTargetId || !seenEdges.add(edgeKey)) {
+                        linksToRemoveIds += link.id
+                    } else {
+                        linksToKeep += link
+                    }
                 }
-                linkBox.put(allLinksToProcess.toList())
+                if (linksToRemoveIds.isNotEmpty()) linkBox.removeByIds(linksToRemoveIds)
+                if (linksToKeep.isNotEmpty()) linkBox.put(linksToKeep)
+                linksToKeep
+                    .filter { it.source.targetId == mergedMemory.id }
+                    .forEach { mergedMemory.links.add(it) }
+                memoryBox.put(mergedMemory)
 
                 // 自动整理只退役原条目，保留正文与来源供用户核查或恢复。
-                sourceMemories.forEach { it.archived = true; it.updatedAt = Date() }
+                sourceMemories.forEach {
+                    it.links.clear()
+                    it.archived = true
+                    it.updatedAt = Date()
+                }
                 memoryBox.put(sourceMemories)
 
                 newMemory = mergedMemory
@@ -2804,6 +3307,7 @@ class MemoryRepository(private val context: Context, profileId: String) {
                             targetId = targetId,
                             label = link.type,
                             weight = link.weight,
+                            metadata = if (link.description.isNotBlank()) mapOf("description" to link.description) else emptyMap(),
                             isCrossFolderLink = isCrossFolder
                         )
                     )
@@ -2873,7 +3377,8 @@ class MemoryRepository(private val context: Context, profileId: String) {
                 archived = memory.archived,
                 isDocumentNode = memory.isDocumentNode,
                 documentPath = memory.documentPath,
-                chunks = if (memory.isDocumentNode) loadChunksForDocument(memory).map { it.content } else emptyList()
+                chunks = if (memory.isDocumentNode) loadChunksForDocument(memory).map { it.content } else emptyList(),
+                properties = MemoryCognitivePolicy.readPropertyMap(memory)
             )
         }
         
@@ -2988,6 +3493,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
                                 chunkIndexFilePath = null
                             }
                             memoryBox.put(existingMemory)
+                            if (serializableMemory.properties.isNotEmpty()) {
+                                applyPropertiesInTx(existingMemory, serializableMemory.properties)
+                                memoryBox.put(existingMemory)
+                            }
                             replaceImportedChunks(existingMemory, serializableMemory.chunks)
                             updatedCount++
                             uuidMap[serializableMemory.uuid] = existingMemory
@@ -3086,6 +3595,10 @@ class MemoryRepository(private val context: Context, profileId: String) {
         )
         
         memoryBox.put(memory)
+        if (serializable.properties.isNotEmpty()) {
+            applyPropertiesInTx(memory, serializable.properties)
+            memoryBox.put(memory)
+        }
         
         // 添加标签
         updateMemoryTags(memory, serializable.tagNames)

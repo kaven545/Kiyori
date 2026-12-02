@@ -13,16 +13,22 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.text.style.TextOverflow
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -57,6 +63,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MemoryLibrarySettingsSheet(
     currentConfig: MemorySearchConfig,
@@ -80,6 +87,9 @@ fun MemoryLibrarySettingsSheet(
     var tagWeight by rememberSaveable(currentConfig) { mutableFloatStateOf(currentConfig.tagWeight) }
     var vectorWeight by rememberSaveable(currentConfig) { mutableFloatStateOf(currentConfig.vectorWeight) }
     var edgeWeight by rememberSaveable(currentConfig) { mutableFloatStateOf(currentConfig.edgeWeight) }
+    var cognitiveWeight by rememberSaveable(currentConfig) { mutableFloatStateOf(currentConfig.cognitiveWeight) }
+    var decayHalfLifeDays by rememberSaveable(currentConfig) { mutableFloatStateOf(currentConfig.decayHalfLifeDays.toFloat()) }
+    var prioritizePinned by rememberSaveable(currentConfig) { mutableStateOf(currentConfig.prioritizePinned) }
     var scoreMode by rememberSaveable(currentConfig) { mutableStateOf(currentConfig.scoreMode) }
     var editedAutoSaveIntervalMinutes by rememberSaveable(autoSaveIntervalMinutes) {
         mutableFloatStateOf(autoSaveIntervalMinutes.toFloat())
@@ -133,6 +143,9 @@ fun MemoryLibrarySettingsSheet(
                         tagWeight = defaults.tagWeight
                         vectorWeight = defaults.vectorWeight
                         edgeWeight = defaults.edgeWeight
+                        cognitiveWeight = defaults.cognitiveWeight
+                        decayHalfLifeDays = defaults.decayHalfLifeDays.toFloat()
+                        prioritizePinned = defaults.prioritizePinned
                         editedAutoSaveIntervalMinutes =
                             MemorySearchSettingsPreferences.DEFAULT_AUTO_SAVE_INTERVAL_MINUTES.toFloat()
                         editedMemoryExtractionCustomRules =
@@ -162,7 +175,10 @@ fun MemoryLibrarySettingsSheet(
                             keywordWeight = keywordWeight,
                             tagWeight = tagWeight,
                             vectorWeight = vectorWeight,
-                            edgeWeight = edgeWeight
+                            edgeWeight = edgeWeight,
+                            cognitiveWeight = cognitiveWeight,
+                            decayHalfLifeDays = decayHalfLifeDays.roundToInt(),
+                            prioritizePinned = prioritizePinned,
                         ).normalized(),
                         editedCloudConfig,
                         editedAutoSaveIntervalMinutes.roundToInt(),
@@ -237,6 +253,32 @@ fun MemoryLibrarySettingsSheet(
                 }
 
                 SettingsSection(title = stringResource(R.string.memory_search_weight_section)) {
+                    Text(
+                        text = stringResource(R.string.library_score_mode_title),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val modes = listOf(
+                            MemoryScoreMode.BALANCED to R.string.library_score_mode_balanced,
+                            MemoryScoreMode.KEYWORD_FIRST to R.string.library_score_mode_keyword,
+                            MemoryScoreMode.SEMANTIC_FIRST to R.string.library_score_mode_semantic,
+                        )
+                        modes.forEachIndexed { index, (modeValue, labelRes) ->
+                            SegmentedButton(
+                                selected = scoreMode == modeValue,
+                                onClick = { scoreMode = modeValue },
+                                shape = SegmentedButtonDefaults.itemShape(index, modes.size),
+                                icon = {},
+                            ) {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
                     SliderSettingItem(
                         title = stringResource(R.string.memory_search_keyword_weight),
                         value = keywordWeight,
@@ -264,6 +306,38 @@ fun MemoryLibrarySettingsSheet(
                         valueText = String.format(currentLocale, "%.2f", edgeWeight),
                         valueRange = 0.0f..2.0f,
                         onValueChange = { edgeWeight = it }
+                    )
+                }
+
+                SettingsSection(title = stringResource(R.string.library_cognitive_settings_title)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.library_prioritize_pinned),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = prioritizePinned,
+                            onCheckedChange = { prioritizePinned = it },
+                        )
+                    }
+                    SliderSettingItem(
+                        title = stringResource(R.string.library_cognitive_weight),
+                        value = cognitiveWeight,
+                        valueText = String.format(currentLocale, "%.2f", cognitiveWeight),
+                        valueRange = 0.0f..2.0f,
+                        onValueChange = { cognitiveWeight = it }
+                    )
+                    SliderSettingItem(
+                        title = stringResource(R.string.library_decay_half_life),
+                        value = decayHalfLifeDays,
+                        valueText = stringResource(R.string.library_decay_half_life_value, decayHalfLifeDays.roundToInt()),
+                        valueRange = MemoryCognitivePolicy.MIN_DECAY_HALF_LIFE_DAYS.toFloat()..MemoryCognitivePolicy.MAX_DECAY_HALF_LIFE_DAYS.toFloat(),
+                        onValueChange = { decayHalfLifeDays = it }
                     )
                 }
 

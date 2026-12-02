@@ -50,7 +50,8 @@ data class SerializableMemory(
     val archived: Boolean = false,
     val isDocumentNode: Boolean = false,
     val documentPath: String? = null,
-    val chunks: List<String> = emptyList()
+    val chunks: List<String> = emptyList(),
+    val properties: Map<String, String> = emptyMap()
 )
 
 /**

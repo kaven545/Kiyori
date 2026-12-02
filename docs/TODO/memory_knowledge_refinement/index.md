@@ -4,6 +4,33 @@ status: verification_pending
 
 # 记忆与知识库重构
 
+## 2026-12-02 认知记忆引擎、Agent 读写升级与 Memory Studio UI 重构轮
+
+起点 `main / 4b5aa8a32`，工作区干净；用户授权深度重构工具箱记忆库 UI 与功能、完成后全部提交推送。
+实现、单元测试、文档与正式开发准备检查、以及串行 Debug APK 构建已完成，真机运行现场保持 `verification_pending`。
+
+- 目标：在零 ObjectBox schema/UID 变更和保持既有 12 个记忆工具名称契约的前提下，将记忆库升级为面向 Agent 与人机协同的认知记忆系统，覆盖核心锚点、双时态有效期与非破坏性演进、字段加权 BM25+ 与 ACT-R 激活衰减多路检索、预算可控渐进披露、UUID 安全图关系、空间健康治理引擎与 Memory Studio 界面体系。
+- 非目标：不改 ObjectBox schema/UID（`default.json` 保持不变），不增删或改名既有 12 个工具，不改动 `versionName`/`versionCode`，不改根 `README`，不操作设备或调用真实模型，不触碰无关模块（包括 `libraries/terminal` 与 `KiyoriImageGenerationChrome.kt`）。
+- 关键设计：
+  - `MemoryCognitivePolicy` 复用既有 `Memory.properties` 持久化 `cog.pinned`、`cog.valid_from`、`cog.valid_until`、`cog.recall_count`、`cog.supersedes`、`cog.superseded_by`、`cog.conflict_note`，并通过 `MemoryExportModel` 的可选 `properties` 字段无损往返备份，完全兼容旧数据与旧备份。
+  - `MemoryRetrievalScorer` 实现字段加权 BM25+（标题 3.0x、标签 2.2x、分块 1.2x、正文 1.0x）与 ACT-R 认知激活/衰减（幂律衰减 + 对数召回频次 + 重要/可信先验 + 核心锚点底线 + 过期/替代降权），融合向量与 Rust 图谱传播；召回计数仅在显式读取/强化时记录且保留原 `updatedAt`，避免触发响应式查询死循环。
+  - `MemoryHealthAnalyzer` 计算 0–100 空间健康分、重复标题组、过期/被替代提醒、`contradicts` 矛盾边提醒、低激活陈旧条目与知识枢纽；`mergeMemoriesByUuids` / `mergeMemories` 修复 ObjectBox `Memory.links` 独立 `ToMany` 关联表重定向，自动丢弃自环与重复边并归档原条目。
+  - Agent 12 工具保持名称不变，全面增强：`query_memory` 支持 `category`/`tags`/`pinned_only`/`valid_only`/`as_of`/`include_archived`/`include_links`/`min_importance`/`min_credibility`/`char_budget`/`sort_by`；`get_memory_by_title` 记录召回并返回一跳关系；`create_memory`/`update_memory` 支持置顶、双时态有效期、事实替代与显式强化并提示近似记忆；4 个关系工具全部支持 `source_uuid`/`target_uuid` 消除同名死锁。
+  - Memory Studio UI 严格复用 Material 3 与 `KiyoriModalBottomDrawer` / `KiyoriAlertDialog` / `KiyoriCompactTextField`：新增四标签「记忆洞察与治理中心」、白盒化详情检查器（ACT-R 指标/强化/替代跳转/交互式一跳关系网络）、列表多选批量操作栏（置顶/移动/合并/归档/删除）、JSON 备份导出/导入、Agent 召回实验室双标签（通道分条 + 精确负载预览）、编辑抽屉分类芯片/置顶/有效期预设与图谱缩放复位 HUD。
+- 风险与回滚：关注旧备份导入策略、长列表渲染性能、大字体窄屏与横屏布局及真实模型对新工具参数的遵循度。回滚本轮提交即可恢复，持久化 schema 未变，认知元数据存放在标准属性表内不影响旧版读取。
+
+### 2026-12-02 本轮验证证据
+
+2026-12-02 本地验证（串行执行，均通过）：
+
+- 记忆库与模态抽屉契约测试（`.\gradlew.bat :app:testDebugUnitTest --tests "*Memory*Test" --tests "*KiyoriBottomDrawerMigrationContractTest" --tests "*KiyoriModalBottomDrawerContractTest" --no-daemon --console=plain`）：
+  20 个测试套件共 **91 项测试全部通过**（0 失败、0 错误、0 跳过），包含新增的 `MemoryCognitivePolicyTest`（4 项）、`MemoryRetrievalScorerTest`（4 项）、`MemoryHealthAnalyzerTest`（2 项）及扩展的原生 ObjectBox `MemoryRepositoryCompatibilityTest`（10 项，覆盖认知置顶、双时态、替代演进、召回计数、一跳邻接、JSON 属性往返与 UUID 合并边重定向）。ObjectBox 输出 `[ObjectBox] ID model file unchanged: default.json`。
+- TypeScript 扩展类型声明检查（`.\node_modules\.bin\tsc.cmd --noEmit --skipLibCheck --target ES2020 extensions/types/memory.d.ts extensions/types/results.d.ts`）：通过（退出码 0）。
+- 文档与正式准备检查：`check_documentation.py --repository . --base 4b5aa8a32` 检查 617 个文件、0 问题；`check_formal_readiness.py --repository . --require-main` PASS；`memory_library.xml` 中英文 231 键完全对齐。
+- 串行 Debug APK 构建（`.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`）：通过（6m 29s，332 任务），`verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging` 全部通过。
+- Debug APK 产物：`build/android/app/outputs/apk/debug/app-debug.apk`，生成于 `2026-12-02 17:38:36 +08:00`，`692,776,878` 字节，SHA-256：`f640cb8de1a447ee5eb22d3ab9bb2051f6e7bb4d3456e39ea4e9abea5a5fcd0f`。
+- 未运行/现场边界：设备安装与交互、深浅色与大字体视觉、Back/IME/TalkBack、真实云嵌入与真实大模型工具调用、Release 构建与远端 CI 保持 `verification_pending`。
+
 ## 2026-10-18 内置原生插件与 Rust 共享算法
 
 起点 `main / a75ebf2cc604f3e178296f1986718dd70076579c`；已有模型用量、播放器、

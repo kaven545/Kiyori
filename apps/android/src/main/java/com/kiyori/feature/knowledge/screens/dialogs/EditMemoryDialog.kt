@@ -1,9 +1,17 @@
 package com.kiyori.feature.knowledge.screens.dialogs
 
-import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriCompactTextField
-
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -11,9 +19,15 @@ import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -23,12 +37,17 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
+import com.ai.assistance.operit.data.model.MemoryCognitivePolicy
 import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.screens.diaryPhaseLabel
 import com.kiyori.feature.knowledge.screens.memoryCategoryLabel
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriCompactTextField
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import java.util.Calendar
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -51,14 +70,24 @@ fun EditMemoryDialog(
         folderPath: String,
         tags: List<String>,
         category: String,
-        diaryPhase: String
+        diaryPhase: String,
+        pinned: Boolean,
+        validFromMs: Long?,
+        validUntilMs: Long?,
+        clearValidFrom: Boolean,
+        clearValidUntil: Boolean,
     ) -> Unit
 ) {
     // 日记的新建与编辑是两种动作：新建写的是开篇，编辑改的是已经发生过的记录。
-    // 两者共用一个表单，但必须让用户看清自己在做哪一件。
     val diary = libraryKind == MemoryLibraryPolicy.DIARY || (memory != null && MemoryLibraryPolicy.kind(memory) == MemoryLibraryPolicy.DIARY)
     val currentLocale = LocalConfiguration.current.locales[0]
     val defaultFolder = initialFolderPath
+    val initialCog = remember(memory?.id, memory?.updatedAt?.time) {
+        memory?.let(MemoryCognitivePolicy::read) ?: MemoryCognitivePolicy.Snapshot()
+    }
+    val initialValidFromText = remember(initialCog) { initialCog.validFromMs?.let(MemoryCognitivePolicy::formatDate).orEmpty() }
+    val initialValidUntilText = remember(initialCog) { initialCog.validUntilMs?.let(MemoryCognitivePolicy::formatDate).orEmpty() }
+
     var category by rememberSaveable(memory?.id) { mutableStateOf(memory?.let(MemoryLibraryPolicy::category) ?: "other") }
     var title by rememberSaveable(memory?.id) { mutableStateOf(memory?.title ?: "") }
     var content by rememberSaveable(memory?.id) { mutableStateOf(memory?.content ?: "") }
@@ -71,22 +100,47 @@ fun EditMemoryDialog(
     var tags by rememberSaveable(memory?.id) { mutableStateOf(memory?.tags?.map { it.name } ?: emptyList<String>()) }
     var tagDraft by rememberSaveable(memory?.id) { mutableStateOf("") }
     var diaryPhase by rememberSaveable(memory?.id) { mutableStateOf(MemoryDiaryPolicy.PLAN) }
-    
-    var showAdvanced by rememberSaveable { mutableStateOf(false) }
+    var pinned by rememberSaveable(memory?.id) { mutableStateOf(initialCog.pinned) }
+    var validFromText by rememberSaveable(memory?.id) { mutableStateOf(initialValidFromText) }
+    var validUntilText by rememberSaveable(memory?.id) { mutableStateOf(initialValidUntilText) }
+
+    var showAdvanced by rememberSaveable { mutableStateOf(initialCog.validFromMs != null || initialCog.validUntilMs != null) }
     var showDiscard by remember { mutableStateOf(false) }
+
+    val parsedValidFrom = remember(validFromText) { MemoryCognitivePolicy.parseTemporalBound(validFromText, isEnd = false) }
+    val parsedValidUntil = remember(validUntilText) { MemoryCognitivePolicy.parseTemporalBound(validUntilText, isEnd = true) }
+    val temporalInvalid = (validFromText.isNotBlank() && parsedValidFrom == null) ||
+        (validUntilText.isNotBlank() && parsedValidUntil == null) ||
+        (parsedValidFrom != null && parsedValidUntil != null && parsedValidFrom > parsedValidUntil)
+
     val dirty = title != (memory?.title ?: "") || content != (memory?.content ?: "") ||
         contentType != (memory?.contentType ?: "text/plain") || source != initialSource ||
         category != (memory?.let(MemoryLibraryPolicy::category) ?: "other") ||
         folderPath != (memory?.folderPath ?: defaultFolder) || credibility != (memory?.credibility ?: 0.8f) ||
-        importance != (memory?.importance ?: 0.5f) || tags != (memory?.tags?.map { it.name } ?: emptyList<String>()) || tagDraft.isNotBlank()
+        importance != (memory?.importance ?: 0.5f) || tags != (memory?.tags?.map { it.name } ?: emptyList<String>()) ||
+        tagDraft.isNotBlank() || pinned != initialCog.pinned ||
+        validFromText != initialValidFromText || validUntilText != initialValidUntilText
+
     if (showDiscard) {
         KiyoriAlertDialog(
-        onDismissRequest = { showDiscard = false },
-        title = { Text(stringResource(R.string.library_discard_title)) },
-        text = { Text(stringResource(R.string.library_discard_message)) },
-        confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_discard)) } },
-        dismissButton = { TextButton(onClick = { showDiscard = false }) { Text(stringResource(R.string.library_keep_editing)) } }
+            onDismissRequest = { showDiscard = false },
+            title = { Text(stringResource(R.string.library_discard_title)) },
+            text = { Text(stringResource(R.string.library_discard_message)) },
+            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.library_discard)) } },
+            dismissButton = { TextButton(onClick = { showDiscard = false }) { Text(stringResource(R.string.library_keep_editing)) } }
         )
+    }
+
+    fun applyDurationDays(days: Int?) {
+        if (days == null) {
+            validFromText = ""
+            validUntilText = ""
+        } else {
+            val now = Calendar.getInstance()
+            val until = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, days) }
+            validFromText = MemoryCognitivePolicy.formatDate(now.timeInMillis)
+            validUntilText = MemoryCognitivePolicy.formatDate(until.timeInMillis)
+        }
     }
 
     KiyoriModalBottomDrawer(
@@ -106,7 +160,9 @@ fun EditMemoryDialog(
             onClose = dismiss,
             footer = {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.End
                 ) {
                     TextButton(onClick = dismiss, enabled = !isSaving) {
@@ -114,7 +170,7 @@ fun EditMemoryDialog(
                     }
                     Spacer(modifier = Modifier.width(8.dp))
                     Button(
-                        enabled = !isSaving && title.isNotBlank() && content.isNotBlank(),
+                        enabled = !isSaving && title.isNotBlank() && content.isNotBlank() && !temporalInvalid,
                         onClick = {
                             onSave(
                                 memory,
@@ -127,7 +183,12 @@ fun EditMemoryDialog(
                                 folderPath,
                                 (tags + tagDraft.trim()).filter { it.isNotBlank() }.distinct(),
                                 category,
-                                diaryPhase
+                                diaryPhase,
+                                pinned,
+                                parsedValidFrom,
+                                parsedValidUntil,
+                                validFromText.isBlank() && initialCog.validFromMs != null,
+                                validUntilText.isBlank() && initialCog.validUntilMs != null,
                             )
                         }
                     ) {
@@ -136,51 +197,88 @@ fun EditMemoryDialog(
                 }
             },
         ) {
-            // 抽屉正文已按 12dp 统一间距排列，这里不再另加 Spacer，避免出现两套间距体系。
             KiyoriCompactTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(stringResource(R.string.memory_title)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                enabled = !isSaving
+                enabled = !isSaving,
+                shape = KiyoriUiShapes.field,
             )
             KiyoriCompactTextField(
                 value = content,
                 onValueChange = { content = it },
                 label = { Text(stringResource(if (diary && memory == null) R.string.library_diary_preface else R.string.memory_content)) },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp, max = 280.dp),
-                enabled = !isSaving && memory?.isDocumentNode != true
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 160.dp, max = 280.dp),
+                enabled = !isSaving && memory?.isDocumentNode != true,
+                shape = KiyoriUiShapes.field,
             )
-            // 编辑全文会改写已经写下的记录；这句话必须出现在输入框旁边，而不是藏进确认弹窗。
             if (diary) Text(
                 stringResource(if (memory == null) R.string.library_diary_new_hint else R.string.library_diary_edit_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             if (diary && memory == null) {
-                // 开篇本身就是第一条记录，因此阶段在这里就要选定，而不是等到第一次续写。
                 Text(stringResource(R.string.library_diary_phase), style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     MemoryDiaryPolicy.appendablePhases.forEach { value ->
-                        FilterChip(selected = diaryPhase == value, onClick = { diaryPhase = value },
-                            enabled = !isSaving, label = { Text(diaryPhaseLabel(value)) })
+                        FilterChip(
+                            selected = diaryPhase == value,
+                            onClick = { diaryPhase = value },
+                            enabled = !isSaving,
+                            label = { Text(diaryPhaseLabel(value)) }
+                        )
                     }
                 }
             }
             if (!diary) {
-                var categoryExpanded by remember { mutableStateOf(false) }
-                Box {
-                    OutlinedButton(onClick = { categoryExpanded = true }, enabled = !isSaving) {
-                        Text(stringResource(R.string.library_category) + " · " + memoryCategoryLabel(category))
-                    }
-                    DropdownMenu(expanded = categoryExpanded, onDismissRequest = { categoryExpanded = false }) {
-                        MemoryLibraryPolicy.categories.forEach { value ->
-                            DropdownMenuItem(text = { Text(memoryCategoryLabel(value)) }, onClick = { category = value; categoryExpanded = false })
-                        }
+                Text(stringResource(R.string.library_category), style = MaterialTheme.typography.labelLarge)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    MemoryLibraryPolicy.categories.forEach { value ->
+                        FilterChip(
+                            selected = category == value,
+                            onClick = { category = value },
+                            enabled = !isSaving,
+                            label = { Text(memoryCategoryLabel(value)) },
+                        )
                     }
                 }
             }
+
+            // 核心置顶锚点卡片
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = KiyoriUiShapes.control,
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+            ) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Icon(
+                        Icons.Outlined.PushPin,
+                        null,
+                        Modifier.size(20.dp),
+                        tint = if (pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(stringResource(R.string.library_pin_action), style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            stringResource(R.string.library_pin_hint),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Switch(checked = pinned, onCheckedChange = { pinned = it }, enabled = !isSaving)
+                }
+            }
+
             error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             FolderSelector(
                 allFolderPaths = allFolderPaths,
@@ -188,14 +286,21 @@ fun EditMemoryDialog(
                 selectedPath = folderPath,
                 onPathSelected = { folderPath = it }
             )
-            TagsEditor(tags = tags, enabled = !isSaving, newTagText = tagDraft, onDraftChange = { tagDraft = it }, onTagsChanged = { tags = it })
+            TagsEditor(
+                tags = tags,
+                enabled = !isSaving,
+                newTagText = tagDraft,
+                onDraftChange = { tagDraft = it },
+                onTagsChanged = { tags = it }
+            )
             KiyoriCompactTextField(
                 value = source,
                 onValueChange = { source = it },
                 label = { Text(stringResource(R.string.memory_source)) },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                enabled = !isSaving
+                enabled = !isSaving,
+                shape = KiyoriUiShapes.field,
             )
             TextButton(onClick = { showAdvanced = !showAdvanced }) {
                 Text(stringResource(R.string.library_advanced))
@@ -203,6 +308,57 @@ fun EditMemoryDialog(
                 Icon(if (showAdvanced) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
             }
             if (showAdvanced) {
+                Text(stringResource(R.string.library_temporal_section), style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    FilterChip(
+                        selected = validFromText.isBlank() && validUntilText.isBlank(),
+                        onClick = { applyDurationDays(null) },
+                        enabled = !isSaving,
+                        label = { Text(stringResource(R.string.library_temporal_permanent)) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = { applyDurationDays(7) },
+                        enabled = !isSaving,
+                        label = { Text(stringResource(R.string.library_temporal_7d)) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = { applyDurationDays(30) },
+                        enabled = !isSaving,
+                        label = { Text(stringResource(R.string.library_temporal_30d)) },
+                    )
+                    FilterChip(
+                        selected = false,
+                        onClick = { applyDurationDays(90) },
+                        enabled = !isSaving,
+                        label = { Text(stringResource(R.string.library_temporal_90d)) },
+                    )
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KiyoriCompactTextField(
+                        value = validFromText,
+                        onValueChange = { validFromText = it },
+                        label = { Text(stringResource(R.string.library_temporal_valid_from)) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        enabled = !isSaving,
+                        isError = validFromText.isNotBlank() && parsedValidFrom == null,
+                        shape = KiyoriUiShapes.field,
+                    )
+                    KiyoriCompactTextField(
+                        value = validUntilText,
+                        onValueChange = { validUntilText = it },
+                        label = { Text(stringResource(R.string.library_temporal_valid_until)) },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        enabled = !isSaving,
+                        isError = (validUntilText.isNotBlank() && parsedValidUntil == null) ||
+                            (parsedValidFrom != null && parsedValidUntil != null && parsedValidFrom > parsedValidUntil),
+                        shape = KiyoriUiShapes.field,
+                    )
+                }
+
                 Text("${stringResource(R.string.memory_credibility)}: ${String.format(currentLocale, "%.2f", credibility)}")
                 Slider(
                     value = credibility,
@@ -227,7 +383,6 @@ fun EditMemoryDialog(
 private fun FolderSelector(
     allFolderPaths: List<String>,
     isSaving: Boolean = false,
-    error: String? = null,
     selectedPath: String,
     onPathSelected: (String) -> Unit
 ) {
@@ -247,13 +402,13 @@ private fun FolderSelector(
             trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
             modifier = Modifier
                 .fillMaxWidth()
-                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable)
+                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryEditable),
+            shape = KiyoriUiShapes.field,
         )
         ExposedDropdownMenu(
             expanded = expanded,
             onDismissRequest = { expanded = false }
         ) {
-            // 根目录是一个可选目标而不是空白：清空输入框不该是回到根目录的唯一方式。
             DropdownMenuItem(
                 text = { Text(stringResource(R.string.library_folder_root)) },
                 onClick = { onPathSelected(""); expanded = false }
@@ -297,7 +452,6 @@ private fun TagsEditor(
                     onClick = { onTagsChanged(tags - tag) },
                     label = { Text(tag) },
                     trailingIcon = { Icon(Icons.Default.Cancel, stringResource(R.string.library_remove_filter), Modifier.size(18.dp)) }
-
                 )
             }
         }
@@ -309,6 +463,7 @@ private fun TagsEditor(
             placeholder = { Text(stringResource(R.string.memory_add_tag_hint)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
+            shape = KiyoriUiShapes.field,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = {
                 if (enabled && newTagText.isNotBlank() && newTagText !in tags) {

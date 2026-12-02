@@ -21,6 +21,17 @@ export namespace Memory {
         endTime?: string;
         snapshotId?: string;
         threshold?: number;
+        category?: "preference" | "fact" | "decision" | "experience" | "event" | "other";
+        tags?: string;
+        pinnedOnly?: boolean;
+        validOnly?: boolean;
+        asOf?: string;
+        includeArchived?: boolean;
+        includeLinks?: boolean;
+        minImportance?: number;
+        minCredibility?: number;
+        charBudget?: number;
+        sortBy?: "relevance" | "recent" | "importance" | "activation" | "title";
     }
 
     interface GetByTitleOptions extends CallerScopedOptions {
@@ -46,6 +57,11 @@ export namespace Memory {
         tags?: string;
         credibility?: number;
         importance?: number;
+        pinned?: boolean;
+        validFrom?: string;
+        validUntil?: string;
+        supersedesUuid?: string;
+        archiveSuperseded?: boolean;
     }
 
     interface AppendDiaryOptions extends CallerScopedOptions {
@@ -134,6 +150,11 @@ export namespace Memory {
         importance?: number;
         folderPath?: string;
         tags?: string;
+        pinned?: boolean;
+        archived?: boolean;
+        validFrom?: string;
+        validUntil?: string;
+        reinforce?: boolean;
         callerCardId?: string;
     }
 
@@ -181,8 +202,10 @@ export namespace Memory {
     function move(options: MoveOptions): Promise<string>;
 
     interface LinkOptions extends CallerScopedOptions {
-        sourceTitle: string;
-        targetTitle: string;
+        sourceUuid?: string;
+        targetUuid?: string;
+        sourceTitle?: string;
+        targetTitle?: string;
         linkType?: string;
         weight?: number;
         description?: string;
@@ -203,6 +226,8 @@ export namespace Memory {
 
     interface QueryLinksOptions extends CallerScopedOptions {
         linkId?: number;
+        sourceUuid?: string;
+        targetUuid?: string;
         sourceTitle?: string;
         targetTitle?: string;
         linkType?: string;

@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
+import com.ai.assistance.operit.data.model.MemorySearchSort
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.viewmodel.MemoryFolderBrowsePolicy
 import com.kiyori.feature.knowledge.viewmodel.MemoryUiState
@@ -107,13 +108,14 @@ internal fun ColumnScope.MemoryFolderList(
     val diaryGroups = diary && !searching && !state.sortByTitle
     // 范围切换回到结果起点，单纯刷新数据保持阅读位置。
     key(state.libraryKind, state.appliedSearchQuery, state.selectedFolderPath, state.showArchived,
-        state.categoryFilter, state.tagFilter, state.diaryStatusFilter, state.sortByTitle) {
+        state.pinnedOnlyFilter, state.categoryFilter, state.tagFilter, state.diaryStatusFilter, state.sortByTitle, state.sortMode) {
         LazyColumn(
             Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             item {
+                val effectiveSort = if (state.sortByTitle) MemorySearchSort.TITLE else state.sortMode
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(
                         if (searching) stringResource(R.string.library_count, entries.size)
@@ -123,9 +125,14 @@ internal fun ColumnScope.MemoryFolderList(
                     )
                     Text(
                         stringResource(
-                            if (state.sortByTitle) R.string.library_sort_title
-                            else if (state.appliedSearchQuery.isNotBlank()) R.string.library_sort_relevance
-                            else R.string.library_sort_recent
+                            when (effectiveSort) {
+                                MemorySearchSort.TITLE -> R.string.library_sort_title
+                                MemorySearchSort.IMPORTANCE -> R.string.library_sort_importance
+                                MemorySearchSort.ACTIVATION -> R.string.library_sort_activation
+                                MemorySearchSort.RECENT, MemorySearchSort.RELEVANCE ->
+                                    if (state.appliedSearchQuery.isNotBlank()) R.string.library_sort_relevance
+                                    else R.string.library_sort_recent
+                            }
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -141,10 +148,55 @@ internal fun ColumnScope.MemoryFolderList(
             }
             // 日记按开篇日期分组：一天可以写多篇，日期抬头才是找回某次工作的入口。
             // 搜索结果与标题排序保持平铺，用户此时要的是同一套顺序而不是再分一次组。
-            if (diaryGroups) diaryDayGroups(entries, dateFormat) { viewModel.selectMemory(it) }
-            else items(entries, key = { it.id }) { memory ->
-                if (diary) MemoryDiaryCard(memory, dateFormat, showFolder = searching) { viewModel.selectMemory(memory) }
-                else MemoryLibraryCard(memory, dateFormat, showFolder = searching) { viewModel.selectMemory(memory) }
+            if (diaryGroups) {
+                diaryDayGroups(
+                    memories = entries,
+                    dateFormat = dateFormat,
+                    linkCounts = state.linkCountByMemoryId,
+                    selectionMode = state.isListSelectionMode,
+                    selectedIds = state.selectedMemoryIds,
+                    onToggleSelect = viewModel::toggleSelectMemoryId,
+                    onOpen = viewModel::selectMemory,
+                )
+            } else {
+                items(entries, key = { it.id }) { memory ->
+                    val linkCount = state.linkCountByMemoryId[memory.id] ?: 0
+                    val isSelected = memory.id in state.selectedMemoryIds
+                    if (diary) {
+                        MemoryDiaryCard(
+                            memory = memory,
+                            dateFormat = dateFormat,
+                            showFolder = searching,
+                            linkCount = linkCount,
+                            selectionMode = state.isListSelectionMode,
+                            selected = isSelected,
+                            onClick = {
+                                if (state.isListSelectionMode) viewModel.toggleSelectMemoryId(memory.id)
+                                else viewModel.selectMemory(memory)
+                            },
+                            onLongClick = { viewModel.toggleSelectMemoryId(memory.id) },
+                        )
+                    } else {
+                        MemoryLibraryCard(
+                            memory = memory,
+                            dateFormat = dateFormat,
+                            showFolder = searching,
+                            linkCount = linkCount,
+                            decayHalfLifeDays = state.searchConfig.decayHalfLifeDays,
+                            selectionMode = state.isListSelectionMode,
+                            selected = isSelected,
+                            onClick = {
+                                if (state.isListSelectionMode) viewModel.toggleSelectMemoryId(memory.id)
+                                else viewModel.selectMemory(memory)
+                            },
+                            onLongClick = { viewModel.toggleSelectMemoryId(memory.id) },
+                            onTogglePin = { viewModel.togglePinMemory(memory) },
+                            onAddLink = { viewModel.openLinkPicker(memory) },
+                            onMoveFolder = { viewModel.openMoveDialog(listOf(memory.id)) },
+                            onArchive = { viewModel.archiveMemory(memory) },
+                        )
+                    }
+                }
             }
             if (folders.isEmpty() && entries.isEmpty()) item {
                 EmptyFolderNotice(searching = searching, onCreateFolder = onCreateFolder)

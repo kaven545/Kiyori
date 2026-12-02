@@ -22,7 +22,9 @@ data class MemorySearchDebugInfo(
     val scoredCount: Int,
     val passedThresholdCount: Int,
     val candidates: List<MemorySearchDebugCandidate>,
-    val finalResultIds: List<Long>
+    val finalResultIds: List<Long>,
+    val effectiveCognitiveWeight: Double = 0.0,
+    val decayHalfLifeDays: Int = MemoryCognitivePolicy.DEFAULT_DECAY_HALF_LIFE_DAYS
 )
 
 data class MemorySearchDebugCandidate(
@@ -36,5 +38,9 @@ data class MemorySearchDebugCandidate(
     val semanticScore: Double,
     val edgeScore: Double,
     val totalScore: Double,
-    val passedThreshold: Boolean
+    val passedThreshold: Boolean,
+    val cognitiveScore: Double = 0.0,
+    val activationScore: Double = 0.0,
+    val isPinned: Boolean = false,
+    val temporalStatus: String = MemoryCognitivePolicy.TEMPORAL_ACTIVE
 )

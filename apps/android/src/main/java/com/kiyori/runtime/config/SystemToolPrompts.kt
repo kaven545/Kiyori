@@ -448,12 +448,20 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "end_time", type = "string", description = "optional, local-time string in `YYYY-MM-DD` or `YYYY-MM-DD HH:mm` format. Filters memories by createdAt <= end_time", required = false),
                     ToolParameterSchema(name = "snapshot_id", type = "string", description = "optional, string. Omit or pass empty to create a new snapshot automatically. If you pass a non-empty snapshot_id, that exact id will be used; if it does not exist yet, it will be created and can be reused across follow-up or parallel queries to exclude memories already returned by that snapshot", required = false),
                     ToolParameterSchema(name = "threshold", type = "number", description = "optional, number >= 0. Minimum relevance score required for a memory to be returned. Defaults to 0 for query_memory", required = false, default = "0"),
-                    ToolParameterSchema(name = "limit", type = "integer", description = "optional, int >= 1, maximum number of results (1-100). Returns summaries; read by UUID for complete content", required = false, default = "20")
+                    ToolParameterSchema(name = "limit", type = "integer", description = "optional, int >= 1, maximum number of results (1-100). Returns summaries; read by UUID for complete content", required = false, default = "20"),
+                    ToolParameterSchema(name = "category", type = "string", description = "optional, filter by topic category: preference, fact, decision, experience, event, other", required = false),
+                    ToolParameterSchema(name = "tags", type = "string", description = "optional, comma-separated tag names to match", required = false),
+                    ToolParameterSchema(name = "pinned_only", type = "boolean", description = "optional, true to retrieve only pinned core/working memories (use query=* with pinned_only=true to bootstrap core context)", required = false),
+                    ToolParameterSchema(name = "valid_only", type = "boolean", description = "optional, true to exclude expired or superseded temporal facts", required = false),
+                    ToolParameterSchema(name = "as_of", type = "string", description = "optional, bi-temporal point-in-time filter (`YYYY-MM-DD` or `YYYY-MM-DD HH:mm`) returning memories valid at that moment", required = false),
+                    ToolParameterSchema(name = "include_links", type = "boolean", description = "optional, true to include 1-hop graph neighbor links for each returned memory", required = false),
+                    ToolParameterSchema(name = "char_budget", type = "integer", description = "optional, progressive-disclosure character budget; packs top results within budget and leaves remaining items unseen in snapshot_id", required = false),
+                    ToolParameterSchema(name = "sort_by", type = "string", description = "optional: relevance (default), recent, importance, activation, title", required = false)
                 )
             ),
             ToolPrompt(
                 name = "get_memory_by_title",
-                description = "Retrieves a memory by exact title, including document content or selected chunks.",
+                description = "Retrieves a memory by exact UUID or title, including document content/chunks, cognitive activation, temporal validity, and 1-hop graph links. Reading reinforces ACT-R recall frequency.",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "uuid", type = "string", description = "Stable memory UUID; preferred over title to disambiguate. 提供 UUID 时可以省略标题。", required = false),
                     ToolParameterSchema(name = "title", type = "string", description = "Exact title, required unless uuid is provided", required = false),
@@ -481,12 +489,20 @@ object SystemToolPrompts {
                     ToolParameterSchema(name = "end_time", type = "string", description = "可选, 本地时间字符串，格式支持 `YYYY-MM-DD` 或 `YYYY-MM-DD HH:mm`。按创建时间过滤 createdAt <= end_time", required = false),
                     ToolParameterSchema(name = "snapshot_id", type = "string", description = "可选, 字符串。不传或传空时会自动创建新快照；传入任意非空 snapshot_id 时会直接使用这个 id，不存在则按该 id 创建。后续串行或并发查询复用同一个 snapshot_id 时，会排除该快照里已经返回过的记忆", required = false),
                     ToolParameterSchema(name = "threshold", type = "number", description = "可选, number >= 0。返回记忆所需的最小相关度分数。query_memory 默认值为 0", required = false, default = "0"),
-                    ToolParameterSchema(name = "limit", type = "integer", description = "可选，1-100，默认20。返回候选摘要，完整内容按 UUID 读取", required = false, default = "20")
+                    ToolParameterSchema(name = "limit", type = "integer", description = "可选，1-100，默认20。返回候选摘要，完整内容按 UUID 读取", required = false, default = "20"),
+                    ToolParameterSchema(name = "category", type = "string", description = "可选，按主题过滤：preference, fact, decision, experience, event, other", required = false),
+                    ToolParameterSchema(name = "tags", type = "string", description = "可选，逗号分隔标签过滤", required = false),
+                    ToolParameterSchema(name = "pinned_only", type = "boolean", description = "可选，true 仅返回置顶核心记忆（可搭配 query=* 快速加载核心工作记忆）", required = false),
+                    ToolParameterSchema(name = "valid_only", type = "boolean", description = "可选，true 排除已过期或已被替代的旧事实", required = false),
+                    ToolParameterSchema(name = "as_of", type = "string", description = "可选，双时态时间点查询（YYYY-MM-DD 或 YYYY-MM-DD HH:mm），仅返回该时刻有效的记忆", required = false),
+                    ToolParameterSchema(name = "include_links", type = "boolean", description = "可选，true 在返回结果中附带一跳图谱关联邻居", required = false),
+                    ToolParameterSchema(name = "char_budget", type = "integer", description = "可选，渐进披露字符预算；在预算内打包最高分记忆，超出部分保留在 snapshot_id 中供续查", required = false),
+                    ToolParameterSchema(name = "sort_by", type = "string", description = "可选排序：relevance（默认）、recent、importance、activation（认知激活度）、title", required = false)
                 )
             ),
             ToolPrompt(
                 name = "get_memory_by_title",
-                description = "通过精确标题检索记忆，可读取完整内容或文档分块。",
+                description = "通过 UUID 或精确标题读取完整记忆、文档分块及一跳图谱关联，并记录一次 ACT-R 回忆强化。",
                 parametersStructured = listOf(
                     ToolParameterSchema(name = "uuid", type = "string", description = "Stable memory UUID; preferred over title to disambiguate. 提供 UUID 时可以省略标题。", required = false),
                     ToolParameterSchema(name = "title", type = "string", description = "精确标题；提供 uuid 时可省略", required = false),

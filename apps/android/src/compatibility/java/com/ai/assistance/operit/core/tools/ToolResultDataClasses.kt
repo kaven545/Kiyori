@@ -1438,7 +1438,8 @@ data class MemoryQueryResultData(
     val memories: List<MemoryInfo>,
     val snapshotId: String? = null,
     val snapshotCreated: Boolean = false,
-    val excludedBySnapshotCount: Int = 0
+    val excludedBySnapshotCount: Int = 0,
+    val omittedByBudgetCount: Int = 0,
 ) : ToolResultData() {
 
     @Serializable
@@ -1457,7 +1458,15 @@ data class MemoryQueryResultData(
         val archived: Boolean = false,
         val folderPath: String = "",
         val credibility: Float = 0f,
-        val importance: Float = 0f
+        val importance: Float = 0f,
+        val pinned: Boolean = false,
+        val temporalStatus: String = "active",
+        val validFrom: String? = null,
+        val validUntil: String? = null,
+        val supersededBy: String? = null,
+        val recallCount: Int = 0,
+        val activation: Float? = null,
+        val links: List<String> = emptyList(),
     )
 
     override fun toString(): String {
@@ -1471,6 +1480,9 @@ data class MemoryQueryResultData(
             if (excludedBySnapshotCount > 0) {
                 add("Excluded by snapshot: $excludedBySnapshotCount")
             }
+            if (omittedByBudgetCount > 0) {
+                add("Omitted by char_budget: $omittedByBudgetCount (reuse snapshot_id to page more)")
+            }
         }.joinToString("\n")
 
         if (memories.isEmpty()) {
@@ -1481,18 +1493,38 @@ data class MemoryQueryResultData(
             }
         }
         val memoryText = memories.joinToString("\n---\n") { memory ->
-            """
-            UUID: ${memory.uuid}
-            Kind: ${memory.libraryKind}; category: ${memory.category}; archived: ${memory.archived}
-            Credibility: ${memory.credibility}; importance: ${memory.importance}
-            Folder: ${memory.folderPath.ifBlank { "(root)" }}${memory.chunkInfo?.let { "\n            $it" }.orEmpty()}
-            Updated: ${memory.updatedAt}
-            Title: ${memory.title}
-            Content: ${memory.content}
-            Source: ${memory.source}
-            Tags: ${memory.tags.joinToString(", ")}
-            Created: ${memory.createdAt}
-            """.trimIndent()
+            val flags = buildList {
+                if (memory.pinned) add("PINNED")
+                if (memory.temporalStatus != "active") add(memory.temporalStatus.uppercase())
+                if (memory.archived) add("ARCHIVED")
+            }.joinToString(", ")
+            val temporalLine = buildList {
+                memory.validFrom?.let { add("valid_from=$it") }
+                memory.validUntil?.let { add("valid_until=$it") }
+                memory.supersededBy?.let { add("superseded_by=$it") }
+            }.joinToString("; ")
+            val cogLine = buildList {
+                if (memory.recallCount > 0) add("recalls=${memory.recallCount}")
+                memory.activation?.let { add("activation=${String.format(java.util.Locale.US, "%.2f", it)}") }
+            }.joinToString("; ")
+            buildString {
+                appendLine("UUID: ${memory.uuid}${if (flags.isNotEmpty()) " [$flags]" else ""}")
+                appendLine("Kind: ${memory.libraryKind}; category: ${memory.category}; archived: ${memory.archived}")
+                appendLine("Credibility: ${memory.credibility}; importance: ${memory.importance}${if (cogLine.isNotEmpty()) "; $cogLine" else ""}")
+                if (temporalLine.isNotEmpty()) appendLine("Temporal: $temporalLine")
+                appendLine("Folder: ${memory.folderPath.ifBlank { "(root)" }}")
+                memory.chunkInfo?.let { appendLine(it) }
+                appendLine("Updated: ${memory.updatedAt}")
+                appendLine("Title: ${memory.title}")
+                appendLine("Content: ${memory.content}")
+                appendLine("Source: ${memory.source}")
+                appendLine("Tags: ${memory.tags.joinToString(", ")}")
+                if (memory.links.isNotEmpty()) {
+                    appendLine("Links:")
+                    memory.links.forEach { link -> appendLine("  - $link") }
+                }
+                append("Created: ${memory.createdAt}")
+            }
         }
         return if (snapshotSummary.isBlank()) {
             memoryText
