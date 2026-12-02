@@ -30,7 +30,7 @@ internal suspend fun playAnimeVideoLink(context: Context,raw: String) {
             .flatMap { session -> tools.snapshotMediaCandidates(session).filter { it.documentToken == session.credentialDocumentToken } }
             .filter { it.url == url && it.isActionableVideo }.maxByOrNull { it.lastDiscoveredAt }
     }
-    val network = AnimeNetwork()
+    val network = AnimeNetwork.sharedSource
     val media = if(captured != null) AnimeResolvedMedia(url,captured.requestHeaders,captured.displayMimeType,captured.cookieScopeUrl,captured.pageUrl)
         else {
             val ua = resolveWebSessionUserAgent(WebSessionBrowserSettingsStore.getInstance(context).state.value,url,null).userAgent

@@ -2,7 +2,13 @@ package com.kiyori.feature.anime
 
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.applyKiyoriNetworkProxy
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -14,17 +20,41 @@ import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal class AnimeHttpException(
+    val code: Int,
+    message: String,
+    val bodySnippet: String = "",
+    val cfMitigated: Boolean = false,
+) : IllegalStateException(message)
+
+internal data class AnimeBatchUpdateResult(
+    val updatedRules: List<AnimeRule>,
+    val upToDateCount: Int,
+    val notInCatalogCount: Int,
+    val failures: List<String>,
+)
+
 internal class AnimeNetwork(
-    private val client: OkHttpClient = OkHttpClient.Builder().applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)
-        .retryOnConnectionFailure(false).callTimeout(25, TimeUnit.SECONDS).build(),
+    private val client: OkHttpClient = defaultServiceClient,
     private val bangumiAccess: () -> AnimeBangumiAccess = { AnimeBangumiAccess.DIRECT },
+    private val rulesMirror: () -> AnimeRulesMirror = { AnimeRulesMirror.DIRECT },
+    private val sourceClient: OkHttpClient = if (client === defaultServiceClient) defaultSourceClient else client,
 ) {
+    constructor(client: OkHttpClient, bangumiAccess: () -> AnimeBangumiAccess) :
+        this(client = client, bangumiAccess = bangumiAccess, rulesMirror = { AnimeRulesMirror.DIRECT })
+    private val noRedirectServiceClient: OkHttpClient by lazy {
+        client.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    }
+    private val noRedirectSourceClient: OkHttpClient by lazy {
+        sourceClient.newBuilder().followRedirects(false).followSslRedirects(false).build()
+    }
+
     /** 解析出的地址必须返回媒体正文，不能把站点错误页或仅有后缀的失败请求当成可播放。 */
     suspend fun verifyMedia(url: String,headers: Map<String,String>): String? = suspendCancellableCoroutine { continuation ->
         val request = Request.Builder().url(animeUrl(url)).apply { headers.forEach { (k,v) -> header(k,v) } }
             .header("Range","bytes=0-1023").build()
-        val selected = if(headers.keys.any { it.equals("Cookie",true) || it.equals("Authorization",true) || it.equals("apikey",true) })
-            client.newBuilder().followRedirects(false).followSslRedirects(false).build() else client
+        val credentialed = headers.keys.any { it.equals("Cookie",true) || it.equals("Authorization",true) || it.equals("apikey",true) }
+        val selected = if (credentialed) noRedirectSourceClient else sourceClient
         val call = selected.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -61,12 +91,17 @@ internal class AnimeNetwork(
                 .toRequestBody("application/json; charset=utf-8".toMediaType()) else ByteArray(0).toRequestBody(null)
             request.method(spec.method,body)
         }
-        return execute(request.build())
+        return execute(request.build(), useSourceClient = spec.isAnimeSource)
     }
-    suspend fun execute(request: Request): String = suspendCancellableCoroutine { continuation ->
+    suspend fun execute(request: Request, useSourceClient: Boolean = false): String = suspendCancellableCoroutine { continuation ->
         // 带账号/站点 Cookie 的请求禁止自动重定向，防止自定义 Cookie 越过来源边界。
         val credentialed = request.header("Authorization") != null || request.header("Cookie") != null || request.header("apikey") != null
-        val selected = if(credentialed) client.newBuilder().followRedirects(false).followSslRedirects(false).build() else client
+        val selected = when {
+            useSourceClient && credentialed -> noRedirectSourceClient
+            useSourceClient -> sourceClient
+            credentialed -> noRedirectServiceClient
+            else -> client
+        }
         val call = selected.newCall(request)
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
@@ -75,7 +110,16 @@ internal class AnimeNetwork(
             }
             override fun onResponse(call: Call, response: Response) {
                 val result = runCatching { response.use {
-                    check(it.isSuccessful) { "番剧服务返回 HTTP ${it.code}" }
+                    if (!it.isSuccessful) {
+                        val cfMitigated = it.header("cf-mitigated").equals("challenge", ignoreCase = true)
+                        val snippet = runCatching {
+                            val src = it.body.source()
+                            src.request(512L * 1024)
+                            val cap = minOf(src.buffer.size, 512L * 1024)
+                            src.readByteArray(cap).toString(it.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8)
+                        }.getOrDefault("")
+                        throw AnimeHttpException(it.code, "番剧服务返回 HTTP ${it.code}", snippet, cfMitigated)
+                    }
                     val body = it.body
                     val source = body.source()
                     require(!source.request(8L * 1024 * 1024 + 1)) { "响应超过 8 MB 限制" }
@@ -196,18 +240,125 @@ internal class AnimeNetwork(
         }
     }
     suspend fun catalog(repository: String): List<JSONObject> {
-        val entries = JSONArray(get(animeUrl("index.json",normalizedRepository(repository)))).animeObjects()
-        require(entries.size <= 500 && entries.map { it.getString("name").lowercase() }.distinct().size == entries.size) { "仓库目录过大或包含重复名称" }
-        entries.forEach { item -> require(item.getString("name").isNotBlank()) { "仓库规则名称为空" }; isAnimeRuleNewer(item.getString("version"),item.getString("version")) }
+        val rawUrl = animeUrl("index.json", normalizedRepository(repository))
+        val effectiveUrl = rulesMirror().rewrite(rawUrl)
+        val array = JSONArray(get(effectiveUrl))
+        val entries = mutableListOf<JSONObject>()
+        val seen = linkedSetOf<String>()
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            val name = item.optString("name").trim()
+            val version = item.opt("version")?.toString()?.trim().orEmpty()
+            if (name.isBlank() || version.isBlank()) continue
+            val validVersion = runCatching { isAnimeRuleNewer(version, version); true }.getOrDefault(false)
+            if (!validVersion) continue
+            require(seen.add(name.lowercase())) { "仓库目录包含重复名称：$name" }
+            entries += item
+        }
+        require(entries.size <= 500) { "仓库目录过大" }
+        if (array.length() > 0 && entries.isEmpty()) error("仓库目录不包含有效规则条目")
         return entries
     }
-    suspend fun repositoryRule(repository: String,name: String): AnimeRule {
-        val url = normalizedRepository(repository).toHttpUrl().newBuilder().addPathSegment("$name.json").build()
-        return AnimeRule.parse(JSONObject(get(url.toString()))).also { require(it.name.equals(name,true)) { "仓库返回的规则名称与请求不一致" } }
+    suspend fun repositoryRule(repository: String, name: String): AnimeRule {
+        val rawUrl = normalizedRepository(repository).toHttpUrl().newBuilder().addPathSegment("$name.json").build().toString()
+        val effectiveUrl = rulesMirror().rewrite(rawUrl)
+        return try {
+            AnimeRule.parse(JSONObject(get(effectiveUrl))).also {
+                require(it.name.equals(name, true)) { "仓库返回的规则名称与请求不一致" }
+            }
+        } catch (e: AnimeHttpException) {
+            if (e.code == 404) throw AnimeHttpException(404, "仓库中未找到规则「$name」（可能已下架或为本地自定义规则）")
+            throw e
+        }
+    }
+    /** 参考 Kazumi PluginsController：先拉取 index.json 对比版本，再 4 路并发仅下载真正有更新的规则。 */
+    suspend fun updateAllRules(repository: String, installed: List<AnimeRule>): AnimeBatchUpdateResult {
+        val catalogEntries = catalog(repository)
+        val catalogByKey = catalogEntries.associateBy { it.getString("name").trim().lowercase() }
+        var upToDate = 0
+        var notInCatalog = 0
+        val candidates = mutableListOf<Pair<AnimeRule, String>>()
+        for (rule in installed) {
+            val remote = catalogByKey[rule.key]
+            if (remote == null) {
+                notInCatalog++
+                continue
+            }
+            val remoteVersion = remote.opt("version")?.toString()?.trim().orEmpty()
+            val shouldUpdate = runCatching { isAnimeRuleNewer(rule.version, remoteVersion) }.getOrDefault(rule.version != remoteVersion)
+            if (!shouldUpdate) {
+                upToDate++
+            } else {
+                candidates += rule to remote.getString("name").trim()
+            }
+        }
+        if (candidates.isEmpty()) {
+            return AnimeBatchUpdateResult(emptyList(), upToDate, notInCatalog, emptyList())
+        }
+        val semaphore = Semaphore(4)
+        val results = coroutineScope {
+            candidates.map { (local, catalogName) ->
+                async {
+                    semaphore.withPermit {
+                        try {
+                            val next = repositoryRule(repository, catalogName)
+                            if (isAnimeRuleNewer(local.version, next.version)) {
+                                Result.success(next)
+                            } else {
+                                Result.success(null)
+                            }
+                        } catch (e: CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Result.failure<AnimeRule?>(IllegalStateException("${local.name}：${e.message ?: "下载失败"}", e))
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        val updated = mutableListOf<AnimeRule>()
+        val failures = mutableListOf<String>()
+        results.forEach { res ->
+            res.fold(
+                onSuccess = { rule -> if (rule != null) updated += rule else upToDate++ },
+                onFailure = { err -> failures += err.message ?: "未知错误" },
+            )
+        }
+        return AnimeBatchUpdateResult(updated, upToDate, notInCatalog, failures)
+    }
+
+    companion object {
+        // 进程级共享 OkHttpClient，复用连接池与调度器；
+        // 元数据/仓库走 APP_SERVICES，番剧源站与媒体探针走 BROWSER（同步共享浏览器站点直连策略与 Mihomo 规则模式）。
+        internal val defaultServiceClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .applyKiyoriNetworkProxy(KiyoriNetworkModule.APP_SERVICES)
+                .retryOnConnectionFailure(false)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .build()
+        }
+        internal val defaultSourceClient: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .applyKiyoriNetworkProxy(KiyoriNetworkModule.BROWSER)
+                .retryOnConnectionFailure(false)
+                .callTimeout(25, TimeUnit.SECONDS)
+                .build()
+        }
+        internal val sharedSource: AnimeNetwork by lazy { AnimeNetwork() }
     }
 }
 internal fun normalizedRepository(raw: String): String {
-    val url = animeUrl(raw).toHttpUrl()
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return KAZUMI_RULE_REPOSITORY
+    val url = animeUrl(trimmed).toHttpUrl()
     require(url.query == null && url.fragment == null) { "规则仓库地址不能包含查询或片段" }
-    return url.toString().trimEnd('/') + "/"
+    require(!url.host.equals("github.com", ignoreCase = true)) { "请使用 raw 文件地址，不要使用 GitHub 仓库网页地址" }
+    val segments = url.encodedPathSegments.toMutableList()
+    while (segments.isNotEmpty() && segments.last().isEmpty()) segments.removeAt(segments.lastIndex)
+    if (segments.lastOrNull().equals("index.json", ignoreCase = true)) {
+        segments.removeAt(segments.lastIndex)
+    }
+    val path = if (segments.isEmpty()) "/" else "/${segments.joinToString("/")}/"
+    val portSuffix = if ((url.scheme == "https" && url.port == 443) || (url.scheme == "http" && url.port == 80)) "" else ":${url.port}"
+    return "${url.scheme}://${url.host}$portSuffix$path"
 }

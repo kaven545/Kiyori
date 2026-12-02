@@ -117,51 +117,60 @@ UI 仅持有筛选、页面、结果与当前操作，不复制持久资料。
 
 ## 规则兼容
 
-`apps/android/src/main/assets/anime/kazumi-rules/` 包含官方仓库全部顶层规则文件，
-不是只内置 `index.json` 的精选目录。2026-10-10 快照为
-`Predidit/KazumiRules@fce5e15a2e6b57500912d41b3f1c65bb3eb7d392`，共 86 个源；
-`snapshot.json` 保存文件名、来源提交和随包文件的 SHA-256，保留原始 JSON 字段与 MIT LICENSE。
-`clicli.json`、`qdm.json` 的上游 CRLF/多余末尾空行按仓库 LF 合同规范化，JSON 值不变；
-对应 `sourceSha256` 保留上游字节摘要，`sha256` 校验实际分发字节。更新快照时须先规范化再计算摘要，
-并核对 Git 候选树字节，防止 checkout 转换行尾后首次读取失败。
-初始化由 `AnimeRepository` 原子持久化并发布，缺项才加入；同名用户规则、顺序、禁用和删除标记优先，
-不会每次启动恢复已删除来源。首次使用无需联网手工导入；后续官方变更仍通过显式更新或新包快照接收。
+`apps/android/src/main/assets/anime/kazumi-rules/` 内置官方仓库 `index.json` 全部活跃维护规则，
+避免附带大量 `deprecated: true` 失效源污染检索。2026-12-02 快照为
+`Predidit/KazumiRules@64ea35976c383a3a760eb23d744fcada076317ee`（上游提交日期 2026-11-13），共 18 个活跃源；
+`snapshot.json` 保存文件名、版本、API 级别、来源提交和随包文件的 SHA-256，保留原始 JSON 字段与 MIT LICENSE。
+更新快照时规范化为 LF 后计算摘要，并核对 Git 候选树字节，防止 checkout 转换行尾后首次读取失败。
+初始化由 `AnimeRepository` 原子持久化并发布，自动补充活跃缺项并按严格更高版本升级旧快照内置源，
+同时自动停用旧版快照遗留的 `deprecated: true` 失效源；用户高版本编辑、顺序、禁用和删除标记优先，
+不会恢复已删除来源，规则管理页提供失效旧源一键清理。
 
-规则根页只显示全部已导入来源、筛选和管理入口；每个源进入独立 `AnimeSourcePage`，
-直接执行该源搜索与选集，不请求 Bangumi 索引或详情。来源条目在现有 `AnimeSubject` 中记录
-`sourceRule/sourceUrl`，后者是规则原始来源引用（XPath 路径或 API 条目 ID），
+规则根页展示实时网络代理状态条、全部已导入来源、状态筛选（含已失效）、快捷更新与管理入口；
+每条来源卡片、单源页、详情来源抽屉与规则管理菜单均提供“打开官网”入口，直接调用自带共享浏览器打开对应网站（沿用规则 UA、普通 Profile Cookie 与统一代理链）。
+点击来源卡片仍进入独立 `AnimeSourcePage`，直接执行该源搜索与选集，不请求 Bangumi 索引或详情。
+来源条目在现有 `AnimeSubject` 中记录 `sourceRule/sourceUrl`，后者是规则原始来源引用（XPath 路径或 API 条目 ID），
 由两者 SHA-256 派生负数本地 ID；正数仍只表示真实 Bangumi ID。
 源内条目沿用同一追番、历史、下载与播放器 owner，并保留备份身份；不参与 Bangumi 收藏同步、
 分集评论或按 Bangumi ID 自动匹配弹幕。禁用状态控制详情的聚合来源，仍可明确进入该源检索。
-选集返回保留检索结果，切源/离开/后台取消实际网络及当前解析任务。
-管理页收纳导入、仓库和每源菜单，不删除原有编辑、测试、更新、分享、排序及批量操作能力。
+选集返回保留检索结果，超过 50 集自动提供分集分段条，切源/离开/后台取消实际网络及当前解析任务。
+管理页收纳导入、仓库镜像与每源菜单，不删除原有编辑、测试、更新、分享、排序及批量操作能力。
 
-支持 Kazumi API 1–8。默认规则仓库为
-`https://raw.githubusercontent.com/Predidit/KazumiRules/main/`，按 `index.json` 读取目录，
-按名字的独立 path segment 下载 `name.json`；用户可配置兼容根地址，不自动切换镜像。
+支持 Kazumi API 1–9。默认规则仓库为
+`https://raw.githubusercontent.com/Predidit/KazumiRules/main/`，并对齐 Kazumi v2.4.7 提供
+`gh-proxy`（默认）、`ghfast`、`GitCode`、`GitHub 直连` 四种显式镜像选择（仅作用于官方仓库地址，不静默回退）。
+仓库地址规范化自动剥离末尾 `index.json` 并拒绝 GitHub 网页仓库地址。
+批量更新先拉取 `index.json` 对比版本，再 4 路并发仅下载真正有更新的条目并原子写回，不降级、不误报本地自定义规则失败。
 导入支持单个 JSON、JSON 数组、数组内分享链接、文本分享链接、文件与 HTTP(S) 规则 URL。
 `kazumi://` 支持标准/URL-safe Base64 与百分号编码，规则名称按不区分大小写去重。
-原 JSON 保存为事实，包括未启用 API 配置、反爬配置和未知字段，编辑/导出不丢字段。
+原 JSON 保存为事实，包括未启用 API 配置、反爬配置、`deprecated`、`sourceTemplate` 和未知字段，编辑/导出不丢字段。
 规则管理可独立测试搜索与选集，显示匹配结果和线路/集数。
-表单与原始 JSON 编辑同一草稿，支持传统 XPath、API 请求/路径、反爬配置、广告与 legacy 开关。
-新建规则不得覆盖已有同名规则，编辑已有规则不得改名；未知字段和旧配置保留。
+表单与原始 JSON 编辑同一草稿，支持传统 XPath、API 请求/路径、`sourceTemplate`、反爬配置、广告与 legacy 开关。
+新建规则默认 API 9 且不得覆盖已有同名规则，编辑已有规则不得改名；未知字段和旧配置保留。
 播放页模板有独立开关，关闭时移除可选 `episodePage`，直链配置不会因空模板被拒绝。
-批量启停/删除/导出、安装顺序、目录安装状态/更新筛选和名称/更新时间排序复用同一规则列表。
+批量启停/删除/导出、安装顺序、目录安装状态/更新筛选、一键安装缺失源和名称/更新时间排序复用同一规则列表。
 点分版本按整数段比较，远端名称必须匹配，请求测试与正式执行使用相同 Cookie 规则。
-未来 API、无效 URL、XPath/JSONPath 在导入阶段报告；部分失败逐条呈现，成功条目可保存。
+未来 API（> 9）、无效 URL、缺少 `@source` 的 `sourceTemplate`、无效 XPath/JSONPath 在导入阶段报告；部分失败逐条呈现，成功条目可保存。
 
 XPath 使用容错 HTML DOM 与标准 XPath；节点内 `//` 采用相对语义，避免搜索条目或线路串线。
-空 XPath 与裸 `//` 按 Kazumi 锁定的 `xpath_selector 3.0.2` 的无步骤执行语义返回当前节点，
-官方 `XY` 的空 `searchResult` 因此读取当前链接，`aafun` 保留单线路和完整剧集；导入不改写原始选择器。
+空 XPath 与裸 `//` 按 Kazumi 锁定的 `xpath_selector` 无步骤执行语义返回当前节点，
+同时兼容 `xpath_selector` 的 CSS 风格属性谓词（`*=`、`^=`、`$=`、`~=`，如 TvTFun 的 `//ol[@class*='tvt-watch-episodes']`），导入不改写原始选择器。
 传统 POST 搜索将 `searchURL` 查询参数移入 form body。API 模式支持 GET/POST、headers/query、
-none/json/form body，模板值保持 JSON 数字/布尔类型，URL 变量按组件编码。
+none/json/form body 与 API 9 `sourceTemplate`（纯文本替换 URL 编码后的 `@source`），模板值保持 JSON 数字/布尔类型，URL 变量按组件编码。
 JSONPath 支持字段、整数索引、通配和带引号字段；不运行 JSONPath 表达式或脚本。
 章节支持 nested、delimited、命名响应变量、episodePage 模板及零/一基线路和集数索引。
 
-“全部来源”搜索最多并发 3 条规则，每条结果保持来源身份；失败和验证码要求逐条显示，
-不静默切源。验证页使用共享 Browser Runtime 注册的窗口，用户可完成图形验证或明确执行
-该规则的按钮/JavaScript 验证操作，验证完成后读取同一页 HTML。
-Cookie 从原浏览器同一普通配置读取，搜索和 XPath 章节请求保留已完成的站点验证 Cookie；
+网络代理全链路联动：Bangumi 元数据、规则仓库与同步经 `KiyoriNetworkModule.APP_SERVICES`；
+番剧源检索、选集与媒体探针经进程级共享 `KiyoriNetworkModule.BROWSER` 客户端，与自带浏览器共享站点直连规则、UA 与普通 Profile Cookie，
+并在 Mihomo 规则模式（RULE）/全局模式（GLOBAL）下统一受规则路由控制。
+主进程启动阶段即注册浏览器站点直连策略，避免先进入番剧或播放器时遗漏旁路规则；
+隐藏 WebView 嗅探与 POST 验证在发包前显式等待 `KiyoriNetworkProxyManager.awaitStartupReconciliation()`；
+播放器 `PlayerMediaStreamBridge` 挂载动态 `PLAYER` 路由与连接退役守卫，并对无 `.m3u8` 后缀或伪装 MIME 的 200 GET 响应做非破坏性 `#EXTM3U` 首部探测，防止分片逃逸出代理与广告过滤链路。
+番剧内 `AnimeProxyBridge` 只读投影唯一 `KiyoriNetworkProxyManager`，并可在规则模式下为单源域名快捷写入自定义 `DOMAIN-SUFFIX` 规则，同步作用于番剧源、自带浏览器、视频播放器与离线下载。
+
+“全部来源”搜索最多并发 12 条规则，每条结果保持来源身份；HTTP 403/429/503 且携带 `cf-mitigated: challenge`、Cloudflare 挑战页或匹配规则反爬检测时自动转入验证状态。
+验证页使用共享 Browser Runtime 注册的窗口，用户可完成图形验证或明确执行该规则的按钮/JavaScript 验证操作，验证完成后读取同一页 HTML。
+Cookie 从原浏览器同一普通配置读取，默认补齐站点 Referer 与中文 Accept-Language；
 章节相对链接基于实际详情页地址解析，不以站点根目录替代详情页。
 带 Cookie/Authorization 的 HTTP 请求禁止自动重定向。
 

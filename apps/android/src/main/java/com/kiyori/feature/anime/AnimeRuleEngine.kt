@@ -20,9 +20,39 @@ internal data class AnimeRuleRequest(
     val url: String, val method: String = "GET", val headers: Map<String, String> = emptyMap(),
     val bodyType: String = "none", val body: Any? = null,
     val includeCookies: Boolean = true,
+    val isAnimeSource: Boolean = false,
 )
 internal class AnimeCaptchaRequired(val rule: AnimeRule, val request: AnimeRuleRequest) :
     IllegalStateException("${rule.name} 需要验证，请打开验证页面完成后重试")
+
+/**
+ * 将 Kazumi 所用 Dart `xpath_selector` 的 CSS 风格属性谓词（*=、^=、$=、~=）
+ * 转换为标准 XPath 1.0 函数，确保 TvTFun 等最新官方规则可在 JAXP 下稳定编译执行。
+ */
+private val kazumiAttrOpRegex =
+    Regex("(@[A-Za-z_][A-Za-z0-9_.:-]*)\\s*([*^$~])=\\s*(['\"])((?:\\\\.|[^'\"])*)\\3")
+
+internal fun normalizeKazumiXPath(expression: String): String {
+    val trimmed = expression.trim()
+    if (trimmed.isEmpty() || trimmed == "//") return "."
+    if (!trimmed.contains("*=") && !trimmed.contains("^=") && !trimmed.contains("$=") && !trimmed.contains("~=")) {
+        return trimmed
+    }
+    return kazumiAttrOpRegex.replace(trimmed) { match ->
+        val attr = match.groupValues[1]
+        val op = match.groupValues[2]
+        val quote = match.groupValues[3]
+        val value = match.groupValues[4]
+        val quoted = "$quote$value$quote"
+        when (op) {
+            "*" -> "contains($attr,$quoted)"
+            "^" -> "starts-with($attr,$quoted)"
+            "$" -> "substring($attr,string-length($attr)-string-length($quoted)+1)=$quoted"
+            "~" -> "contains(concat(' ',normalize-space($attr),' '),$quote $value $quote)"
+            else -> match.value
+        }
+    }
+}
 
 /** 与 Kazumi API 8 的受限 JSONPath 相同：字段、索引、通配和带引号字段；不执行脚本。 */
 internal fun animeJsonPath(root: Any?, expression: String): List<Any?> {
@@ -73,7 +103,20 @@ internal fun animeJsonPath(root: Any?, expression: String): List<Any?> {
     return nodes
 }
 private fun pathText(node: Any?, path: String) = animeJsonPath(node, path).firstOrNull()?.toString()?.trim().orEmpty()
-private fun animeXPath(expression: String): String = if(expression.isBlank() || expression.trim() == "//") "." else expression.trim()
+private fun animeXPath(expression: String): String = normalizeKazumiXPath(expression)
+private fun nodeHref(node: Node?): String = when (node) {
+    null -> ""
+    is org.w3c.dom.Attr -> node.value.orEmpty().trim()
+    else -> node.attributes?.getNamedItem("href")?.nodeValue.orEmpty().trim()
+}
+private fun isCloudflareChallengeHtml(raw: String): Boolean {
+    if (raw.isBlank()) return false
+    val lower = raw.lowercase()
+    return lower.contains("cf-turnstile") ||
+        lower.contains("challenge-platform") ||
+        lower.contains("__cf_chl_") ||
+        (lower.contains("cloudflare") && (lower.contains("just a moment") || lower.contains("checking your browser")))
+}
 internal fun validateAnimeRule(rule: AnimeRule) {
     val j = rule.json
     for(prefix in listOf("search","chapter")) {
@@ -87,6 +130,10 @@ internal fun validateAnimeRule(rule: AnimeRule) {
             require(request.optString("method","GET").uppercase() in listOf("GET","POST")) { "规则只支持 GET/POST" }
             require(request.getString("url").isNotBlank()) { "请求地址不能为空" }
             require(request.optString("bodyType","none") in listOf("none","json","form")) { "不支持的 bodyType" }
+            if(prefix == "search") {
+                val sourceTemplate = config.optString("sourceTemplate").trim()
+                if(sourceTemplate.isNotEmpty()) require(sourceTemplate.contains("@source")) { "详情页地址模板必须引用 @source" }
+            }
             if(prefix == "chapter") {
                 require(config.optString("format","nested") in listOf("nested","delimited")) { "不支持的章节格式" }
                 config.optJSONObject("variables")?.let { vars -> vars.keys().forEach { animeJsonPath(JSONObject(),vars.getString(it)) } }
@@ -143,11 +190,11 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         if (j.optString("searchMode", "xpath") == "api")
             return apiRequest(rule, j.getJSONObject("searchApiConfig").getJSONObject("request"), mapOf("keyword" to keyword))
         val url = animeUrl(j.getString("searchURL").replace("@keyword", URLEncoder.encode(keyword, "UTF-8")))
-        if (!j.optBoolean("usePost")) return AnimeRuleRequest(url, headers = rule.headers)
+        if (!j.optBoolean("usePost")) return AnimeRuleRequest(url, headers = rule.requestHeaders, isAnimeSource = true)
         val u = okhttp3.HttpUrl.Companion.run { url.toHttpUrl() }
         val body = JSONObject()
         for (i in 0 until u.querySize) body.put(u.queryParameterName(i), u.queryParameterValue(i).orEmpty())
-        return AnimeRuleRequest(u.newBuilder().query(null).build().toString(), "POST", rule.headers, "form", body)
+        return AnimeRuleRequest(u.newBuilder().query(null).build().toString(), "POST", rule.requestHeaders, "form", body, isAnimeSource = true)
     }
     private fun apiRequest(rule: AnimeRule, config: JSONObject, vars: Map<String, Any?>): AnimeRuleRequest {
         val method = config.optString("method", "GET").uppercase()
@@ -157,12 +204,46 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         renderMap(config.optJSONObject("query"), vars).forEach { (k,v) -> u.addQueryParameter(k,v) }
         val bodyType = config.optString("bodyType", "none")
         require(bodyType in listOf("none", "json", "form")) { "不支持的 bodyType：$bodyType" }
-        return AnimeRuleRequest(u.build().toString(), method, rule.headers + renderMap(config.optJSONObject("headers"), vars),
-            bodyType, renderValue(config.opt("body"), vars))
+        val mergedHeaders = linkedMapOf<String, String>().apply {
+            putAll(rule.requestHeaders)
+            renderMap(config.optJSONObject("headers"), vars).forEach { (k, v) ->
+                keys.filter { it.equals(k, true) }.forEach(::remove)
+                put(k, v)
+            }
+        }
+        return AnimeRuleRequest(u.build().toString(), method, mergedHeaders,
+            bodyType, renderValue(config.opt("body"), vars), isAnimeSource = true)
+    }
+    private fun matchesCaptchaResponse(rule: AnimeRule, raw: String): Boolean {
+        val captcha = rule.json.optJSONObject("antiCrawlerConfig")
+        if (captcha?.optBoolean("enabled") == true) {
+            val queries = mutableMapOf<String, javax.xml.xpath.XPathExpression>()
+            val root by lazy { html(raw) }
+            val detect = captcha.optString("captchaDetectValue")
+            val matched = if (detect.isNotEmpty()) when (captcha.optInt("captchaDetectType", 1)) {
+                2 -> raw.contains(detect)
+                3 -> Regex(detect, setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(raw)
+                else -> xpath(root, detect, queries).isNotEmpty()
+            } else listOf("captchaImage", "captchaButton").any { field ->
+                captcha.optString(field).let { it.isNotBlank() && xpath(root, it, queries).isNotEmpty() }
+            }
+            if (matched) return true
+        }
+        return isCloudflareChallengeHtml(raw)
     }
     suspend fun search(rule: AnimeRule, keyword: String): List<AnimeSourceItem> {
         val request = kotlinx.coroutines.withContext(animeRuleParsingDispatcher) { searchRequest(rule, keyword) }
-        val raw = fetch(request)
+        val raw = try {
+            fetch(request)
+        } catch (e: AnimeHttpException) {
+            // 与 Kazumi rule_engine.dart 一致：403/429/503 或 cf-mitigated: challenge 响应交由验证流程处理。
+            if (e.cfMitigated || (e.code in setOf(403, 429, 503) && kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+                    matchesCaptchaResponse(rule, e.bodySnippet)
+                })) {
+                throw AnimeCaptchaRequired(rule, request)
+            }
+            throw e
+        }
         // 网络挂起后会恢复调用者线程；DOM/XPath 不能跟着回到 Compose 主线程。
         return kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
             ensureActive()
@@ -175,29 +256,24 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         val j = rule.json
         if (j.optString("searchMode", "xpath") == "api") {
             val c = j.getJSONObject("searchApiConfig")
+            val sourceTemplate = c.optString("sourceTemplate").trim()
             return animeJsonPath(JSONTokener(raw).nextValue(), c.optString("listPath", "$.data[*]")).mapNotNull { node ->
                 val name = pathText(node, c.optString("namePath", "$.name"))
-                val src = pathText(node, c.optString("sourcePath", "$.url"))
-                if (name.isEmpty() || src.isEmpty()) null else AnimeSourceItem(name, src)
+                val rawSrc = pathText(node, c.optString("sourcePath", "$.url"))
+                if (name.isEmpty() || rawSrc.isEmpty()) null else {
+                    // Kazumi API 9: 纯文本替换 @source，允许 /GV@source 或 /id/@source.html 等前缀衔接。
+                    val src = if (sourceTemplate.isEmpty()) rawSrc
+                    else sourceTemplate.replace("@source", URLEncoder.encode(rawSrc, "UTF-8").replace("+", "%20"))
+                    AnimeSourceItem(name, src)
+                }
             }.distinctBy { it.source to it.name }
         }
         val root = html(raw)
-        val captcha = j.optJSONObject("antiCrawlerConfig")
-        if (captcha?.optBoolean("enabled") == true) {
-            val detect = captcha.optString("captchaDetectValue")
-            val matched = if (detect.isNotEmpty()) when(captcha.optInt("captchaDetectType", 1)) {
-                2 -> raw.contains(detect)
-                3 -> Regex(detect, setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL)).containsMatchIn(raw)
-                else -> xpath(root, detect).isNotEmpty()
-            } else listOf("captchaImage", "captchaButton").any { field ->
-                captcha.optString(field).let { it.isNotBlank() && xpath(root, it).isNotEmpty() }
-            }
-            if (matched) throw AnimeCaptchaRequired(rule, request)
-        }
+        if (matchesCaptchaResponse(rule, raw)) throw AnimeCaptchaRequired(rule, request)
         return xpath(root, j.getString("searchList")).mapNotNull { node ->
             val name = xpath(node, j.getString("searchName")).firstOrNull()?.textContent?.trim().orEmpty()
             val result = xpath(node, j.getString("searchResult")).firstOrNull()
-            val src = result?.attributes?.getNamedItem("href")?.nodeValue?.trim().orEmpty()
+            val src = nodeHref(result)
             if (name.isEmpty() || src.isEmpty()) null else AnimeSourceItem(name, src)
         }.distinctBy { it.source to it.name }
     }
@@ -205,11 +281,24 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         val j = rule.json
         return if(j.optString("chapterMode", "xpath") == "api")
             apiRequest(rule, j.getJSONObject("chapterApiConfig").getJSONObject("request"), mapOf("source" to source))
-        else AnimeRuleRequest(animeUrl(source, rule.base), headers = rule.headers)
+        else AnimeRuleRequest(animeUrl(source, rule.base), headers = rule.requestHeaders, isAnimeSource = true)
     }
     suspend fun chapters(rule: AnimeRule, source: String): List<AnimeRoad> {
-        val request = chapterRequest(rule,source)
-        return parseChapters(rule, fetch(request), source)
+        val request = kotlinx.coroutines.withContext(animeRuleParsingDispatcher) { chapterRequest(rule, source) }
+        val raw = try {
+            fetch(request)
+        } catch (e: AnimeHttpException) {
+            if (e.cfMitigated || (e.code in setOf(403, 429, 503) && kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+                    matchesCaptchaResponse(rule, e.bodySnippet)
+                })) {
+                throw AnimeCaptchaRequired(rule, request)
+            }
+            throw e
+        }
+        return kotlinx.coroutines.withContext(animeRuleParsingDispatcher) {
+            ensureActive()
+            parseChapters(rule, raw, source)
+        }
     }
     fun parseChapters(rule: AnimeRule, raw: String, source: String): List<AnimeRoad> {
         val queries = mutableMapOf<String, javax.xml.xpath.XPathExpression>()
@@ -217,7 +306,7 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
         val j = rule.json
         if (j.optString("chapterMode", "xpath") != "api") return xpath(html(raw), j.getString("chapterRoads")).mapIndexedNotNull { i, road ->
             val episodes = xpath(road, j.getString("chapterResult")).mapIndexedNotNull { epIndex, ep ->
-                val href = ep.attributes?.getNamedItem("href")?.nodeValue.orEmpty().trim()
+                val href = nodeHref(ep)
                 if (href.isBlank()) null else AnimeEpisode(ep.textContent.replace(Regex("\\s+"), "").ifBlank { "第${epIndex+1}集" }, animeUrl(href, animeUrl(source,rule.base)))
             }
             if (episodes.isEmpty()) null else AnimeRoad("播放线路${i+1}", episodes)

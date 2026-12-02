@@ -37,7 +37,8 @@ import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.*
 
 @Composable internal fun AnimeMine(open: (AnimePage) -> Unit,state: AnimeLibraryState,network: AnimeNetwork,
-    offlinePreview: Boolean,onBrowserLogin: (String) -> Unit) {
+    offlinePreview: Boolean,onBrowserLogin: (String) -> Unit,
+    proxySnapshot: AnimeProxySnapshot = AnimeProxySnapshot(),onOpenProxyDialog: () -> Unit = {}) {
     val context = LocalContext.current
     val active = LocalIsCurrentScreen.current
     val account = remember(context) { AnimeBangumiAccount.getInstance(context) }
@@ -54,6 +55,9 @@ import kotlinx.coroutines.*
         item("link") { AnimeVideoLinkField() }
         item("library") {
             AnimeMineOverview(state)
+        }
+        item("proxy") {
+            AnimeProxyStatusStrip(proxySnapshot, onOpenProxyDialog)
         }
         item("quick") { Row(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             AnimeMineQuickCard("历史","${state.history.size} 条记录",Icons.Outlined.History) { open(AnimePage.HISTORY) }

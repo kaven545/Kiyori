@@ -234,6 +234,63 @@ class PlayerMediaProxyBridgePolicyTest {
         }
     }
 
+    @Test
+    fun `bridge detects disguised m3u8 playlists without extension and rewrites segment urls through bridge`() {
+        val upstream = ServerSocket(0, 1, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)))
+        val proxyCheckedHosts = CopyOnWriteArrayList<String>()
+        val requestedPaths = CopyOnWriteArrayList<String>()
+        val upstreamThread = Thread {
+            repeat(2) {
+                upstream.accept().use { socket ->
+                    val input = socket.getInputStream().bufferedReader()
+                    val reqLine = input.readLine().orEmpty()
+                    requestedPaths += reqLine
+                    while (true) {
+                        val line = input.readLine()
+                        if (line.isNullOrEmpty()) break
+                    }
+                    val output = socket.getOutputStream()
+                    if (reqLine.contains("/api/play")) {
+                        val playlist = "#EXTM3U\n#EXT-X-VERSION:3\n#EXTINF:5.0,\nseg0.ts\n#EXT-X-ENDLIST\n".toByteArray()
+                        output.write("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ${playlist.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        output.write(playlist)
+                    } else {
+                        val seg = "TS-DATA".toByteArray()
+                        output.write("HTTP/1.1 200 OK\r\nContent-Type: video/mp2t\r\nContent-Length: ${seg.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        output.write(seg)
+                    }
+                    output.flush()
+                }
+            }
+        }
+        upstreamThread.start()
+        val bridge = PlayerMediaStreamBridge(
+            targetUrl = "http://127.0.0.1:${upstream.localPort}/api/play",
+            requestHeaders = emptyMap(),
+            proxySelector = object : ProxySelector() {
+                override fun select(uri: java.net.URI?): List<java.net.Proxy> {
+                    uri?.host?.let(proxyCheckedHosts::add)
+                    return listOf(java.net.Proxy.NO_PROXY)
+                }
+                override fun connectFailed(uri: java.net.URI?, sa: java.net.SocketAddress?, ioe: java.io.IOException?) = Unit
+            },
+        )
+        try {
+            val bridgeUrl = bridge.start()
+            val manifest = URL(bridgeUrl).openStream().bufferedReader().readText()
+            assertTrue("Disguised M3U8 must be rewritten to bridge URL: $manifest", manifest.contains("http://127.0.0.1:"))
+            val segUrl = manifest.lineSequence().first { it.startsWith("http://127.0.0.1:") }
+            val segBytes = URL(segUrl).openStream().readBytes()
+            assertEquals("TS-DATA", segBytes.toString(Charsets.UTF_8))
+            assertTrue("Segment must be fetched via bridge: $requestedPaths", requestedPaths.any { it.contains("/api/seg0.ts") })
+            assertTrue("Bridge ProxySelector must be consulted for upstream requests", proxyCheckedHosts.contains("127.0.0.1"))
+        } finally {
+            bridge.close()
+            upstream.close()
+            upstreamThread.join(2_000)
+        }
+    }
+
     private fun noProxySelector(): ProxySelector =
         object : ProxySelector() {
             override fun select(uri: java.net.URI?): List<java.net.Proxy> =

@@ -72,9 +72,113 @@ class AnimeRuleEngineTest {
         assertEquals("中文规则",importAnimeRules("kazumi://$wrapped shared rule").rules.single().name)
     }
     @Test fun futureApiAndMalformedSelectorsAreReportedWithoutPartialSilentSuccess() {
-        val parsed = importAnimeRules(JSONArray(listOf(xpathRule("bad").put("api","9"),xpathRule("good"))).toString())
+        val parsed = importAnimeRules(JSONArray(listOf(xpathRule("bad").put("api","10"),xpathRule("good"))).toString())
         assertEquals(listOf("good"),parsed.rules.map { it.name }); assertEquals(1,parsed.failures.size)
         assertTrue(importAnimeRules(xpathRule().put("searchList","//*[").toString()).failures.isNotEmpty())
+    }
+    @Test fun kazumiApi9SourceTemplateAndCssStyleXPathOperatorsWorkEndToEnd() {
+        val tvtLike = JSONObject(
+            """
+            {
+              "api": "9",
+              "name": "TvTFunFixture",
+              "version": "1.3",
+              "baseURL": "https://www.tvtfun.net",
+              "searchMode": "api",
+              "chapterMode": "xpath",
+              "searchApiConfig": {
+                "request": {"method": "GET", "url": "https://www.tvtfun.net/api/client/anime", "query": {"keyword": "@keyword"}},
+                "listPath": "$.data.items[*]",
+                "namePath": "$.name",
+                "sourcePath": "$.slug",
+                "sourceTemplate": "https://www.tvtfun.net/watch/@source/1"
+              },
+              "searchURL": "", "searchList": "", "searchName": "", "searchResult": "",
+              "chapterRoads": "//ol[@class*='tvt-watch-episodes']",
+              "chapterResult": "//li/a"
+            }
+            """.trimIndent(),
+        )
+        val rule = AnimeRule.parse(tvtLike)
+        val items = engine.parseSearch(rule, """{"data":{"items":[{"name":"葬送的芙莉莲","slug":"frieren 01"}]}}""")
+        assertEquals(listOf(AnimeSourceItem("葬送的芙莉莲", "https://www.tvtfun.net/watch/frieren%2001/1")), items)
+        val roads = engine.parseChapters(
+            rule,
+            "<ol class='grid tvt-watch-episodes active'><li><a href='/watch/frieren/1'>第1集</a></li></ol>",
+            items.single().source,
+        )
+        assertEquals(1, roads.size)
+        assertEquals("https://www.tvtfun.net/watch/frieren/1", roads.single().episodes.single().url)
+        // Missing @source in non-empty sourceTemplate must be rejected
+        val invalidTemplate = JSONObject(tvtLike.toString()).apply {
+            getJSONObject("searchApiConfig").put("sourceTemplate", "https://www.tvtfun.net/watch/static")
+        }
+        assertTrue(importAnimeRules(invalidTemplate.toString()).failures.isNotEmpty())
+        // Additional CSS attribute operators (^=, $=, ~=)
+        assertEquals("//div[starts-with(@id,'play')]", normalizeKazumiXPath("//div[@id^='play']"))
+        assertEquals("//a[substring(@href,string-length(@href)-string-length('.html')+1)='.html']", normalizeKazumiXPath("//a[@href$='.html']"))
+        assertEquals("//ul[contains(concat(' ',normalize-space(@class),' '),' active ')]", normalizeKazumiXPath("//ul[@class~='active']"))
+    }
+    @Test fun http403CloudflareOrAntiCrawlerResponseTriggersCaptchaChallenge() = runBlocking {
+        val rule = AnimeRule.parse(xpathRule("cf-site").put("antiCrawlerConfig", JSONObject().put("enabled", true).put("captchaDetectType", 2).put("captchaDetectValue", "gate-answer")))
+        val cfEngine = AnimeRuleEngine { throw AnimeHttpException(403, "番剧服务返回 HTTP 403", "<html></html>", cfMitigated = true) }
+        assertThrows(AnimeCaptchaRequired::class.java) { runBlocking { cfEngine.search(rule, "test") } }
+        val bodyEngine = AnimeRuleEngine { throw AnimeHttpException(503, "番剧服务返回 HTTP 503", "<form><input id='gate-answer'/></form>", cfMitigated = false) }
+        assertThrows(AnimeCaptchaRequired::class.java) { runBlocking { bodyEngine.search(rule, "test") } }
+        Unit
+    }
+    @Test fun rulesMirrorRewritesOfficialRepositoryOnlyAndNormalizesIndexJson() {
+        val officialIndex = "${KAZUMI_RULE_REPOSITORY}index.json"
+        assertEquals("https://gh-proxy.org/$officialIndex", AnimeRulesMirror.GH_PROXY.rewrite(officialIndex))
+        assertEquals("https://ghfast.top/$officialIndex", AnimeRulesMirror.GHFAST.rewrite(officialIndex))
+        assertEquals("https://raw.gitcode.com/gh_mirrors/ka/KazumiRules/raw/main/index.json", AnimeRulesMirror.GITCODE.rewrite(officialIndex))
+        assertEquals(officialIndex, AnimeRulesMirror.DIRECT.rewrite(officialIndex))
+        assertEquals("https://custom.example/rules/index.json", AnimeRulesMirror.GH_PROXY.rewrite("https://custom.example/rules/index.json"))
+        assertEquals(KAZUMI_RULE_REPOSITORY, normalizedRepository("${KAZUMI_RULE_REPOSITORY}index.json"))
+        assertThrows(IllegalArgumentException::class.java) { normalizedRepository("https://github.com/Predidit/KazumiRules") }
+        Unit
+    }
+    @Test fun smartBatchUpdateOnlyDownloadsNewerCatalogRules() = runBlocking {
+        val server = MockWebServer()
+        server.start()
+        try {
+            val base = server.url("/rules/").toString()
+            val ruleA = xpathRule("Alpha").put("version", "2.0")
+            server.enqueue(MockResponse().setBody("""[{"name":"Alpha","version":"2.0"},{"name":"Beta","version":"1.0"}]"""))
+            server.enqueue(MockResponse().setBody(ruleA.toString()))
+            val network = AnimeNetwork(OkHttpClient())
+            val local = listOf(
+                AnimeRule.parse(xpathRule("Alpha").put("version", "1.0")),
+                AnimeRule.parse(xpathRule("Beta").put("version", "1.0")),
+                AnimeRule.parse(xpathRule("CustomLocal").put("version", "1.0")),
+            )
+            val result = network.updateAllRules(base, local)
+            assertEquals(1, result.updatedRules.size)
+            assertEquals("2.0", result.updatedRules.single().version)
+            assertEquals(1, result.upToDateCount)
+            assertEquals(1, result.notInCatalogCount)
+            assertTrue(result.failures.isEmpty())
+            assertEquals(2, server.requestCount) // index.json + Alpha.json only!
+        } finally { server.shutdown() }
+    }
+    @Test fun hostProxyRoutingReflectsRuleModeCustomRulesAndBrowserBypass() {
+        val customRule = com.kiyori.platform.network.KiyoriNetworkProxyRule(
+            id = "r1",
+            pattern = "tvtfun.net",
+            mode = com.kiyori.platform.network.KiyoriNetworkRuleMode.PROXY,
+            type = com.kiyori.platform.network.KiyoriNetworkRuleType.DOMAIN_SUFFIX,
+        )
+        val snapshot = AnimeProxySnapshot(
+            enabled = true,
+            mode = com.kiyori.platform.network.KiyoriNetworkConnectionMode.RULE,
+            hasUsableSubscription = true,
+            customRules = listOf(customRule),
+            browserDirectDomains = setOf("agedm.vip"),
+        )
+        assertEquals(AnimeHostProxyRouting.CUSTOM_PROXY, resolveAnimeHostProxyRouting("www.tvtfun.net", snapshot))
+        assertEquals(AnimeHostProxyRouting.BROWSER_DIRECT, resolveAnimeHostProxyRouting("www.agedm.vip", snapshot))
+        assertEquals(AnimeHostProxyRouting.SUBSCRIPTION_RULE, resolveAnimeHostProxyRouting("ani.girigirilove.com", snapshot))
+        assertEquals(AnimeHostProxyRouting.SYSTEM_ROUTE, resolveAnimeHostProxyRouting("www.tvtfun.net", snapshot.copy(externalActive = true)))
     }
     @Test fun malformedHtmlAndRelativeXPathKeepRoadBoundaries() {
         val rule = AnimeRule.parse(xpathRule())

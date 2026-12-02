@@ -121,6 +121,7 @@ internal class PlayerMediaStreamBridge(
     private val diagnostic: (PlayerDebugLogLevel, String) -> Unit = { level, message ->
         PlayerDebugLogBuffer.append(level, "PlayerMediaBridge", message)
     },
+    configureClient: ((OkHttpClient.Builder) -> Unit)? = null,
 ) : AutoCloseable {
     private val server =
         ServerSocket().apply {
@@ -149,6 +150,7 @@ internal class PlayerMediaStreamBridge(
     private val client =
         OkHttpClient.Builder()
             .proxySelector(proxySelector)
+            .apply { configureClient?.invoke(this) }
             .followRedirects(true)
             .followSslRedirects(true)
             .connectTimeout(20, TimeUnit.SECONDS)
@@ -405,9 +407,27 @@ internal class PlayerMediaStreamBridge(
 
     private fun isManifest(response: Response): Boolean {
         val contentType = response.header("Content-Type").orEmpty().lowercase(Locale.ROOT)
-        return contentType.contains("mpegurl") ||
+        if (contentType.contains("mpegurl") ||
             contentType.contains("vnd.apple.mpegurl") ||
             response.request.url.encodedPath.endsWith(".m3u8", ignoreCase = true)
+        ) {
+            return true
+        }
+        // 部分番剧源会通过无后缀接口、.txt 或伪装 MIME 返回 M3U8 清单；非分段 200 GET 下
+        // 非破坏性 peek 首部，防止未改写的清单直接交给 :player 导致分片逃逸出代理与广告过滤链路。
+        if (response.code != 200 || response.request.header("Range") != null) return false
+        val contentLength = response.body.contentLength()
+        if (contentLength > 8L * 1024 * 1024) return false
+        return runCatching {
+            val peek = response.body.source().peek()
+            peek.request(64)
+            val size = minOf(peek.buffer.size, 64L).toInt()
+            if (size < 7) return@runCatching false
+            val prefix = peek.readByteArray(size.toLong())
+                .toString(Charsets.UTF_8)
+                .trimStart('\uFEFF', ' ', '\t', '\r', '\n')
+            prefix.startsWith("#EXTM3U")
+        }.getOrDefault(false)
     }
 
     private fun rewriteHlsManifest(response: Response, bytes: ByteArray): ByteArray {

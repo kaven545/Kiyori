@@ -7,6 +7,7 @@ import com.kiyori.runtime.browser.browser.*
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -39,6 +40,8 @@ internal class AnimeBrowserResolver(private val context: Context) {
         tools.addSessionOrder(id)
         try {
             if(post?.method == "POST" && post.bodyType == "form") {
+                // POST 不经过 navigateSessionOnMain 的远程 URL 代理门禁；发包前必须等待 WebView ProxyController 就绪。
+                KiyoriNetworkProxyManager.getInstance(context).awaitStartupReconciliation()
                 tools.navigateSessionOnMain(session,"about:blank")
                 val form = post.body as org.json.JSONObject
                 val encoded = form.keys().asSequence().joinToString("&") { key ->
@@ -59,10 +62,13 @@ internal class AnimeBrowserResolver(private val context: Context) {
     suspend fun resolve(rule: AnimeRule,url: String): AnimeResolvedMedia = mutex.withLock {
         val normalized = animeUrl(url,rule.base)
         if(isAnimeDirectMedia(normalized)) return@withLock direct(rule,normalized)
-        val network = AnimeNetwork()
+        val network = AnimeNetwork.sharedSource
         val session = create(rule,normalized,hidden = true)
         var hiddenHost: android.widget.FrameLayout? = null
         try {
+            // 若用户尚未打开过主浏览器就从工具箱直接播放，先等待唯一 Mihomo 与进程级 WebView ProxyController 协调完成，
+            // 确保隐藏嗅探会话的请求完整走规则模式，避免 30 秒倒计时被代理冷启动吞掉或直接静默直连。
+            KiyoriNetworkProxyManager.getInstance(context).awaitStartupReconciliation()
             withContext(Dispatchers.Main.immediate) {
                 val activity = com.kiyori.platform.lifecycle.KiyoriActivityLifecycle.getCurrentActivity()
                     ?: error("需要前台页面解析此播放来源")
@@ -71,7 +77,7 @@ internal class AnimeBrowserResolver(private val context: Context) {
                 hiddenHost = android.widget.FrameLayout(activity).also { host ->
                     host.alpha = 0f; host.importantForAccessibility = android.view.View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
                     root.addView(host,android.view.ViewGroup.LayoutParams(1,1))
-                    host.addView(session.webView,android.widget.FrameLayout.LayoutParams(640,360))
+                    host.addView(session.webView,android.view.ViewGroup.LayoutParams(640,360))
                 }
             }
             withTimeout(30_000) {
@@ -107,6 +113,9 @@ internal class AnimeBrowserResolver(private val context: Context) {
                     }
                     found.forEach { submit(AnimeResolvedMedia(it.url,
                         animeMediaHeaders(rule.headers,it.requestHeaders),it.displayMimeType,it.cookieScopeUrl,it.pageUrl)) }
+                    // 观察页面 Performance Resource Timing，补捉在 XHR/fetch 中动态拉取但尚未进入 DOM 的直链/HLS。
+                    val perfUrls = withContext(Dispatchers.Main.immediate) { performanceMediaUrls(session) }
+                    perfUrls.forEach { submit(direct(rule, it, session.currentUrl)) }
                     // iframe播放器依赖可见布局和顶级上下文；仅沿播放页iframe继续解析，保留原页Referer。
                     val dom = withContext(Dispatchers.Main.immediate) { html(session) }
                     animePlayerPageMediaCandidates(dom,session.currentUrl).forEach { submit(direct(rule,it,session.currentUrl)) }
@@ -163,6 +172,22 @@ internal class AnimeBrowserResolver(private val context: Context) {
             } catch(e: Exception) { continuation.resumeWith(Result.failure(e)) }
         } }
     }
+    private suspend fun performanceMediaUrls(session: StandardBrowserSessionTools.WebSession): List<String> =
+        suspendCancellableCoroutine { continuation ->
+            session.webView.evaluateJavascript(
+                "JSON.stringify((window.performance&&performance.getEntriesByType?performance.getEntriesByType('resource').map(function(e){return e.name;}):[]))"
+            ) { value ->
+                if (continuation.isActive) {
+                    val urls = runCatching {
+                        val decoded = org.json.JSONTokener(value).nextValue().toString()
+                        val array = org.json.JSONArray(decoded)
+                        (0 until array.length()).map { array.getString(it) }
+                            .filter { raw -> runCatching { animeUrl(raw); isAnimeDirectMedia(raw) }.getOrDefault(false) }
+                    }.getOrDefault(emptyList())
+                    continuation.resume(urls)
+                }
+            }
+        }
 }
 internal fun isAnimeDirectMedia(url: String): Boolean = java.net.URI(url).path.orEmpty()
     .lowercase().let { it.endsWith(".m3u8") || it.endsWith(".mp4") || it.endsWith(".mkv") || it.endsWith(".webm") || it.endsWith(".mpd") }

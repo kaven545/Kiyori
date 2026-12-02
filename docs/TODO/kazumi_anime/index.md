@@ -6,6 +6,23 @@ status: partial
 
 ## 当前范围
 
+### 2026-12-02 Kazumi API 9、活跃番剧源、官网直达与代理规则模式全链路重构
+
+本轮目标：深度重构工具箱“番剧”体验与规则兼容性，全面对齐上游 Kazumi v2.4.7（`66caffa212ef`）与 KazumiRules（`64ea35976c38`），彻底解决大量番剧源失效及更新失败问题，增加直达内置浏览器访问番剧源官网入口，并打通“番剧 ↔ 内置浏览器 ↔ 视频播放器 ↔ 内置网络代理（规则模式）”四方联动全链路。
+
+核心改动：
+
+- **网络代理全链路闭环**：`KiyoriApplication` 启动即注册浏览器网站直连策略；`AnimeNetwork` 拆分进程级共享 `APP_SERVICES`（Bangumi/规则仓库/同步）与 `BROWSER`（番剧源抓取/选集/媒体探针，同步共享浏览器站点直连、UA 与 Cookie）；`AnimeBrowserResolver` 在隐藏嗅探与 POST 验证前显式等待 `KiyoriNetworkProxyManager.awaitStartupReconciliation()` 并补充 Performance Resource 候选采集；`PlayerMediaTransportResolver` 与 `PlayerMediaStreamBridge` 切换为动态 `PLAYER` 路由 + 连接退役守卫，并新增非破坏性 `#EXTM3U` 首部 peek 探测，彻底杜绝无后缀/伪装 MIME 的 HLS 分片逃逸出代理规则模式与广告过滤链路。
+- **Kazumi API 9 与活跃番剧源修复**：规则引擎升级至 API 1–9，支持 `searchApiConfig.sourceTemplate`、Dart `xpath_selector` CSS 风格属性谓词（`*=`/`^=`/`$=`/`~=`，适配 TvTFun 等最新规则）、HTTP 403/429/503 与 `cf-mitigated: challenge` 挑战页识别以及默认 Referer/Accept-Language；随包快照更新为最新 18 个官方活跃维护源（移除 70 个 `deprecated: true` 死源），启动自动升级旧版内置源并自动停用遗留废弃源；规则仓库对齐 Kazumi v2.4.7 提供 `gh-proxy`/`ghfast`/`GitCode`/`GitHub 直连` 镜像及基于 `index.json` 的 4 路并发智能批量更新。
+- **UI 体验、官网直达与代理联动**：新增 `AnimeProxyBridge` 只读投影唯一 `KiyoriNetworkProxyManager`，在规则页、单源页、来源抽屉、规则管理与我的页提供实时代理状态条、四方链路诊断弹窗及规则模式单源分流菜单；全链路新增直达自带浏览器打开番剧源官网/详情页/本集网页入口；新增首页与详情页“继续观看”横幅、时间表今日定位与计数、来源抽屉“仅看有结果”过滤与本会话有效源标记、长篇 50 集分段条与失效旧源一键清理。
+
+本地验证（2026-12-02）：
+
+- 定向 JVM 与 Compose 测试（`com.kiyori.feature.anime.*`、`PlayerMediaProxyBridgePolicyTest`、`KiyoriNetworkProxyPolicyTest`）：157 项通过，0 失败，2 条件跳过（Live 联网探针）。
+- 正式准备检查 PASS，文档检查 617 文件 / 0 问题，`git diff --check` 通过，本轮修改文件零架构边界违规。
+- 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2m 04s），唯一启动器、脚本代理与播放器包体校验通过；实际 APK `build/android/app/outputs/apk/debug/app-debug.apk`（692,771,293 字节，SHA-256 `cf718e264986aa3beb0781ee68a6a3af883bf737e1e5125be02644219a55a484`）包内 18 条活跃规则全部匹配 `snapshot.json` SHA-256。
+- 真实设备播放、Mihomo 规则模式真机分流与第三方站点在线验证保持 `verification_pending`。
+
 ### 2026-10-13 设置账号接入与我的细节完善
 
 本轮目标：在设置“我的账号”加入 Bangumi，共用原账号与加密凭据；统一番剧我的及子页的视觉层级、导航、表单反馈和结果状态。

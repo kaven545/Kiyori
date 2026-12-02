@@ -901,6 +901,42 @@ class AnimeScreenTest {
         }
     }
 
+    @Test fun rulesPageShowsProxyStatusAndOpensSourceWebsiteInBuiltInBrowser() {
+        val rule = AnimeRule.parse(org.json.JSONObject("""{"name":"TvTFun","api":"9","version":"1.3","baseURL":"https://www.tvtfun.net","searchMode":"api","chapterMode":"xpath","searchApiConfig":{"request":{"method":"GET","url":"https://www.tvtfun.net/api/client/anime","query":{"keyword":"@keyword"}},"listPath":"$.data.items[*]","namePath":"$.name","sourcePath":"$.slug","sourceTemplate":"https://www.tvtfun.net/watch/@source/1"},"searchURL":"","searchList":"","searchName":"","searchResult":"","chapterRoads":"//ol[@class*='tvt-watch-episodes']","chapterResult":"//li/a"}"""))
+        var openedWeb: String? = null
+        var proxyDialogOpened = false
+        val proxySnapshot = AnimeProxySnapshot(
+            enabled = true,
+            mode = KiyoriNetworkConnectionMode.RULE,
+            hasUsableSubscription = true,
+            activeSubscriptionName = "DemoSub",
+        )
+        host(height = 1200).use { ui ->
+            ui.view.setContent {
+                CompositionLocalProvider(LocalResources provides ui.resources, LocalContext provides ui.resourceContext) {
+                    KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
+                        Surface(Modifier.fillMaxSize()) {
+                            AnimeRulesPage(
+                                state = AnimeLibraryState(rules = listOf(rule), loading = false),
+                                onOpen = {},
+                                onManage = {},
+                                onOpenWebsite = { openedWeb = it.base },
+                                proxySnapshot = proxySnapshot,
+                                onOpenProxyDialog = { proxyDialogOpened = true },
+                            )
+                        }
+                    }
+                }
+            }
+            ui.settle()
+            assertTrue(ui.texts().any { it.contains("内置代理 · 规则模式") })
+            ui.click("打开TvTFun官网")
+            assertEquals("https://www.tvtfun.net", openedWeb)
+            ui.click("内置代理 · 规则模式")
+            assertTrue(proxyDialogOpened)
+        }
+    }
+
     private fun host(width: Int = 390,font: Float = 1f,dark: Boolean = false,active: Boolean = true,height: Int = 844,
         offline: Boolean = true,network: AnimeNetwork? = null): Host {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()

@@ -40,10 +40,14 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
     page: AnimePage,repo: AnimeRepository,state: AnimeLibraryState,network: AnimeNetwork,run: AnimeRun,
     notice: (String) -> Unit,error: (String) -> Unit,onHistory: (AnimeHistoryEntry) -> Unit,onOpenPage: (AnimePage) -> Unit,onBrowserLogin: (String) -> Unit = {},
     registerBack: ((() -> Boolean)?) -> Unit = {},onLeave: () -> Unit = {},
+    onOpenSourceWeb: (AnimeRule,String) -> Unit = { _,_ -> },
+    proxySnapshot: AnimeProxySnapshot = AnimeProxySnapshot(),
+    onOpenProxyDialog: () -> Unit = {},
+    onSetHostProxy: ((String, com.kiyori.platform.network.KiyoriNetworkRuleMode?) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     when(page) {
-        AnimePage.RULES -> AnimeRuleManagementPage(repo,state,network,run,notice,error)
+        AnimePage.RULES -> AnimeRuleManagementPage(repo,state,network,run,notice,error,onOpenSourceWeb,proxySnapshot,onOpenProxyDialog,onSetHostProxy)
         AnimePage.COLLECTION_SYNC, AnimePage.DEVICE_SYNC -> AnimeSyncPage(repo,network,run,notice,error,page == AnimePage.COLLECTION_SYNC,onBrowserLogin,registerBack,onLeave)
         AnimePage.HISTORY -> AnimeHistoryPage(state,run,repo,onHistory)
         AnimePage.DOWNLOADS -> AnimeDownloadsPage(repo,state,run,notice)
@@ -52,8 +56,25 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
     }
 }
 
+private fun formatCatalogTimestamp(item: JSONObject): String {
+    val raw = item.opt("lastUpdate") ?: return ""
+    val millis = when (raw) {
+        is Number -> raw.toLong()
+        is String -> raw.toLongOrNull()
+        else -> null
+    } ?: return raw.toString()
+    if (millis <= 0L) return ""
+    return runCatching {
+        java.time.Instant.ofEpochMilli(millis).atZone(java.time.ZoneId.systemDefault()).toLocalDate().toString()
+    }.getOrDefault("")
+}
+
 @Composable private fun AnimeRuleManagementPage(repo: AnimeRepository,state: AnimeLibraryState,network: AnimeNetwork,run: AnimeRun,
-    notice: (String) -> Unit,error: (String) -> Unit) {
+    notice: (String) -> Unit,error: (String) -> Unit,
+    onOpenSourceWeb: (AnimeRule,String) -> Unit = { _,_ -> },
+    proxySnapshot: AnimeProxySnapshot = AnimeProxySnapshot(),
+    onOpenProxyDialog: () -> Unit = {},
+    onSetHostProxy: ((String, com.kiyori.platform.network.KiyoriNetworkRuleMode?) -> Unit)? = null) {
     val context = LocalContext.current
     var importText by rememberSaveable { mutableStateOf<String?>(null) }
     var edit by rememberSaveable { mutableStateOf<String?>(null) }
@@ -75,11 +96,12 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
     var catalogSort by rememberSaveable { mutableStateOf("名称") }
     var importOptions by rememberSaveable { mutableStateOf(false) }
     var repositoryOptions by rememberSaveable { mutableStateOf(false) }
-    suspend fun updateRule(rule: AnimeRule): Boolean {
-        val next = network.repositoryRule(state.repository,rule.name)
+    val deprecatedCount = remember(state.rules) { state.rules.count { it.isDeprecated } }
+    suspend fun updateRule(rule: AnimeRule, preferredName: String = rule.name): Boolean {
+        val next = network.repositoryRule(state.repository, preferredName)
         if(!isAnimeRuleNewer(rule.version,next.version)) return false
         val result = repo.importRules(next.raw)
-        notice("已更新 ${result.rules.size} 条规则"); return true
+        notice("已更新 ${rule.name} 至 v${next.version}（共 ${result.rules.size} 条）"); return true
     }
     fun imported(result: AnimeRuleImport) {
         notice("已导入 ${result.rules.size} 条规则，重复 ${result.duplicates} 条" + if(result.failures.isEmpty()) "" else "\n${result.failures.joinToString("\n")}")
@@ -91,8 +113,31 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
         if(uri != null) run("导出规则") { writeAnimeDocument(context,uri,exportText); notice("规则已导出") }
     }
     LazyColumn(Modifier.fillMaxSize(),contentPadding = PaddingValues(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        item { AnimeProxyStatusStrip(proxySnapshot, onOpenProxyDialog) }
+        if (deprecatedCount > 0) {
+            item {
+                Surface(shape = com.kiyori.design.theme.KiyoriUiShapes.card, color = MaterialTheme.colorScheme.errorContainer) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text("检测到 $deprecatedCount 个官方已废弃旧源", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                            Text("已自动停用；清理后可保持规则列表整洁，观看历史保留。", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer)
+                        }
+                        TextButton({
+                            run("清理已失效规则") {
+                                val count = repo.removeDeprecatedRules()
+                                notice("已清理 $count 个已失效来源")
+                            }
+                        }) { Text("一键清理", color = MaterialTheme.colorScheme.onErrorContainer) }
+                    }
+                }
+            }
+        }
         item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("${state.rules.size} 个已安装来源",Modifier.fillMaxWidth(),style = MaterialTheme.typography.titleSmall)
+            Text("${state.rules.size} 个已安装来源 · 兼容 Kazumi API 1–$KAZUMI_RULE_API",Modifier.fillMaxWidth(),style = MaterialTheme.typography.titleSmall)
             TextButton({ importOptions = !importOptions }) { Text(if(importOptions) "收起导入" else "导入") }
             TextButton({ repositoryOptions = !repositoryOptions }) { Text(if(repositoryOptions) "收起仓库" else "仓库") }
         } }
@@ -100,12 +145,26 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
         item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton({ importText = "" }) { Text("文本 / URL") }
             OutlinedButton({ fileImport.launch(arrayOf("application/json","text/*","application/octet-stream")) }) { Text("文件导入") }
-            OutlinedButton({ editKey = null; edit = JSONObject().put("api",8).put("name","").put("version","1.0").put("baseURL","")
+            OutlinedButton({ editKey = null; edit = JSONObject().put("api",KAZUMI_RULE_API).put("name","").put("version","1.0").put("baseURL","")
                 .put("searchURL","").put("searchList","").put("searchName","").put("searchResult","").put("chapterRoads","").put("chapterResult","").toString(2) }) { Text("新建规则") }
             IconButton({ exportText = JSONArray(state.rules.map { it.json }).toString(2); fileExport.launch("kazumi-rules.json") }) { Icon(Icons.Outlined.IosShare,"导出全部规则") }
         } }
         }
         if(repositoryOptions) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("官方仓库镜像（仅作用于官方仓库地址）", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    AnimeRulesMirror.entries.forEach { mirror ->
+                        FilterChip(
+                            selected = state.rulesMirror == mirror,
+                            onClick = { run("切换规则仓库镜像") { repo.update { it.copy(rulesMirror = mirror) } } },
+                            label = { Text("${mirror.label} · ${mirror.description}") },
+                        )
+                    }
+                }
+            }
+        }
         item { KiyoriOutlinedTextField(repository,{ repository = it },Modifier.fillMaxWidth(),label = { Text("规则仓库根地址") },singleLine = true) }
         item { FlowRow(Modifier.fillMaxWidth(),horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button({ run("读取规则仓库") {
@@ -114,11 +173,18 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
             } }) { Text("浏览仓库") }
             TextButton({ repository = KAZUMI_RULE_REPOSITORY }) { Text("官方仓库") }
             OutlinedButton({ run("更新全部规则") {
-                var count = 0; var skipped = 0; val failures = mutableListOf<String>()
-                for(rule in state.rules) try { if(updateRule(rule)) count++ else skipped++ }
-                catch(e: CancellationException) { throw e }
-                catch(e: Exception) { failures += "${rule.name}：${e.message}" }
-                notice("更新 $count 条，跳过 $skipped 条" + if(failures.isEmpty()) "" else "\n${failures.joinToString("\n")}")
+                val normalized = normalizedRepository(repository)
+                if (normalized != state.repository) repo.update { it.copy(repository = normalized) }
+                val batch = network.updateAllRules(normalized, state.rules)
+                if (batch.updatedRules.isNotEmpty()) {
+                    val payload = JSONArray(batch.updatedRules.map { it.json }).toString()
+                    repo.importRules(payload)
+                }
+                notice(buildString {
+                    append("更新 ${batch.updatedRules.size} 条，已是最新 ${batch.upToDateCount} 条")
+                    if (batch.notInCatalogCount > 0) append("，不在仓库 ${batch.notInCatalogCount} 条")
+                    if (batch.failures.isNotEmpty()) append("\n失败 ${batch.failures.size} 条：\n${batch.failures.joinToString("\n")}")
+                })
             } },enabled = state.rules.isNotEmpty()) { Text("更新全部") }
         } }
         }
@@ -140,21 +206,36 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
         if(state.rules.isEmpty()) item { AnimeMessage("从仓库安装或导入 Kazumi 规则后即可搜索观看来源") }
         // 已安装与仓库条目共享 LazyColumn，同名规则必须使用各自区段的身份。
         items(state.rules.filter { it.name.contains(ruleQuery,true) },key = { "installed-rule:${it.key}" }) { rule ->
+            val hostRouting = resolveAnimeHostProxyRouting(rule.host, proxySnapshot)
             Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if(selection != null) Checkbox(rule.key in selection.orEmpty(),{ checked -> selection = if(checked) selection.orEmpty() + rule.key else selection.orEmpty() - rule.key })
-                        Column(Modifier.weight(1f)) { Text(rule.name); Text("v${rule.version} · ${rule.json.optString("searchMode","xpath")}",style = MaterialTheme.typography.bodySmall) }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(rule.name)
+                                if (rule.isDeprecated) Text("已失效", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                                AnimeHostProxyBadge(hostRouting)
+                            }
+                            Text("v${rule.version} · API ${rule.apiVersion} · ${rule.searchMode}/${rule.chapterMode} · ${rule.host}",style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         Switch(rule.key !in state.disabled,{ enabled -> run("更新规则状态") { repo.toggleRule(rule,enabled) } })
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz,"操作",Modifier.size(20.dp)) }
                         DropdownMenu(menu,{ menu = false }) {
+                            DropdownMenuItem(text = { Text("打开官网（内置浏览器）") }, onClick = { menu = false; onOpenSourceWeb(rule, rule.base) })
                             DropdownMenuItem(text = { Text("编辑") },onClick = { menu = false; editKey = rule.key; edit = rule.json.toString(2) })
                             DropdownMenuItem(text = { Text("测试") },onClick = { menu = false; testRule = rule; testItems = emptyList(); testReport = "" })
                             DropdownMenuItem(text = { Text("更新") },onClick = { menu = false; run("更新 ${rule.name}") {
-                                if(!updateRule(rule)) notice("远程规则版本不高于本地，已跳过更新")
+                                val catalogName = catalog.firstOrNull { it.optString("name").equals(rule.name, true) }?.optString("name")?.takeIf(String::isNotBlank) ?: rule.name
+                                if(!updateRule(rule, catalogName)) notice("远程规则版本不高于本地，已跳过更新")
                             } })
+                            if (proxySnapshot.isRuleModeActive && rule.host.isNotBlank() && onSetHostProxy != null) {
+                                DropdownMenuItem(text = { Text("规则模式：走代理") }, onClick = { menu = false; onSetHostProxy(rule.host, com.kiyori.platform.network.KiyoriNetworkRuleMode.PROXY) })
+                                DropdownMenuItem(text = { Text("规则模式：直连") }, onClick = { menu = false; onSetHostProxy(rule.host, com.kiyori.platform.network.KiyoriNetworkRuleMode.DIRECT) })
+                                DropdownMenuItem(text = { Text("规则模式：跟随订阅") }, onClick = { menu = false; onSetHostProxy(rule.host, null) })
+                            }
                             DropdownMenuItem(text = { Text("复制分享链接") },onClick = {
                                 menu = false
                                 val share = "kazumi://" + Base64.getEncoder().encodeToString(rule.raw.toByteArray(Charsets.UTF_8))
@@ -178,26 +259,62 @@ internal typealias AnimeRun = (String,suspend () -> Unit) -> Unit
         }
         if(catalogVisible) {
             item { Text("规则仓库 · ${catalog.size}",style = MaterialTheme.typography.titleMedium) }
-            item { FlowRow {
+            item { FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.Center) {
                 AnimeChoiceMenu(catalogFilter,listOf("全部","已安装","未安装","可更新"),{ catalogFilter = it })
                 AnimeChoiceMenu(catalogSort,listOf("名称","最近更新"),{ catalogSort = it })
+                val missing = catalog.filter { item -> state.rules.none { it.name.equals(item.getString("name"), true) } }
+                if (missing.isNotEmpty()) {
+                    TextButton({
+                        run("安装缺失规则") {
+                            val downloaded = mutableListOf<AnimeRule>()
+                            val failures = mutableListOf<String>()
+                            for (item in missing) {
+                                val name = item.getString("name")
+                                try { downloaded += network.repositoryRule(state.repository, name) }
+                                catch (e: CancellationException) { throw e }
+                                catch (e: Exception) { failures += "$name：${e.message}" }
+                            }
+                            if (downloaded.isNotEmpty()) repo.importRules(JSONArray(downloaded.map { it.json }).toString())
+                            notice("已安装 ${downloaded.size} 条规则" + if (failures.isEmpty()) "" else "\n失败 ${failures.size} 条：\n${failures.joinToString("\n")}")
+                        }
+                    }) { Text("安装全部缺失 (${missing.size})") }
+                }
             } }
             val entries = catalog.filter { item ->
                 val local = state.rules.firstOrNull { it.name.equals(item.getString("name"),true) }
+                val remoteVer = item.opt("version")?.toString().orEmpty()
                 item.getString("name").contains(ruleQuery,true) && when(catalogFilter) {
                     "已安装" -> local != null; "未安装" -> local == null
-                    "可更新" -> local != null && isAnimeRuleNewer(local.version,item.getString("version"))
+                    "可更新" -> local != null && runCatching { isAnimeRuleNewer(local.version, remoteVer) }.getOrDefault(false)
                     else -> true
                 }
-            }.let { if(catalogSort == "最近更新") it.sortedByDescending { item -> item.optString("lastUpdate") } else it.sortedBy { item -> item.getString("name").lowercase() } }
+            }.let {
+                if(catalogSort == "最近更新") it.sortedByDescending { item -> (item.opt("lastUpdate") as? Number)?.toLong() ?: item.optString("lastUpdate").toLongOrNull() ?: 0L }
+                else it.sortedBy { item -> item.getString("name").lowercase() }
+            }
             items(entries,key = { "catalog-rule:${it.getString("name")}" }) { item ->
+                val name = item.getString("name")
+                val remoteVer = item.opt("version")?.toString().orEmpty()
+                val local = state.rules.firstOrNull { it.name.equals(name, true) }
+                val updatable = local != null && runCatching { isAnimeRuleNewer(local.version, remoteVer) }.getOrDefault(false)
+                val updatedDate = formatCatalogTimestamp(item)
                 Row(Modifier.fillMaxWidth(),verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Text(item.getString("name")); Text("v${item.optString("version")}",style = MaterialTheme.typography.bodySmall) }
-                    TextButton({ run("安装 ${item.getString("name")}") {
-                        val local = state.rules.firstOrNull { it.name.equals(item.getString("name"),true) }
-                        if(local == null) imported(repo.importRules(network.repositoryRule(state.repository,item.getString("name")).raw))
-                        else if(!updateRule(local)) notice("远程规则版本不高于本地，已跳过更新")
-                    } }) { Text(if(state.rules.any { it.name == item.getString("name") }) "更新" else "安装") }
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(name)
+                        Text(
+                            buildString {
+                                append(if (updatable && local != null) "v${local.version} → v$remoteVer" else "v$remoteVer")
+                                if (item.optBoolean("antiCrawlerEnabled")) append(" · 需验证")
+                                if (updatedDate.isNotBlank()) append(" · $updatedDate")
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (updatable) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton({ run("安装 $name") {
+                        if(local == null) imported(repo.importRules(network.repositoryRule(state.repository,name).raw))
+                        else if(!updateRule(local, name)) notice("远程规则版本不高于本地，已跳过更新")
+                    } }) { Text(when { local == null -> "安装"; updatable -> "更新"; else -> "已最新" }) }
                 }
             }
         }

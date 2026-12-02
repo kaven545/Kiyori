@@ -97,10 +97,10 @@ OpenAI 搜索提供独立查询与来源页面；模型服务商保存网站选�
 时间表、索引和选集细节见[番剧契约](docs/doc-src/contracts/bilibili_bangumi.md)。
 
 工具箱“影音阅读”另有独立“番剧”入口 `toolbox.anime`，包含索引、时间表、追番、规则、我的，
-复用哔哩哔哩模块的顶栏与共用底栏。全部 KazumiRules 来源随包内置，规则栏可进入源内搜索与选集。
-`AnimeRepository` 持有番剧规则、
-追番与历史；规则执行兼容 Kazumi API 1–8，播放页解析委托共享 WebSession，
-视频及下载仍由原 `PlayerSession` / `BrowserDownloadManager` 持有。
+复用哔哩哔哩模块的顶栏与共用底栏。内置最新官方活跃 KazumiRules 快照，规则栏与选集支持直达自带浏览器打开对应官网。
+`AnimeRepository` 持有番剧规则、追番与历史；规则执行兼容 Kazumi API 1–9（含 `sourceTemplate`、CSS 风格 XPath 属性谓词与 403/CF 验证识别）及官方规则镜像，
+番剧源请求与媒体验证走 `BROWSER` 模块共享浏览器站点直连与 Mihomo 规则模式，播放页解析委托共享 WebSession，
+视频及下载仍由原 `PlayerSession`（主进程动态 `PLAYER` 代理桥接）/ `BrowserDownloadManager` 持有。
 同步凭据独立加密且不进入番剧备份，详见[番剧契约](docs/doc-src/contracts/kazumi_anime.md)与
 [番剧专项](docs/TODO/kazumi_anime/index.md)。
 

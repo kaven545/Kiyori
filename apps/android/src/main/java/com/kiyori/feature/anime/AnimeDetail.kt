@@ -46,6 +46,10 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
     sourceError: String? = null,sourceNotice: String = "",
     sourceStatuses: Map<String,String> = emptyMap(),onRetrySource: (String) -> Unit = {},onCloseWatch: () -> Unit = {},sourceBusy: String = "",
     topBar: @Composable () -> Unit = {},onSourcesBack: () -> Unit = {},onEpisodeWeb: (Int) -> Unit = {},
+    onOpenSourceWeb: (AnimeRule) -> Unit = {},onOpenDetailWeb: () -> Unit = {},
+    proxySnapshot: AnimeProxySnapshot = AnimeProxySnapshot(),onProxyClick: () -> Unit = {},
+    onSetHostProxy: ((String, com.kiyori.platform.network.KiyoriNetworkRuleMode?) -> Unit)? = null,
+    onResumeHistory: ((AnimeHistoryEntry) -> Unit)? = null,
 ) {
     var tab by rememberSaveable(subject.id) { mutableIntStateOf(0) }
     var watchVisible by rememberSaveable(subject.id) { mutableStateOf(false) }
@@ -80,6 +84,41 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
             error?.let { item(key = "error") { Column(Modifier.padding(horizontal = 16.dp)) { AnimeMessage(it); TextButton(onRetry) { Text("重新加载详情资料") } } } }
             when(tab) {
                 0 -> {
+                    val lastWatch = library.history.filter { it.subject.id == subject.id }.maxByOrNull { it.updated }
+                    if (lastWatch != null && onResumeHistory != null) {
+                        item(key = "resume") {
+                            Surface(
+                                onClick = { onResumeHistory(lastWatch) },
+                                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp),
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(Icons.Outlined.PlayCircleOutline, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            "继续观看 · ${lastWatch.episodeName}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        )
+                                        val mins = lastWatch.position.toInt() / 60
+                                        val secs = (lastWatch.position.toInt() % 60).toString().padStart(2, '0')
+                                        Text(
+                                            "上次看到 $mins:$secs · 来源 ${library.rules.firstOrNull { it.key == lastWatch.rule }?.name ?: lastWatch.rule}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                                        )
+                                    }
+                                    Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+                                }
+                            }
+                        }
+                    }
                     item(key = "summary") { Column(Modifier.padding(16.dp),verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Text("简介",style = MaterialTheme.typography.titleMedium,fontWeight = FontWeight.SemiBold)
                         SelectionContainer { Text(subject.summary.ifBlank { "暂无简介" },style = MaterialTheme.typography.bodyMedium) }
@@ -166,7 +205,8 @@ private val detailTabs = listOf("概览","吐槽","角色","关联","制作")
             onDismissRequest = close,onHidden = { if(!watchVisible) watchMounted = false }) {
             AnimeWatchContent(subject,library,rules,selectedRule,onRule,keyword,onKeyword,sources,roads,roadIndex,onRoad,
                 onSearch,onSource,onPlay,onDownload,onBatchDownload,onRules,onAlias,onEditAliases,sourcePage,sourceError,sourceNotice,
-                sourceStatuses,onRetrySource,close,sourceBusy,onSourcesBack,onEpisodeWeb)
+                sourceStatuses,onRetrySource,close,sourceBusy,onSourcesBack,onEpisodeWeb,
+                onOpenSourceWeb,onOpenDetailWeb,proxySnapshot,onProxyClick,onSetHostProxy)
         }
         }
     }

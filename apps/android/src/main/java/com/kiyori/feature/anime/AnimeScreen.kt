@@ -70,8 +70,16 @@ private val weekdays = listOf("周一","周二","周三","周四","周五","周�
 internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeNetwork? = null,onOpenEpisodeWeb: (AnimeRule,String) -> Unit = { _,_ -> },onBrowserLogin: (String) -> Unit = {},onBack: () -> Unit) {
     val context = LocalContext.current
     val repo = remember(context) { AnimeRepository.getInstance(context) }
-    val network = remember(networkOverride,repo) { networkOverride ?: AnimeNetwork(bangumiAccess = { repo.state.value.bangumiAccess }) }
+    val network = remember(networkOverride,repo) {
+        networkOverride ?: AnimeNetwork(
+            bangumiAccess = { repo.state.value.bangumiAccess },
+            rulesMirror = { repo.state.value.rulesMirror },
+        )
+    }
     val browserResolver = remember(context) { AnimeBrowserResolver(context) }
+    val proxySnapshot = rememberAnimeProxySnapshot(offlinePreview)
+    var proxyDialogVisible by remember { mutableStateOf(false) }
+    var verifiedSources by remember { mutableStateOf(emptySet<String>()) }
     val library by repo.state.collectAsState()
     val automaticSync = remember(context,offlinePreview) { if(offlinePreview) null else AnimeAutomaticSync.getInstance(context) }
     val automaticError by (automaticSync?.error ?: remember { kotlinx.coroutines.flow.MutableStateFlow<String?>(null) }).collectAsState()
@@ -219,7 +227,10 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                     ensureActive()
                     if(generation == sourceGeneration) {
                         sourceItems = (sourceItems.orEmpty().filterNot { it.ruleKey == rule.key } + items).distinctBy { Triple(it.ruleKey,it.name,it.source) }
-                        if(items.isNotEmpty() && rule.key !in sourceArrival) sourceArrival = sourceArrival + rule.key
+                        if(items.isNotEmpty()) {
+                            verifiedSources = verifiedSources + rule.key
+                            if(rule.key !in sourceArrival) sourceArrival = sourceArrival + rule.key
+                        }
                         sourceStatuses = sourceStatuses + (rule.key to if(items.isEmpty()) "无结果" else "${items.size} 个结果")
                     }
                 } catch(e: CancellationException) { throw e }
@@ -382,11 +393,37 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
             else playback.play(subject,rule,source,roadIndex,road,epIndex,history?.position ?: 0.0)
         }
     }
+    val setHostProxy: (String, com.kiyori.platform.network.KiyoriNetworkRuleMode?) -> Unit = { host, mode ->
+        run("更新代理规则") {
+            notice = applyAnimeHostProxyRule(context, host, mode)
+        }
+    }
+    fun resumeHistory(history: AnimeHistoryEntry) {
+        val rule = library.rules.firstOrNull { it.key == history.rule }
+        val offline = library.downloads.entries.firstOrNull { (taskId, entry) ->
+            entry.identity == history.identity && entry.episodeName == history.episodeName &&
+                com.kiyori.runtime.browser.browser.BrowserDownloadManager.getInstance(context).completedDownloadUri(taskId) != null
+        }
+        if (offline != null) run("离线继续观看") { AnimePlayback.getInstance(context).playDownload(offline.key) }
+        else if (rule == null) error = "此观看来源的规则已移除，请重新导入"
+        else if (history.subject.isSourceSubject) openSubject(history.subject)
+        else {
+            openSubject(history.subject); selectedRule = rule.key
+            run("恢复观看来源") {
+                val parsed = withContext(Dispatchers.IO) { engine().chapters(rule, history.source) }
+                require(history.road in parsed.indices && history.episode in parsed[history.road].episodes.indices &&
+                    parsed[history.road].episodes[history.episode].name == history.episodeName) { "原线路或集数已变化，请重新选择" }
+                source = history.source; roads = parsed; roadIndex = history.road
+                AnimePlayback.getInstance(context).play(history.subject, rule, source, roadIndex, parsed[roadIndex], history.episode, history.position)
+            }
+        }
+    }
     sourceRuleKey?.let { key ->
         val rule = library.rules.firstOrNull { it.key == key }
         if(rule != null) {
             androidx.compose.runtime.key(key) { AnimeSourcePage(rule,library,repo,network,
-                initialSourceUrl.takeIf(String::isNotBlank)?.let { AnimeSourceItem(initialSourceName,it,key) }) {
+                initialSourceUrl.takeIf(String::isNotBlank)?.let { AnimeSourceItem(initialSourceName,it,key) },
+                onOpenWeb = onOpenEpisodeWeb,proxySnapshot = proxySnapshot,onSetHostProxy = setHostProxy) {
                 sourceRuleKey = null; initialSourceName = ""; initialSourceUrl = ""
             } }
             return
@@ -464,6 +501,15 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                         onEpisodeWeb = { index -> roads?.getOrNull(roadIndex)?.episodes?.getOrNull(index)?.let { ep ->
                             operation?.cancel(); operationGeneration++; operationLabel = ""; selected?.let { onOpenEpisodeWeb(it,ep.url) }
                         } },
+                        onOpenSourceWeb = { rule -> onOpenEpisodeWeb(rule, rule.base) },
+                        onOpenDetailWeb = {
+                            selected?.let { rule ->
+                                val target = if (source.isNotBlank()) runCatching { animeUrl(source, rule.base) }.getOrDefault(rule.base) else rule.base
+                                onOpenEpisodeWeb(rule, target)
+                            }
+                        },
+                        proxySnapshot = proxySnapshot,onProxyClick = { proxyDialogVisible = true },
+                        onSetHostProxy = setHostProxy,onResumeHistory = ::resumeHistory,
                         sourcePage = source,onReview = { reviewVisible = true },onCharacter = { item ->
                             if(item.id > 0) run("读取角色资料") { character = network.character(item.id) }
                         },onAlias = { sourceKeyword = it; searchSources() },onEditAliases = { aliasVisible = true },onRetry = { detailRefresh++ },onEpisode = { episodeDialog = it.number.toInt() },
@@ -493,36 +539,65 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                 }
                 page == AnimePage.IMAGE_SEARCH -> AnimeImageSearch(network,::run) { name -> open(AnimePage.SEARCH); submitSearch(name) }
                 page != null -> AnimeUtilityPage(requireNotNull(page),repo,library,network,::run,{ notice = it },{ error = it },
-                    onHistory = { history ->
-                        val rule = library.rules.firstOrNull { it.key == history.rule }
-                        val offline = library.downloads.entries.firstOrNull { (taskId,entry) -> entry.identity == history.identity && entry.episodeName == history.episodeName &&
-                            com.kiyori.runtime.browser.browser.BrowserDownloadManager.getInstance(context).completedDownloadUri(taskId) != null }
-                        if(offline != null) run("离线继续观看") { AnimePlayback.getInstance(context).playDownload(offline.key) }
-                        else if(rule == null) error = "此观看来源的规则已移除，请重新导入"
-                        else if(history.subject.isSourceSubject) openSubject(history.subject)
-                        else { openSubject(history.subject); selectedRule = rule.key
-                            run("恢复观看来源") {
-                                val parsed = withContext(Dispatchers.IO) { engine().chapters(rule,history.source) }
-                                require(history.road in parsed.indices && history.episode in parsed[history.road].episodes.indices &&
-                                    parsed[history.road].episodes[history.episode].name == history.episodeName) { "原线路或集数已变化，请重新选择" }
-                                source = history.source; roads = parsed; roadIndex = history.road
-                                AnimePlayback.getInstance(context).play(history.subject,rule,source,roadIndex,parsed[roadIndex],history.episode,history.position)
-                            }
-                        }
-                    },onOpenPage = open,onBrowserLogin = onBrowserLogin,registerBack = { utilityBack = it },onLeave = back)
+                    onHistory = ::resumeHistory,onOpenPage = open,onBrowserLogin = onBrowserLogin,registerBack = { utilityBack = it },onLeave = back,
+                    onOpenSourceWeb = onOpenEpisodeWeb,proxySnapshot = proxySnapshot,onOpenProxyDialog = { proxyDialogVisible = true },onSetHostProxy = setHostProxy)
                 else -> pageStates.SaveableStateProvider(tab.name) {
                     when(tab) {
                         AnimeTab.INDEX -> AnimeSubjectList(result,openSubject,loading,error,"暂无索引内容",offset < total,::loadMore,
                             loadingMore = loadingMore,paginationToken = offset,filters = {
-                                AnimeIndexFilters(indexTags,{ indexTags = ArrayList(it) },indexYear,{ indexYear = it },indexRating,{ indexRating = it },indexSort,{ indexSort = it },
-                                    indexMonths,{ indexMonths = ArrayList(it) },indexWeekdays,{ indexWeekdays = ArrayList(it) },indexExpanded,{ indexExpanded = it })
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    val latestWatch = library.history.maxByOrNull { it.updated }
+                                    if (latestWatch != null) {
+                                        Surface(
+                                            onClick = { resumeHistory(latestWatch) },
+                                            shape = com.kiyori.design.theme.KiyoriUiShapes.card,
+                                            color = MaterialTheme.colorScheme.secondaryContainer,
+                                        ) {
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            ) {
+                                                Icon(Icons.Outlined.PlayCircleOutline, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                                    Text(
+                                                        "继续观看 · ${latestWatch.subject.name}",
+                                                        style = MaterialTheme.typography.titleSmall,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                                        maxLines = 1,
+                                                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                                    )
+                                                    val mins = latestWatch.position.toInt() / 60
+                                                    val secs = (latestWatch.position.toInt() % 60).toString().padStart(2, '0')
+                                                    Text(
+                                                        "${latestWatch.episodeName} · $mins:$secs",
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f),
+                                                        maxLines = 1,
+                                                    )
+                                                }
+                                                Icon(Icons.Outlined.ChevronRight, null, tint = MaterialTheme.colorScheme.onSecondaryContainer)
+                                            }
+                                        }
+                                    }
+                                    AnimeIndexFilters(indexTags,{ indexTags = ArrayList(it) },indexYear,{ indexYear = it },indexRating,{ indexRating = it },indexSort,{ indexSort = it },
+                                        indexMonths,{ indexMonths = ArrayList(it) },indexWeekdays,{ indexWeekdays = ArrayList(it) },indexExpanded,{ indexExpanded = it })
+                                }
                             })
                         AnimeTab.TIMELINE -> Column(Modifier.fillMaxSize()) {
-                            LazyRow(verticalAlignment = Alignment.CenterVertically) {
+                            val todayIndex = LocalDate.now().dayOfWeek.value - 1
+                            LazyRow(verticalAlignment = Alignment.CenterVertically, contentPadding = PaddingValues(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 item { AnimeChoiceMenu(if(seasonMode) "季度时间表" else "每周放送",listOf("每周放送","季度时间表")) { seasonMode = it == "季度时间表" } }
                                 if(seasonMode) {
                                     item { AnimeChoiceMenu("${seasonYear}年",(2000..LocalDate.now().year+1).reversed().map { "${it}年" }) { seasonYear = it.removeSuffix("年").toInt() } }
                                     item { AnimeChoiceMenu(listOf("冬季","春季","夏季","秋季")[seasonQuarter-1],listOf("冬季","春季","夏季","秋季")) { seasonQuarter = listOf("冬季","春季","夏季","秋季").indexOf(it)+1 } }
+                                } else if (day != todayIndex) {
+                                    item { TextButton({ day = todayIndex }) { Text("回到今天") } }
+                                }
+                                item {
+                                    val count = calendar[day + 1].orEmpty().size
+                                    if (count > 0) Text("${weekdays[day]} · $count 部", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp))
                                 }
                             }
                             AnimeFilterStrip(weekdays,weekdays[day],{ day = weekdays.indexOf(it) })
@@ -533,8 +608,30 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                                 collectionFilter = preferences.filter; sort = preferences.sort
                                 run("保存追番显示设置") { repo.update { it.copy(collectionPreferences = preferences) } }
                             },openSubject,::run,repo)
-                        AnimeTab.RULES -> AnimeRulesPage(library,{ rule -> cancelOperation(); sourceRuleKey = rule.key; initialSourceName = ""; initialSourceUrl = "" },{ open(AnimePage.RULES) })
-                        AnimeTab.MINE -> AnimeMine(open,library,network,offlinePreview,onBrowserLogin)
+                        AnimeTab.RULES -> AnimeRulesPage(
+                            state = library,
+                            onOpen = { rule -> cancelOperation(); sourceRuleKey = rule.key; initialSourceName = ""; initialSourceUrl = "" },
+                            onManage = { open(AnimePage.RULES) },
+                            onOpenWebsite = { rule -> onOpenEpisodeWeb(rule, rule.base) },
+                            onQuickUpdate = {
+                                run("检查并更新全部规则") {
+                                    val batch = network.updateAllRules(library.repository, library.rules)
+                                    if (batch.updatedRules.isNotEmpty()) {
+                                        repo.importRules(org.json.JSONArray(batch.updatedRules.map { it.json }).toString())
+                                    }
+                                    notice = buildString {
+                                        append("更新 ${batch.updatedRules.size} 条，已是最新 ${batch.upToDateCount} 条")
+                                        if (batch.notInCatalogCount > 0) append("，不在仓库 ${batch.notInCatalogCount} 条")
+                                        if (batch.failures.isNotEmpty()) append("，失败 ${batch.failures.size} 条")
+                                    }
+                                }
+                            },
+                            proxySnapshot = proxySnapshot,
+                            onOpenProxyDialog = { proxyDialogVisible = true },
+                            onSetHostProxy = setHostProxy,
+                            verifiedSources = verifiedSources,
+                        )
+                        AnimeTab.MINE -> AnimeMine(open,library,network,offlinePreview,onBrowserLogin,proxySnapshot) { proxyDialogVisible = true }
                     }
                 }
             }
@@ -580,6 +677,14 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         AnimeAliasDialog(subject,library.subjectAliases(subject),{ aliasVisible = false }) { values -> run("保存别名") { repo.saveAliases(subject,values) } }
     }
     episodeDialog?.let { number -> detail?.let { subject -> AnimeEpisodeDialog(subject,number) { episodeDialog = null } } }
+    if (proxyDialogVisible) {
+        AnimeProxyOverviewDialog(
+            snapshot = proxySnapshot,
+            onDismiss = { proxyDialogVisible = false },
+            onOpenSettings = LocalAnimeOpenSettingsHome.current,
+            onNotice = { notice = it },
+        )
+    }
     }
 }
 

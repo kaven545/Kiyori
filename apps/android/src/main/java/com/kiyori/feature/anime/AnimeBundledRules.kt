@@ -21,10 +21,22 @@ internal fun readBundledAnimeRules(assets: AssetManager): List<AnimeRule> {
     return rules
 }
 
-/** 内置仅填补缺项；用户编辑、禁用、排序和明确删除事实优先。 */
+/** 内置仅填补活跃缺项并自动升级旧版快照；用户高版本编辑、禁用、排序和明确删除事实优先，同时自动停用旧版已废弃规则。 */
 internal fun withBundledAnimeRules(state: AnimeLibraryState,bundled: List<AnimeRule>): AnimeLibraryState {
-    val keys = state.rules.map { it.key }.toSet()
+    val bundledByKey = bundled.associateBy { it.key }
+    val upgraded = state.rules.map { existing ->
+        val candidate = bundledByKey[existing.key]
+        if (candidate != null && runCatching { isAnimeRuleNewer(existing.version, candidate.version) }.getOrDefault(false)) {
+            candidate
+        } else {
+            existing
+        }
+    }
+    val keys = upgraded.map { it.key }.toSet()
     val additions = bundled.filter { it.key !in keys && it.key !in state.deletedRules }
-    require(state.rules.size + additions.size <= 500) { "加入内置来源后规则数量超过 500 条限制" }
-    return state.copy(rules = state.rules + additions)
+    val mergedRules = upgraded + additions
+    require(mergedRules.size <= 500) { "加入内置来源后规则数量超过 500 条限制" }
+    // 旧 86 源快照中标记 deprecated=true 的失效规则自动停用，避免污染“开始观看”并发检索队列。
+    val autoDisabled = mergedRules.filter { it.isDeprecated && it.key !in state.ruleUpdated }.map { it.key }.toSet()
+    return state.copy(rules = mergedRules, disabled = state.disabled + autoDisabled)
 }

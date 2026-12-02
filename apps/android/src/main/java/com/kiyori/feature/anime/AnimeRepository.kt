@@ -34,6 +34,7 @@ internal data class AnimeLibraryState(
     val aliases: Map<Long,AnimeAliasEntry> = emptyMap(),
     val collectionPreferences: AnimeCollectionPreferences = AnimeCollectionPreferences(),
     val bangumiAccess: AnimeBangumiAccess = AnimeBangumiAccess.MIRROR,
+    val rulesMirror: AnimeRulesMirror = AnimeRulesMirror.GH_PROXY,
 )
 
 /** 番剧事实唯一 owner；先原子落盘再发布，不保存 Cookie、播放签名地址或 WebSession。 */
@@ -108,6 +109,23 @@ internal class AnimeRepository internal constructor(
     }
     suspend fun deleteRule(rule: AnimeRule) = update { it.copy(rules = it.rules.filter { r -> r.key != rule.key },disabled = it.disabled - rule.key,
         deletedRules = it.deletedRules + (rule.key to System.currentTimeMillis())) }
+    suspend fun removeDeprecatedRules(): Int {
+        var removed = 0
+        update { s ->
+            val targets = s.rules.filter { it.isDeprecated }.map { it.key }.toSet()
+            removed = targets.size
+            if (targets.isEmpty()) s
+            else {
+                val now = System.currentTimeMillis()
+                s.copy(
+                    rules = s.rules.filterNot { it.key in targets },
+                    disabled = s.disabled - targets,
+                    deletedRules = s.deletedRules + targets.associateWith { now },
+                )
+            }
+        }
+        return removed
+    }
     suspend fun collect(subject: AnimeSubject,status: String) = update { s ->
         require(status in listOf("取消追番","在看","想看","看过","搁置","抛弃"))
         val now = System.currentTimeMillis()
@@ -177,6 +195,7 @@ internal class AnimeRepository internal constructor(
                 put("downloads",JSONObject(s.downloads.mapValues { it.value.json() }))
                 put("collectionPreferences",s.collectionPreferences.json())
                 put("bangumiAccess",s.bangumiAccess.id)
+                put("rulesMirror",s.rulesMirror.id)
             } }.toString(2)
         fun decode(raw: String): AnimeLibraryState {
             require(raw.toByteArray(Charsets.UTF_8).size <= 16*1024*1024) { "备份超过 16 MB" }
@@ -205,7 +224,8 @@ internal class AnimeRepository internal constructor(
                 downloads = j.optJSONObject("downloads")?.let { values -> values.keys().asSequence().associateWith { AnimeHistoryEntry.parse(values.getJSONObject(it)) } }.orEmpty(),
                 aliases = j.optJSONObject("aliases")?.let { values -> values.keys().asSequence().associate { key -> key.toLong().also { require(it > 0) } to AnimeAliasEntry.parse(values.getJSONObject(key)) } }.orEmpty(),
                 collectionPreferences = j.optJSONObject("collectionPreferences")?.let(AnimeCollectionPreferences::parse) ?: AnimeCollectionPreferences(),
-                bangumiAccess = AnimeBangumiAccess.fromId(j.optString("bangumiAccess", AnimeBangumiAccess.MIRROR.id)))
+                bangumiAccess = AnimeBangumiAccess.fromId(j.optString("bangumiAccess", AnimeBangumiAccess.MIRROR.id)),
+                rulesMirror = AnimeRulesMirror.fromId(j.optString("rulesMirror", AnimeRulesMirror.GH_PROXY.id)))
         }
     }
 }

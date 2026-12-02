@@ -58,6 +58,9 @@ import com.kiyori.platform.util.SkillRepoZipPoolManager
 import com.kiyori.platform.util.TextSegmenter
 import com.kiyori.platform.util.crash.CrashProcessIdentity
 import com.kiyori.platform.util.crash.CrashReportStore
+import com.kiyori.runtime.browser.browser.WebSessionBrowserSettingsStore
+import com.kiyori.runtime.browser.browser.WebSessionSiteFeature
+import com.kiyori.runtime.browser.browser.isNetworkProxyDisabledForSite
 import com.kiyori.runtime.chat.AIMessageManager
 import com.kiyori.runtime.extensions.plugins.PluginRegistry
 import com.kiyori.runtime.extensions.plugins.lifecycle.AppLifecycleEvent
@@ -182,7 +185,21 @@ class KiyoriApplication :
             }
             // The main process is the sole embedded-proxy owner; secondary runtimes must not
             // create another manager or compete for the process-wide WebView proxy override.
-            KiyoriNetworkProxyManager.getInstance(this).scheduleStartupReconciliation()
+            val proxyManager = KiyoriNetworkProxyManager.getInstance(this)
+            // 启动阶段即注册浏览器网站直连策略，避免用户先进入番剧或播放器时漏掉网站级代理旁路。
+            val browserSettingsStore = WebSessionBrowserSettingsStore.getInstance(this)
+            proxyManager.setBrowserSiteProxyPolicy(
+                disabledHostProvider = { host ->
+                    browserSettingsStore.current.isNetworkProxyDisabledForSite(host)
+                },
+                disabledDomainsProvider = {
+                    browserSettingsStore.current.siteSettingsRules
+                        .filter { rule ->
+                            WebSessionSiteFeature.DISABLE_NETWORK_PROXY in rule.disabledFeatures
+                        }.mapTo(linkedSetOf()) { rule -> rule.domain }
+                },
+            )
+            proxyManager.scheduleStartupReconciliation()
         }
         KiyoriLogger.bindContext(this, KiyoriPaths::packageLogsPath)
 

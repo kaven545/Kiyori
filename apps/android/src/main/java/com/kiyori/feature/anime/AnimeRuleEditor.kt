@@ -79,6 +79,7 @@ import org.json.JSONObject
                             if(value(listOf(config,"request","bodyType")) in listOf("json","form")) field("请求体 JSON",config,"request","body",multiline = true,json = true)
                             if(prefix == "search") {
                                 field("结果列表路径",config,"listPath"); field("名称路径",config,"namePath"); field("来源路径",config,"sourcePath")
+                                field("详情页地址模板（可选，含 @source）",config,"sourceTemplate")
                             } else {
                                 choice("选集格式",listOf("nested","delimited"),config,"format",default = "nested")
                                 val fields = if(value(listOf(config,"format")) == "delimited") listOf("roadNamesPath","roadEpisodesPath","roadSeparator","episodeSeparator","fieldSeparator")

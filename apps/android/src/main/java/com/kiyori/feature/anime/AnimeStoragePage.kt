@@ -39,6 +39,12 @@ import com.kiyori.ui.components.KiyoriAlertDialog
                 Text(access.label)
             } }
         }
+        AnimePanel("Kazumi 规则仓库镜像","仅作用于官方 KazumiRules 仓库的目录读取与更新；选择 GitHub 直连时遵循内置代理规则模式。") {
+            AnimeRulesMirror.entries.forEach { mirror -> Row(Modifier.fillMaxWidth(),verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                RadioButton(state.rulesMirror == mirror,{ run("更新规则仓库镜像") { repo.update { it.copy(rulesMirror = mirror) } } })
+                Column { Text(mirror.label); Text(mirror.description,style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            } }
+        }
     }
     clear?.let { kind -> KiyoriAlertDialog(onDismissRequest = { clear = null },title = { Text("清空本地$kind？") },
         text = { Text("将清理 ${if(kind == "观看历史") historyIds.size else searchKeys.size} 条已选记录。追番、来源规则、账号收藏及下载文件保留；可先在多设备同步中导出备份。") },

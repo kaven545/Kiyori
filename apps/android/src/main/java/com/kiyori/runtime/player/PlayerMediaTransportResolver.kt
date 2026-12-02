@@ -36,10 +36,8 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
         require(externalAudioUri == null || isPlayerNetworkMediaUri(externalAudioUri)) {
             "External audio requires an HTTP(S) URI"
         }
-        val route =
-            KiyoriNetworkProxyManager
-                .getInstance(appContext)
-                .resolveTransportRouteBlocking(KiyoriNetworkModule.PLAYER)
+        val proxyManager = KiyoriNetworkProxyManager.getInstance(appContext)
+        val route = proxyManager.resolveTransportRouteBlocking(KiyoriNetworkModule.PLAYER)
         if (route.route == KiyoriNetworkRoute.Direct && !route.usesSystemProxy && !filterHlsAds) {
             return PlayerMediaTransport(
                 target = uriText,
@@ -47,6 +45,11 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
                 runtimeGeneration = null,
                 externalAudioTarget = externalAudioUri,
             )
+        }
+        // 桥接客户端挂载动态 PLAYER 路由与连接退役守卫，确保规则模式、自定义规则变更、
+        // 浏览器站点直连以及 Mihomo 重启对后续 HLS 清单、重定向和分片实时生效。
+        val configureDynamicClient: (okhttp3.OkHttpClient.Builder) -> Unit = { builder ->
+            proxyManager.applyDynamicRoute(builder, KiyoriNetworkModule.PLAYER)
         }
         val bridge =
             PlayerMediaStreamBridge(
@@ -64,11 +67,16 @@ internal class PlayerMediaTransportResolver(context: Context) : AutoCloseable {
                         "request=${shortPlayerDiagnosticId(requestId)} $message",
                     )
                 },
+                configureClient = configureDynamicClient,
             )
         streamBridge = bridge
         val audioTarget = externalAudioUri?.let { audio ->
-            PlayerMediaStreamBridge(targetUrl = audio, requestHeaders = headers, proxySelector = route.proxySelector)
-                .also { audioBridge = it }.start()
+            PlayerMediaStreamBridge(
+                targetUrl = audio,
+                requestHeaders = headers,
+                proxySelector = route.proxySelector,
+                configureClient = configureDynamicClient,
+            ).also { audioBridge = it }.start()
         }
         return PlayerMediaTransport(
             target = bridge.start(),

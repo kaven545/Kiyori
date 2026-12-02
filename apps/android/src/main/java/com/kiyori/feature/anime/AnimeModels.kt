@@ -1,5 +1,6 @@
 package com.kiyori.feature.anime
 
+import com.kiyori.runtime.browser.browser.WEB_SESSION_ANDROID_USER_AGENT
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.URI
@@ -7,9 +8,33 @@ import java.net.URLDecoder
 import java.util.Base64
 import java.util.Locale
 
-internal const val KAZUMI_RULE_API = 8
+internal const val KAZUMI_RULE_API = 9
 internal const val KAZUMI_RULE_REPOSITORY = "https://raw.githubusercontent.com/Predidit/KazumiRules/main/"
-internal const val ANIME_USER_AGENT = "Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
+internal const val ANIME_USER_AGENT = WEB_SESSION_ANDROID_USER_AGENT
+
+/** 与 Kazumi v2.4.7 对齐的规则仓库镜像选择；仅作用于官方仓库地址，自定义仓库直连目标地址。 */
+internal enum class AnimeRulesMirror(val id: String, val label: String, val description: String) {
+    GH_PROXY("gh_proxy", "gh-proxy", "默认镜像"),
+    GHFAST("ghfast", "ghfast", "备用镜像"),
+    GITCODE("gitcode", "GitCode", "国内镜像"),
+    DIRECT("direct", "GitHub 直连", "跟随应用代理/直连");
+
+    fun rewrite(url: String): String {
+        if (!url.startsWith(KAZUMI_RULE_REPOSITORY)) return url
+        return when (this) {
+            DIRECT -> url
+            GH_PROXY -> "https://gh-proxy.org/$url"
+            GHFAST -> "https://ghfast.top/$url"
+            GITCODE -> "https://raw.gitcode.com/gh_mirrors/ka/KazumiRules/raw/main/" +
+                url.removePrefix(KAZUMI_RULE_REPOSITORY)
+        }
+    }
+
+    companion object {
+        fun fromId(id: String): AnimeRulesMirror =
+            entries.firstOrNull { it.id == id } ?: GH_PROXY
+    }
+}
 
 internal fun animeUrl(raw: String, base: String = ""): String {
     val uri = if (base.isEmpty()) URI(raw.trim()) else URI(base).resolve(raw.trim())
@@ -149,9 +174,22 @@ internal class AnimeRule private constructor(val raw: String) {
     val key: String get() = name.lowercase(Locale.ROOT)
     val version: String get() = json.optString("version")
     val base: String get() = json.getString("baseURL")
+    val host: String get() = runCatching { URI(base).host.orEmpty() }.getOrDefault("")
+    val apiVersion: Int get() = json.optString("api", "1").toIntOrNull() ?: 1
+    val searchMode: String get() = json.optString("searchMode", "xpath")
+    val chapterMode: String get() = json.optString("chapterMode", "xpath")
+    val adBlocker: Boolean get() = json.optBoolean("adBlocker", false)
+    val antiCrawlerEnabled: Boolean get() = json.optJSONObject("antiCrawlerConfig")?.optBoolean("enabled") == true
+    val isDeprecated: Boolean get() = json.optBoolean("deprecated", false)
     val headers: Map<String, String> get() = buildMap {
         put("User-Agent", json.optString("userAgent").ifBlank { ANIME_USER_AGENT })
         json.optString("referer").takeIf(String::isNotBlank)?.let { put("Referer", it) }
+    }
+    /** 站点抓取请求头：缺省补齐来源 Referer 与中文 Accept-Language，避免站点返回 403 或空列表。 */
+    val requestHeaders: Map<String, String> get() = buildMap {
+        put("User-Agent", json.optString("userAgent").ifBlank { ANIME_USER_AGENT })
+        put("Referer", json.optString("referer").ifBlank { "${base.trimEnd('/')}/" })
+        put("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8")
     }
     companion object {
         fun parse(j: JSONObject): AnimeRule {

@@ -18,8 +18,8 @@ internal fun animePlayerPageMediaCandidates(html: String,pageUrl: String): List<
     document.select("video[src], video source[src]").forEach { node ->
         runCatching { animeUrl(node.attr("src"),pageUrl) }.getOrNull()?.let(result::add)
     }
-    // Artplayer/DPlayer等将媒体直接声明在配置对象，不一定立即发起请求（例如autoplay=false）。
-    val property = Regex("(?:[\"']?(?:url|src|file|source)[\"']?)\\s*:\\s*([\"'])((?:\\\\.|[^\"'\\\\])*)\\1")
+    // Artplayer/DPlayer/XGPlayer 等将媒体直接声明在配置对象，不一定立即发起请求（例如 autoplay=false）。
+    val property = Regex("(?:[\"']?(?:url|src|file|source|video_url|play_url|m3u8|streamUrl|hlsUrl)[\"']?)\\s*:\\s*([\"'])((?:\\\\.|[^\"'\\\\])*)\\1")
     document.select("script").forEach { script ->
         property.findAll(script.data()).forEach { match ->
             val raw = runCatching { org.json.JSONTokener(match.groupValues[1]+match.groupValues[2]+match.groupValues[1]).nextValue() as? String }.getOrNull()
