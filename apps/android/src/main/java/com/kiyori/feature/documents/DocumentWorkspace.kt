@@ -128,6 +128,12 @@ internal class DocumentWorkspace internal constructor(
     var pendingOfficeExport by mutableStateOf<DocumentOfficeExportTicket?>(null); private set
     var officeExportRecords by mutableStateOf<List<DocumentOfficeExportRecord>>(emptyList()); private set
     var officeExportUsage by mutableStateOf<DocumentOfficeExportUsage?>(null); private set
+    var officeIndex by mutableStateOf<DocumentOfficeTextIndex?>(null); private set
+    var officeIndexLoading by mutableStateOf(false); private set
+    var officeIndexError by mutableStateOf<String?>(null); private set
+    private var officeIndexDocumentId: String? = null
+    private var officeIndexJob: Job? = null
+    private var officePrewarmJob: Job? = null
     private var officeDeliveryUnknown by mutableStateOf(false)
     fun officeProtection(state: DocumentOfficeEngineState? = officeEngine?.state?.value): DocumentOfficeProtection =
         document?.takeIf { it.kind.office }?.let { documentOfficeProtection(it.id, state, officeDeliveryUnknown) }
@@ -271,6 +277,7 @@ internal class DocumentWorkspace internal constructor(
                     snapshot?.let { documentNovelStore(it).delete() }
                 } }
                 document = null; answer = null; proposal = null; officeOpenError = null
+                clearOfficeIndex()
                 closing?.let(::rememberClosed)
                 pendingOfficeExport = null; officeDeliveryUnknown = false
                 officeExportRecords = emptyList(); officeExportUsage = null
@@ -523,12 +530,17 @@ internal class DocumentWorkspace internal constructor(
                     root.mkdirs()
                     val local = File.createTempFile("source-", ".snapshot", root)
                     snapshot = local
+                    var engineWarmup: Deferred<Result<DocumentOfficeEngine>>? = null
                     val sourceFile = if (uri.scheme == "content") null else File(StandardFileSystemTools(context).resolveManagedContentPath(source, environment ?: "android"))
                     val before = sourceFile?.let { java.nio.file.Files.readAttributes(it.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS) }
                     require(before == null || before.isRegularFile) { "只能打开普通文件" }
+                    // 打开办公文件时，复制源快照与初始化进程级办公运行时并行执行，显著缩短首次打开耗时。
+                    if (kind.office && officeEngine == null) {
+                        engineWarmup = scope.async { runCatching { officeFactory() } }
+                    }
                     val input = if (sourceFile == null) requireNotNull(context.contentResolver.openInputStream(uri)) else sourceFile.inputStream()
                     input.use { stream -> local.outputStream().use { output ->
-                        val buffer = ByteArray(32768); var size = 0L
+                        val buffer = ByteArray(128 * 1024); var size = 0L
                         while (true) {
                             ensureActive()
                             val count = stream.read(buffer); if (count < 0) break
@@ -537,6 +549,11 @@ internal class DocumentWorkspace internal constructor(
                             output.write(buffer, 0, count)
                         }
                     } }
+                    if (engineWarmup != null && ticket == generation) {
+                        engineWarmup.await().getOrNull()?.let { readyEngine ->
+                            if (officeEngine == null) officeEngine = readyEngine
+                        }
+                    }
                     if (sourceFile != null && before != null) {
                         val after = java.nio.file.Files.readAttributes(sourceFile.toPath(), java.nio.file.attribute.BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
                         check(before.fileKey() == after.fileKey() && before.size() == after.size() && before.lastModifiedTime() == after.lastModifiedTime()) {
@@ -590,6 +607,7 @@ internal class DocumentWorkspace internal constructor(
                     parkCurrent()
                     parked = parked.filterNot { it.document.id == loaded.id }
                     document = loaded; answer = null; proposal = null
+                    clearOfficeIndex()
                     presentationRequest = ++presentationSequence
                     officeOpenError = null
                     pendingOfficeExport = null; officeDeliveryUnknown = false
@@ -838,6 +856,115 @@ internal class DocumentWorkspace internal constructor(
         // 已导出修订也可能不同于输入快照。当前版本没有原生多会话恢复协议，不能切回旧输入冒充新内容。
         check(document?.kind?.office != true || (officeEngine?.state?.value?.contentRevision ?: 0L) == 0L) {
             "当前办公文档内容已改变，请先导出并明确关闭，再打开其他文档"
+        }
+    }
+
+    private fun clearOfficeIndex() {
+        officeIndexJob?.cancel()
+        officeIndexJob = null
+        officeIndex = null
+        officeIndexLoading = false
+        officeIndexError = null
+        officeIndexDocumentId = null
+    }
+
+    /**
+     * 仅在用户主动进入工作台首页且最近列表存在办公文件时后台预热办公运行时，
+     * 不在 prepareSettings() 或应用启动时调用；失败静默忽略，真实打开文档时仍按原路径报精确错误。
+     */
+    fun prewarmOfficeRuntime() {
+        if (officeEngine != null || officePrewarmJob?.isActive == true) return
+        officePrewarmJob = scope.launch {
+            runCatching { officeFactory() }.getOrNull()?.let { ready ->
+                if (officeEngine == null) officeEngine = ready
+            }
+        }
+    }
+
+    /** 按需异步构建当前办公文档的轻量文本、目录与搜索索引，不阻塞首次打开与渲染。 */
+    fun prepareOfficeIndex() {
+        val current = document ?: return
+        if (!current.kind.office) return
+        if (officeIndexDocumentId == current.id && (officeIndex != null || officeIndexLoading)) return
+        officeIndexJob?.cancel()
+        officeIndexDocumentId = current.id
+        officeIndexLoading = true
+        officeIndexError = null
+        val snapshotFile = current.snapshot
+        val kind = current.kind
+        val docId = current.id
+        officeIndexJob = scope.launch {
+            try {
+                val built = withContext(ioDispatcher) {
+                    val job = currentCoroutineContext()
+                    DocumentOfficeTextIndexer.build(snapshotFile, kind) { job.ensureActive() }
+                }
+                if (document?.id == docId) {
+                    officeIndex = built
+                    officeIndexError = null
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                if (document?.id == docId) {
+                    officeIndexError = failure.message ?: "无法提取文档文本索引"
+                }
+            } finally {
+                if (document?.id == docId) officeIndexLoading = false
+            }
+        }
+    }
+
+    /** 执行经审阅的原生 Writer 编辑命令（加粗/斜体/下划线/全选/撤销/重做），完成后立即刷新视图。 */
+    fun executeOfficeCommand(commandName: String, onDone: ((String?) -> Unit)? = null) {
+        val current = document ?: return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (busy || !current.kind.office || state.source?.identity != current.id ||
+            state.status != DocumentOfficeEngineStatus.READY) return
+        busy = true
+        scope.launch {
+            try {
+                val result = engine.execute(DocumentOfficeCommand(state.generation, commandName))
+                if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                    engine.refreshView(state.generation)
+                }
+                onDone?.invoke(null)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                val msg = failure.message ?: "办公命令未能执行"
+                error = msg
+                onDone?.invoke(msg)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    /** 在当前原生 Writer 光标处提交已确认的 UTF-8 文本，完成后立即刷新画布。 */
+    fun commitOfficeText(text: String, onDone: ((Boolean) -> Unit)? = null) {
+        val current = document ?: return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (busy || text.isEmpty() || !current.kind.office || state.source?.identity != current.id ||
+            state.status != DocumentOfficeEngineStatus.READY) return
+        busy = true
+        scope.launch {
+            try {
+                val result = engine.commitText(state.generation, text)
+                if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                    engine.refreshView(state.generation)
+                }
+                onDone?.invoke(true)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = failure.message ?: "文本写入未完成"
+                onDone?.invoke(false)
+            } finally {
+                busy = false
+            }
         }
     }
 

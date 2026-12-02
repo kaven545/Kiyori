@@ -29,11 +29,26 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, selection: EditorInteractionState,
     onClose: () -> Unit, modifier: Modifier = Modifier, novelReading: Boolean = false,
-    readingChapter: DocumentAiChapter? = null, readingAnchor: Pair<Int, Int>? = null) {
+    readingChapter: DocumentAiChapter? = null, readingAnchor: Pair<Int, Int>? = null,
+    officeActivePart: Int = 0) {
     val document = workspace.document ?: return
+    val isOffice = document.kind.office
+    LaunchedEffect(document.id, isOffice) { if (isOffice) workspace.prepareOfficeIndex() }
+    val officeIndex = workspace.officeIndex
     var instruction by remember(document.id) { mutableStateOf("") }
     var revise by remember(document.id) { mutableStateOf(false) }
-    var rangeKind by remember(document.id) { mutableStateOf(if (novelReading) "当前选段" else if (selection.selectionCharacters > 0) "选区" else "章节") }
+    var rangeKind by remember(document.id) {
+        mutableStateOf(
+            when {
+                isOffice && document.kind == DocumentKind.XLSX -> "当前工作表"
+                isOffice && document.kind == DocumentKind.PPTX -> "当前页"
+                isOffice -> "全文"
+                novelReading -> "当前选段"
+                selection.selectionCharacters > 0 -> "选区"
+                else -> "章节"
+            },
+        )
+    }
     var scopePreview by remember { mutableStateOf(false) }
     var previewPage by remember { mutableIntStateOf(0) }
     var copied by remember(workspace.answer) { mutableStateOf(false) }
@@ -46,6 +61,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
         if (selection.selectionStart < selection.selectionEnd && selection.selectionEnd <= document.text.length)
             DocumentMatch(selection.selectionStart, selection.selectionEnd) else null
     val text = when {
+        isOffice -> officeIndex?.aiContextFor(officeActivePart, rangeKind).orEmpty()
         document.kind == DocumentKind.PDF -> document.content.sections.firstOrNull()?.text.orEmpty()
         novelReading && rangeKind == "本章" -> readingChapter?.text.orEmpty()
         novelReading && rangeKind == "当前选段" -> excerpt?.let { sectionText.substring(it.start, it.end) }.orEmpty()
@@ -54,22 +70,70 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
         revise || rangeKind == "全文" -> document.text
         else -> sectionText
     }
-    val actualScope = if (document.kind == DocumentKind.PDF) "第 ${document.section + 1} 页" else if (revise && rangeKind != "选区") "全文" else rangeKind
+    val actualScope = when {
+        isOffice && document.kind == DocumentKind.XLSX && rangeKind == "当前工作表" ->
+            officeIndex?.sheets?.getOrNull(officeActivePart)?.name ?: "当前工作表"
+        isOffice && document.kind == DocumentKind.PPTX && rangeKind == "当前页" -> "第 ${officeActivePart + 1} 页幻灯片"
+        isOffice -> "全文"
+        document.kind == DocumentKind.PDF -> "第 ${document.section + 1} 页"
+        revise && rangeKind != "选区" -> "全文"
+        else -> rangeKind
+    }
     val previewRanges = remember(text) { documentReadingTextRanges(text) }
     LaunchedEffect(text, actualScope) { previewPage = 0 }
     Column(modifier.fillMaxWidth().imePadding()) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Outlined.AutoAwesome, null, tint = kiyoriIconColor(Icons.Outlined.AutoAwesome))
-            Text(if (novelReading) "阅读 AI 助手" else "文档 AI", Modifier.weight(1f).padding(start = 8.dp), style = MaterialTheme.typography.titleMedium)
+            Text(
+                when {
+                    isOffice -> "${document.kind.label} AI 助手"
+                    novelReading -> "阅读 AI 助手"
+                    else -> "文档 AI"
+                },
+                Modifier.weight(1f).padding(start = 8.dp),
+                style = MaterialTheme.typography.titleMedium,
+            )
             DocumentIconButton("关闭 AI 面板", Icons.Outlined.Close, onClick = onClose)
         }
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(if (novelReading) 6.dp else 12.dp)) {
-            Text(if (novelReading) "理解当前选段、梳理人物和情节；发送前可以核对引用的原文。" else "围绕当前内容提问，或生成可审阅的修改建议。", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                when {
+                    document.kind == DocumentKind.XLSX -> "分析表格数据、公式含义与关键指标；点击发送前可核对引用范围。"
+                    document.kind == DocumentKind.PPTX -> "提炼演示核心结论、起草演讲逐字稿或优化表达。"
+                    document.kind == DocumentKind.DOCX -> "总结文档要点、提炼大纲、润色纠错或翻译内容。"
+                    novelReading -> "理解当前选段、梳理人物和情节；发送前可以核对引用的原文。"
+                    else -> "围绕当前内容提问，或生成可审阅的修改建议。"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
             if (document.editable && !novelReading) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(!revise, { revise = false }, label = { Text("问答") }, enabled = !workspace.aiBusy)
                 FilterChip(revise, { revise = true }, label = { Text("修改建议") }, enabled = !workspace.aiBusy)
             }
-            if (novelReading) {
+            if (isOffice) {
+                val officeScopes = when (document.kind) {
+                    DocumentKind.XLSX -> listOf("当前工作表", "全文")
+                    DocumentKind.PPTX -> listOf("当前页", "全文")
+                    else -> listOf("全文")
+                }
+                if (officeScopes.size > 1) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(officeScopes) { value ->
+                            FilterChip(rangeKind == value, { rangeKind = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
+                        }
+                    }
+                }
+                if (workspace.officeIndexLoading && officeIndex == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("正在提取办公文档文本…", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                workspace.officeIndexError?.let {
+                    Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
+            } else if (novelReading) {
                 Text(readingChapter?.title ?: "正在读取当前章节…", style = MaterialTheme.typography.titleSmall)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     items(listOf("本章", "当前选段", "选区")) { value ->
@@ -105,11 +169,19 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                     }
                 }
             }
-            if (text.length > DOCUMENT_AI_LIMIT) Text("超过 $DOCUMENT_AI_LIMIT 字符，请使用较短选区或章节。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            if (text.length > DOCUMENT_AI_LIMIT) Text("超过 $DOCUMENT_AI_LIMIT 字符，请切换到更小的范围（如当前工作表/当前页）。", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             if (rangeKind == "选区" && range == null) Text(if (novelReading) "请先从当前片段选择原文。" else "先返回编辑区选择文字，再打开 AI。", style = MaterialTheme.typography.bodySmall)
             KiyoriOutlinedTextField(instruction, { instruction = it }, Modifier.fillMaxWidth(), label = { Text(if (revise) "描述希望如何修改" else "输入问题") },
                 minLines = if (novelReading) 2 else 3, maxLines = 6, enabled = !workspace.aiBusy)
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(if (novelReading) listOf("概括所选内容，不猜测后续情节", "梳理人物关系并引用依据", "解释难懂的句子", "整理时间线", "提出三个阅读问题") else if (revise) listOf("润色表达", "修正错误", "补充注释") else listOf("总结要点", "解释内容", "检查问题")) { value ->
+            val suggestions = when {
+                document.kind == DocumentKind.DOCX -> listOf("总结核心要点", "提炼文档目录大纲", "检查错别字与语句问题", "翻译为英文")
+                document.kind == DocumentKind.XLSX -> listOf("分析表格核心数据与趋势", "解释关键公式与指标", "查找异常或缺失项", "生成汇报摘要")
+                document.kind == DocumentKind.PPTX -> listOf("概括整份演示核心结论", "为当前页写演讲逐字稿", "优化标题与精简表达", "提炼常见 Q&A")
+                novelReading -> listOf("概括所选内容，不猜测后续情节", "梳理人物关系并引用依据", "解释难懂的句子", "整理时间线", "提出三个阅读问题")
+                revise -> listOf("润色表达", "修正错误", "补充注释")
+                else -> listOf("总结要点", "解释内容", "检查问题")
+            }
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { items(suggestions) { value ->
                 SuggestionChip(onClick = { instruction = value }, label = { Text(value) }, enabled = !workspace.aiBusy)
             } }
             if (workspace.busy || workspace.aiBusy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -158,8 +230,10 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 if (workspace.aiBusy) OutlinedButton(onClick = workspace::cancelAi) { Text("取消请求") }
                 else Button(onClick = { workspace.askAi(instruction, revise, text, if (rangeKind == "选区" && !novelReading) range else null,
                     DocumentAiSource(document.id, document.revision, document.name,
-                        readingChapter?.title ?: document.content.sections.getOrNull(document.section)?.title.orEmpty(), actualScope,
-                        readingAnchor?.first ?: document.section, range?.start ?: excerpt?.start?.takeIf { novelReading && rangeKind == "当前选段" }
+                        if (isOffice) actualScope else readingChapter?.title ?: document.content.sections.getOrNull(document.section)?.title.orEmpty(),
+                        actualScope,
+                        if (isOffice) officeActivePart else readingAnchor?.first ?: document.section,
+                        range?.start ?: excerpt?.start?.takeIf { novelReading && rangeKind == "当前选段" }
                             ?: readingAnchor?.second ?: 0, text.length, instruction)) },
                     enabled = !workspace.busy && instruction.isNotBlank() && text.isNotBlank() && text.length <= DOCUMENT_AI_LIMIT) {
                     Icon(Icons.AutoMirrored.Outlined.Send, null, Modifier.size(18.dp)); Spacer(Modifier.width(8.dp)); Text("发送")

@@ -3,16 +3,35 @@ package com.kiyori.feature.documents
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Typeface
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.AnimationState
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -21,76 +40,129 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.core.graphics.createBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.ui.components.KiyoriAlertDialog
-import java.nio.ByteBuffer
+import com.kiyori.ui.components.KiyoriSearchField
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 
 private data class OfficeBitmap(val request: DocumentOfficeTileRequest, val bitmap: Bitmap)
-private data class OfficeFrame(val generation: Long, val revision: Long, val tiles: List<OfficeBitmap>)
 
 /**
  * 办公画布的内容区。顶栏、底栏、抽屉与模式状态归 [DocumentViewerScreen]；
- * 这里只负责「组件是否就绪、文档是否就绪、画布」这三段，以及失败时可复制的原因。
+ * 这里负责「组件是否就绪、文档是否就绪、画布」这三段，以及失败时可复制的原因。
  */
 @Composable
-internal fun DocumentOfficeContent(workspace: DocumentWorkspace, onHome: () -> Unit, navigation: DocumentCanvasNavigation,
-    showZipper: Boolean, onScroll: (Float, Boolean) -> Unit, onTap: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun DocumentOfficeContent(
+    workspace: DocumentWorkspace,
+    onHome: () -> Unit,
+    navigation: DocumentCanvasNavigation,
+    showZipper: Boolean,
+    onScroll: (Float, Boolean) -> Unit,
+    onTap: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    editMode: Boolean = false,
+    onRequestPageJump: () -> Unit = {},
+) {
     val document = workspace.document ?: return
     val engine = workspace.officeEngine
     val startup by DocumentOfficeRuntime.state.collectAsState()
     Column(modifier.fillMaxSize()) {
         if (engine == null) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                if (workspace.busy) Column(horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    CircularProgressIndicator()
-                    Text(startup.stage.label, style = MaterialTheme.typography.bodyMedium)
-                } else DocumentOfficeOpenFailure(workspace.officeOpenError ?: startup.failure?.message
-                    ?: "办公组件未能就绪。请关闭当前文档后重新打开以获取错误信息。", onHome)
+                if (workspace.busy) DocumentOfficeLoadingCard(startup.stage.label, startup.stage.code)
+                else DocumentOfficeOpenFailure(
+                    workspace.officeOpenError ?: startup.failure?.message
+                        ?: "办公组件未能就绪。请关闭当前文档后重新打开以获取错误信息。",
+                    onHome,
+                )
             }
         } else {
             val state by engine.state.collectAsState()
             if (state.source?.identity != document.id || state.status != DocumentOfficeEngineStatus.READY) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    if (workspace.busy) CircularProgressIndicator()
-                    else DocumentOfficeOpenFailure(workspace.officeOpenError ?: state.error
-                        ?: "文档画布不可用，请关闭后重新打开。", onHome)
+                    if (workspace.busy || state.status == DocumentOfficeEngineStatus.LOADING) {
+                        DocumentOfficeLoadingCard("正在解析页面布局…", "OPEN")
+                    } else {
+                        DocumentOfficeOpenFailure(
+                            workspace.officeOpenError ?: state.error
+                                ?: "文档画布不可用，请关闭后重新打开。",
+                            onHome,
+                        )
+                    }
                 }
             } else {
                 key(document.id) {
-                    DocumentOfficeCanvas(engine, state, !workspace.busy, workspace::selectOfficePart,
-                        navigation, showZipper, onScroll, onTap, Modifier.weight(1f))
+                    DocumentOfficeCanvas(
+                        engine = engine,
+                        state = state,
+                        enabled = !workspace.busy,
+                        editMode = editMode,
+                        selectPart = workspace::selectOfficePart,
+                        navigation = navigation,
+                        showZipper = showZipper,
+                        onScroll = onScroll,
+                        onTap = onTap,
+                        onRequestPageJump = onRequestPageJump,
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun DocumentOfficeLoadingCard(label: String, badge: String) {
+    Column(
+        Modifier.padding(24.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        CircularProgressIndicator(strokeWidth = 3.dp)
+        Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+        Text(
+            "正在准备高清原生页面 · $badge",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
@@ -100,8 +172,11 @@ private fun DocumentOfficeOpenFailure(message: String, onHome: () -> Unit) {
         Icon(Icons.Outlined.ErrorOutline, null, tint = MaterialTheme.colorScheme.error)
         Text("暂时无法显示文档", style = MaterialTheme.typography.titleMedium)
         SelectionContainer { Text(message, style = MaterialTheme.typography.bodyMedium) }
-        Text("原文件未被修改。可以长按复制上面的错误信息。", style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(
+            "原文件未被修改。可以长按复制上面的错误信息。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         OutlinedButton(onClick = onHome) { Text("返回工作台") }
     }
 }
@@ -115,15 +190,21 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("这里保留导出时的固定副本与记录。删除仅释放应用私有空间，不删除原文件或已选择的外部目标。")
             workspace.officeExportUsage?.let { usage ->
-                Text("已占用 ${usage.count} / ${usage.countLimit} 项 · ${usage.megabytes} MiB / ${usage.byteLimit / (1024 * 1024)} MiB",
-                    style = MaterialTheme.typography.bodySmall)
-                Text("任一项达到上限只会阻止新的导出，不会阻止打开文档。", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    "已占用 ${usage.count} / ${usage.countLimit} 项 · ${usage.megabytes} MiB / ${usage.byteLimit / (1024 * 1024)} MiB",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Text(
+                    "任一项达到上限只会阻止新的导出，不会阻止打开文档。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (workspace.officeExportRecords.any { it.state == DocumentOfficeDeliveryState.DELIVERED }) {
-                TextButton(onClick = { discardDelivered = true }, enabled = !workspace.busy && workspace.pendingOfficeExport == null) {
-                    Text("清理全部已交付副本")
-                }
+                TextButton(
+                    onClick = { discardDelivered = true },
+                    enabled = !workspace.busy && workspace.pendingOfficeExport == null,
+                ) { Text("清理全部已交付副本") }
             }
             if (workspace.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             workspace.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -131,16 +212,29 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
             LazyColumn(Modifier.heightIn(max = 360.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 itemsIndexed(workspace.officeExportRecords, key = { _, row -> row.token }) { _, row ->
                     Column {
-                        Text("${row.output?.format?.extension?.uppercase() ?: "未知格式"} · ${row.token.takeLast(8)}", style = MaterialTheme.typography.titleSmall)
-                        Text(when (row.state) {
-                            DocumentOfficeDeliveryState.READY -> "私有副本已核验，尚未交付"
-                            DocumentOfficeDeliveryState.UNCONFIRMED -> "交付结果未确认，请检查外部目标"
-                            DocumentOfficeDeliveryState.DELIVERED -> "曾完成交付与回读；未再次检查外部目标"
-                            DocumentOfficeDeliveryState.INVALID -> "记录未完成或已损坏，不能认定成功"
-                        }, style = MaterialTheme.typography.bodySmall)
-                        row.output?.let { Text("内容修订 ${it.contentRevision?.toString() ?: "未知"} · ${it.bytes} 字节", style = MaterialTheme.typography.bodySmall) }
-                        row.target?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) }
-                        TextButton(onClick = { discard = row }, enabled = !workspace.busy && workspace.pendingOfficeExport == null) { Text("删除私有副本") }
+                        Text(
+                            "${row.output?.format?.extension?.uppercase() ?: "未知格式"} · ${row.token.takeLast(8)}",
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            when (row.state) {
+                                DocumentOfficeDeliveryState.READY -> "私有副本已核验，尚未交付"
+                                DocumentOfficeDeliveryState.UNCONFIRMED -> "交付结果未确认，请检查外部目标"
+                                DocumentOfficeDeliveryState.DELIVERED -> "曾完成交付与回读；未再次检查外部目标"
+                                DocumentOfficeDeliveryState.INVALID -> "记录未完成或已损坏，不能认定成功"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        row.output?.let {
+                            Text("内容修订 ${it.contentRevision?.toString() ?: "未知"} · ${it.bytes} 字节", style = MaterialTheme.typography.bodySmall)
+                        }
+                        row.target?.let {
+                            Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall)
+                        }
+                        TextButton(
+                            onClick = { discard = row },
+                            enabled = !workspace.busy && workspace.pendingOfficeExport == null,
+                        ) { Text("删除私有副本") }
                         HorizontalDivider()
                     }
                 }
@@ -148,253 +242,1377 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
         }
     }, confirmButton = { TextButton(onClick = onDismiss, enabled = !workspace.busy) { Text("关闭") } })
     discard?.let { row ->
-        KiyoriAlertDialog(onDismissRequest = { discard = null }, title = { Text("删除这个私有副本？") },
-            text = { Text("将永久删除 ${row.token.takeLast(8)} 对应的私有文件与交付记录。若交付结果未确认，请先检查外部目标；删除后无法从这里恢复。") },
-            confirmButton = { TextButton(onClick = { discard = null; workspace.discardOfficeExport(row.token) }, enabled = !workspace.busy, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("删除") } },
-            dismissButton = { TextButton(onClick = { discard = null }) { Text("取消") } })
+        KiyoriAlertDialog(
+            onDismissRequest = { discard = null },
+            title = { Text("删除这个私有副本？") },
+            text = {
+                Text("将永久删除 ${row.token.takeLast(8)} 对应的私有文件与交付记录。若交付结果未确认，请先检查外部目标；删除后无法从这里恢复。")
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = { discard = null; workspace.discardOfficeExport(row.token) },
+                    enabled = !workspace.busy,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("删除") }
+            },
+            dismissButton = { TextButton(onClick = { discard = null }) { Text("取消") } },
+        )
     }
-    if (discardDelivered) KiyoriAlertDialog(onDismissRequest = { discardDelivered = false }, title = { Text("清理全部已交付副本？") },
+    if (discardDelivered) KiyoriAlertDialog(
+        onDismissRequest = { discardDelivered = false },
+        title = { Text("清理全部已交付副本？") },
         text = { Text("只删除记录为「曾完成交付与回读」的私有副本。未确认与损坏的记录不在此列，仍需逐个确认。删除不会检查或改动外部目标。") },
-        confirmButton = { TextButton(onClick = { discardDelivered = false; workspace.discardDeliveredOfficeExports() }, enabled = !workspace.busy) { Text("清理") } },
-        dismissButton = { TextButton(onClick = { discardDelivered = false }) { Text("取消") } })
+        confirmButton = {
+            TextButton(
+                onClick = { discardDelivered = false; workspace.discardDeliveredOfficeExports() },
+                enabled = !workspace.busy,
+            ) { Text("清理") }
+        },
+        dismissButton = { TextButton(onClick = { discardDelivered = false }) { Text("取消") } },
+    )
 }
 
+/**
+ * WPS 级零白屏全文档预渲染办公画布：
+ * - Word / PPT：单次整页绘制底图 + 后台向外一次性预渲染全部页面 + 放大后按 768px 量化档位叠加高清细节层。
+ * - Excel：768px 大瓦片 + 周边一屏 Overscan 预渲染 + 实时同步行列标题（A/B/C 与 1/2/3）+ 定位单元格高亮。
+ * - 全格式支持：2D 惯性甩动、流畅双指缩放、双击智能缩放、浮动页码/缩放胶囊与瞬时失效保帧。
+ */
 @Composable
-private fun DocumentOfficeCanvas(engine: DocumentOfficeEngine, state: DocumentOfficeEngineState, enabled: Boolean,
-    selectPart: (Int) -> Unit, navigation: DocumentCanvasNavigation, showZipper: Boolean,
-    onScroll: (Float, Boolean) -> Unit, onTap: (Boolean) -> Unit, modifier: Modifier) {
+private fun DocumentOfficeCanvas(
+    engine: DocumentOfficeEngine,
+    state: DocumentOfficeEngineState,
+    enabled: Boolean,
+    editMode: Boolean,
+    selectPart: (Int) -> Unit,
+    navigation: DocumentCanvasNavigation,
+    showZipper: Boolean,
+    onScroll: (Float, Boolean) -> Unit,
+    onTap: (Boolean) -> Unit,
+    onRequestPageJump: () -> Unit,
+    modifier: Modifier,
+) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val darkTheme = isSystemInDarkTheme()
+    val densityObj = LocalDensity.current
+    val density = densityObj.density
     var problem by remember { mutableStateOf<String?>(null) }
     var size by remember { mutableStateOf(IntSize.Zero) }
     var viewport by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
     var viewportPart by remember { mutableIntStateOf(-1) }
     var rawGesture by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
-    var rebound by remember { mutableStateOf<Job?>(null) }
+    var isGesturing by remember { mutableStateOf(false) }
+    var activeAnimJob by remember { mutableStateOf<Job?>(null) }
+    var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
+    var lastTapTime by remember { mutableLongStateOf(0L) }
+    var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
     var selectionEdge by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var selecting by remember { mutableStateOf(false) }
+    var showHeaders by remember { mutableStateOf(true) }
+    var eyeCareFilter by remember { mutableStateOf(false) }
+    var highlightedCell by remember { mutableStateOf<DocumentCellAddress?>(null) }
+    var hudVisible by remember { mutableStateOf(false) }
+    var hudZoomVisible by remember { mutableStateOf(false) }
+    var hudInteractionCounter by remember { mutableIntStateOf(0) }
+    var preRenderedPages by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val selectionColor = MaterialTheme.colorScheme.primary
-    val cache = remember(engine, state.generation) { DocumentOfficeTileCache<OfficeBitmap>(64L * 1024 * 1024) { it.bitmap.allocationByteCount } }
-    var frame by remember(engine, state.generation) { mutableStateOf<OfficeFrame?>(null) }
-    val paint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
-    // 失效会暂时清空 view；视口和缓存 owner 必须在该分支之外，否则每次刷新都会跳回文档开头。
-    DisposableEffect(cache) { onDispose { cache.retain(-1, -1) } }
-    // 只有可见、STARTED 的画布轮询；所有调用仍经唯一 OfficeThread。协程取消不是 native 中断。
-    LaunchedEffect(engine, state.generation, lifecycle) {
+    val store = remember(engine, state.generation) {
+        DocumentOfficeBitmapStore<OfficeBitmap> { it.bitmap.allocationByteCount }
+    }
+    var renderTick by remember(engine, state.generation) { mutableIntStateOf(0) }
+    var lastValidView by remember(engine, state.generation) { mutableStateOf<DocumentOfficeView?>(null) }
+    val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG) }
+    val paperShadowPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            setShadowLayer(12f, 0f, 4f, android.graphics.Color.argb(38, 0, 0, 0))
+        }
+    }
+    val paperBorderPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 1.5f
+        }
+    }
+    val headerTextPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.CENTER
+            textSize = 11f * density
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+    }
+    val slideBadgeBgPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(145, 24, 28, 36) }
+    }
+    val slideBadgeTextPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textAlign = Paint.Align.CENTER
+            textSize = 11f * density
+            typeface = Typeface.DEFAULT_BOLD
+        }
+    }
+
+    if (state.view != null) {
+        lastValidView = state.view
+    }
+
+    DisposableEffect(store) { onDispose { store.retain(-1, -1) } }
+
+    // 轮询失效：编辑/选区态 350ms 快速响应，纯阅读态 1200ms 轻轮询，避免高频抢占 OfficeThread 拖慢预渲染。
+    LaunchedEffect(engine, state.generation, lifecycle, editMode, selectionEdge) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val interval = if (editMode || selectionEdge != null) 350L else 1200L
             while (isActive) {
                 try {
                     if (engine.state.value.view == null) engine.refreshView(state.generation)
                     else engine.pollInvalidations(state.generation)
-                } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) {
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (failure: Exception) {
                     problem = "页面同步失败，请关闭后重新打开文档。"
                     break
                 }
-                delay(250)
+                delay(interval)
             }
         }
     }
+
     DisposableEffect(navigation) { onDispose { navigation.snapshot = DocumentCanvasNavigationSnapshot() } }
-    val view = state.view
-    if (view == null) {
-        SideEffect { navigation.snapshot = navigation.snapshot.copy(facts = navigation.snapshot.facts.copy(ready = false),
-            invoke = {}, seek = {}, selectPart = {}, canSelectText = false, selectTextMode = {},
-            locate = { DocumentCellJumpResult(false, "工作表正在刷新，请稍后定位") }) }
-        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            if (problem == null) CircularProgressIndicator() else Text(problem.orEmpty(), Modifier.padding(24.dp))
+
+    // 浮动页码与缩放胶囊在停止滑动 1.6 秒后自动淡出。
+    LaunchedEffect(hudInteractionCounter) {
+        if (hudInteractionCounter > 0) {
+            hudVisible = true
+            delay(1600)
+            hudVisible = false
+            hudZoomVisible = false
         }
-        LaunchedEffect(Unit) { rebound?.cancel(); rawGesture = null }
+    }
+
+    val view = state.view ?: lastValidView
+    if (view == null) {
+        SideEffect {
+            navigation.snapshot = navigation.snapshot.copy(
+                facts = navigation.snapshot.facts.copy(ready = false),
+                invoke = {},
+                seek = {},
+                jumpToPage = {},
+                selectPart = {},
+                canSelectText = false,
+                selectTextMode = {},
+                locate = { DocumentCellJumpResult(false, "工作表正在刷新，请稍后定位") },
+            )
+        }
+        Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+            if (problem == null) DocumentOfficeLoadingCard("正在准备文档页面…", "VIEW")
+            else Text(problem.orEmpty(), Modifier.padding(24.dp), color = MaterialTheme.colorScheme.error)
+        }
+        LaunchedEffect(Unit) { activeAnimJob?.cancel(); rawGesture = null }
         return
     }
+
     val geometry = view.geometry
-    val density = LocalDensity.current.density
     val writer = geometry.descriptor.type == DocumentOfficeType.WRITER
     val slides = geometry.descriptor.type == DocumentOfficeType.IMPRESS
+    val calc = geometry.descriptor.type == DocumentOfficeType.CALC
+    val hasSheetHeaders = calc && showHeaders && geometry.sheet != null
+    val headerLeftPx = if (hasSheetHeaders) with(densityObj) { 42.dp.toPx() } else 0f
+    val headerTopPx = if (hasSheetHeaders) with(densityObj) { 26.dp.toPx() } else 0f
+    val contentWidth = (size.width - headerLeftPx.roundToInt()).coerceAtLeast(1)
+    val contentHeight = (size.height - headerTopPx.roundToInt()).coerceAtLeast(1)
+
+    val presentation = remember(slides, geometry.widthTwips, geometry.heightTwips, geometry.descriptor.partCount) {
+        if (slides) {
+            val gap = (geometry.heightTwips * 0.045).roundToInt().coerceAtLeast(360)
+            DocumentPresentationLayout(geometry.widthTwips, geometry.heightTwips, geometry.descriptor.partCount, gap)
+        } else null
+    }
     val defaultScale = when {
-        writer -> documentOfficeFitScale(size.width.coerceAtLeast(1), geometry.pages)
-        geometry.descriptor.type == DocumentOfficeType.CALC -> density / 15.0
-        else -> (size.width.coerceAtLeast(1).toDouble() / geometry.widthTwips).coerceAtLeast(.000001)
+        writer -> documentOfficeFitScale(contentWidth, geometry.pages)
+        calc -> density / 15.0
+        else -> (contentWidth.toDouble() / geometry.widthTwips).coerceAtLeast(.000001)
     }
-    // Writer 与 Impress 的最小比例都是“整页适合宽度”：到达最小时左右边界
-    // 与手机视口重合，禁止把固定版式页面拖成横向空白；Calc 仍允许缩小到工作表级别。
-    val presentation = if (slides) DocumentPresentationLayout(geometry.widthTwips, geometry.heightTwips, geometry.descriptor.partCount) else null
     val minimum = if (writer || slides) defaultScale else defaultScale / 4
-    val maximum = maxOf(defaultScale * 8, density / 3.0)
+    val maximum = maxOf(defaultScale * 8, density / 2.5)
     val initial = DocumentOfficeViewport(defaultScale, if (writer) geometry.pages.first().left.toDouble() else 0.0)
+
     fun bounded(next: DocumentOfficeViewport): DocumentOfficeViewport = when {
-        writer -> next.paperBounded(size.width, size.height, geometry.heightTwips, geometry.pages)
-        presentation != null -> presentation.bounded(next, size.width, size.height)
-        else -> next.bounded(size.width, size.height, geometry.widthTwips, geometry.heightTwips, geometry.sheet)
+        writer -> next.paperBounded(contentWidth, contentHeight, geometry.heightTwips, geometry.pages)
+        presentation != null -> presentation.bounded(next, contentWidth, contentHeight)
+        else -> next.bounded(contentWidth, contentHeight, geometry.widthTwips, geometry.heightTwips, geometry.sheet)
     }
+
     val position = (viewport.takeIf { viewportPart == geometry.currentPart } ?: initial).let {
         val scaled = it.copy(scale = it.scale.coerceIn(minimum, maximum))
-        // 垂直回弹保留；横向纸框约束每一帧都成立，包含捏合与显隐后的重新测量。
-        if (writer) scaled.paperBounded(size.width, size.height, geometry.heightTwips, geometry.pages).copy(top = scaled.top)
+        if (writer) scaled.paperBounded(contentWidth, contentHeight, geometry.heightTwips, geometry.pages).copy(top = scaled.top)
         else bounded(scaled)
     }
-    fun move(next: DocumentOfficeViewport) { viewportPart = geometry.currentPart; viewport = next }
-    fun navigate(next: DocumentOfficeViewport) { rebound?.cancel(); rawGesture = null; move(bounded(next)) }
-    LaunchedEffect(view.generation, geometry.currentPart, size, geometry.widthTwips, geometry.heightTwips) {
-        rebound?.cancel(); rawGesture = null
+
+    fun move(next: DocumentOfficeViewport) {
+        viewportPart = geometry.currentPart
+        viewport = next
+    }
+
+    fun navigate(next: DocumentOfficeViewport) {
+        activeAnimJob?.cancel()
+        rawGesture = null
+        move(bounded(next))
+        hudInteractionCounter++
+    }
+
+    LaunchedEffect(view.generation, geometry.currentPart, size, geometry.widthTwips, geometry.heightTwips, showHeaders) {
+        activeAnimJob?.cancel()
+        rawGesture = null
         move(bounded(position))
     }
-    val pageIndex = if (writer) documentOfficePageAt(position.top, geometry.pages) else presentation?.partAt(position.top) ?: geometry.currentPart
+
+    val pageIndex = if (writer) documentOfficePageAt(position.top, geometry.pages)
+    else presentation?.partAt(position.top) ?: geometry.currentPart
     val pageCount = if (writer) geometry.pages.size else geometry.descriptor.partCount
+    val zoomPercent = ((position.scale / defaultScale) * 100.0).roundToInt().coerceAtLeast(10)
+
     fun page(index: Int) {
-        if (writer) geometry.pages.getOrNull(index)?.let { navigate(position.copy(left = it.left.toDouble(), top = it.top.toDouble())) }
-        else if (presentation != null) navigate(position.copy(top = index.coerceIn(0, pageCount - 1).toDouble() * presentation.height))
-        else selectPart(index)
-    }
-    val sheetBounds = geometry.sheet?.let { documentSheetBounds(it, size.width, size.height, position.scale) }
-    val facts = DocumentNavigationFacts(ready = size.width > 0 && size.height > 0, busy = !enabled || selecting,
-        index = pageIndex, count = pageCount, scale = position.scale, minimum = minimum, maximum = maximum)
-    SideEffect {
-        navigation.snapshot = DocumentCanvasNavigationSnapshot(facts,
-            partNames = if (writer || slides) emptyList() else geometry.partNames,
-            invoke = { action -> when (action) {
-                DocumentNavigationAction.ZOOM_OUT -> navigate(position.transform(.8, 0.0, 0.0, size.width / 2.0, size.height / 2.0, minimum, maximum))
-                DocumentNavigationAction.ZOOM_IN -> navigate(position.transform(1.25, 0.0, 0.0, size.width / 2.0, size.height / 2.0, minimum, maximum))
-                DocumentNavigationAction.FIT -> navigate(initial)
-                DocumentNavigationAction.PREVIOUS -> page(pageIndex - 1)
-                DocumentNavigationAction.NEXT -> page(pageIndex + 1)
-                else -> Unit
-            } }, seek = { page(documentOfficePageFromFraction(it, pageCount)) },
-            selectPart = { if (it != geometry.currentPart) selectPart(it) },
-            usedRange = geometry.sheet?.let { "已用范围 A1:${documentCellLabel(it.lastUsed)}" },
-            locate = { address ->
-                if (!enabled || engine.state.value.view != view) DocumentCellJumpResult(false, "工作表已变化，请等待页面刷新后重新定位")
-                else try {
-                    val sheet = requireNotNull(geometry.sheet) { "当前不是工作表" }
-                    val target = documentSheetLocate(sheet, documentCellAddress(address), position, size.width, size.height)
-                    navigate(target.viewport)
-                    DocumentCellJumpResult(true, target.note)
-                } catch (failure: IllegalArgumentException) { DocumentCellJumpResult(false, failure.message) }
-            }, canSelectText = geometry.descriptor.canSelectText && enabled && !selecting,
-            selectionEdge = selectionEdge, selectTextMode = { if (enabled && !selecting) selectionEdge = it })
-    }
-    LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
-    // 回弹持有在 view==null 分支之外；新触摸中止旧动画，原始手势坐标不重复施加阻尼。
-    val beginGesture by rememberUpdatedState(newValue = {
-        rebound?.cancel()
-        rawGesture = position
-    })
-    val endGesture by rememberUpdatedState(newValue = {
-        rawGesture = null
-        val from = viewport ?: position
-        val target = bounded(from)
-        rebound = scope.launch { animate(0f, 1f, animationSpec = tween(220)) { value, _ -> move(documentOfficeRebound(from, target, value)) } }
-    })
-    val transformGesture by rememberUpdatedState(newValue = { focus: Offset, pan: Offset, zoom: Float ->
-        val current = rawGesture ?: position
-        val next = current.transform(zoom.toDouble(), pan.x.toDouble(), pan.y.toDouble(), focus.x.toDouble(), focus.y.toDouble(), minimum, maximum)
-        rawGesture = next
-        move(if (writer) next.paperBounded(size.width, size.height, geometry.heightTwips, geometry.pages, resistVertical = true) else bounded(next))
-        onScroll(pan.y, (viewport ?: next).top <= 0)
-    })
-    fun select(x: Float, y: Float) {
-        if (!enabled || selecting || frame?.generation != view.generation || frame?.revision != view.renderRevision) return
-        val request = position.selectionRequest(view, selectionEdge ?: return, x.toDouble(), y.toDouble()) ?: return
-        selecting = true
-        scope.launch {
-            try { engine.selectText(request); problem = null }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) { problem = "文字定位未完成；页面可能已更新，请重新选择。" }
-            finally { selecting = false }
+        if (writer) geometry.pages.getOrNull(index.coerceIn(0, geometry.pages.lastIndex))?.let {
+            navigate(position.copy(left = it.left.toDouble(), top = it.top.toDouble()))
+        } else if (presentation != null) {
+            navigate(position.copy(top = presentation.slideTop(index)))
+        } else {
+            highlightedCell = null
+            selectPart(index)
         }
     }
-    // 淘汰后交给 Android/GC 释放，不能 recycle 仍可能被 RenderThread 的上一帧持有的 Bitmap。
-    LaunchedEffect(view, position, size, lifecycle) {
+
+    val sheetBounds = geometry.sheet?.let { documentSheetBounds(it, contentWidth, contentHeight, position.scale) }
+    val maximumTop = sheetBounds?.maximumTop
+        ?: ((presentation?.totalHeight ?: geometry.heightTwips.toDouble()) - contentHeight / position.scale).coerceAtLeast(0.0)
+    val facts = DocumentNavigationFacts(
+        ready = size.width > 0 && size.height > 0 && state.view != null,
+        busy = !enabled || selecting,
+        index = pageIndex,
+        count = pageCount,
+        scale = position.scale,
+        minimum = minimum,
+        maximum = maximum,
+    )
+
+    fun animateZoomTo(targetScale: Double, focusX: Double, focusY: Double) {
+        activeAnimJob?.cancel()
+        val from = position
+        val clampedScale = targetScale.coerceIn(minimum, maximum)
+        val factor = clampedScale / from.scale
+        val target = bounded(from.transform(factor, 0.0, 0.0, focusX, focusY, minimum, maximum))
+        hudZoomVisible = true
+        hudInteractionCounter++
+        activeAnimJob = scope.launch {
+            animate(0f, 1f, animationSpec = tween(220)) { value, _ ->
+                move(documentOfficeRebound(from, target, value))
+            }
+        }
+    }
+
+    SideEffect {
+        navigation.snapshot = DocumentCanvasNavigationSnapshot(
+            facts = facts,
+            partNames = if (writer || slides) emptyList() else geometry.partNames,
+            invoke = { action ->
+                when (action) {
+                    DocumentNavigationAction.ZOOM_OUT -> animateZoomTo(position.scale * 0.8, contentWidth / 2.0, contentHeight / 2.0)
+                    DocumentNavigationAction.ZOOM_IN -> animateZoomTo(position.scale * 1.25, contentWidth / 2.0, contentHeight / 2.0)
+                    DocumentNavigationAction.FIT -> animateZoomTo(defaultScale, contentWidth / 2.0, contentHeight / 2.0)
+                    DocumentNavigationAction.PREVIOUS -> page(pageIndex - 1)
+                    DocumentNavigationAction.NEXT -> page(pageIndex + 1)
+                    DocumentNavigationAction.HEADERS -> showHeaders = !showHeaders
+                    else -> Unit
+                }
+            },
+            seek = { fraction ->
+                if (writer || slides) navigate(position.copy(top = documentOfficeScrollTop(fraction, maximumTop)))
+                else page(documentOfficePageFromFraction(fraction, pageCount))
+            },
+            jumpToPage = ::page,
+            setZoomRatio = { ratio -> animateZoomTo(defaultScale * ratio, contentWidth / 2.0, contentHeight / 2.0) },
+            zoomPercent = zoomPercent,
+            selectPart = { if (it != geometry.currentPart) { highlightedCell = null; selectPart(it) } },
+            usedRange = geometry.sheet?.let { "数据区 A1:${documentCellLabel(it.lastUsed)}" },
+            locate = { address ->
+                if (!enabled || engine.state.value.view == null) {
+                    DocumentCellJumpResult(false, "工作表已变化，请等待页面刷新后重新定位")
+                } else try {
+                    val sheet = requireNotNull(geometry.sheet) { "当前不是工作表" }
+                    val cell = documentCellAddress(address)
+                    val target = documentSheetLocate(sheet, cell, position, contentWidth, contentHeight)
+                    highlightedCell = cell
+                    navigate(target.viewport)
+                    DocumentCellJumpResult(true, target.note)
+                } catch (failure: IllegalArgumentException) {
+                    DocumentCellJumpResult(false, failure.message)
+                }
+            },
+            canSelectText = geometry.descriptor.canSelectText && enabled && !selecting,
+            selectionEdge = selectionEdge,
+            selectTextMode = { if (enabled && !selecting) selectionEdge = it },
+            showHeaders = showHeaders,
+            toggleHeaders = { showHeaders = !showHeaders },
+            eyeCareFilter = eyeCareFilter,
+            toggleEyeCareFilter = { eyeCareFilter = !eyeCareFilter },
+            preRenderedPages = preRenderedPages,
+            totalPages = pageCount,
+        )
+    }
+
+    LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
+
+    val latestPosition by rememberUpdatedState(position)
+    val latestView by rememberUpdatedState(view)
+    val latestSize by rememberUpdatedState(size)
+    val latestContentW by rememberUpdatedState(contentWidth)
+    val latestContentH by rememberUpdatedState(contentHeight)
+    val latestDefaultScale by rememberUpdatedState(defaultScale)
+    val latestMinimum by rememberUpdatedState(minimum)
+    val latestMaximum by rememberUpdatedState(maximum)
+    val latestSheetBounds by rememberUpdatedState(sheetBounds)
+    val latestEditMode by rememberUpdatedState(editMode)
+    val latestSelectionEdge by rememberUpdatedState(selectionEdge)
+    val latestEnabled by rememberUpdatedState(enabled)
+
+    fun selectAt(edge: DocumentOfficeSelectionEdge, x: Float, y: Float) {
+        val currentView = engine.state.value.view ?: return
+        if (!latestEnabled || selecting) return
+        val localX = (x - headerLeftPx).toDouble()
+        val localY = (y - headerTopPx).toDouble()
+        val request = latestPosition.selectionRequest(currentView, edge, localX, localY) ?: return
+        selecting = true
+        scope.launch {
+            try {
+                engine.selectText(request)
+                problem = null
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                problem = "文字定位未完成；页面可能已更新，请重新点击。"
+            } finally {
+                selecting = false
+            }
+        }
+    }
+
+    val beginGesture by rememberUpdatedState(newValue = {
+        activeAnimJob?.cancel()
+        isGesturing = true
+        rawGesture = latestPosition
+    })
+
+    val reboundIfNeeded by rememberUpdatedState(newValue = {
+        rawGesture = null
+        val from = viewport ?: latestPosition
+        val target = bounded(from)
+        if (abs(from.left - target.left) > 0.5 || abs(from.top - target.top) > 0.5 || abs(from.scale - target.scale) > 1e-6) {
+            activeAnimJob?.cancel()
+            activeAnimJob = scope.launch {
+                animate(0f, 1f, animationSpec = tween(220)) { value, _ ->
+                    move(documentOfficeRebound(from, target, value))
+                }
+            }
+        }
+    })
+
+    val launchFling by rememberUpdatedState(newValue = { velocityPx: Offset ->
+        rawGesture = null
+        val start = viewport ?: latestPosition
+        val targetBound = bounded(start)
+        if (abs(start.left - targetBound.left) > 0.5 || abs(start.top - targetBound.top) > 0.5) {
+            reboundIfNeeded()
+        } else {
+            activeAnimJob?.cancel()
+            activeAnimJob = scope.launch {
+                var lastValue = Offset.Zero
+                val decay = exponentialDecay<Offset>(frictionMultiplier = 1.65f)
+                AnimationState(
+                    typeConverter = Offset.VectorConverter,
+                    initialValue = Offset.Zero,
+                    initialVelocity = velocityPx,
+                ).animateDecay(decay) {
+                    val dx = value.x - lastValue.x
+                    val dy = value.y - lastValue.y
+                    lastValue = value
+                    val cur = viewport ?: start
+                    val stepped = bounded(
+                        cur.copy(
+                            left = cur.left - dx / cur.scale,
+                            top = cur.top - dy / cur.scale,
+                        ),
+                    )
+                    move(stepped)
+                    onScroll(dy, stepped.top <= 0)
+                    hudInteractionCounter++
+                }
+            }
+        }
+    })
+
+    val transformGesture by rememberUpdatedState(newValue = { focus: Offset, pan: Offset, zoom: Float ->
+        val current = rawGesture ?: latestPosition
+        val adjFocusX = (focus.x - headerLeftPx).coerceAtLeast(0f).toDouble()
+        val adjFocusY = (focus.y - headerTopPx).coerceAtLeast(0f).toDouble()
+        val next = current.transform(zoom.toDouble(), pan.x.toDouble(), pan.y.toDouble(), adjFocusX, adjFocusY, latestMinimum, latestMaximum)
+        rawGesture = next
+        val clamped = if (writer) next.paperBounded(latestContentW, latestContentH, geometry.heightTwips, geometry.pages, resistVertical = true) else bounded(next)
+        move(clamped)
+        onScroll(pan.y, clamped.top <= 0)
+        if (abs(zoom - 1f) > 0.005f) hudZoomVisible = true
+        hudInteractionCounter++
+    })
+
+    // ── 第一层：Word / PPT 全文档一次性后台整页预渲染（绝不因手指滑动而取消！） ──
+    LaunchedEffect(view.generation, view.renderRevision, contentWidth, geometry.currentPart, lifecycle) {
+        if (!writer && !slides) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (size.width < 1 || size.height < 1) return@repeatOnLifecycle
-            cache.retain(view.generation, view.renderRevision)
-            val grid = DocumentOfficeTileGrid(sheetBounds?.width ?: geometry.widthTwips, sheetBounds?.height ?: geometry.heightTwips, 512, position.scale)
-            val requests = presentation?.requests(view, position, size.width, size.height) ?: grid.requests(view.generation, view.renderRevision, geometry.currentPart,
-                floor(position.left).toInt().coerceAtLeast(0), floor(position.top).toInt().coerceAtLeast(0),
-                ceil(size.width / position.scale).toInt().coerceAtLeast(1),
-                ceil(size.height / position.scale).toInt().coerceAtLeast(1), 64)
-            val visible = mutableListOf<OfficeBitmap>()
+            if (contentWidth < 1 || contentHeight < 1) return@repeatOnLifecycle
+            store.retain(view.generation, view.renderRevision)
+            preRenderedPages = store.wholePageCount
+            val targetWidth = documentOfficeWholePageMaxWidth(contentWidth, pageCount)
             problem = null
             try {
-                if (requests.isEmpty()) frame = OfficeFrame(view.generation, view.renderRevision, emptyList())
-                for (request in requests) {
-                    val key = grid.keyOf(request.part, request)
-                    val bitmap = cache.get(key) ?: run {
-                        val tile = engine.renderTile(request) ?: return@repeatOnLifecycle
-                        val result = withContext(Dispatchers.Default) {
-                            createBitmap(request.pixelWidth, request.pixelHeight, Bitmap.Config.ARGB_8888).apply {
-                                copyPixelsFromBuffer(ByteBuffer.wrap(tile.androidRgba()))
-                            }
+                while (isActive) {
+                    val anchor = if (writer) documentOfficePageAt(latestPosition.top, geometry.pages)
+                    else presentation?.partAt(latestPosition.top) ?: 0
+                    val order = documentOfficePageRenderOrder(anchor, pageCount)
+                    var nextIndex = -1
+                    var nextReq: DocumentOfficeTileRequest? = null
+                    var nextKey: DocumentOfficePageKey? = null
+                    for (idx in order) {
+                        val req = if (writer) {
+                            val rect = geometry.pages[idx]
+                            documentOfficeWholePageRequest(
+                                view.generation, view.renderRevision, 0,
+                                rect.left, rect.top, rect.width, rect.height, targetWidth,
+                            )
+                        } else {
+                            documentOfficeWholePageRequest(
+                                view.generation, view.renderRevision, idx,
+                                0, 0, geometry.widthTwips, geometry.heightTwips, targetWidth,
+                            )
                         }
-                        currentCoroutineContext().ensureActive()
-                        OfficeBitmap(request, result).also { cache.put(key, it) }
+                        val key = DocumentOfficePageKey(idx, req.pixelWidth, req.pixelHeight)
+                        if (store.getWholePage(key) == null) {
+                            nextIndex = idx
+                            nextReq = req
+                            nextKey = key
+                            break
+                        }
                     }
+                    if (nextIndex < 0 || nextReq == null || nextKey == null) {
+                        store.clearFallback()
+                        break
+                    }
+                    val tile = engine.renderTile(nextReq) ?: return@repeatOnLifecycle
+                    val bitmap = withContext(Dispatchers.Default) { tile.toAndroidBitmap() }
                     currentCoroutineContext().ensureActive()
                     val latest = engine.state.value
-                    if (latest.generation != view.generation || latest.renderRevision != view.renderRevision || latest.view != view) return@repeatOnLifecycle
-                    visible += bitmap
-                    frame = OfficeFrame(view.generation, view.renderRevision, visible.toList())
+                    if (latest.generation != view.generation || latest.renderRevision != view.renderRevision) return@repeatOnLifecycle
+                    store.putWholePage(nextKey, OfficeBitmap(nextReq, bitmap))
+                    preRenderedPages = store.wholePageCount
+                    renderTick++
+                    yield()
                 }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (failure: Exception) {
-                // 排队后失效属于正常换帧；只有同一修订仍然失败才向用户报告，不重放失败绘制。
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
                 if (engine.state.value.view == view) problem = "页面绘制失败，请关闭后重新打开文档。"
             }
         }
     }
-    Column(modifier.fillMaxWidth()) {
-        Box(Modifier.weight(1f).fillMaxWidth()) {
-            Canvas(Modifier.fillMaxSize().clipToBounds().onSizeChanged { size = it }
-                .semantics { contentDescription = if (selectionEdge == null) "${geometry.descriptor.type} 文档画布，可拖动和双指缩放" else "文字选择画布，点击设置所选端点" }
-                .pointerInput(view.generation, view.renderRevision, position, selectionEdge, selecting, enabled) {
-                    if (enabled && !selecting) detectTapGestures {
-                        onTap(selectionEdge != null)
-                        if (selectionEdge != null) select(it.x, it.y)
+
+    // ── 第二层：Excel 大瓦片 + Overscan 预渲染，以及 Word / PPT 放大后的高清细节瓦片 ──
+    LaunchedEffect(view.generation, view.renderRevision, geometry.currentPart, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            snapshotFlow {
+                val p = latestPosition
+                val qScale = documentOfficeQuantizedScale(p.scale, latestDefaultScale, latestMinimum, latestMaximum)
+                val gridStep = (OFFICE_DETAIL_TILE_PIXELS / qScale).coerceAtLeast(1.0)
+                // 将视口坐标按半格步长对齐，小幅滑动不反复触发重排，保持后台预渲染流畅推进。
+                val snapX = floor(p.left / (gridStep * 0.5)).toLong()
+                val snapY = floor(p.top / (gridStep * 0.5)).toLong()
+                listOf(snapX, snapY, qScale.toBits(), if (isGesturing) 1L else 0L, latestContentW.toLong(), latestContentH.toLong())
+            }.distinctUntilChanged().collectLatest {
+                val cw = latestContentW
+                val ch = latestContentH
+                if (cw < 1 || ch < 1) return@collectLatest
+                val pos = latestPosition
+                val baseScale = latestDefaultScale
+                store.retain(view.generation, view.renderRevision)
+
+                // Word / PPT 只有在放大超过 1.28× 且手势稳定后才叠加高清细节层。
+                if (writer || slides) {
+                    if (isGesturing || pos.scale <= baseScale * OFFICE_DETAIL_ZOOM_THRESHOLD) return@collectLatest
+                    delay(90)
+                }
+
+                val qScale = documentOfficeQuantizedScale(pos.scale, baseScale, latestMinimum, latestMaximum)
+                val requests: List<DocumentOfficeTileRequest>
+                val grid: DocumentOfficeTileGrid
+                if (presentation != null) {
+                    grid = DocumentOfficeTileGrid(presentation.width, presentation.height, OFFICE_DETAIL_TILE_PIXELS, qScale)
+                    requests = presentation.requests(
+                        view,
+                        pos.copy(scale = qScale),
+                        ceil(cw * qScale / pos.scale).toInt().coerceAtLeast(1),
+                        ceil(ch * qScale / pos.scale).toInt().coerceAtLeast(1),
+                        maxTiles = 48,
+                        tilePixels = OFFICE_DETAIL_TILE_PIXELS,
+                    )
+                } else {
+                    val canvasW = latestSheetBounds?.width ?: geometry.widthTwips
+                    val canvasH = latestSheetBounds?.height ?: geometry.heightTwips
+                    grid = DocumentOfficeTileGrid(canvasW, canvasH, OFFICE_DETAIL_TILE_PIXELS, qScale)
+                    requests = if (calc) {
+                        documentOfficeOverscanRequests(
+                            grid = grid,
+                            generation = view.generation,
+                            renderRevision = view.renderRevision,
+                            part = geometry.currentPart,
+                            leftTwips = pos.left,
+                            topTwips = pos.top,
+                            viewportWidthTwips = cw / pos.scale,
+                            viewportHeightTwips = ch / pos.scale,
+                            visibleBudget = 48,
+                            overscanBudget = if (isGesturing) 0 else 72,
+                        )
+                    } else {
+                        grid.requests(
+                            view.generation, view.renderRevision, geometry.currentPart,
+                            floor(pos.left).toInt().coerceAtLeast(0),
+                            floor(pos.top).toInt().coerceAtLeast(0),
+                            ceil(cw / pos.scale).toInt().coerceAtLeast(1),
+                            ceil(ch / pos.scale).toInt().coerceAtLeast(1),
+                            maxTiles = 48,
+                        )
                     }
                 }
-                .pointerInput(geometry.currentPart, size, enabled, selectionEdge) {
-                    if (enabled && selectionEdge == null) detectTransformGestures { focus, pan, zoom, _ -> transformGesture(focus, pan, zoom) }
-                }.pointerInput(geometry.currentPart, enabled, selectionEdge) {
-                    if (enabled && selectionEdge == null) awaitEachGesture {
-                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+
+                problem = null
+                try {
+                    for (request in requests) {
+                        val key = grid.keyOf(request.part, request)
+                        if (store.getDetailTile(key) != null) continue
+                        val tile = engine.renderTile(request) ?: return@collectLatest
+                        val bitmap = withContext(Dispatchers.Default) { tile.toAndroidBitmap() }
+                        currentCoroutineContext().ensureActive()
+                        val latest = engine.state.value
+                        if (latest.generation != view.generation || latest.renderRevision != view.renderRevision) return@collectLatest
+                        store.putDetailTile(key, OfficeBitmap(request, bitmap))
+                        renderTick++
+                        yield()
+                    }
+                    if (calc) store.clearFallback()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    if (engine.state.value.view == view) problem = "页面绘制失败，请关闭后重新打开文档。"
+                }
+            }
+        }
+    }
+
+    val deskColor = if (darkTheme) Color(0xFF16181D) else Color(0xFFECEEF2)
+    val borderColor = if (darkTheme) android.graphics.Color.argb(60, 255, 255, 255) else android.graphics.Color.argb(42, 0, 0, 0)
+    val headerBgColor = if (darkTheme) Color(0xFF23262E) else Color(0xFFF3F5F8)
+    val headerLineColor = if (darkTheme) Color(0xFF393E4A) else Color(0xFFD5DAE2)
+    val headerTextColor = if (darkTheme) android.graphics.Color.rgb(210, 215, 224) else android.graphics.Color.rgb(72, 80, 92)
+    val excelAccent = Color(0xFF217346)
+
+    Box(modifier.fillMaxSize().background(deskColor)) {
+        Canvas(
+            Modifier
+                .fillMaxSize()
+                .clipToBounds()
+                .onSizeChanged { size = it }
+                .semantics {
+                    contentDescription = when {
+                        selectionEdge != null -> "文字选择画布，点击设置所选端点"
+                        editMode -> "办公编辑画布，点击放置光标"
+                        else -> "${geometry.descriptor.type} 文档画布，支持流畅滑动、惯性滚动、双指缩放与双击放大"
+                    }
+                }
+                .pointerInput(geometry.currentPart, size, enabled, selectionEdge, editMode) {
+                    if (!enabled) return@pointerInput
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val firstDown = awaitFirstDown(requireUnconsumed = false)
                         beginGesture()
-                        do { val event = awaitPointerEvent(PointerEventPass.Final) } while (event.changes.any { it.pressed })
-                        endGesture()
-                    }
-                }) {
-                val currentFrame = frame
-                if (currentFrame?.generation == state.generation && currentFrame.revision == state.renderRevision) {
-                    drawIntoCanvas { canvas -> currentFrame.tiles.forEach { tile ->
-                        val request = tile.request
-                        val left = ((request.leftTwips - position.left) * position.scale).toFloat()
-                        val top = ((request.topTwips + (presentation?.let { request.part.toDouble() * it.height } ?: 0.0) - position.top) * position.scale).toFloat()
-                        canvas.nativeCanvas.drawBitmap(tile.bitmap, null, RectF(left, top,
-                            left + (request.widthTwips * position.scale).toFloat(), top + (request.heightTwips * position.scale).toFloat()), paint)
-                    } }
-                    if (selectionEdge != null) state.interaction?.let { interaction ->
-                        fun rectangle(rect: DocumentOfficeInteractionRectangle, alpha: Float, cursor: Boolean = false) {
-                            val x = ((rect.left - position.left) * position.scale).toFloat()
-                            val y = ((rect.top - position.top) * position.scale).toFloat()
-                            drawRect(selectionColor.copy(alpha = alpha), Offset(x, y),
-                                Size(maxOf(if (cursor) 2.dp.toPx() else 1f, (rect.width * position.scale).toFloat()),
-                                    (rect.height * position.scale).toFloat()))
+                        val tracker = VelocityTracker()
+                        tracker.addPosition(firstDown.uptimeMillis, firstDown.position)
+                        var totalDrag = 0f
+                        var moved = false
+                        var wasMultiTouch = false
+                        val downPos = firstDown.position
+                        val downTime = firstDown.uptimeMillis
+
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val activePointers = event.changes.count { it.pressed }
+                            if (activePointers == 0) break
+
+                            if (activePointers >= 2) {
+                                wasMultiTouch = true
+                                moved = true
+                                val zoom = event.calculateZoom()
+                                val pan = event.calculatePan()
+                                val centroid = event.calculateCentroid(useCurrent = false)
+                                if (zoom != 1f || pan != Offset.Zero) {
+                                    transformGesture(centroid, pan, zoom)
+                                }
+                                event.changes.forEach { if (it.positionChanged()) it.consume() }
+                            } else if (!wasMultiTouch) {
+                                val change = event.changes.first()
+                                val pan = event.calculatePan()
+                                totalDrag += hypot(pan.x, pan.y)
+                                if (!moved && totalDrag > touchSlop) moved = true
+                                if (moved && latestSelectionEdge == null) {
+                                    tracker.addPosition(change.uptimeMillis, change.position)
+                                    if (pan != Offset.Zero) {
+                                        transformGesture(change.position, pan, 1f)
+                                    }
+                                    change.consume()
+                                }
+                            }
                         }
-                        interaction.selection.forEach { rectangle(it, .22f) }
-                        if (interaction.cursorVisible) interaction.cursor?.let { rectangle(it, 1f, true) }
-                        listOfNotNull(interaction.start, interaction.end).forEach { rect ->
-                            drawCircle(selectionColor, 4.dp.toPx(), Offset(((rect.left - position.left) * position.scale).toFloat(),
-                                ((rect.top.toLong() + rect.height - position.top) * position.scale).toFloat()))
+                        isGesturing = false
+                        if (!moved && !wasMultiTouch) {
+                            rawGesture = null
+                            val edge = latestSelectionEdge
+                            if (edge != null) {
+                                onTap(true)
+                                selectAt(edge, downPos.x, downPos.y)
+                            } else if (latestEditMode && writer) {
+                                onTap(true)
+                                selectAt(DocumentOfficeSelectionEdge.RESET, downPos.x, downPos.y)
+                            } else {
+                                val now = downTime
+                                val isDouble = now - lastTapTime in 1L..280L &&
+                                    hypot(downPos.x - lastTapOffset.x, downPos.y - lastTapOffset.y) < 96f
+                                if (isDouble) {
+                                    pendingSingleTapJob?.cancel()
+                                    lastTapTime = 0L
+                                    val cur = latestPosition
+                                    val targetScale = if (cur.scale > latestDefaultScale * 1.35) latestDefaultScale
+                                    else minOf(latestDefaultScale * 2.0, latestMaximum)
+                                    animateZoomTo(
+                                        targetScale,
+                                        (downPos.x - headerLeftPx).coerceAtLeast(0f).toDouble(),
+                                        (downPos.y - headerTopPx).coerceAtLeast(0f).toDouble(),
+                                    )
+                                } else {
+                                    lastTapTime = now
+                                    lastTapOffset = downPos
+                                    pendingSingleTapJob?.cancel()
+                                    pendingSingleTapJob = scope.launch {
+                                        delay(260)
+                                        onTap(false)
+                                    }
+                                }
+                            }
+                        } else if (!wasMultiTouch && moved && latestSelectionEdge == null) {
+                            val vel = tracker.calculateVelocity()
+                            val speed = hypot(vel.x, vel.y)
+                            if (speed > 180f) {
+                                launchFling(Offset(vel.x, vel.y))
+                            } else {
+                                reboundIfNeeded()
+                            }
+                        } else {
+                            reboundIfNeeded()
+                        }
+                    }
+                },
+        ) {
+            // 订阅 renderTick 触发轻量重绘，不重建视口状态。
+            @Suppress("UNUSED_VARIABLE")
+            val tick = renderTick
+            paperBorderPaint.color = borderColor
+            headerTextPaint.color = headerTextColor
+
+            val qScale = documentOfficeQuantizedScale(position.scale, defaultScale, minimum, maximum)
+            val preferredTileTwips = (OFFICE_DETAIL_TILE_PIXELS / qScale).roundToInt().coerceAtLeast(1)
+
+            drawIntoCanvas { canvas ->
+                val native = canvas.nativeCanvas
+                native.save()
+                if (hasSheetHeaders) {
+                    native.clipRect(headerLeftPx, headerTopPx, this.size.width, this.size.height)
+                }
+
+                when {
+                    writer -> {
+                        val showDetail = position.scale > defaultScale * OFFICE_DETAIL_ZOOM_THRESHOLD
+                        val (fallbackDetails, crispDetails) = if (showDetail) {
+                            store.detailSnapshotAtTileTwips(0, preferredTileTwips)
+                        } else emptyList<OfficeBitmap>() to emptyList()
+
+                        geometry.pages.forEachIndexed { index, rect ->
+                            val left = ((rect.left - position.left) * position.scale).toFloat()
+                            val top = ((rect.top - position.top) * position.scale).toFloat()
+                            val right = left + (rect.width * position.scale).toFloat()
+                            val bottom = top + (rect.height * position.scale).toFloat()
+                            if (bottom < -32f || top > this.size.height + 32f) return@forEachIndexed
+                            val pageRect = RectF(left, top, right, bottom)
+                            native.drawRect(pageRect, paperShadowPaint)
+                            store.bestWholePage(index)?.let { whole ->
+                                native.drawBitmap(whole.bitmap, null, pageRect, bitmapPaint)
+                            }
+                            native.drawRect(pageRect, paperBorderPaint)
+                        }
+                        if (showDetail) {
+                            fun drawTileList(list: List<OfficeBitmap>) {
+                                list.forEach { tile ->
+                                    val r = tile.request
+                                    val left = ((r.leftTwips - position.left) * position.scale).toFloat()
+                                    val top = ((r.topTwips - position.top) * position.scale).toFloat()
+                                    val right = left + (r.widthTwips * position.scale).toFloat()
+                                    val bottom = top + (r.heightTwips * position.scale).toFloat()
+                                    if (right < 0f || left > this.size.width || bottom < 0f || top > this.size.height) return@forEach
+                                    native.drawBitmap(tile.bitmap, null, RectF(left, top, right, bottom), bitmapPaint)
+                                }
+                            }
+                            drawTileList(fallbackDetails)
+                            drawTileList(crispDetails)
+                        }
+                    }
+
+                    presentation != null -> {
+                        val showDetail = position.scale > defaultScale * OFFICE_DETAIL_ZOOM_THRESHOLD
+                        val bottomTwips = (position.top + contentHeight / position.scale).coerceAtMost(presentation.totalHeight)
+                        val firstPart = presentation.partAt(position.top)
+                        val lastPart = presentation.partAt(Math.nextDown(bottomTwips).coerceAtLeast(0.0))
+                        for (part in firstPart..lastPart) {
+                            val slideTopTwips = presentation.slideTop(part)
+                            val left = ((0.0 - position.left) * position.scale).toFloat()
+                            val top = ((slideTopTwips - position.top) * position.scale).toFloat()
+                            val right = left + (presentation.width * position.scale).toFloat()
+                            val bottom = top + (presentation.height * position.scale).toFloat()
+                            if (bottom < -32f || top > this.size.height + 32f) continue
+                            val cardRect = RectF(left, top, right, bottom)
+                            native.drawRect(cardRect, paperShadowPaint)
+                            store.bestWholePage(part)?.let { whole ->
+                                native.drawBitmap(whole.bitmap, null, cardRect, bitmapPaint)
+                            }
+                            if (showDetail) {
+                                val (fallbackDetails, crispDetails) = store.detailSnapshotAtTileTwips(part, preferredTileTwips)
+                                fun drawSlideTiles(list: List<OfficeBitmap>) {
+                                    list.forEach { tile ->
+                                        val r = tile.request
+                                        val tl = ((r.leftTwips - position.left) * position.scale).toFloat()
+                                        val tt = ((r.topTwips + slideTopTwips - position.top) * position.scale).toFloat()
+                                        native.drawBitmap(
+                                            tile.bitmap, null,
+                                            RectF(tl, tt, tl + (r.widthTwips * position.scale).toFloat(), tt + (r.heightTwips * position.scale).toFloat()),
+                                            bitmapPaint,
+                                        )
+                                    }
+                                }
+                                drawSlideTiles(fallbackDetails)
+                                drawSlideTiles(crispDetails)
+                            }
+                            native.drawRect(cardRect, paperBorderPaint)
+                            // 幻灯片右下角精致页码角标
+                            val badgeW = 30f * density
+                            val badgeH = 18f * density
+                            val badgeRight = right - 8f * density
+                            val badgeBottom = bottom - 8f * density
+                            if (badgeRight - badgeW > left + 4f && badgeBottom - badgeH > top + 4f) {
+                                val badgeRect = RectF(badgeRight - badgeW, badgeBottom - badgeH, badgeRight, badgeBottom)
+                                native.drawRoundRect(badgeRect, 9f * density, 9f * density, slideBadgeBgPaint)
+                                native.drawText(
+                                    "${part + 1}",
+                                    badgeRect.centerX(),
+                                    badgeRect.centerY() - (slideBadgeTextPaint.descent() + slideBadgeTextPaint.ascent()) / 2f,
+                                    slideBadgeTextPaint,
+                                )
+                            }
+                        }
+                    }
+
+                    else -> {
+                        // Calc 工作表画布：白底 + 过渡瓦片 + 当前量化档位高清瓦片
+                        native.drawColor(android.graphics.Color.WHITE)
+                        val (fallbackDetails, crispDetails) = store.detailSnapshotAtTileTwips(geometry.currentPart, preferredTileTwips)
+                        fun drawCalcTiles(list: List<OfficeBitmap>) {
+                            list.forEach { tile ->
+                                val r = tile.request
+                                val left = headerLeftPx + ((r.leftTwips - position.left) * position.scale).toFloat()
+                                val top = headerTopPx + ((r.topTwips - position.top) * position.scale).toFloat()
+                                val right = left + (r.widthTwips * position.scale).toFloat()
+                                val bottom = top + (r.heightTwips * position.scale).toFloat()
+                                if (right < headerLeftPx || left > this.size.width || bottom < headerTopPx || top > this.size.height) return@forEach
+                                native.drawBitmap(tile.bitmap, null, RectF(left, top, right, bottom), bitmapPaint)
+                            }
+                        }
+                        drawCalcTiles(fallbackDetails)
+                        drawCalcTiles(crispDetails)
+                    }
+                }
+                native.restore()
+            }
+
+            // ── Excel 单元格定位高亮框 ──
+            if (calc) {
+                val sheet = geometry.sheet
+                val cell = highlightedCell
+                if (sheet != null && cell != null) {
+                    val colW = sheet.columns.size(cell.column)
+                    val rowH = sheet.rows.size(cell.row)
+                    if (colW > 0 && rowH > 0) {
+                        val cx = headerLeftPx + ((sheet.columns.offset(cell.column) - position.left) * position.scale).toFloat()
+                        val cy = headerTopPx + ((sheet.rows.offset(cell.row) - position.top) * position.scale).toFloat()
+                        val cw = (colW * position.scale).toFloat().coerceAtLeast(4f)
+                        val ch = (rowH * position.scale).toFloat().coerceAtLeast(4f)
+                        if (cx + cw >= headerLeftPx && cx <= this.size.width && cy + ch >= headerTopPx && cy <= this.size.height) {
+                            drawRect(excelAccent.copy(alpha = 0.14f), Offset(cx, cy), Size(cw, ch))
+                            drawRect(
+                                excelAccent,
+                                Offset(cx, cy),
+                                Size(cw, ch),
+                                style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx()),
+                            )
                         }
                     }
                 }
             }
-            if (showZipper) {
-                val maximumTop = sheetBounds?.maximumTop ?: ((presentation?.totalHeight ?: geometry.heightTwips.toDouble()) - size.height / position.scale).coerceAtLeast(0.0)
-                val zipper = documentViewerZipperItem(facts, maximumTop)
-                DocumentViewerZipper(documentOfficeScrollFraction(position.top, maximumTop), zipper,
-                    { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) }, modifier = Modifier.align(Alignment.CenterEnd))
+
+            // ── Excel 实时同步行列标题（A/B/C 列标 + 1/2/3 行号）──
+            if (hasSheetHeaders) {
+                val sheet = requireNotNull(geometry.sheet)
+                // 顶部列标栏背景
+                drawRect(headerBgColor, Offset(headerLeftPx, 0f), Size(this.size.width - headerLeftPx, headerTopPx))
+                // 左侧行号栏背景
+                drawRect(headerBgColor, Offset(0f, headerTopPx), Size(headerLeftPx, this.size.height - headerTopPx))
+
+                drawIntoCanvas { canvas ->
+                    val native = canvas.nativeCanvas
+                    val textYOffset = -(headerTextPaint.descent() + headerTextPaint.ascent()) / 2f
+
+                    // 绘制可见列标 (A, B, C...)
+                    native.save()
+                    native.clipRect(headerLeftPx, 0f, this.size.width, headerTopPx)
+                    var col = sheet.columns.indexAtOffset(position.left)
+                    while (col < sheet.columns.count) {
+                        val colSize = sheet.columns.size(col)
+                        if (colSize > 0) {
+                            val x = headerLeftPx + ((sheet.columns.offset(col) - position.left) * position.scale).toFloat()
+                            val w = (colSize * position.scale).toFloat()
+                            if (x > this.size.width) break
+                            if (x + w >= headerLeftPx) {
+                                if (highlightedCell?.column == col) {
+                                    drawRect(excelAccent.copy(alpha = 0.18f), Offset(x, 0f), Size(w, headerTopPx))
+                                }
+                                drawLine(headerLineColor, Offset(x + w, 0f), Offset(x + w, headerTopPx), 1f)
+                                if (w >= 14f * density) {
+                                    native.drawText(documentColumnLabel(col), x + w / 2f, headerTopPx / 2f + textYOffset, headerTextPaint)
+                                }
+                            }
+                        }
+                        col++
+                    }
+                    native.restore()
+
+                    // 绘制可见行号 (1, 2, 3...)
+                    native.save()
+                    native.clipRect(0f, headerTopPx, headerLeftPx, this.size.height)
+                    var row = sheet.rows.indexAtOffset(position.top)
+                    while (row < sheet.rows.count) {
+                        val rowSize = sheet.rows.size(row)
+                        if (rowSize > 0) {
+                            val y = headerTopPx + ((sheet.rows.offset(row) - position.top) * position.scale).toFloat()
+                            val h = (rowSize * position.scale).toFloat()
+                            if (y > this.size.height) break
+                            if (y + h >= headerTopPx) {
+                                if (highlightedCell?.row == row) {
+                                    drawRect(excelAccent.copy(alpha = 0.18f), Offset(0f, y), Size(headerLeftPx, h))
+                                }
+                                drawLine(headerLineColor, Offset(0f, y + h), Offset(headerLeftPx, y + h), 1f)
+                                if (h >= 12f * density) {
+                                    native.drawText("${row + 1}", headerLeftPx / 2f, y + h / 2f + textYOffset, headerTextPaint)
+                                }
+                            }
+                        }
+                        row++
+                    }
+                    native.restore()
+                }
+
+                // 分隔线与左上角原点格
+                drawLine(headerLineColor, Offset(0f, headerTopPx), Offset(this.size.width, headerTopPx), 1.5f)
+                drawLine(headerLineColor, Offset(headerLeftPx, 0f), Offset(headerLeftPx, this.size.height), 1.5f)
+                drawRect(headerBgColor, Offset.Zero, Size(headerLeftPx, headerTopPx))
+                drawLine(headerLineColor, Offset(headerLeftPx, 0f), Offset(headerLeftPx, headerTopPx), 1.5f)
+                drawLine(headerLineColor, Offset(0f, headerTopPx), Offset(headerLeftPx, headerTopPx), 1.5f)
             }
-            problem?.let { Text(it, Modifier.align(Alignment.TopCenter).padding(16.dp), color = MaterialTheme.colorScheme.error) }
+
+            // ── Word 光标与文本选区高亮（编辑态与选区态均可见） ──
+            if (editMode || selectionEdge != null) state.interaction?.let { interaction ->
+                fun rectangle(rect: DocumentOfficeInteractionRectangle, alpha: Float, cursor: Boolean = false) {
+                    val x = headerLeftPx + ((rect.left - position.left) * position.scale).toFloat()
+                    val y = headerTopPx + ((rect.top - position.top) * position.scale).toFloat()
+                    drawRect(
+                        selectionColor.copy(alpha = alpha),
+                        Offset(x, y),
+                        Size(
+                            maxOf(if (cursor) 2.2.dp.toPx() else 1f, (rect.width * position.scale).toFloat()),
+                            (rect.height * position.scale).toFloat(),
+                        ),
+                    )
+                }
+                interaction.selection.forEach { rectangle(it, .24f) }
+                if (interaction.cursorVisible) interaction.cursor?.let { rectangle(it, 1f, true) }
+                listOfNotNull(interaction.start, interaction.end).forEach { rect ->
+                    drawCircle(
+                        selectionColor,
+                        5.dp.toPx(),
+                        Offset(
+                            headerLeftPx + ((rect.left - position.left) * position.scale).toFloat(),
+                            headerTopPx + ((rect.top.toLong() + rect.height - position.top) * position.scale).toFloat(),
+                        ),
+                    )
+                }
+            }
+
+            // ── 非破坏性护眼柔和暖色滤镜 ──
+            if (eyeCareFilter) {
+                drawRect(Color(0x1DF2DFB4), Offset.Zero, this.size)
+            }
+        }
+
+        // ── WPS 风格浮动页码 / 缩放胶囊（点击可直达跳页） ──
+        AnimatedVisibility(
+            visible = hudVisible && (writer || slides || hudZoomVisible),
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(300)),
+            modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = if (showZipper) 38.dp else 14.dp),
+        ) {
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = Color(0xCC1E222B),
+                contentColor = Color.White,
+                shadowElevation = 2.dp,
+                modifier = if (writer || slides) Modifier.clickable(onClick = onRequestPageJump) else Modifier,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (writer || slides) {
+                        Text(
+                            "${pageIndex + 1} / $pageCount",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                    }
+                    if (hudZoomVisible || calc) {
+                        Text(
+                            "$zoomPercent%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.85f),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (showZipper) {
+            val zipper = documentViewerZipperItem(facts, maximumTop)
+            DocumentViewerZipper(
+                documentOfficeScrollFraction(position.top, maximumTop),
+                zipper,
+                { navigate(position.copy(top = documentOfficeScrollTop(it, maximumTop))) },
+                modifier = Modifier.align(Alignment.CenterEnd),
+            )
+        }
+
+        problem?.let {
+            Surface(
+                color = MaterialTheme.colorScheme.errorContainer,
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
+            ) {
+                Text(it, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}
+
+/**
+ * WPS 风格幻灯片全屏放映模式（PPTX 的 MODE_READ）：
+ * 深色剧场背景、整页左右滑动 / 点击边缘翻页、底部缩略图预览条、演讲者备注面板与自动屏幕常亮。
+ */
+@Composable
+internal fun DocumentOfficePresentationPlayer(
+    workspace: DocumentWorkspace,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val engine = workspace.officeEngine
+    val state = engine?.state?.collectAsState()?.value
+    val view = state?.view
+    val decorView = LocalView.current
+    DisposableEffect(decorView) {
+        val previous = decorView.keepScreenOn
+        decorView.keepScreenOn = true
+        onDispose { decorView.keepScreenOn = previous }
+    }
+    LaunchedEffect(workspace.document?.id) { workspace.prepareOfficeIndex() }
+    if (engine == null || state == null || view == null || state.status != DocumentOfficeEngineStatus.READY) {
+        Box(modifier.fillMaxSize().background(Color(0xFF101216)), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                CircularProgressIndicator(color = Color.White)
+                Text("正在准备演示文稿放映…", color = Color.White, style = MaterialTheme.typography.bodyMedium)
+                TextButton(onClick = onExit) { Text("退出放映", color = Color.White) }
+            }
+        }
+        return
+    }
+    val geometry = view.geometry
+    val slideCount = geometry.descriptor.partCount.coerceAtLeast(1)
+    val pagerState = rememberPagerState(initialPage = geometry.currentPart.coerceIn(0, slideCount - 1)) { slideCount }
+    var showHud by remember { mutableStateOf(true) }
+    var showNotes by remember { mutableStateOf(false) }
+    var autoPlay by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val slideCache = remember(engine, view.generation, view.renderRevision) {
+        mutableStateMapOf<Int, Bitmap>()
+    }
+    val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG) }
+
+    // 预渲染当前页及全部剩余幻灯片，放映翻页瞬时切换无白屏。
+    LaunchedEffect(view.generation, view.renderRevision, pagerState.currentPage) {
+        val order = documentOfficePageRenderOrder(pagerState.currentPage, slideCount)
+        for (part in order) {
+            if (slideCache.containsKey(part)) continue
+            val req = documentOfficeWholePageRequest(
+                view.generation, view.renderRevision, part,
+                0, 0, geometry.widthTwips, geometry.heightTwips,
+                targetPixelWidth = 1280,
+            )
+            val tile = runCatching { engine.renderTile(req) }.getOrNull() ?: break
+            val bmp = withContext(Dispatchers.Default) { tile.toAndroidBitmap() }
+            currentCoroutineContext().ensureActive()
+            slideCache[part] = bmp
+            yield()
+        }
+    }
+
+    LaunchedEffect(autoPlay, pagerState.currentPage, slideCount) {
+        if (autoPlay && slideCount > 1) {
+            delay(5000)
+            val next = if (pagerState.currentPage + 1 < slideCount) pagerState.currentPage + 1 else 0
+            pagerState.animateScrollToPage(next)
+        }
+    }
+
+    val slideMeta = workspace.officeIndex?.slides?.getOrNull(pagerState.currentPage)
+
+    Box(modifier.fillMaxSize().background(Color(0xFF0E1014))) {
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxSize(),
+        ) { page ->
+            val bitmap = slideCache[page]
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .clickable { showHud = !showHud },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (bitmap != null) {
+                    Canvas(
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 8.dp)
+                            .aspectRatio(geometry.widthTwips.toFloat() / geometry.heightTwips.coerceAtLeast(1).toFloat()),
+                    ) {
+                        drawIntoCanvas { canvas ->
+                            canvas.nativeCanvas.drawBitmap(bitmap, null, RectF(0f, 0f, size.width, size.height), bitmapPaint)
+                        }
+                    }
+                } else {
+                    CircularProgressIndicator(color = Color.White.copy(alpha = 0.8f))
+                }
+            }
+        }
+
+        // 顶部半透明放映控制条
+        AnimatedVisibility(
+            visible = showHud,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.align(Alignment.TopCenter),
+        ) {
+            Surface(color = Color(0xCC12151C), contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    Modifier.fillMaxWidth().statusBarsPadding().padding(horizontal = 8.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = onExit) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "退出放映", tint = Color.White)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            workspace.document?.name.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleSmall,
+                            color = Color.White,
+                        )
+                        Text(
+                            "放映中 · 第 ${pagerState.currentPage + 1} / $slideCount 页",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White.copy(alpha = 0.72f),
+                        )
+                    }
+                    IconButton(onClick = { showNotes = !showNotes }) {
+                        Icon(
+                            Icons.Outlined.SpeakerNotes,
+                            "演讲者备注",
+                            tint = if (showNotes) Color(0xFFFFB74D) else Color.White,
+                        )
+                    }
+                    IconButton(onClick = { autoPlay = !autoPlay }) {
+                        Icon(
+                            if (autoPlay) Icons.Outlined.PauseCircleOutline else Icons.Outlined.PlayCircleOutline,
+                            if (autoPlay) "暂停自动放映" else "自动放映",
+                            tint = if (autoPlay) Color(0xFF81C784) else Color.White,
+                        )
+                    }
+                }
+            }
+        }
+
+        // 底部缩略图胶片条 + 上一页 / 下一页按钮
+        AnimatedVisibility(
+            visible = showHud,
+            enter = fadeIn(tween(180)),
+            exit = fadeOut(tween(240)),
+            modifier = Modifier.align(Alignment.BottomCenter),
+        ) {
+            Surface(color = Color(0xD812151C), contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(vertical = 8.dp)) {
+                    if (showNotes) {
+                        Surface(
+                            color = Color(0xFF1E232E),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text("演讲者备注 · 第 ${pagerState.currentPage + 1} 页", style = MaterialTheme.typography.labelMedium, color = Color(0xFFFFB74D))
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    slideMeta?.notes?.ifBlank { null } ?: "本页暂无演讲者备注。",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Color.White.copy(alpha = 0.9f),
+                                    maxLines = 4,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                    LazyRow(
+                        Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(slideCount) { idx ->
+                            val selected = idx == pagerState.currentPage
+                            val thumb = slideCache[idx]
+                            Box(
+                                Modifier
+                                    .width(76.dp)
+                                    .height(46.dp)
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .border(
+                                        width = if (selected) 2.dp else 1.dp,
+                                        color = if (selected) Color(0xFFFF7043) else Color.White.copy(alpha = 0.24f),
+                                        shape = RoundedCornerShape(6.dp),
+                                    )
+                                    .background(Color(0xFF252A34))
+                                    .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (thumb != null) {
+                                    Canvas(Modifier.fillMaxSize()) {
+                                        drawIntoCanvas { c ->
+                                            c.nativeCanvas.drawBitmap(thumb, null, RectF(0f, 0f, size.width, size.height), bitmapPaint)
+                                        }
+                                    }
+                                }
+                                Text(
+                                    "${idx + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Color.White,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .background(Color(0xAA000000), RoundedCornerShape(topStart = 4.dp))
+                                        .padding(horizontal = 4.dp, vertical = 1.dp),
+                                )
+                            }
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        TextButton(
+                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
+                            enabled = pagerState.currentPage > 0,
+                        ) { Text("上一页", color = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.35f)) }
+                        Text(
+                            "${pagerState.currentPage + 1} / $slideCount",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White,
+                        )
+                        TextButton(
+                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(slideCount - 1)) } },
+                            enabled = pagerState.currentPage < slideCount - 1,
+                        ) { Text("下一页", color = if (pagerState.currentPage < slideCount - 1) Color.White else Color.White.copy(alpha = 0.35f)) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * WPS 风格表格移动数据视图（XLSX 的 MODE_READ）：
+ * 针对手机竖屏优化的卡片式数据浏览器，展示行号、单元格值与公式，点击任意单元格直达原表格画布对应位置。
+ */
+@Composable
+internal fun DocumentOfficeSheetReaderView(
+    workspace: DocumentWorkspace,
+    activePart: Int,
+    onSelectPart: (Int) -> Unit,
+    onJumpToCell: (Int, String) -> Unit,
+    onExit: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    LaunchedEffect(workspace.document?.id) { workspace.prepareOfficeIndex() }
+    val index = workspace.officeIndex
+    var filter by remember(workspace.document?.id) { mutableStateOf("") }
+    var selectedSheet by remember(workspace.document?.id, activePart) { mutableIntStateOf(activePart) }
+
+    Column(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text("表格移动视图", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            FilledTonalButton(onClick = onExit, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)) {
+                Text("返回原表格")
+            }
+        }
+        if (workspace.officeIndexLoading && index == null) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CircularProgressIndicator()
+                    Text("正在解析工作表数据…", style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+            return
+        }
+        if (index == null || index.sheets.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text(workspace.officeIndexError ?: "暂无可展示的工作表数据", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            return
+        }
+        val sheet = index.sheets.getOrNull(selectedSheet.coerceIn(0, index.sheets.lastIndex)) ?: index.sheets.first()
+        LazyRow(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            itemsIndexed(index.sheets) { idx, item ->
+                FilterChip(
+                    selected = idx == sheet.index,
+                    onClick = { selectedSheet = idx; onSelectPart(idx) },
+                    label = { Text("${item.name} (${item.rows.size})") },
+                )
+            }
+        }
+        KiyoriSearchField(
+            value = filter,
+            onValueChange = { filter = it },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+            singleLine = true,
+            label = { Text("在「${sheet.name}」中筛选单元格或公式") },
+        )
+        val query = filter.trim()
+        val rows = remember(sheet, query) {
+            if (query.isEmpty()) sheet.rows
+            else sheet.rows.filter { row ->
+                row.cells.any { it.ref.contains(query, true) || it.value.contains(query, true) || it.formula?.contains(query, true) == true }
+            }
+        }
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (rows.isEmpty()) {
+                item {
+                    Text(
+                        if (query.isEmpty()) "该工作表暂无非空单元格。" else "没有匹配「$query」的数据行。",
+                        Modifier.padding(16.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            items(rows, key = { "${sheet.index}-${it.rowNumber}" }) { row ->
+                ElevatedCard(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "第 ${row.rowNumber} 行",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        row.cells.forEach { cell ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .clickable { onJumpToCell(sheet.index, cell.ref) }
+                                    .padding(vertical = 3.dp, horizontal = 4.dp),
+                                verticalAlignment = Alignment.Top,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    color = MaterialTheme.colorScheme.secondaryContainer,
+                                    shape = RoundedCornerShape(4.dp),
+                                ) {
+                                    Text(
+                                        cell.ref,
+                                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(cell.value, style = MaterialTheme.typography.bodyMedium)
+                                    cell.formula?.let { formula ->
+                                        Text(
+                                            "=$formula",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

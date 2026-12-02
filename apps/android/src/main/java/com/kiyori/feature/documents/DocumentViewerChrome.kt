@@ -1,7 +1,5 @@
 package com.kiyori.feature.documents
 
-
-
 /**
  * 顶栏动作、底部五格与情境行的唯一取值来源。
  *
@@ -28,7 +26,7 @@ internal data class DocumentViewerBarItem(
 }
 
 /** 底部五格之上的一条；内容随格式与状态变化，与五格同组显隐。 */
-internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, NARRATION, SHEET }
+internal enum class DocumentViewerContextRow { NONE, CHAPTER, EDIT_TOOLS, OFFICE_EDIT, NARRATION, SHEET }
 
 /**
  * Shell 需要的能力快照。全部由调用方从 Workspace / 引擎当前值投影，
@@ -49,6 +47,13 @@ internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, 
     mode: DocumentViewerMode = DocumentViewerMode.PREVIEW): List<DocumentViewerBarItem> {
     require(openedCount >= 0) { "已打开文档数不能为负" }
     val busy = capabilities.busy || capabilities.operating
+    if (mode == DocumentViewerMode.EDIT && capabilities.kind == DocumentKind.DOCX) return listOf(
+        barItem(DocumentViewerAction.SAVE_COPY, "导出副本", blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.UNDO, "撤销", blocked = "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.REDO, "重做", blocked = "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.FIND, "查找"),
+        barItem(DocumentViewerAction.FILE_DRAWER, "文件操作"),
+    )
     if (mode == DocumentViewerMode.EDIT) return listOf(
         barItem(DocumentViewerAction.SAVE_COPY, "保存副本", blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.UNDO, "撤销", blocked = when { busy -> "当前文档正在操作"; !capabilities.canUndo -> "没有可撤销的修改"; else -> null }),
@@ -58,7 +63,7 @@ internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, 
         barItem(DocumentViewerAction.FILE_DRAWER, "文件操作"),
     )
     return listOf(
-        barItem(DocumentViewerAction.SAVE_COPY, "保存副本",
+        barItem(DocumentViewerAction.SAVE_COPY, if (capabilities.kind.office) "导出副本" else "保存副本",
             blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.OPENED_DOCUMENTS, "已打开 $openedCount 份文档"),
         barItem(DocumentViewerAction.SHARE, "分享副本", blocked = "当前文档正在操作".takeIf { busy }),
@@ -68,8 +73,7 @@ internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, 
 
 /**
  * 底栏恒为五格。小说阅读态采用 Legado 的目录/朗读/界面/设置，并把 Kiyori 原有的
- * AI 助手留在第三格：既照抄原版入口，也不让阅读态丢掉已有能力，同时与其它格式
- * 阅读态的图标位置保持一致。
+ * AI 助手留在第三格；办公格式分别提供 WPS 风格的编辑、适应手机阅读/放映/数据视图、AI、查找与工具。
  */
 internal fun documentViewerBottomItems(capabilities: DocumentViewerCapabilities, mode: DocumentViewerMode): List<DocumentViewerBarItem> {
     val kind = capabilities.kind
@@ -91,31 +95,37 @@ internal fun documentViewerBottomItems(capabilities: DocumentViewerCapabilities,
     )
     val editBlock = documentViewerBlock(kind, DocumentViewerMode.EDIT, capabilities.editable)
     val readBlock = documentViewerBlock(kind, DocumentViewerMode.READ, capabilities.editable)
+    val readLabel = when (kind) {
+        DocumentKind.PPTX -> "放映"
+        DocumentKind.XLSX -> "数据视图"
+        DocumentKind.DOCX -> "适应手机"
+        else -> "阅读模式"
+    }
     return listOf(
-        barItem(DocumentViewerAction.MODE_EDIT, "编辑模式", selected = mode == DocumentViewerMode.EDIT,
+        barItem(DocumentViewerAction.MODE_EDIT, if (mode == DocumentViewerMode.EDIT) "完成编辑" else "编辑",
+            selected = mode == DocumentViewerMode.EDIT,
             blocked = editBlock?.reason ?: "当前文档正在操作".takeIf { busy }),
-        barItem(DocumentViewerAction.MODE_READ, "阅读模式", blocked = readBlock?.reason),
+        barItem(DocumentViewerAction.MODE_READ, readLabel, blocked = readBlock?.reason),
         barItem(DocumentViewerAction.AI, "AI 助手", blocked = "当前文档正在操作".takeIf { busy }),
-        barItem(DocumentViewerAction.FIND, if (mode == DocumentViewerMode.EDIT) "查找替换" else "查找",
+        barItem(DocumentViewerAction.FIND, if (mode == DocumentViewerMode.EDIT && !kind.office) "查找替换" else "查找",
             blocked = documentViewerFindBlock(kind)),
         barItem(DocumentViewerAction.TOOLS, "工具"),
     )
 }
 
-/** 办公画布的查找要经 UNO 通道，本轮没有实现；PDF 只有页面渲染没有可搜索文本层。 */
-internal fun documentViewerFindBlock(kind: DocumentKind): String? = when {
-    kind.office -> "办公文档查找尚未接入"
-    kind == DocumentKind.PDF -> "PDF 暂不支持文字查找"
+/** Word / Excel / PPT 已接入轻量全文索引查找；PDF 仅提供页面渲染，暂不支持文字查找。 */
+internal fun documentViewerFindBlock(kind: DocumentKind): String? = when (kind) {
+    DocumentKind.PDF -> "PDF 暂不支持文字查找"
     else -> null
 }
 
 internal fun documentViewerContextRow(kind: DocumentKind, mode: DocumentViewerMode, narrating: Boolean): DocumentViewerContextRow = when {
     narrating && mode == DocumentViewerMode.READ -> DocumentViewerContextRow.NARRATION
-    // Markdown、PDF 与演示文稿的正文滚动是主要阅读路径；目录/页码行只提供定位入口。
     mode == DocumentViewerMode.READ && (kind.editable || kind == DocumentKind.EPUB) && kind != DocumentKind.MARKDOWN ->
         DocumentViewerContextRow.CHAPTER
+    mode == DocumentViewerMode.EDIT && kind == DocumentKind.DOCX -> DocumentViewerContextRow.OFFICE_EDIT
     mode == DocumentViewerMode.EDIT -> DocumentViewerContextRow.EDIT_TOOLS
-    kind == DocumentKind.XLSX -> DocumentViewerContextRow.SHEET
+    kind == DocumentKind.XLSX && mode == DocumentViewerMode.PREVIEW -> DocumentViewerContextRow.SHEET
     else -> DocumentViewerContextRow.NONE
 }
 
@@ -149,7 +159,7 @@ internal fun documentViewerNavigationItems(facts: DocumentNavigationFacts): List
             DocumentNavigationAction.NEXT -> "下一页" to "已经是最后一页".takeIf { facts.index >= facts.count - 1 }
             DocumentNavigationAction.SEEK -> "页面定位" to "当前只有一页".takeIf { facts.count <= 1 }
             DocumentNavigationAction.GO_TO_CELL -> "跳转到单元格" to null
-            DocumentNavigationAction.HEADERS -> "行列标题" to DOCUMENT_SHEET_HEADERS_PENDING
+            DocumentNavigationAction.HEADERS -> "行列标题" to null
             DocumentNavigationAction.PART -> "切换页面" to "当前没有可切换的页面".takeIf { facts.count <= 1 }
         }
         DocumentNavigationItem(action, label, blocked ?: reason)
@@ -157,9 +167,8 @@ internal fun documentViewerNavigationItems(facts: DocumentNavigationFacts): List
 }
 
 internal fun documentViewerHasZipper(kind: DocumentKind, mode: DocumentViewerMode): Boolean =
-    (kind == DocumentKind.DOCX || kind == DocumentKind.XLSX) && mode != DocumentViewerMode.READ
+    (kind == DocumentKind.DOCX || kind == DocumentKind.XLSX || kind == DocumentKind.PPTX) && mode != DocumentViewerMode.READ
 internal fun documentViewerHasCellNavigation(kind: DocumentKind): Boolean = kind == DocumentKind.XLSX
-internal const val DOCUMENT_SHEET_HEADERS_PENDING = "行列标题尚未实现：原生可见区域、冻结行列及从右向左工作表尚未与画布同步，避免显示错位标题"
 
 /** 单页放大后也能纵向滚动，拉链不能用页数作为启用条件。 */
 internal fun documentViewerZipperItem(facts: DocumentNavigationFacts, maximumTop: Double): DocumentNavigationItem =

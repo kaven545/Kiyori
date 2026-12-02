@@ -201,6 +201,12 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
         home = workspace.presentationRequest <= 0 || workspace.document == null
         search = false; windows = false
     }
+    LaunchedEffect(workspace.settingsReady, workspace.recent) {
+        if (workspace.settingsReady && workspace.officeEngine == null &&
+            workspace.recent.any { DocumentKind.detect(it.name)?.office == true }) {
+            workspace.prewarmOfficeRuntime()
+        }
+    }
     LaunchedEffect(workspace.message) { if (workspace.message != null) { delay(5000); workspace.dismissMessage() } }
     if (settings) {
         // 设置页面拥有自己的状态栏和背景；放入已消费安全区的列会重复计算顶部留白。

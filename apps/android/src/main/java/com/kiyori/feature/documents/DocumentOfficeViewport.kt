@@ -37,10 +37,34 @@ internal data class DocumentOfficeViewport(val scale: Double, val left: Double =
  */
 internal fun DocumentOfficeTile.androidRgba(): ByteArray = pixels.copyOf().also { result ->
     if (pixelFormat == DocumentOfficePixelFormat.BGRA8888) {
-        for (index in result.indices step 4) {
-            val blue = result[index]
-            result[index] = result[index + 2]
-            result[index + 2] = blue
-        }
+        swapBgraToRgbaInPlace(result)
+    }
+}
+
+internal fun swapBgraToRgbaInPlace(bytes: ByteArray) {
+    var index = 0
+    val limit = bytes.size - 3
+    while (index <= limit) {
+        val blue = bytes[index]
+        bytes[index] = bytes[index + 2]
+        bytes[index + 2] = blue
+        index += 4
+    }
+}
+
+/**
+ * 将引擎返回的独占瓦片直接写入 Android ARGB_8888 Bitmap。
+ * 复用本次调用独占的像素缓冲区进行原地通道交换，避免为整页大图产生二次 6–12 MiB 拷贝。
+ */
+internal fun DocumentOfficeTile.toAndroidBitmap(): android.graphics.Bitmap {
+    if (pixelFormat == DocumentOfficePixelFormat.BGRA8888) {
+        swapBgraToRgbaInPlace(pixels)
+    }
+    return androidx.core.graphics.createBitmap(
+        request.pixelWidth,
+        request.pixelHeight,
+        android.graphics.Bitmap.Config.ARGB_8888,
+    ).apply {
+        copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(pixels))
     }
 }

@@ -1,10 +1,15 @@
 package com.kiyori.feature.documents
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -18,112 +23,748 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import kotlin.math.roundToInt
+
+internal fun documentFormatAccentColor(kind: DocumentKind, fallback: Color): Color = when (kind) {
+    DocumentKind.DOCX -> Color(0xFF2B579A)
+    DocumentKind.XLSX -> Color(0xFF217346)
+    DocumentKind.PPTX -> Color(0xFFD24726)
+    DocumentKind.PDF -> Color(0xFFD93025)
+    DocumentKind.EPUB -> Color(0xFF6750A4)
+    else -> fallback
+}
+
+internal fun documentFormatShortCode(kind: DocumentKind): String = when (kind) {
+    DocumentKind.DOCX -> "W"
+    DocumentKind.XLSX -> "X"
+    DocumentKind.PPTX -> "P"
+    DocumentKind.PDF -> "PDF"
+    DocumentKind.EPUB -> "E"
+    DocumentKind.MARKDOWN -> "MD"
+    DocumentKind.CODE -> "</>"
+    DocumentKind.TEXT -> "TXT"
+}
 
 /**
- * 三个抽屉的内容。职责严格分开：顶栏三横管**文件**，底栏工具管**当前格式的内容呈现**，
- * 底栏页面（仅阅读态）管**阅读版式**。同一个动作不在两个抽屉里各实现一次，只共用同一个回调。
+ * WPS 风格文件操作抽屉（顶栏三横菜单）：
+ * 文档身份卡 + 4 格高频主操作（另存/分享/打印/打开方式）+ 分组文件管理卡片 + 底部关闭会话。
  */
 @Composable
-internal fun DocumentFileActionsDrawer(workspace: DocumentWorkspace, document: WorkspaceDocument,
-    usage: DocumentOfficeExportUsage?, onWindows: () -> Unit,
-    onAction: (DocumentFileAction) -> Unit, onBlocked: (String) -> Unit) {
+internal fun DocumentFileActionsDrawer(
+    workspace: DocumentWorkspace,
+    document: WorkspaceDocument,
+    usage: DocumentOfficeExportUsage?,
+    onWindows: () -> Unit,
+    onAction: (DocumentFileAction) -> Unit,
+    onBlocked: (String) -> Unit,
+    pageCount: Int = 0,
+) {
     val source = remember(document.source, document.environment) { documentSourceKind(document.source, document.environment) }
-    val state = when {
+    val busy = workspace.busy || workspace.operationInProgress
+    val accent = documentFormatAccentColor(document.kind, MaterialTheme.colorScheme.primary)
+    val stateLabel = when {
         document.saveUnknown -> "保存结果待确认"
         document.dirty -> "未保存修改"
-        else -> "无未保存修改"
+        else -> "原文件安全"
     }
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        ListItem(headlineContent = { Text(document.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-            supportingContent = {
-                Text("${document.kind.label} · ${documentByteLabel(document.snapshot.length())} · ${source.label} · $state")
-            },
-            leadingContent = { Icon(documentFileActionIcon(DocumentFileAction.INFO), null) })
-        usage?.let {
-            ListItem(headlineContent = { Text("私有输出 ${it.count} / ${it.countLimit} · ${it.megabytes} MiB") },
-                supportingContent = { Text("达到上限只会阻止新的导出，不会阻止打开文档") },
-                leadingContent = { Icon(Icons.Outlined.Inventory2, null) })
-        }
-        HorizontalDivider()
-        DocumentDrawerAction("已打开 ${workspace.openedDocuments.size} 份文档", Icons.Outlined.Layers, null, onWindows)
-        documentFileActionOrder.forEach { action ->
-            val blocked = documentFileActionBlock(action, source, document.kind, workspace.busy || workspace.operationInProgress)
-            DocumentDrawerAction(action.label, documentFileActionIcon(action), blocked) {
-                blocked?.let(onBlocked) ?: onAction(action)
+    val pageSuffix = when {
+        document.kind == DocumentKind.XLSX && pageCount > 0 -> " · $pageCount 张工作表"
+        pageCount > 0 -> " · 共 $pageCount 页"
+        else -> ""
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // ── 文档身份摘要卡 ──
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Box(
+                    Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        documentFormatShortCode(document.kind),
+                        color = Color.White,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                    )
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        document.name,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        "${document.kind.label} · ${documentByteLabel(document.snapshot.length())}$pageSuffix",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        "${source.label} · $stateLabel" + (usage?.let { " · 私有输出 ${it.count}/${it.countLimit}" } ?: ""),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         }
-        Text("「打开方式」交给外部应用的是副本，不是原文件。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        // ── 4 格高频主操作（WPS 经典快捷图标格） ──
+        val quickActions = listOf(
+            DocumentFileAction.SAVE_COPY,
+            DocumentFileAction.SHARE,
+            DocumentFileAction.PRINT,
+            DocumentFileAction.OPEN_WITH,
+        )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            quickActions.forEach { action ->
+                val blocked = documentFileActionBlock(action, source, document.kind, busy)
+                DocumentDrawerGridTile(
+                    label = if (action == DocumentFileAction.SAVE_COPY && document.kind.office) "导出副本" else action.label,
+                    icon = documentFileActionIcon(action),
+                    accent = if (action == DocumentFileAction.SAVE_COPY) accent else MaterialTheme.colorScheme.primary,
+                    enabled = blocked == null,
+                    modifier = Modifier.weight(1f),
+                ) {
+                    blocked?.let(onBlocked) ?: onAction(action)
+                }
+            }
+        }
+
+        // ── 文件管理与定位分组卡片 ──
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Column(Modifier.fillMaxWidth()) {
+                DocumentDrawerAction(
+                    label = "已打开 ${workspace.openedDocuments.size} 份文档",
+                    icon = Icons.Outlined.Layers,
+                    blocked = null,
+                    onClick = onWindows,
+                )
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                val secondaryActions = listOf(
+                    DocumentFileAction.FIND,
+                    DocumentFileAction.RENAME,
+                    DocumentFileAction.MOVE,
+                    DocumentFileAction.COPY,
+                    DocumentFileAction.INFO,
+                )
+                secondaryActions.forEachIndexed { idx, action ->
+                    val blocked = documentFileActionBlock(action, source, document.kind, busy)
+                    DocumentDrawerAction(
+                        label = if (action == DocumentFileAction.INFO) "文件信息与统计" else action.label,
+                        icon = documentFileActionIcon(action),
+                        blocked = blocked,
+                    ) {
+                        blocked?.let(onBlocked) ?: onAction(action)
+                    }
+                    if (idx < secondaryActions.lastIndex) {
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                    }
+                }
+            }
+        }
+
+        // ── 关闭当前文档 ──
+        val closeBlocked = documentFileActionBlock(DocumentFileAction.CLOSE, source, document.kind, busy)
+        OutlinedButton(
+            onClick = { closeBlocked?.let(onBlocked) ?: onAction(DocumentFileAction.CLOSE) },
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            Icon(Icons.Outlined.Close, null, Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("关闭当前文档")
+        }
     }
 }
 
-/** 底栏「工具」：内容呈现相关，随格式与状态变化。 */
+/**
+ * WPS 风格底部「工具」抽屉：
+ * 面向 Office 与 PDF 提供视图缩放面板、四格快捷能力、页面跳转滑块、光标选区、护眼/常亮/行列标题开关与办公处理。
+ */
 @Composable
-internal fun DocumentToolsDrawer(workspace: DocumentWorkspace, document: WorkspaceDocument, mode: DocumentViewerMode,
-    officeSelection: DocumentOfficeSelectionEdge?, canSelectOfficeText: Boolean,
+internal fun DocumentToolsDrawer(
+    workspace: DocumentWorkspace,
+    document: WorkspaceDocument,
+    mode: DocumentViewerMode,
+    navigationSnapshot: DocumentCanvasNavigationSnapshot,
+    officeSelection: DocumentOfficeSelectionEdge?,
+    canSelectOfficeText: Boolean,
     onOfficeSelection: (DocumentOfficeSelectionEdge?) -> Unit,
-    onGoToLine: () -> Unit, onOfficeExports: () -> Unit, onOpenOffice: (() -> Unit)?, onSettings: () -> Unit,
-    onPdfText: () -> Unit, onDismiss: () -> Unit) {
+    onGoToLine: () -> Unit,
+    onOfficeExports: () -> Unit,
+    onExportCopy: () -> Unit,
+    onOpenOffice: (() -> Unit)?,
+    onSettings: () -> Unit,
+    onPdfText: () -> Unit,
+    onPrint: () -> Unit,
+    onOpenOutline: () -> Unit,
+    onOpenPageJump: () -> Unit,
+    onOpenCellJump: () -> Unit,
+    onOpenStats: () -> Unit,
+    onEnterEdit: () -> Unit,
+    onEnterRead: () -> Unit,
+    onDismiss: () -> Unit,
+) {
     val preferences = workspace.editorPreferences
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
-        Text("工具", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
-        when {
-            document.kind.office -> {
-                if (canSelectOfficeText) {
-                    DocumentDrawerAction("浏览页面" + if (officeSelection == null) "（当前）" else "", Icons.Outlined.PanTool, null) {
-                        onOfficeSelection(null); onDismiss()
+    val accent = documentFormatAccentColor(document.kind, MaterialTheme.colorScheme.primary)
+    val navItems = remember(navigationSnapshot.facts) {
+        documentViewerNavigationItems(navigationSnapshot.facts).associateBy { it.action }
+    }
+
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        // 抽屉标题行
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                when (document.kind) {
+                    DocumentKind.DOCX -> "Word 工具"
+                    DocumentKind.XLSX -> "表格工具"
+                    DocumentKind.PPTX -> "演示工具"
+                    DocumentKind.PDF -> "PDF 工具"
+                    else -> "文档工具"
+                },
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+            )
+            if ((document.kind.office || document.kind == DocumentKind.PDF) && navigationSnapshot.facts.ready) {
+                Surface(
+                    color = accent.copy(alpha = 0.12f),
+                    shape = RoundedCornerShape(8.dp),
+                ) {
+                    val statusText = when {
+                        document.kind == DocumentKind.XLSX -> "${navigationSnapshot.zoomPercent}%"
+                        navigationSnapshot.facts.count > 0 -> "第 ${navigationSnapshot.facts.index + 1}/${navigationSnapshot.facts.count} 页 · ${navigationSnapshot.zoomPercent}%"
+                        else -> "${navigationSnapshot.zoomPercent}%"
                     }
-                    DocumentOfficeSelectionEdge.entries.forEach { edge ->
-                        val label = when (edge) {
-                            DocumentOfficeSelectionEdge.RESET -> "定位光标"
-                            DocumentOfficeSelectionEdge.START -> "选区起点"
-                            DocumentOfficeSelectionEdge.END -> "选区终点"
-                        }
-                        DocumentDrawerAction(label + if (officeSelection == edge) "（当前）" else "", Icons.Outlined.TextFields, null) {
-                            onOfficeSelection(edge); onDismiss()
-                        }
-                    }
-                    Text("选择端点后点击正文定位；拖动页面前请切回浏览页面。", Modifier.padding(horizontal = 20.dp),
-                        style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        statusText,
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = accent,
+                        fontWeight = FontWeight.Medium,
+                    )
                 }
-                DocumentDrawerAction("管理私有办公副本", Icons.Outlined.Inventory2, null) { onDismiss(); onOfficeExports() }
-                DocumentDrawerAction("办公处理与转换", Icons.Outlined.AutoFixHigh,
-                    if (onOpenOffice == null) "未找到办公控制台入口" else null) { onDismiss(); onOpenOffice?.invoke() }
-                Text("缩放与页面跳转在正文下方的控件中；办公画布的查找尚未接入。\n字体由随包字体和系统字体提供；缺少原字体时，分页与换行可能不同。",
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp), style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            document.kind == DocumentKind.PDF -> {
-                DocumentDrawerAction("提取文字供 AI 使用", Icons.AutoMirrored.Outlined.TextSnippet, null) { onDismiss(); onPdfText() }
-                Text("PDF 只提供页面渲染，没有可搜索的文字层。", Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            mode == DocumentViewerMode.EDIT -> {
-                DocumentDrawerToggle("显示行号", preferences.lineNumbers) { workspace.updateEditorPreferences(preferences.copy(lineNumbers = it)) }
-                DocumentDrawerToggle("快捷符号栏", preferences.symbolBar) { workspace.updateEditorPreferences(preferences.copy(symbolBar = it)) }
-                DocumentDrawerToggle("自动换行", workspace.softWrap) { workspace.setReadingPreferences(wrap = it) }
-                DocumentDrawerStepper("编辑字号", "${preferences.fontSize} sp",
-                    onLess = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize - 1)) },
-                    onMore = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize + 1)) })
-                DocumentDrawerAction("跳转到行", Icons.Outlined.MyLocation, null) { onDismiss(); onGoToLine() }
-            }
-            else -> {
-                DocumentDrawerToggle("显示行号", preferences.lineNumbers) { workspace.updateEditorPreferences(preferences.copy(lineNumbers = it)) }
-                DocumentDrawerToggle("自动换行", workspace.softWrap) { workspace.setReadingPreferences(wrap = it) }
-                DocumentDrawerStepper("原文字号", "${preferences.fontSize} sp",
-                    onLess = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize - 1)) },
-                    onMore = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize + 1)) })
             }
         }
-        HorizontalDivider()
-        DocumentDrawerAction("添加阅读书签", Icons.Outlined.BookmarkAdd, null) { workspace.addBookmark(); onDismiss() }
-        DocumentDrawerAction("工作台设置", Icons.Outlined.Settings, null) { onDismiss(); onSettings() }
+
+        when {
+            document.kind.office || document.kind == DocumentKind.PDF -> {
+                // ── 1. WPS 快捷功能四格卡片 ──
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when (document.kind) {
+                        DocumentKind.DOCX -> {
+                            DocumentDrawerGridTile(
+                                label = if (mode == DocumentViewerMode.EDIT) "完成编辑" else "编辑文档",
+                                icon = Icons.Outlined.Edit,
+                                accent = accent,
+                                enabled = !workspace.busy,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onEnterEdit() }
+                            DocumentDrawerGridTile(
+                                label = "适应手机",
+                                icon = Icons.AutoMirrored.Outlined.MenuBook,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onEnterRead() }
+                            DocumentDrawerGridTile(
+                                label = "文档大纲",
+                                icon = Icons.AutoMirrored.Outlined.Segment,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenOutline() }
+                            DocumentDrawerGridTile(
+                                label = "跳页定位",
+                                icon = Icons.Outlined.MyLocation,
+                                accent = accent,
+                                enabled = navigationSnapshot.facts.ready && navigationSnapshot.facts.count > 1,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenPageJump() }
+                        }
+                        DocumentKind.PPTX -> {
+                            DocumentDrawerGridTile(
+                                label = "开始放映",
+                                icon = Icons.Outlined.Slideshow,
+                                accent = accent,
+                                enabled = navigationSnapshot.facts.ready,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onEnterRead() }
+                            DocumentDrawerGridTile(
+                                label = "幻灯片目录",
+                                icon = Icons.AutoMirrored.Outlined.Segment,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenOutline() }
+                            DocumentDrawerGridTile(
+                                label = "跳页定位",
+                                icon = Icons.Outlined.MyLocation,
+                                accent = accent,
+                                enabled = navigationSnapshot.facts.ready && navigationSnapshot.facts.count > 1,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenPageJump() }
+                            DocumentDrawerGridTile(
+                                label = "文档统计",
+                                icon = Icons.Outlined.Analytics,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenStats() }
+                        }
+                        DocumentKind.XLSX -> {
+                            DocumentDrawerGridTile(
+                                label = "数据视图",
+                                icon = Icons.Outlined.TableRows,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onEnterRead() }
+                            DocumentDrawerGridTile(
+                                label = "定位单元格",
+                                icon = Icons.Outlined.MyLocation,
+                                accent = accent,
+                                enabled = navigationSnapshot.facts.ready,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenCellJump() }
+                            DocumentDrawerGridTile(
+                                label = "工作表目录",
+                                icon = Icons.AutoMirrored.Outlined.Segment,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenOutline() }
+                            DocumentDrawerGridTile(
+                                label = "表格统计",
+                                icon = Icons.Outlined.Analytics,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenStats() }
+                        }
+                        else -> {
+                            // PDF
+                            DocumentDrawerGridTile(
+                                label = "跳页定位",
+                                icon = Icons.Outlined.MyLocation,
+                                accent = accent,
+                                enabled = navigationSnapshot.facts.ready && navigationSnapshot.facts.count > 1,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onOpenPageJump() }
+                            DocumentDrawerGridTile(
+                                label = "AI 提文字",
+                                icon = Icons.AutoMirrored.Outlined.TextSnippet,
+                                accent = accent,
+                                enabled = !workspace.busy,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onPdfText() }
+                            DocumentDrawerGridTile(
+                                label = "系统打印",
+                                icon = Icons.Outlined.Print,
+                                accent = accent,
+                                enabled = !workspace.busy,
+                                modifier = Modifier.weight(1f),
+                            ) { onDismiss(); onPrint() }
+                            DocumentDrawerGridTile(
+                                label = "添加书签",
+                                icon = Icons.Outlined.BookmarkAdd,
+                                accent = accent,
+                                enabled = true,
+                                modifier = Modifier.weight(1f),
+                            ) { workspace.addBookmark(); onDismiss() }
+                        }
+                    }
+                }
+
+                // ── 2. 视图与缩放调节卡片 ──
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Text("视图缩放", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                            val zoomOut = navItems.getValue(DocumentNavigationAction.ZOOM_OUT)
+                            val zoomIn = navItems.getValue(DocumentNavigationAction.ZOOM_IN)
+                            FilledTonalIconButton(
+                                onClick = { navigationSnapshot.invoke(DocumentNavigationAction.ZOOM_OUT) },
+                                enabled = zoomOut.enabled,
+                                modifier = Modifier.size(34.dp),
+                            ) { Icon(Icons.Outlined.Remove, "缩小", Modifier.size(18.dp)) }
+                            Text(
+                                "${navigationSnapshot.zoomPercent}%",
+                                Modifier.widthIn(min = 54.dp),
+                                textAlign = TextAlign.Center,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            FilledTonalIconButton(
+                                onClick = { navigationSnapshot.invoke(DocumentNavigationAction.ZOOM_IN) },
+                                enabled = zoomIn.enabled,
+                                modifier = Modifier.size(34.dp),
+                            ) { Icon(Icons.Outlined.Add, "放大", Modifier.size(18.dp)) }
+                        }
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf("适宽" to 1.0, "125%" to 1.25, "150%" to 1.5, "200%" to 2.0).forEach { (label, ratio) ->
+                                val active = kotlin.math.abs(navigationSnapshot.zoomPercent - (ratio * 100).roundToInt()) <= 4
+                                FilterChip(
+                                    selected = active,
+                                    onClick = { navigationSnapshot.setZoomRatio(ratio) },
+                                    label = { Text(label, maxLines = 1) },
+                                    enabled = navigationSnapshot.facts.ready,
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+
+                        // 页面快速滑块（Word / PPT / PDF 多页时直接滑动定位）
+                        if (document.kind != DocumentKind.XLSX && navigationSnapshot.facts.ready && navigationSnapshot.facts.count > 1) {
+                            val total = navigationSnapshot.facts.count
+                            var sliderPage by remember(navigationSnapshot.facts.index, total) {
+                                mutableFloatStateOf(navigationSnapshot.facts.index.toFloat())
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text("页面进度", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Spacer(Modifier.weight(1f))
+                                Text(
+                                    "第 ${sliderPage.roundToInt() + 1} / $total 页",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = accent,
+                                )
+                            }
+                            Slider(
+                                value = sliderPage,
+                                onValueChange = { sliderPage = it },
+                                onValueChangeFinished = { navigationSnapshot.jumpToPage(sliderPage.roundToInt()) },
+                                valueRange = 0f..(total - 1).toFloat(),
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                    }
+                }
+
+                // ── 3. Word 光标与文本选区快捷条 ──
+                if (document.kind == DocumentKind.DOCX && canSelectOfficeText) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("触控与选区模式", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                            Row(
+                                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                FilterChip(
+                                    selected = officeSelection == null,
+                                    onClick = { onOfficeSelection(null); onDismiss() },
+                                    label = { Text("浏览页面") },
+                                )
+                                DocumentOfficeSelectionEdge.entries.forEach { edge ->
+                                    val label = when (edge) {
+                                        DocumentOfficeSelectionEdge.RESET -> "定位光标"
+                                        DocumentOfficeSelectionEdge.START -> "选区起点"
+                                        DocumentOfficeSelectionEdge.END -> "选区终点"
+                                    }
+                                    FilterChip(
+                                        selected = officeSelection == edge,
+                                        onClick = { onOfficeSelection(edge); onDismiss() },
+                                        label = { Text(label) },
+                                    )
+                                }
+                            }
+                            Text(
+                                "选择端点后点击正文精确定位；日常流畅翻页请保持「浏览页面」。",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+
+                // ── 4. 显示偏好开关卡片 ──
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DocumentDrawerToggle("护眼柔和滤镜", navigationSnapshot.eyeCareFilter) {
+                            navigationSnapshot.toggleEyeCareFilter()
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        DocumentDrawerToggle("屏幕常亮", preferences.keepScreenOn) {
+                            workspace.updateEditorPreferences(preferences.copy(keepScreenOn = it))
+                        }
+                        if (document.kind == DocumentKind.XLSX) {
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            DocumentDrawerToggle("显示行列标题（A/B/C · 1/2/3）", navigationSnapshot.showHeaders) {
+                                navigationSnapshot.toggleHeaders()
+                            }
+                        }
+                    }
+                }
+
+                // ── 5. 办公处理与导出卡片 ──
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        if (document.kind.office) {
+                            DocumentDrawerAction("导出同格式办公副本", Icons.Outlined.SaveAs, null) {
+                                onDismiss(); onExportCopy()
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            DocumentDrawerAction("管理私有办公副本", Icons.Outlined.Inventory2, null) {
+                                onDismiss(); onOfficeExports()
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            DocumentDrawerAction(
+                                "办公处理与格式转换",
+                                Icons.Outlined.AutoFixHigh,
+                                if (onOpenOffice == null) "未找到办公控制台入口" else null,
+                            ) { onDismiss(); onOpenOffice?.invoke() }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                            DocumentDrawerAction("字数与文档统计", Icons.Outlined.Analytics, null) {
+                                onDismiss(); onOpenStats()
+                            }
+                            HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        }
+                        DocumentDrawerAction("添加阅读书签", Icons.Outlined.BookmarkAdd, null) {
+                            workspace.addBookmark(); onDismiss()
+                        }
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        DocumentDrawerAction("工作台设置", Icons.Outlined.Settings, null) {
+                            onDismiss(); onSettings()
+                        }
+                    }
+                }
+            }
+
+            mode == DocumentViewerMode.EDIT -> {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DocumentDrawerToggle("显示行号", preferences.lineNumbers) { workspace.updateEditorPreferences(preferences.copy(lineNumbers = it)) }
+                        DocumentDrawerToggle("快捷符号栏", preferences.symbolBar) { workspace.updateEditorPreferences(preferences.copy(symbolBar = it)) }
+                        DocumentDrawerToggle("自动换行", workspace.softWrap) { workspace.setReadingPreferences(wrap = it) }
+                        DocumentDrawerStepper(
+                            "编辑字号", "${preferences.fontSize} sp",
+                            onLess = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize - 1)) },
+                            onMore = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize + 1)) },
+                        )
+                        DocumentDrawerAction("跳转到行", Icons.Outlined.MyLocation, null) { onDismiss(); onGoToLine() }
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DocumentDrawerAction("添加阅读书签", Icons.Outlined.BookmarkAdd, null) { workspace.addBookmark(); onDismiss() }
+                        DocumentDrawerAction("工作台设置", Icons.Outlined.Settings, null) { onDismiss(); onSettings() }
+                    }
+                }
+            }
+
+            else -> {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DocumentDrawerToggle("显示行号", preferences.lineNumbers) { workspace.updateEditorPreferences(preferences.copy(lineNumbers = it)) }
+                        DocumentDrawerToggle("自动换行", workspace.softWrap) { workspace.setReadingPreferences(wrap = it) }
+                        DocumentDrawerStepper(
+                            "原文字号", "${preferences.fontSize} sp",
+                            onLess = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize - 1)) },
+                            onMore = { workspace.updateEditorPreferences(preferences.copy(fontSize = preferences.fontSize + 1)) },
+                        )
+                    }
+                }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Column(Modifier.fillMaxWidth()) {
+                        DocumentDrawerAction("添加阅读书签", Icons.Outlined.BookmarkAdd, null) { workspace.addBookmark(); onDismiss() }
+                        DocumentDrawerAction("工作台设置", Icons.Outlined.Settings, null) { onDismiss(); onSettings() }
+                    }
+                }
+            }
+        }
     }
+}
+
+/** WPS 风格办公大纲 / 幻灯片目录 / 工作表列表抽屉。 */
+@Composable
+internal fun DocumentOfficeOutlineDrawer(
+    workspace: DocumentWorkspace,
+    document: WorkspaceDocument,
+    activeIndex: Int,
+    onSelectOutline: (DocumentOfficeOutlineItem) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    LaunchedEffect(document.id) { workspace.prepareOfficeIndex() }
+    val index = workspace.officeIndex
+    val title = when (document.kind) {
+        DocumentKind.DOCX -> "文档大纲"
+        DocumentKind.PPTX -> "幻灯片目录"
+        DocumentKind.XLSX -> "工作表目录"
+        else -> "目录"
+    }
+    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(bottom = 12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            index?.let {
+                Text("${it.outline.size} 项", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            DocumentIconButton("关闭目录", Icons.Outlined.Close, onClick = onDismiss)
+        }
+        HorizontalDivider()
+        when {
+            workspace.officeIndexLoading && index == null -> Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+            index == null || index.outline.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                Text(
+                    workspace.officeIndexError ?: if (document.kind == DocumentKind.DOCX) "未检测到样式标题（Heading 1–3），可使用「跳页定位」或「查找」快速跳转。" else "暂无目录项。",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            else -> LazyColumn(Modifier.fillMaxWidth()) {
+                itemsIndexed(index.outline) { idx, item ->
+                    val isCurrent = (document.kind != DocumentKind.DOCX && item.partIndex == activeIndex)
+                    ListItem(
+                        headlineContent = {
+                            Text(
+                                item.title,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                fontWeight = if (isCurrent || item.depth == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                            )
+                        },
+                        supportingContent = item.subtitle?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
+                        leadingContent = {
+                            Surface(
+                                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
+                                shape = RoundedCornerShape(6.dp),
+                            ) {
+                                Text(
+                                    "${idx + 1}",
+                                    Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .padding(start = (item.depth * 14).dp)
+                            .clickable { onSelectOutline(item); onDismiss() },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun DocumentOfficePageJumpDialog(
+    currentPage: Int,
+    totalPages: Int,
+    onJump: (Int) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var input by remember { mutableStateOf((currentPage + 1).toString()) }
+    var error by remember { mutableStateOf<String?>(null) }
+    KiyoriAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("跳转到指定页") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("当前第 ${currentPage + 1} 页，共 $totalPages 页", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                KiyoriOutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it.filter(Char::isDigit); error = null },
+                    label = { Text("页码（1–$totalPages）") },
+                    singleLine = true,
+                    isError = error != null,
+                    supportingText = error?.let { { Text(it) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val number = input.toIntOrNull()
+                if (number == null || number !in 1..totalPages) error = "请输入 1 到 $totalPages 之间的页码"
+                else { onJump(number - 1); onDismiss() }
+            }) { Text("跳转") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 /**
@@ -136,7 +777,11 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
     val preferences = workspace.editorPreferences
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 12.dp)) {
         Text("页面", Modifier.padding(start = 20.dp, top = 12.dp, bottom = 4.dp), style = MaterialTheme.typography.titleMedium)
-        DocumentDrawerAction("退出阅读模式，回到原文", Icons.AutoMirrored.Outlined.MenuBook, null) { onDismiss(); onExitReading() }
+        DocumentDrawerAction(
+            if (workspace.document?.kind == DocumentKind.DOCX) "返回原版页面视图" else "退出阅读模式，回到原文",
+            Icons.AutoMirrored.Outlined.MenuBook,
+            null,
+        ) { onDismiss(); onExitReading() }
         HorizontalDivider()
         DocumentDrawerStepper("正文字号", "${workspace.fontSize.toInt()} sp",
             onLess = { workspace.setReadingPreferences(size = workspace.fontSize - 1f) },
@@ -145,18 +790,18 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
             onLess = { workspace.updateEditorPreferences(preferences.copy(lineSpacing = preferences.lineSpacing - .1f)) },
             onMore = { workspace.updateEditorPreferences(preferences.copy(lineSpacing = preferences.lineSpacing + .1f)) })
         if (workspace.document?.kind in setOf(DocumentKind.TEXT, DocumentKind.EPUB)) {
-        DocumentDrawerStepper("段间距", "${preferences.paragraphSpacing} dp",
-            onLess = { workspace.updateEditorPreferences(preferences.copy(paragraphSpacing = preferences.paragraphSpacing - 2)) },
-            onMore = { workspace.updateEditorPreferences(preferences.copy(paragraphSpacing = preferences.paragraphSpacing + 2)) })
-        DocumentDrawerStepper("首行缩进", "${preferences.paragraphIndent} 字",
-            onLess = { workspace.updateEditorPreferences(preferences.copy(paragraphIndent = preferences.paragraphIndent - 1)) },
-            onMore = { workspace.updateEditorPreferences(preferences.copy(paragraphIndent = preferences.paragraphIndent + 1)) })
-        DocumentDrawerStepper("字间距", "${preferences.letterSpacing} sp",
-            onLess = { workspace.updateEditorPreferences(preferences.copy(letterSpacing = preferences.letterSpacing - .25f)) },
-            onMore = { workspace.updateEditorPreferences(preferences.copy(letterSpacing = preferences.letterSpacing + .25f)) })
-        DocumentDrawerToggle("衬线字体", preferences.serif) { workspace.updateEditorPreferences(preferences.copy(serif = it)) }
-        DocumentDrawerToggle("加粗正文", preferences.bold) { workspace.updateEditorPreferences(preferences.copy(bold = it)) }
-        DocumentDrawerToggle("两端对齐", preferences.justify) { workspace.updateEditorPreferences(preferences.copy(justify = it)) }
+            DocumentDrawerStepper("段间距", "${preferences.paragraphSpacing} dp",
+                onLess = { workspace.updateEditorPreferences(preferences.copy(paragraphSpacing = preferences.paragraphSpacing - 2)) },
+                onMore = { workspace.updateEditorPreferences(preferences.copy(paragraphSpacing = preferences.paragraphSpacing + 2)) })
+            DocumentDrawerStepper("首行缩进", "${preferences.paragraphIndent} 字",
+                onLess = { workspace.updateEditorPreferences(preferences.copy(paragraphIndent = preferences.paragraphIndent - 1)) },
+                onMore = { workspace.updateEditorPreferences(preferences.copy(paragraphIndent = preferences.paragraphIndent + 1)) })
+            DocumentDrawerStepper("字间距", "${preferences.letterSpacing} sp",
+                onLess = { workspace.updateEditorPreferences(preferences.copy(letterSpacing = preferences.letterSpacing - .25f)) },
+                onMore = { workspace.updateEditorPreferences(preferences.copy(letterSpacing = preferences.letterSpacing + .25f)) })
+            DocumentDrawerToggle("衬线字体", preferences.serif) { workspace.updateEditorPreferences(preferences.copy(serif = it)) }
+            DocumentDrawerToggle("加粗正文", preferences.bold) { workspace.updateEditorPreferences(preferences.copy(bold = it)) }
+            DocumentDrawerToggle("两端对齐", preferences.justify) { workspace.updateEditorPreferences(preferences.copy(justify = it)) }
         }
         DocumentDrawerStepper("正文宽度", "${preferences.readingWidth} dp",
             onLess = { workspace.updateEditorPreferences(preferences.copy(readingWidth = preferences.readingWidth - 40)) },
@@ -200,51 +845,162 @@ private fun DocumentPaperThemeRow(selected: DocumentPaperTheme, onSelect: (Docum
 }
 
 @Composable
-internal fun DocumentInformationDialog(document: WorkspaceDocument, onDismiss: () -> Unit) {
+internal fun DocumentInformationDialog(
+    document: WorkspaceDocument,
+    workspace: DocumentWorkspace? = null,
+    pageCount: Int = 0,
+    onDismiss: () -> Unit,
+) {
     val source = documentSourceKind(document.source, document.environment)
-    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("文件信息") }, text = {
-        SelectionContainer {
-            Text("${document.name}\n\n${document.kind.label} · ${source.label}\n${documentByteLabel(document.snapshot.length())}" +
-                "\n\n${document.source}\n\n${document.content.notice ?: "文本修改采用另存副本。"}",
-                Modifier.verticalScroll(rememberScrollState()))
+    LaunchedEffect(document.id) { if (document.kind.office) workspace?.prepareOfficeIndex() }
+    val stats = workspace?.officeIndex?.stats
+    KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text("文件信息与统计") }, text = {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            SelectionContainer {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(document.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                    Text(
+                        "${document.kind.label} · ${source.label} · ${documentByteLabel(document.snapshot.length())}" +
+                            if (pageCount > 0) " · 共 $pageCount 页" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (document.kind.office) {
+                HorizontalDivider()
+                if (workspace?.officeIndexLoading == true && stats == null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Text("正在统计文档内容…", style = MaterialTheme.typography.bodySmall)
+                    }
+                } else if (stats != null) {
+                    stats.summaryLines(document.kind).forEach { (k, v) ->
+                        Row(Modifier.fillMaxWidth()) {
+                            Text(k, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(v, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    if (workspace?.officeIndex?.truncated == true) {
+                        Text("文档较大，统计已按安全上限采样。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            } else if (document.hasTextBuffer) {
+                HorizontalDivider()
+                val text = document.text
+                val lines = text.count { it == '\n' } + 1
+                Row(Modifier.fillMaxWidth()) {
+                    Text("字符数", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${text.length}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+                Row(Modifier.fillMaxWidth()) {
+                    Text("行数", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("$lines", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            HorizontalDivider()
+            SelectionContainer {
+                Text(document.source, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Text(
+                document.content.notice ?: if (document.kind.office) "办公文档修改后通过「导出副本」保存，不直接覆盖原文件。" else "文本修改采用另存副本，原文件不受影响。",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }, confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
 }
 
 @Composable
+private fun DocumentDrawerGridTile(
+    label: String,
+    icon: ImageVector,
+    accent: Color,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        shape = RoundedCornerShape(14.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(14.dp))
+            .clickable(onClick = onClick),
+    ) {
+        Column(
+            Modifier.padding(vertical = 12.dp, horizontal = 6.dp).alpha(if (enabled) 1f else 0.42f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(
+                Modifier
+                    .size(38.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(accent.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(20.dp))
+            }
+            Text(
+                label,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = FontWeight.Medium,
+                textAlign = TextAlign.Center,
+            )
+        }
+    }
+}
+
+@Composable
 private fun DocumentDrawerAction(label: String, icon: ImageVector, blocked: String?, onClick: () -> Unit) {
-    ListItem(headlineContent = { Text(label) },
+    ListItem(
+        headlineContent = { Text(label, style = MaterialTheme.typography.bodyMedium) },
         supportingContent = blocked?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
-        leadingContent = { Icon(icon, null) },
-        colors = if (blocked == null) ListItemDefaults.colors()
-            else ListItemDefaults.colors(headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant),
-        modifier = Modifier.clickableRow(onClick))
+        leadingContent = { Icon(icon, null, Modifier.size(21.dp)) },
+        colors = if (blocked == null) ListItemDefaults.colors(containerColor = Color.Transparent)
+        else ListItemDefaults.colors(
+            containerColor = Color.Transparent,
+            headlineColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            leadingIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+        modifier = Modifier.clickableRow(onClick),
+    )
 }
 
 @Composable
 private fun DocumentDrawerToggle(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    ListItem(headlineContent = { Text(label) }, trailingContent = { Switch(checked, onChange) },
-        modifier = Modifier.clickableRow { onChange(!checked) })
+    ListItem(
+        headlineContent = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+        trailingContent = { Switch(checked, onChange) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        modifier = Modifier.clickableRow { onChange(!checked) },
+    )
 }
 
 @Composable
 private fun DocumentDrawerStepper(label: String, value: String, onLess: () -> Unit, onMore: () -> Unit) {
-    ListItem(headlineContent = { Text(label) }, trailingContent = {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DocumentIconButton("减小$label", Icons.Outlined.Remove, onClick = onLess)
-            Text(value, style = MaterialTheme.typography.labelLarge)
-            DocumentIconButton("增大$label", Icons.Outlined.Add, onClick = onMore)
-        }
-    })
+    ListItem(
+        headlineContent = { Text(label, style = MaterialTheme.typography.bodyMedium) },
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        trailingContent = {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DocumentIconButton("减小$label", Icons.Outlined.Remove, onClick = onLess)
+                Text(value, style = MaterialTheme.typography.labelLarge)
+                DocumentIconButton("增大$label", Icons.Outlined.Add, onClick = onMore)
+            }
+        },
+    )
 }
 
 private fun Modifier.clickableRow(onClick: () -> Unit) = this.then(
-    Modifier.heightIn(min = 48.dp)).clickable(onClick = onClick)
+    Modifier.heightIn(min = 48.dp)
+).clickable(onClick = onClick)
 
 private fun documentFileActionIcon(action: DocumentFileAction): ImageVector = when (action) {
     DocumentFileAction.SAVE_COPY -> Icons.Outlined.SaveAs
-    DocumentFileAction.FIND -> Icons.Outlined.FindReplace
+    DocumentFileAction.FIND -> Icons.Outlined.Search
     DocumentFileAction.SHARE -> Icons.Outlined.Share
     DocumentFileAction.INFO -> Icons.Outlined.Description
     DocumentFileAction.OPEN_WITH -> Icons.AutoMirrored.Outlined.OpenInNew

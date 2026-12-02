@@ -1,7 +1,5 @@
 package com.kiyori.feature.documents
 
-
-
 /**
  * 顶栏三横抽屉（文件级操作）的能力判定。
  *
@@ -14,13 +12,11 @@ internal enum class DocumentSourceKind(val label: String) {
 }
 
 internal enum class DocumentFileAction(val label: String) {
-    SAVE_COPY("另存副本"), FIND("查找替换"), SHARE("分享"), INFO("文件信息"),
+    SAVE_COPY("另存副本"), FIND("查找"), SHARE("分享"), INFO("文件信息"),
     OPEN_WITH("打开方式"), RENAME("重命名"), MOVE("移动"), COPY("复制"), PRINT("打印"),
     CLOSE("关闭当前文档")
 }
 
-private const val PENDING_FILE_DRAWER = "将随文件操作抽屉完整版开放"
-private const val PENDING_PRINT = "打印将在导出 PDF 能力完成后开放"
 private const val OPERATING = "当前文档正在操作"
 
 internal fun documentSourceKind(source: String, environment: String?): DocumentSourceKind = when {
@@ -42,17 +38,32 @@ internal fun documentFileActionBlock(action: DocumentFileAction, source: Documen
         source == DocumentSourceKind.DRAFT -> "草稿尚未写入文件，请先另存副本"
         else -> null
     }
-    DocumentFileAction.OPEN_WITH, DocumentFileAction.COPY ->
-        if (source == DocumentSourceKind.DRAFT) "草稿尚未写入文件，请先另存副本" else PENDING_FILE_DRAWER
-    DocumentFileAction.RENAME, DocumentFileAction.MOVE -> when (source) {
-        DocumentSourceKind.DRAFT -> "草稿没有可改名或移动的原文件"
-        DocumentSourceKind.GRANTED_URI -> "这份文档来自外部授权，系统未开放该操作"
-        else -> PENDING_FILE_DRAWER
+    DocumentFileAction.OPEN_WITH -> when {
+        busy -> OPERATING
+        source == DocumentSourceKind.DRAFT -> "草稿尚未写入文件，请先另存副本"
+        source == DocumentSourceKind.GRANTED_URI -> "这份文档来自外部授权，无法直接通过本机路径转发"
+        else -> null
     }
-    DocumentFileAction.PRINT -> PENDING_PRINT
+    DocumentFileAction.COPY -> when {
+        busy -> OPERATING
+        source == DocumentSourceKind.DRAFT -> "草稿尚未写入文件，请先另存副本"
+        source == DocumentSourceKind.GRANTED_URI -> "这份文档来自外部授权，请使用「另存副本」保存"
+        else -> null
+    }
+    DocumentFileAction.RENAME, DocumentFileAction.MOVE -> when {
+        busy -> OPERATING
+        source == DocumentSourceKind.DRAFT -> "草稿没有可改名或移动的原文件"
+        source == DocumentSourceKind.GRANTED_URI -> "这份文档来自外部授权，系统未开放该操作"
+        else -> null
+    }
+    DocumentFileAction.PRINT -> when {
+        busy -> OPERATING
+        kind == DocumentKind.EPUB -> "电子书暂不支持直接打印，请使用系统导出"
+        else -> null
+    }
 }
 
-/** 抽屉条目顺序固定：先是已具备的能力，再是按阶段开放的能力，最后是关闭。 */
+/** 抽屉条目顺序固定：常用高频操作在前，文件管理次之，关闭置底。 */
 internal val documentFileActionOrder: List<DocumentFileAction> = listOf(
     DocumentFileAction.SAVE_COPY, DocumentFileAction.FIND, DocumentFileAction.SHARE, DocumentFileAction.INFO,
     DocumentFileAction.OPEN_WITH, DocumentFileAction.RENAME, DocumentFileAction.MOVE, DocumentFileAction.COPY,

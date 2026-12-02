@@ -16,6 +16,15 @@ class DocumentViewerChromeTest {
             assertFalse(busy.single { it.action == action }.enabled)
         }
     }
+
+    @Test fun `docx editing provides office top actions and formatting context row`() {
+        val caps = DocumentViewerCapabilities(DocumentKind.DOCX, false)
+        val items = documentViewerTopActions(caps, 1, DocumentViewerMode.EDIT)
+        assertEquals(listOf(DocumentViewerAction.SAVE_COPY, DocumentViewerAction.UNDO, DocumentViewerAction.REDO,
+            DocumentViewerAction.FIND, DocumentViewerAction.FILE_DRAWER), items.map { it.action })
+        assertEquals(DocumentViewerContextRow.OFFICE_EDIT, documentViewerContextRow(DocumentKind.DOCX, DocumentViewerMode.EDIT, false))
+    }
+
     private fun capabilities(kind: DocumentKind, editable: Boolean = kind.editable) =
         DocumentViewerCapabilities(kind, editable)
 
@@ -75,13 +84,25 @@ class DocumentViewerChromeTest {
         }
     }
 
-    @Test fun `office edit is blocked with the pending reason rather than an unsupported one`() {
-        listOf(DocumentKind.DOCX, DocumentKind.XLSX, DocumentKind.PPTX).forEach { kind ->
+    @Test fun `docx edit is enabled while spreadsheet and presentation edit report pending reason`() {
+        val docxEdit = documentViewerBottomItems(capabilities(DocumentKind.DOCX), DocumentViewerMode.PREVIEW)
+            .single { it.action == DocumentViewerAction.MODE_EDIT }
+        assertTrue(docxEdit.enabled)
+        listOf(DocumentKind.XLSX, DocumentKind.PPTX).forEach { kind ->
             val edit = documentViewerBottomItems(capabilities(kind), DocumentViewerMode.PREVIEW)
                 .single { it.action == DocumentViewerAction.MODE_EDIT }
             assertFalse(edit.enabled)
             assertEquals(DocumentViewerBlock.OFFICE_EDIT_PENDING.reason, edit.blockedReason)
         }
+    }
+
+    @Test fun `office bottom read action adapts label per format`() {
+        assertEquals("适应手机", documentViewerBottomItems(capabilities(DocumentKind.DOCX), DocumentViewerMode.PREVIEW)
+            .single { it.action == DocumentViewerAction.MODE_READ }.label)
+        assertEquals("放映", documentViewerBottomItems(capabilities(DocumentKind.PPTX), DocumentViewerMode.PREVIEW)
+            .single { it.action == DocumentViewerAction.MODE_READ }.label)
+        assertEquals("数据视图", documentViewerBottomItems(capabilities(DocumentKind.XLSX), DocumentViewerMode.PREVIEW)
+            .single { it.action == DocumentViewerAction.MODE_READ }.label)
     }
 
     /** 格式可编辑但正文过大时必须说「过大」，说「不支持」会让用户以为换文件也没用。 */
@@ -106,13 +127,13 @@ class DocumentViewerChromeTest {
         assertTrue(bottom.getValue(DocumentViewerAction.MODE_READ).enabled)
     }
 
-    @Test fun `find label switches to replace only while editing and stays blocked for office and pdf`() {
+    @Test fun `find is enabled for office formats and blocked only for pdf`() {
         val text = capabilities(DocumentKind.CODE)
         assertEquals("查找", documentViewerBottomItems(text, DocumentViewerMode.PREVIEW).single { it.action == DocumentViewerAction.FIND }.label)
         assertEquals("查找替换", documentViewerBottomItems(text, DocumentViewerMode.EDIT).single { it.action == DocumentViewerAction.FIND }.label)
         assertNull(documentViewerFindBlock(DocumentKind.EPUB))
         assertNotNull(documentViewerFindBlock(DocumentKind.PDF))
-        listOf(DocumentKind.DOCX, DocumentKind.XLSX, DocumentKind.PPTX).forEach { assertNotNull(documentViewerFindBlock(it)) }
+        listOf(DocumentKind.DOCX, DocumentKind.XLSX, DocumentKind.PPTX).forEach { assertNull(documentViewerFindBlock(it)) }
     }
 
     @Test fun `context row follows format and mode and narration outranks the chapter row`() {
@@ -156,9 +177,9 @@ class DocumentViewerChromeTest {
         assertFalse(last.getValue(DocumentNavigationAction.ZOOM_IN).enabled)
     }
 
-    @Test fun `writer and spreadsheet zippers are excluded from reading and other formats`() {
+    @Test fun `office zippers are enabled outside reading mode`() {
         DocumentKind.entries.forEach { kind -> DocumentViewerMode.entries.forEach { mode ->
-            assertEquals((kind == DocumentKind.DOCX || kind == DocumentKind.XLSX) && mode != DocumentViewerMode.READ, documentViewerHasZipper(kind, mode))
+            assertEquals(kind.office && mode != DocumentViewerMode.READ, documentViewerHasZipper(kind, mode))
         } }
     }
 
@@ -170,12 +191,12 @@ class DocumentViewerChromeTest {
         assertFalse(documentViewerZipperItem(single.copy(ready = false), 200.0).enabled)
     }
 
-    @Test fun `sheet tabs retain top placement and address navigation`() {
+    @Test fun `sheet tabs retain top placement address navigation and live headers toggle`() {
         assertTrue(documentViewerHasSheetTabs(DocumentKind.XLSX))
         assertTrue(documentViewerHasCellNavigation(DocumentKind.XLSX))
         val items = documentViewerNavigationItems(DocumentNavigationFacts(ready = true, count = 1)).associateBy { it.action }
         assertTrue(items.getValue(DocumentNavigationAction.GO_TO_CELL).enabled)
-        assertEquals(DOCUMENT_SHEET_HEADERS_PENDING, items.getValue(DocumentNavigationAction.HEADERS).blockedReason)
+        assertTrue(items.getValue(DocumentNavigationAction.HEADERS).enabled)
     }
 
     @Test fun `opened count cannot be negative`() {

@@ -29,14 +29,16 @@ class DocumentFileActionPolicyTest {
     }
 
     /** 外部授权记录没有可供系统分享或改名的本机路径；提示必须说清是来源限制而不是功能缺失。 */
-    @Test fun `granted uri blocks share rename and move with a source specific reason`() {
-        listOf(DocumentFileAction.SHARE, DocumentFileAction.RENAME, DocumentFileAction.MOVE).forEach { action ->
+    @Test fun `granted uri blocks share rename move copy and open with a source specific reason`() {
+        listOf(DocumentFileAction.SHARE, DocumentFileAction.RENAME, DocumentFileAction.MOVE,
+            DocumentFileAction.COPY, DocumentFileAction.OPEN_WITH).forEach { action ->
             val reason = documentFileActionBlock(action, DocumentSourceKind.GRANTED_URI, DocumentKind.DOCX, false)
             assertNotNull(action.name, reason)
             assertTrue(action.name, reason!!.contains("外部授权"))
         }
         assertNull(documentFileActionBlock(DocumentFileAction.SHARE, DocumentSourceKind.LOCAL_PATH, DocumentKind.TEXT, false))
         assertNull(documentFileActionBlock(DocumentFileAction.SHARE, DocumentSourceKind.LINUX_PATH, DocumentKind.TEXT, false))
+        assertNull(documentFileActionBlock(DocumentFileAction.PRINT, DocumentSourceKind.GRANTED_URI, DocumentKind.DOCX, false))
     }
 
     @Test fun `drafts have no original file to rename move or open elsewhere`() {
@@ -47,12 +49,14 @@ class DocumentFileActionPolicyTest {
         assertNull(documentFileActionBlock(DocumentFileAction.SAVE_COPY, DocumentSourceKind.DRAFT, DocumentKind.TEXT, false))
     }
 
-    /** 「暂未实现」和「来源不支持」的后续动作完全不同，不能混成同一句话。 */
-    @Test fun `staged actions say they are pending instead of claiming the source is unsupported`() {
-        val pending = documentFileActionBlock(DocumentFileAction.OPEN_WITH, DocumentSourceKind.LOCAL_PATH, DocumentKind.TEXT, false)
-        assertEquals("将随文件操作抽屉完整版开放", pending)
-        assertEquals("打印将在导出 PDF 能力完成后开放",
-            documentFileActionBlock(DocumentFileAction.PRINT, DocumentSourceKind.LOCAL_PATH, DocumentKind.DOCX, false))
+    @Test fun `local and linux files enable open with rename move copy and print`() {
+        listOf(DocumentSourceKind.LOCAL_PATH, DocumentSourceKind.LINUX_PATH).forEach { source ->
+            listOf(DocumentFileAction.OPEN_WITH, DocumentFileAction.RENAME, DocumentFileAction.MOVE,
+                DocumentFileAction.COPY, DocumentFileAction.PRINT).forEach { action ->
+                assertNull("$source/$action", documentFileActionBlock(action, source, DocumentKind.DOCX, false))
+            }
+        }
+        assertNotNull(documentFileActionBlock(DocumentFileAction.PRINT, DocumentSourceKind.LOCAL_PATH, DocumentKind.EPUB, false))
     }
 
     @Test fun `find in the drawer follows the same block as the bottom bar`() {

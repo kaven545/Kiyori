@@ -15,6 +15,9 @@ import java.nio.file.StandardOpenOption.WRITE
 import java.nio.file.attribute.BasicFileAttributes
 import java.security.MessageDigest
 import java.util.UUID
+import java.util.concurrent.Callable
+import java.util.concurrent.ExecutionException
+import java.util.concurrent.Executors
 import java.util.zip.ZipEntry
 import java.util.zip.ZipFile
 import org.json.JSONObject
@@ -57,24 +60,52 @@ internal class DocumentOfficeRuntimeResources(
         report(DocumentOfficeStartupStage.LIBRARIES)
         val nativeRoot = nativeLibraryDirectory.toPath()
         require(nativeRoot.isAbsolute && Files.isDirectory(nativeRoot, NOFOLLOW_LINKS)) { "办公库目录无效" }
-        libraries.forEach { entry ->
-            val path = nativeRoot.resolve(entry.path)
-            regularFile(path)
-            Files.newInputStream(path, NOFOLLOW_LINKS).use { verifyStream(it, entry) }
-        }
+        runParallel(libraries.map { entry ->
+            Callable {
+                val path = nativeRoot.resolve(entry.path)
+                regularFile(path)
+                require(Files.size(path) == entry.bytes) { "办公资源长度或摘要不符" }
+                Files.newInputStream(path, NOFOLLOW_LINKS).use { verifyStream(it, entry) }
+            }
+        })
         // LOK 从 base APK 直接 mmap 读取，而非通过 AssetManager 解压；STORE 是实际启动要求。
         report(DocumentOfficeStartupStage.APK_ASSETS)
+        val directEntries = entries.filterNot { it.unpack }
         ZipFile(apk).use { zip ->
-            val wanted = entries.filterNot { it.unpack }.map { "assets/${it.path}" }.toSet()
+            val wanted = directEntries.map { "assets/${it.path}" }.toSet()
             val counts = zip.entries().asSequence().filter { it.name in wanted }.groupingBy { it.name }.eachCount()
             require(wanted.all { counts[it] == 1 }) { "办公 APK 资源缺失或重复" }
-            entries.filterNot { it.unpack }.forEach { entry ->
+            directEntries.forEach { entry ->
                 val member = requireNotNull(zip.getEntry("assets/${entry.path}")) { "办公 APK 资源缺失" }
                 require(!member.isDirectory && member.method == ZipEntry.STORED && member.size == entry.bytes) {
                     "办公 APK 直接读取资源必须完整且未压缩"
                 }
-                zip.getInputStream(member).use { verifyStream(it, entry) }
             }
+        }
+        // 多线程分段校验未压缩 APK 资源，显著缩短冷启动哈希耗时；每个工作线程独立持只读 ZipFile 句柄。
+        val workerCount = verifyWorkerCount(directEntries.size)
+        if (workerCount <= 1) {
+            ZipFile(apk).use { zip ->
+                directEntries.forEach { entry ->
+                    val member = requireNotNull(zip.getEntry("assets/${entry.path}")) { "办公 APK 资源缺失" }
+                    zip.getInputStream(member).use { verifyStream(it, entry) }
+                }
+            }
+        } else {
+            val buckets = List(workerCount) { mutableListOf<Entry>() }
+            directEntries.sortedByDescending { it.bytes }.forEachIndexed { index, entry ->
+                buckets[index % workerCount] += entry
+            }
+            runParallel(buckets.filter { it.isNotEmpty() }.map { bucket ->
+                Callable {
+                    ZipFile(apk).use { zip ->
+                        bucket.forEach { entry ->
+                            val member = requireNotNull(zip.getEntry("assets/${entry.path}")) { "办公 APK 资源缺失" }
+                            zip.getInputStream(member).use { verifyStream(it, entry) }
+                        }
+                    }
+                }
+            })
         }
 
         report(DocumentOfficeStartupStage.EXTRACT)
@@ -139,20 +170,58 @@ internal class DocumentOfficeRuntimeResources(
         regularFile(marker)
         require(Files.size(marker) == bundle.length.toLong() &&
             Files.readAllBytes(marker).contentEquals(bundle.toByteArray(Charsets.US_ASCII))) { "办公资源准备尚未完成" }
-        entries.forEach { entry ->
-            val path = checkedChild(root, entry.path.removePrefix("unpack/"))
-            regularFile(path)
-            if (entry.path == fontConfig) {
-                val original = openAsset(entry.path).use { readBounded(it, 1024 * 1024) }
+        val fontEntry = entries.firstOrNull { it.path == fontConfig }
+        val fontBytes = fontEntry?.let { entry ->
+            openAsset(entry.path).use { readBounded(it, 1024 * 1024) }.also { original ->
                 require(original.size.toLong() == entry.bytes && sha256(original) == entry.hash) { "办公字体配置摘要不符" }
-                val expected = fontConfiguration(original, fontCache)
-                require(Files.size(path) == expected.size.toLong() && Files.readAllBytes(path).contentEquals(expected)) {
-                    "办公字体缓存配置发生变化"
-                }
-            } else Files.newInputStream(path, NOFOLLOW_LINKS).use { verifyStream(it, entry) }
+            }
         }
+        runParallel(entries.map { entry ->
+            Callable {
+                val path = checkedChild(root, entry.path.removePrefix("unpack/"))
+                regularFile(path)
+                if (entry.path == fontConfig) {
+                    val expected = fontConfiguration(requireNotNull(fontBytes), fontCache)
+                    require(Files.size(path) == expected.size.toLong() && Files.readAllBytes(path).contentEquals(expected)) {
+                        "办公字体缓存配置发生变化"
+                    }
+                } else {
+                    require(Files.size(path) == entry.bytes) { "办公资源长度或摘要不符" }
+                    Files.newInputStream(path, NOFOLLOW_LINKS).use { verifyStream(it, entry) }
+                }
+            }
+        })
         for (relative in listOf("profile", "cache", "cache/fontconfig")) {
             require(Files.isDirectory(checkedChild(root, relative), NOFOLLOW_LINKS)) { "办公运行目录缺失" }
+        }
+    }
+
+    private fun verifyWorkerCount(taskCount: Int): Int =
+        minOf(4, Runtime.getRuntime().availableProcessors().coerceAtLeast(1), taskCount.coerceAtLeast(1))
+
+    private fun runParallel(tasks: List<Callable<Unit>>) {
+        if (tasks.isEmpty()) return
+        val workers = verifyWorkerCount(tasks.size)
+        if (workers <= 1) {
+            tasks.forEach { it.call() }
+            return
+        }
+        val pool = Executors.newFixedThreadPool(workers) { runnable ->
+            Thread(runnable, "KiyoriOfficeVerify").apply { isDaemon = true }
+        }
+        try {
+            val futures = tasks.map { pool.submit(it) }
+            for (future in futures) {
+                try { future.get() }
+                catch (failure: ExecutionException) {
+                    val cause = failure.cause ?: failure
+                    if (cause is Error) throw cause
+                    if (cause is RuntimeException) throw cause
+                    throw IllegalStateException(cause.message ?: "办公资源校验失败", cause)
+                }
+            }
+        } finally {
+            pool.shutdownNow()
         }
     }
 
@@ -193,7 +262,7 @@ internal class DocumentOfficeRuntimeResources(
 
     private fun verifyStream(input: InputStream, entry: Entry, copy: ((ByteArray, Int) -> Unit)? = null) {
         val digest = MessageDigest.getInstance("SHA-256")
-        val buffer = ByteArray(64 * 1024)
+        val buffer = ByteArray(256 * 1024)
         var count = 0L
         while (true) {
             val read = input.read(buffer)

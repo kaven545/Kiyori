@@ -52,6 +52,33 @@ internal data class DocumentSheetAxis(val spans: List<DocumentSheetSpan>, val co
         require(index in 0 until count)
         return spans[spanAt(index)].size
     }
+
+    /** 二分查找给定 twips 偏移对应的首个可见列/行索引，用于 O(log N) 绘制同步行列标题。 */
+    fun indexAtOffset(offsetTwips: Double): Int {
+        if (offsetTwips <= 0.0) return 0
+        val target = offsetTwips.toLong()
+        if (target >= prefix.last()) return count - 1
+        var low = 0
+        var high = spans.lastIndex
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (prefix[mid + 1] <= target) low = mid + 1 else high = mid
+        }
+        val span = low
+        val start = if (span == 0) 0 else ends[span - 1] + 1
+        val spanSize = spans[span].size
+        if (spanSize <= 0) return start.coerceAtMost(count - 1)
+        val delta = ((target - prefix[span]) / spanSize).toInt()
+        return (start + delta).coerceIn(0, count - 1)
+    }
+}
+
+internal fun documentColumnLabel(columnIndex: Int): String {
+    require(columnIndex in 0 until DOCUMENT_SHEET_COLUMNS)
+    var value = columnIndex + 1
+    var column = ""
+    while (value > 0) { value--; column = ('A'.code + value % 26).toChar() + column; value /= 26 }
+    return column
 }
 
 internal fun decodeDocumentSheetAxis(sizes: String, hidden: String, filtered: String, count: Int): DocumentSheetAxis {

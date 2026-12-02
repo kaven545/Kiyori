@@ -25,27 +25,31 @@ internal fun DocumentOfficeViewport.paperBounded(width: Int, height: Int, canvas
         top = if (resistVertical) documentOfficeResisted(top, targetTop, height.coerceAtLeast(1) / nextScale) else targetTop)
 }
 
-/** PPTX 使用统一幻灯片尺寸，累计坐标用 Double，不能把全书高度压入 Int。 */
-internal class DocumentPresentationLayout(val width: Int, val height: Int, val count: Int) {
-    init { require(width > 0 && height > 0 && count > 0) }
-    val totalHeight: Double get() = height.toDouble() * count
-    fun partAt(top: Double): Int = kotlin.math.floor(top / height).toInt().coerceIn(0, count - 1)
+/** PPTX 使用统一幻灯片尺寸，累计坐标用 Double，不能把全书高度压入 Int。支持可选页间距以便呈现卡片式幻灯片排版。 */
+internal class DocumentPresentationLayout(val width: Int, val height: Int, val count: Int, val gapTwips: Int = 0) {
+    init { require(width > 0 && height > 0 && count > 0 && gapTwips >= 0) }
+    val stride: Double get() = height.toDouble() + gapTwips.toDouble()
+    val totalHeight: Double get() = height.toDouble() * count + gapTwips.toDouble() * (count - 1).coerceAtLeast(0)
+    fun slideTop(part: Int): Double = part.coerceIn(0, count - 1).toDouble() * stride
+    fun partAt(top: Double): Int = kotlin.math.floor(top / stride).toInt().coerceIn(0, count - 1)
     fun bounded(view: DocumentOfficeViewport, viewportWidth: Int, viewportHeight: Int): DocumentOfficeViewport =
         view.copy(left = view.left.coerceIn(0.0, (width - viewportWidth / view.scale).coerceAtLeast(0.0)),
             top = view.top.coerceIn(0.0, (totalHeight - viewportHeight / view.scale).coerceAtLeast(0.0)))
 
     fun requests(view: DocumentOfficeView, position: DocumentOfficeViewport, pixelWidth: Int, pixelHeight: Int,
-        maxTiles: Int = 64): List<DocumentOfficeTileRequest> {
+        maxTiles: Int = 64, tilePixels: Int = 512): List<DocumentOfficeTileRequest> {
         require(maxTiles in 1..256)
         if (pixelWidth <= 0 || pixelHeight <= 0) return emptyList()
         val bottom = (position.top + pixelHeight / position.scale).coerceAtMost(totalHeight)
         if (bottom <= 0 || position.top >= totalHeight) return emptyList()
-        val grid = DocumentOfficeTileGrid(width, height, 512, position.scale)
+        val grid = DocumentOfficeTileGrid(width, height, tilePixels, position.scale)
         return buildList {
             for (part in partAt(position.top)..partAt(Math.nextDown(bottom))) {
                 if (size == maxTiles) break
-                val localTop = (position.top - part.toDouble() * height).coerceAtLeast(0.0)
-                val localBottom = (bottom - part.toDouble() * height).coerceAtMost(height.toDouble())
+                val startY = slideTop(part)
+                val localTop = (position.top - startY).coerceAtLeast(0.0)
+                val localBottom = (bottom - startY).coerceAtMost(height.toDouble())
+                if (localBottom <= localTop) continue
                 addAll(grid.requests(view.generation, view.renderRevision, part,
                     kotlin.math.floor(position.left).toInt().coerceAtLeast(0), kotlin.math.floor(localTop).toInt(),
                     kotlin.math.ceil(pixelWidth / position.scale).toInt().coerceAtLeast(1),

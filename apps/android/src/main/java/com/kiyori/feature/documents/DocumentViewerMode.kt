@@ -1,7 +1,5 @@
 package com.kiyori.feature.documents
 
-
-
 /**
  * 查看页的三种呈现状态。这里只描述「能不能进入」，不持有正文、修订或引擎状态。
  *
@@ -14,7 +12,7 @@ internal enum class DocumentViewerMode { PREVIEW, READ, EDIT }
 internal enum class DocumentViewerBlock(val reason: String) {
     NO_READING_LAYOUT("此格式没有阅读版式"),
     NOT_EDITABLE_HERE("此格式暂不支持在工作台内编辑"),
-    OFFICE_EDIT_PENDING("办公原位编辑尚未实现，可用「办公处理与转换」"),
+    OFFICE_EDIT_PENDING("表格与演示原位编辑尚未实现，可用「办公处理与转换」"),
     TOO_LARGE_TO_EDIT("正文超过 1 MiB，可继续阅读但不能编辑"),
 }
 
@@ -29,6 +27,7 @@ internal fun documentViewerBlock(kind: DocumentKind, mode: DocumentViewerMode, e
         DocumentViewerMode.PREVIEW -> null
         DocumentViewerMode.READ -> if (kind.readable) null else DocumentViewerBlock.NO_READING_LAYOUT
         DocumentViewerMode.EDIT -> when {
+            kind == DocumentKind.DOCX -> null
             kind.office -> DocumentViewerBlock.OFFICE_EDIT_PENDING
             !kind.editable -> DocumentViewerBlock.NOT_EDITABLE_HERE
             !editable -> DocumentViewerBlock.TOO_LARGE_TO_EDIT
@@ -36,8 +35,11 @@ internal fun documentViewerBlock(kind: DocumentKind, mode: DocumentViewerMode, e
         }
     }
 
-/** 阅读版式只对连续文字成立；PDF 与办公三格式在 reflow 落地前没有可重排的正文。 */
-internal val DocumentKind.readable: Boolean get() = editable || this == DocumentKind.EPUB
+/**
+ * 阅读/专注态覆盖：文本/代码/Markdown/EPUB 连续阅读、DOCX 适应手机重排阅读、
+ * PPTX 幻灯片放映模式以及 XLSX 表格移动数据视图。PDF 保留原页面视图。
+ */
+internal val DocumentKind.readable: Boolean get() = editable || this == DocumentKind.EPUB || office
 
 internal fun documentViewerModes(kind: DocumentKind, editable: Boolean): Set<DocumentViewerMode> =
     DocumentViewerMode.entries.filterTo(LinkedHashSet()) { documentViewerBlock(kind, it, editable) == null }
