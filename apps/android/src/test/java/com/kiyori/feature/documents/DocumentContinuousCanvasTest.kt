@@ -15,7 +15,7 @@ class DocumentContinuousCanvasTest {
             val dragged = DocumentOfficeViewport(scale, 284.0).transform(1.0, pan, 100.0, 500.0, 500.0, scale, 1.0)
             for (resist in listOf(false, true)) {
                 val result = dragged.paperBounded(1080, 2000, 18000, pages, resist)
-                assertEquals(284.0, result.left, 0.0)
+                assertEquals(0.0, result.left, 0.0)
                 assertEquals(1080.0, pages.single().width * result.scale, 1e-9)
             }
         }
@@ -24,9 +24,9 @@ class DocumentContinuousCanvasTest {
     @Test fun `zoom out and viewport resize settle on exact paper edges`() {
         val pages = listOf(DocumentOfficePageRectangle(200, 200, 12000, 17000))
         val fitted = DocumentOfficeViewport(.01, -8000.0, 0.0).paperBounded(1200, 1800, 17400, pages)
-        assertEquals(DocumentOfficeViewport(.1, 200.0, 0.0), fitted)
+        assertEquals(DocumentOfficeViewport(.01, -54000.0, 0.0), fitted)
         val enlarged = DocumentOfficeViewport(.2, 99999.0, 100.0).paperBounded(1200, 1800, 17400, pages)
-        assertEquals(6200.0, enlarged.left, 0.0)
+        assertEquals(6000.0, enlarged.left, 0.0)
         assertEquals(100.0, enlarged.top, 0.0)
     }
 

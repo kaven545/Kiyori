@@ -32,6 +32,8 @@ internal class DocumentOfficeEngine(
     private val files: DocumentOfficeFiles,
 ) {
     private val stateLock = Any()
+    private var queryingGeometry = false
+    private var pendingInvalidation = false
     private val operationLane = Mutex()
     private var operationJob: Job? = null
     private var nextGeneration = 0L
@@ -132,6 +134,7 @@ internal class DocumentOfficeEngine(
     suspend fun refreshView(generation: Long): DocumentOfficeView? = onOfficeLane {
         checkCurrent(generation, DocumentOfficeEngineStatus.READY)
         val source = requireNotNull(_state.value.source)
+        synchronized(stateLock) { queryingGeometry = true }
         try {
             backend.pollInvalidations()
             val revision = _state.value.renderRevision
@@ -145,12 +148,15 @@ internal class DocumentOfficeEngine(
                 if (current.generation != generation || current.status != DocumentOfficeEngineStatus.READY ||
                     current.renderRevision != revision) null
                 else DocumentOfficeView(generation, revision, geometry).also {
+                    pendingInvalidation = false
                     _state.value = current.copy(descriptor = geometry.descriptor, view = it, interaction = interaction)
                 }
             }
         } catch (failure: Exception) {
             failCurrent(generation, "办公页面几何同步失败，已停止渲染")
             throw failure
+        } finally {
+            synchronized(stateLock) { queryingGeometry = false }
         }
     }
 
@@ -160,6 +166,7 @@ internal class DocumentOfficeEngine(
         val descriptor = requireNotNull(_state.value.descriptor)
         require(descriptor.type != DocumentOfficeType.WRITER) { "Writer 页码不是可切换的 part" }
         require(part in 0 until descriptor.partCount) { "办公 part 越界" }
+        synchronized(stateLock) { queryingGeometry = true }
         try {
             // 即使上游不发失效回调，也要在操作之前废弃视图和排队旧瓦片。
             invalidate(generation)
@@ -177,12 +184,15 @@ internal class DocumentOfficeEngine(
                 if (current.generation != generation || current.status != DocumentOfficeEngineStatus.READY ||
                     current.renderRevision != revision) null
                 else DocumentOfficeView(generation, revision, geometry).also {
+                    pendingInvalidation = false
                     _state.value = current.copy(descriptor = geometry.descriptor, view = it)
                 }
             }
         } catch (failure: Exception) {
             failCurrent(generation, "办公 part 切换失败，已停止渲染")
             throw failure
+        } finally {
+            synchronized(stateLock) { queryingGeometry = false }
         }
     }
 
@@ -439,6 +449,7 @@ internal class DocumentOfficeEngine(
 
     private fun beginGeneration(status: DocumentOfficeEngineStatus, source: DocumentOfficeSource?): Long {
         val generation = ++nextGeneration
+        pendingInvalidation = false
         _state.value = DocumentOfficeEngineState(status = status, generation = generation, source = source)
         return generation
     }
@@ -448,7 +459,12 @@ internal class DocumentOfficeEngine(
     private fun invalidate(generation: Long) = updateCurrent(generation) {
         when (it.status) {
             DocumentOfficeEngineStatus.LOADING, DocumentOfficeEngineStatus.READY, DocumentOfficeEngineStatus.SAVING ->
-                it.copy(renderRevision = it.renderRevision + 1, view = null, interaction = null)
+                // 尚无同修订几何时，后续回调属于同一批失效。保留一个待刷新代际，
+                // 否则光标/布局的连续通知会使几何永远追不上修订并饿死绘制。
+                if (pendingInvalidation && !queryingGeometry) it else {
+                    pendingInvalidation = true
+                    it.copy(renderRevision = it.renderRevision + 1, view = null, interaction = null)
+                }
             else -> it
         }
     }

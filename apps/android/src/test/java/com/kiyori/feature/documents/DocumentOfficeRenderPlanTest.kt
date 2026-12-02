@@ -4,6 +4,56 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentOfficeRenderPlanTest {
+    @Test fun `partial detail revision keeps other fallback tiles until corresponding replacements arrive`() {
+        val store = DocumentOfficeBitmapStore<String>(100, 100) { it.length }
+        val a = DocumentOfficeTileKey(0, 0, 0, 1000)
+        val b = DocumentOfficeTileKey(0, 1, 0, 1000)
+        store.retain(1, 0)
+        store.putDetailTile(a, "old-a")
+        store.putDetailTile(b, "old-b")
+        store.retain(1, 1)
+        store.putDetailTile(b, "new-b")
+        assertEquals(setOf("old-a", "new-b"), store.detailSnapshot(0).toSet())
+        store.retain(1, 2)
+        store.putDetailTile(b, "latest-b")
+        assertEquals(setOf("old-a", "latest-b"), store.detailSnapshotAtTileTwips(0, 1000).let { (other, preferred) -> (other + preferred).toSet() })
+        store.putDetailTile(a, "new-a")
+        assertEquals(setOf("new-a", "latest-b"), store.detailSnapshot(0).toSet())
+        store.retain(2, 0)
+        assertTrue(store.detailSnapshot().isEmpty())
+    }
+    @Test fun `partial repeated revisions preserve other pages across size changes`() {
+        val store = DocumentOfficeBitmapStore<String>(100, 100) { it.length }
+        store.retain(1, 0)
+        store.putWholePage(DocumentOfficePageKey(0, 800, 1000), "first")
+        store.putWholePage(DocumentOfficePageKey(1, 800, 1000), "second")
+        store.retain(1, 1)
+        store.putWholePage(DocumentOfficePageKey(1, 1080, 1500), "new-second")
+        store.retain(1, 2)
+        assertEquals("first", store.bestWholePage(0))
+        assertEquals("new-second", store.bestWholePage(1))
+        store.retain(1, 1)
+        assertEquals(2L, store.renderRevision)
+        store.putWholePage(DocumentOfficePageKey(0, 1080, 1500), "new-first")
+        assertEquals("new-first", store.bestWholePage(0))
+        assertEquals("new-second", store.bestWholePage(1))
+    }
+
+    @Test fun `oversized replacement preserves old image and retained revisions stay bounded`() {
+        val store = DocumentOfficeBitmapStore<String>(10, 10) { it.length }
+        store.retain(1, 0)
+        store.putWholePage(DocumentOfficePageKey(0, 10, 10), "12345")
+        store.retain(1, 1)
+        store.putWholePage(DocumentOfficePageKey(0, 20, 20), "x".repeat(11))
+        assertEquals("12345", store.bestWholePage(0))
+        for (i in 1..10) {
+            store.putWholePage(DocumentOfficePageKey(i, 10, 10), "12345")
+            store.retain(1, i + 1L)
+        }
+        assertNull(store.bestWholePage(0))
+        assertEquals("12345", store.bestWholePage(10))
+    }
+
     @Test fun `quantized scale groups nearby pinch values into discrete tiers`() {
         val base = 0.09
         val min = base

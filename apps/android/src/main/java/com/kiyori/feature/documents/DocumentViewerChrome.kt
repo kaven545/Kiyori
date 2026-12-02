@@ -1,7 +1,7 @@
 package com.kiyori.feature.documents
 
 /**
- * 顶栏动作、底部五格与情境行的唯一取值来源。
+ * 顶栏动作、底部五个动作与情境行的唯一取值来源。
  *
  * 「不同格式的顶栏底栏不同」在这里是一张可单测的表，不是散落在 Compose 里的条件分支；
  * Shell 只负责把 [DocumentViewerAction] 映射成图标并把点击路由回去，不自己判断该不该显示。
@@ -23,6 +23,11 @@ internal data class DocumentViewerBarItem(
     val blockedReason: String? = null,
 ) {
     init { require(enabled == (blockedReason == null)) { "禁用项必须给出原因，可用项不得带原因" } }
+}
+
+internal fun documentViewerFloatingCapsuleItems(items: List<DocumentViewerBarItem>): List<DocumentViewerBarItem> {
+    require(items.size == 5 && items.count { it.action == DocumentViewerAction.AI } == 1)
+    return items.filter { it.action != DocumentViewerAction.AI }
 }
 
 /** 底部五格之上的一条；内容随格式与状态变化，与五格同组显隐。 */
@@ -48,10 +53,18 @@ internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, 
     require(openedCount >= 0) { "已打开文档数不能为负" }
     val busy = capabilities.busy || capabilities.operating
     if (mode == DocumentViewerMode.EDIT && capabilities.kind == DocumentKind.DOCX) return listOf(
-        barItem(DocumentViewerAction.SAVE_COPY, "导出副本", blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.UNDO, "撤销", blocked = "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.REDO, "重做", blocked = "当前文档正在操作".takeIf { busy }),
-        barItem(DocumentViewerAction.FIND, "查找"),
+        barItem(DocumentViewerAction.OPENED_DOCUMENTS, "已打开 $openedCount 份文档"),
+        barItem(DocumentViewerAction.SHARE, "分享副本", blocked = "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.FILE_DRAWER, "文件操作"),
+        barItem(DocumentViewerAction.MODE_EDIT, "完成编辑", selected = true, blocked = "当前文档正在操作".takeIf { busy }),
+    )
+    if (capabilities.kind.office || capabilities.kind == DocumentKind.PDF) return listOf(
+        barItem(DocumentViewerAction.NARRATE, "朗读", selected = capabilities.narrating),
+        barItem(DocumentViewerAction.SAVE_COPY, "导出副本", blocked = capabilities.saveBlocked ?: "当前文档正在操作".takeIf { busy }),
+        barItem(DocumentViewerAction.OPENED_DOCUMENTS, "已打开 $openedCount 份文档"),
+        barItem(DocumentViewerAction.SHARE, "分享副本", blocked = "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.FILE_DRAWER, "文件操作"),
     )
     if (mode == DocumentViewerMode.EDIT) return listOf(
@@ -72,8 +85,8 @@ internal fun documentViewerTopActions(capabilities: DocumentViewerCapabilities, 
 }
 
 /**
- * 底栏恒为五格。小说阅读态采用 Legado 的目录/朗读/界面/设置，并把 Kiyori 原有的
- * AI 助手留在第三格；办公格式分别提供 WPS 风格的编辑、适应手机阅读/放映/数据视图、AI、查找与工具。
+ * 底部恒有五个动作。普通文本按五格呈现；Office/PDF 将编辑、阅读、查找、工具组成四格胶囊，
+ * AI 由 Shell 呈现为独立圆形按钮。小说阅读态仍保留原有目录、朗读、AI、界面与设置。
  */
 internal fun documentViewerBottomItems(capabilities: DocumentViewerCapabilities, mode: DocumentViewerMode): List<DocumentViewerBarItem> {
     val kind = capabilities.kind
@@ -86,7 +99,7 @@ internal fun documentViewerBottomItems(capabilities: DocumentViewerCapabilities,
         barItem(DocumentViewerAction.PAGE_LAYOUT, "界面"),
         barItem(DocumentViewerAction.SETTINGS, "设置"),
     )
-    if (mode == DocumentViewerMode.READ) return listOf(
+    if (mode == DocumentViewerMode.READ && !kind.office && kind != DocumentKind.PDF) return listOf(
         barItem(DocumentViewerAction.OUTLINE, "目录与书签"),
         barItem(DocumentViewerAction.NARRATE, if (capabilities.narrating) "停止朗读" else "朗读", selected = capabilities.narrating),
         barItem(DocumentViewerAction.AI, "AI 助手", blocked = "当前文档正在操作".takeIf { busy }),
@@ -98,14 +111,14 @@ internal fun documentViewerBottomItems(capabilities: DocumentViewerCapabilities,
     val readLabel = when (kind) {
         DocumentKind.PPTX -> "放映"
         DocumentKind.XLSX -> "数据视图"
-        DocumentKind.DOCX -> "适应手机"
+        DocumentKind.DOCX -> if (mode == DocumentViewerMode.READ) "退出沉浸" else "阅读模式"
         else -> "阅读模式"
     }
     return listOf(
         barItem(DocumentViewerAction.MODE_EDIT, if (mode == DocumentViewerMode.EDIT) "完成编辑" else "编辑",
             selected = mode == DocumentViewerMode.EDIT,
             blocked = editBlock?.reason ?: "当前文档正在操作".takeIf { busy }),
-        barItem(DocumentViewerAction.MODE_READ, readLabel, blocked = readBlock?.reason),
+        barItem(DocumentViewerAction.MODE_READ, readLabel, selected = mode == DocumentViewerMode.READ, blocked = readBlock?.reason),
         barItem(DocumentViewerAction.AI, "AI 助手", blocked = "当前文档正在操作".takeIf { busy }),
         barItem(DocumentViewerAction.FIND, if (mode == DocumentViewerMode.EDIT && !kind.office) "查找替换" else "查找",
             blocked = documentViewerFindBlock(kind)),

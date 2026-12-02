@@ -334,6 +334,7 @@ class DocumentWorkspaceTest {
         Dispatchers.setMain(dispatcher)
         root = java.nio.file.Files.createTempDirectory("document-session-").toFile()
         whenever(context.noBackupFilesDir).thenReturn(root)
+        whenever(context.cacheDir).thenReturn(File(root, "cache").apply { mkdirs() })
         whenever(context.applicationContext).thenReturn(context)
         // Android AtomicFile 的协议由平台实现；这里用真实私有临时文件验证会话保存/恢复次序。
         atomic = Mockito.mockConstruction(AtomicFile::class.java) { mock, construction ->
@@ -465,6 +466,7 @@ class DocumentWorkspaceTest {
 
     private class ExportBackend(private val format: DocumentOfficeFormat) : DocumentOfficeEngineBackend {
         var saves = 0
+        var savedText: String? = null
         var failClose = false
         private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1, setOf(".uno:Bold"))
         override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
@@ -478,7 +480,9 @@ class DocumentWorkspaceTest {
         override suspend fun commitText(text: String) = DocumentOfficeCommandResult(true)
         override suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile = error("not used")
         override suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult {
-            saves++; writeOfficeFixture(File(request.targetPath), format)
+            saves++; writeOfficeFixture(File(request.targetPath), format, savedText?.let {
+                mapOf("word/document.xml" to "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body><w:p><w:r><w:t>$it</w:t></w:r></w:p></w:body></w:document>".toByteArray())
+            }.orEmpty())
             return DocumentOfficeSaveResult(DocumentOfficeSaveStatus.SUCCESS)
         }
         override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = descriptor
@@ -488,6 +492,83 @@ class DocumentWorkspaceTest {
     private fun targetUri(): Uri = mock<Uri>().also {
         whenever(it.scheme).thenReturn("content"); whenever(it.authority).thenReturn("provider")
         whenever(it.toString()).thenReturn("content://provider/document/copy")
+    }
+
+    @Test fun `annotation restore gates editing and retained paper annotations block document reflow`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        assertFalse(workspace.executeOfficeCommand(".uno:Bold"))
+        assertEquals(0L, engine.state.value.contentRevision)
+        scheduler.runCurrent()
+        assertTrue(workspace.inkState.ready)
+        workspace.updateInkPreferences(workspace.inkPreferences.copy(enabled = true))
+        workspace.addInkStroke(DocumentInkStroke(0, -16777216, .004f, false, listOf(DocumentInkPoint(.2f, .4f))))
+        scheduler.runCurrent()
+        assertFalse(workspace.commitOfficeText("should not reflow"))
+        assertEquals(0L, engine.state.value.contentRevision)
+        workspace.clearInk(); scheduler.runCurrent()
+        assertTrue(workspace.executeOfficeCommand(".uno:Bold"))
+        scheduler.runCurrent()
+        assertEquals(1L, engine.state.value.contentRevision)
+    }
+
+    @Test fun `office reading index follows edited sealed revision and reuses its verified snapshot`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX).apply { savedText = "edited current body" }
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace)
+        workspace.prepareDocumentInk(); scheduler.runCurrent()
+        assertTrue(workspace.executeOfficeCommand(".uno:Bold"))
+        // 请求紧随编辑准入，必须等待队列而不能读取原始输入。
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        assertTrue(workspace.officeIndex!!.sections.joinToString { it.text }.contains("edited current body"))
+        assertEquals(1, backend.saves)
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        assertEquals(1, backend.saves)
+        backend.savedText = "second body"
+        assertTrue(workspace.executeOfficeCommand(".uno:Bold")); scheduler.runCurrent()
+        assertNull(workspace.officeIndex)
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        assertTrue(workspace.officeIndex!!.sections.joinToString { it.text }.contains("second body"))
+        assertEquals(2, backend.saves)
+        assertFalse(workspace.busy)
+    }
+
+    @Test fun `office sharing freezes current content without marking an external delivery`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX).apply { savedText = "current shared body" }
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        workspace.executeOfficeCommand(".uno:Bold")
+        var shared: File? = null
+        workspace.prepareOfficeShare { shared = it }; scheduler.runCurrent()
+        val file = requireNotNull(shared)
+        assertTrue(file.toPath().startsWith(File(root, "cache/document-share").toPath()))
+        assertTrue(DocumentOfficeTextIndexer.build(file, DocumentKind.DOCX).sections.joinToString { it.text }.contains("current shared body"))
+        assertNull(engine.state.value.lastDeliveredRevision)
+        workspace.prepareOfficeShare { assertEquals(file, it) }; scheduler.runCurrent()
+        assertEquals(1, backend.saves)
+        assertTrue(workspace.needsRecovery)
+    }
+
+    @Test fun `retained page output chooser cancellation preserves file and explicit deletion is bounded`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val directory = File(root, "document_workbench/annotation-exports").apply { mkdirs() }
+        val file = File(directory, "12345678-1234-1234-1234-123456789abc.png").apply { writeText("retained bytes") }
+        workspace.refreshPageOutputs(); scheduler.runCurrent()
+        assertEquals(file.name, workspace.pageOutputs.single().name)
+        var name: String? = null
+        workspace.prepareRetainedPageOutput(file.name) { name = it }; scheduler.runCurrent()
+        assertTrue(name!!.endsWith(".png"))
+        workspace.deliverInkPdf(null)
+        assertTrue(file.exists())
+        workspace.discardPageOutput("../snapshot.png"); scheduler.runCurrent()
+        assertTrue(file.exists())
+        workspace.discardPageOutput(file.name); scheduler.runCurrent()
+        assertFalse(file.exists())
+        assertTrue(workspace.pageOutputs.isEmpty())
     }
 
     @Test fun `native modifications block replacement close hide and stale handoff even after private save`() = runTest(dispatcher) {

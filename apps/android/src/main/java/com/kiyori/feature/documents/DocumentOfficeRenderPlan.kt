@@ -11,7 +11,7 @@ import kotlin.math.sqrt
  *
  * 设计目标：
  * 1. Word / PPT 以“整页单次绘制（Whole-Page Layer）”为底图，打开后先绘制当前可见页，
- *    随即在后台一次性预渲染其余页面，使手指滑动时达到零白屏、零重绘的流畅体验。
+ *    随即按预算预渲染邻页；旧图保留到对应新页就绪，实际闪烁和帧率仍需现场验证。
  * 2. 缩放采用量化档位（Quantized Scale Tiers），捏合过程中直接由 GPU 缩放已有底图，
  *    缩放跨档或停稳后才按 768px 大瓦片叠加高清细节层，避免逐帧冲刷瓦片缓存。
  * 3. Excel 表格优先绘制当前视口，随后立即预渲染周边一屏 Overscan 区域，
@@ -44,8 +44,8 @@ internal fun documentOfficeQuantizedScale(
 /**
  * 为整页预渲染计算单页像素宽度上限。
  * - 短文档（<= 25 页）：使用全视口宽度（上限 1200 px），每一页都是高清全分辨率。
- * - 中等文档（26–60 页）：适度收敛到 960 px，保证全部页面都能常驻 96 MiB 缓存。
- * - 超长文档（> 60 页）：收敛到 800 px，滑过窗口仍可缓存近百页，放大或静止时再叠加高清层。
+ * - 中等文档（26–60 页）：适度收敛到 960 px，降低后台预热成本，常驻页数仍由字节预算决定。
+ * - 超长文档（> 60 页）：收敛到 800 px，淘汰后在再次可见时补画，放大或静止时再叠加高清层。
  */
 internal fun documentOfficeWholePageMaxWidth(viewportWidthPx: Int, pageCount: Int): Int {
     val safeViewport = viewportWidthPx.coerceAtLeast(360)
@@ -190,7 +190,7 @@ internal data class DocumentOfficePageKey(val index: Int, val pixelWidth: Int, v
  * - `wholePages`: Word/PPT 整页底图（按字节预算 LRU，默认 96 MiB）。
  * - `detailTiles`: 高清放大瓦片与 Excel 网格瓦片（按字节预算 LRU，默认 48 MiB）。
  * - 同一文档发生 `renderRevision` 递增时，将上一修订的快照短暂保留为 fallback，
- *   直到新修订至少有一块可见位图就绪后自动释放，彻底消除刷新白屏闪烁。
+ *   按页合并且只在该页新图入库后替换，避免连续修订时丢失尚未重绘的其他页。
  * - 淘汰的位图交由 GC 回收，禁止调用 `Bitmap.recycle()` 影响 RenderThread。
  */
 internal class DocumentOfficeBitmapStore<T>(
@@ -205,8 +205,8 @@ internal class DocumentOfficeBitmapStore<T>(
     private var wholePageBytes = 0L
     private var detailTileBytes = 0L
 
-    private var fallbackWholePages: Map<DocumentOfficePageKey, T> = emptyMap()
-    private var fallbackDetailTiles: Map<DocumentOfficeTileKey, T> = emptyMap()
+    private val fallbackWholePages = LinkedHashMap<Int, Entry<T>>(32, 0.75f, true)
+    private val fallbackDetailTiles = LinkedHashMap<DocumentOfficeTileKey, Entry<T>>(64, 0.75f, true)
 
     var generation: Long = -1L
         private set
@@ -214,14 +214,16 @@ internal class DocumentOfficeBitmapStore<T>(
         private set
 
     fun retain(generation: Long, renderRevision: Long) {
+        // 迟到的渲染任务不能把缓存修订倒退；负代际仅用于明确释放。
+        if (generation == this.generation && renderRevision < this.renderRevision) return
         if (generation == this.generation && renderRevision == this.renderRevision) return
         if (generation == this.generation && this.renderRevision >= 0) {
-            // 同文档内容/布局修订推进：暂存旧修订作为平滑过渡底图，直到新修订绘制首块位图。
-            if (wholePages.isNotEmpty()) fallbackWholePages = wholePages.mapValues { it.value.value }
-            if (detailTiles.isNotEmpty()) fallbackDetailTiles = detailTiles.mapValues { it.value.value }
+            // 尺寸不属于页身份；只替换有新图的页，其他页跨多次修订继续保留。
+            for ((key, entry) in wholePages) fallbackWholePages[key.index] = entry
+            fallbackDetailTiles.putAll(detailTiles)
         } else {
-            fallbackWholePages = emptyMap()
-            fallbackDetailTiles = emptyMap()
+            fallbackWholePages.clear()
+            fallbackDetailTiles.clear()
         }
         this.generation = generation
         this.renderRevision = renderRevision
@@ -229,32 +231,60 @@ internal class DocumentOfficeBitmapStore<T>(
         detailTiles.clear()
         wholePageBytes = 0L
         detailTileBytes = 0L
+        trimWholePages()
+        trimDetailTiles()
     }
 
     fun clearFallback() {
-        fallbackWholePages = emptyMap()
-        fallbackDetailTiles = emptyMap()
+        fallbackWholePages.clear()
+        fallbackDetailTiles.clear()
     }
 
     fun getWholePage(key: DocumentOfficePageKey): T? = wholePages[key]?.value
 
     fun putWholePage(key: DocumentOfficePageKey, value: T) {
+        if (bytesOf(value).toLong() > wholePageMaxBytes) return
+        // 每页只保留最近一次像素尺寸；拒收超预算图时仍保留旧图。
+        wholePages.keys.filter { it.index == key.index }.forEach { old ->
+            wholePageBytes -= requireNotNull(wholePages.remove(old)).bytes
+        }
         putBounded(wholePages, key, value, wholePageMaxBytes, { wholePageBytes }, { wholePageBytes = it })
-        if (fallbackWholePages.isNotEmpty()) fallbackWholePages = fallbackWholePages - key
+        fallbackWholePages.remove(key.index)
+        trimWholePages()
     }
 
     fun getDetailTile(key: DocumentOfficeTileKey): T? = detailTiles[key]?.value
 
     fun putDetailTile(key: DocumentOfficeTileKey, value: T) {
+        if (bytesOf(value).toLong() > detailTileMaxBytes) return
         putBounded(detailTiles, key, value, detailTileMaxBytes, { detailTileBytes }, { detailTileBytes = it })
-        if (fallbackDetailTiles.isNotEmpty()) fallbackDetailTiles = fallbackDetailTiles - key
+        fallbackDetailTiles.remove(key)
+        trimDetailTiles()
     }
 
     /** 返回某页最佳可用的整页位图（优先当前修订，无则回退同文档上一修订过渡图）。 */
     fun bestWholePage(index: Int): T? {
-        wholePages.entries.firstOrNull { it.key.index == index }?.let { return it.value.value }
-        fallbackWholePages.entries.firstOrNull { it.key.index == index }?.let { return it.value }
+        wholePages.keys.firstOrNull { it.index == index }?.let { return wholePages[it]?.value }
+        fallbackWholePages[index]?.let { return it.value }
         return null
+    }
+
+    private fun trimWholePages() {
+        var bytes = wholePageBytes + fallbackWholePages.values.sumOf { it.bytes.toLong() }
+        val iterator = fallbackWholePages.entries.iterator()
+        while (bytes > wholePageMaxBytes && iterator.hasNext()) {
+            bytes -= iterator.next().value.bytes
+            iterator.remove()
+        }
+    }
+
+    private fun trimDetailTiles() {
+        var bytes = detailTileBytes + fallbackDetailTiles.values.sumOf { it.bytes.toLong() }
+        val iterator = fallbackDetailTiles.entries.iterator()
+        while (bytes > detailTileMaxBytes && iterator.hasNext()) {
+            bytes -= iterator.next().value.bytes
+            iterator.remove()
+        }
     }
 
     /** 返回所有当前修订缓存中的细节瓦片（以及当当前修订尚无同 part 瓦片时的过渡瓦片）。 */
@@ -262,10 +292,9 @@ internal class DocumentOfficeBitmapStore<T>(
         val current = detailTiles.entries
             .filter { part == null || it.key.part == part }
             .map { it.value.value }
-        if (current.isNotEmpty()) return current
         return fallbackDetailTiles.entries
             .filter { part == null || it.key.part == part }
-            .map { it.value }
+            .map { it.value.value } + current
     }
 
     fun detailSnapshotAtTileTwips(part: Int?, preferredTileTwips: Int): Pair<List<T>, List<T>> {
@@ -275,13 +304,12 @@ internal class DocumentOfficeBitmapStore<T>(
             if (part != null && key.part != part) continue
             if (key.tileTwips == preferredTileTwips) preferred += entry.value else other += entry.value
         }
-        if (preferred.isEmpty() && other.isEmpty()) {
-            for ((key, value) in fallbackDetailTiles) {
-                if (part != null && key.part != part) continue
-                other += value
-            }
+        val previous = mutableListOf<T>()
+        for ((key, entry) in fallbackDetailTiles) {
+            if (part != null && key.part != part) continue
+            previous += entry.value
         }
-        return other to preferred
+        return (previous + other) to preferred
     }
 
     val wholePageCount: Int get() = wholePages.size

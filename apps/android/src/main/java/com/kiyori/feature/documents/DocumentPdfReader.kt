@@ -68,6 +68,10 @@ internal fun DocumentPdfReader(
     onTap: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onRequestPageJump: () -> Unit = {},
+    ink: DocumentInkState = DocumentInkState(),
+    inkPreferences: DocumentInkPreferences = DocumentInkPreferences(),
+    onInkStroke: (DocumentInkStroke) -> Unit = {},
+    onEraseInk: (Int, List<DocumentInkPoint>) -> Unit = { _, _ -> },
 ) {
     var openError by remember(file) { mutableStateOf<String?>(null) }
     var zoomScale by remember(file) { mutableFloatStateOf(1f) }
@@ -310,6 +314,7 @@ internal fun DocumentPdfReader(
                     } else {
                         CircularProgressIndicator(strokeWidth = 2.dp, modifier = Modifier.size(24.dp))
                     }
+                    DocumentInkLayer(index, ink, inkPreferences, onInkStroke, onEraseInk)
                 }
             }
         }

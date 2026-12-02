@@ -1,4 +1,6 @@
 #include "office_session.h"
+#include <sys/stat.h>
+#include <cmath>
 #include <climits>
 #include <cstdlib>
 #include <cstring>
@@ -179,10 +181,97 @@ void Session::callback(int type, const char* payload, void* data) noexcept {
 void Session::postCommand(const std::string& command, const std::string& arguments) {
     checkDocument();
     // 带内容参数的 InsertText 在固定上游没有返回值，不能由 failure 猜成成功。
-    require(arguments == "{}", "Office reviewed commands do not accept arguments");
     const auto name = command.substr(0, command.find('?'));
+    if (name == ".uno:Color" || name == ".uno:CharBackColor" || name == ".uno:FontHeight") {
+        const bool height = name == ".uno:FontHeight";
+        const auto prefix = height ? std::string("{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":") :
+            std::string("{\"") + name.substr(5) + "\":{\"type\":\"long\",\"value\":";
+        const std::string suffix = height ? "}}}" : "}}";
+        require(arguments.size() > prefix.size() + suffix.size() && arguments.size() < 160 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office numeric arguments are invalid");
+        const auto number = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
+        require(number.find_first_not_of(height ? "0123456789." : "-0123456789") == std::string::npos, "Office numeric value is invalid");
+        const auto digits = number[0] == '-' ? number.substr(1) : number;
+        require(!digits.empty() && digits.back() != '.' && (digits.size() == 1 || digits[0] != '0' || digits[1] == '.'),
+            "Office numeric value is not a JSON number");
+        char* end = nullptr;
+        const auto value = std::strtod(number.c_str(), &end);
+        require(end == number.c_str() + number.size() && std::isfinite(value) && (height ? (value >= 1 && value <= 200 && std::floor(value * 2) == value * 2) :
+            (value >= (name == ".uno:CharBackColor" ? -1 : 0) && value <= 16777215 && std::floor(value) == value)), "Office numeric value is out of range");
+        dispatchCommand(command, name, arguments);
+        return;
+    }
+    if (name == ".uno:StyleApply") {
+        const std::string prefix = "{\"Style\":{\"type\":\"string\",\"value\":\"";
+        const std::string suffix = "\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}";
+        require(arguments.size() > prefix.size() + suffix.size() && arguments.size() < 256 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office style arguments are invalid");
+        const auto style = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
+        require(style == "Heading 1" || style == "Heading 2" || style == "Heading 3" || style == "Text body" || style == "Standard", "Office paragraph style is not exposed");
+        dispatchCommand(command, name, arguments);
+        return;
+    }
+    if (name == ".uno:InsertAnnotation") {
+        const std::string prefix = "{\"Text\":{\"type\":\"string\",\"value\":\"";
+        const std::string suffix = "\"}}";
+        require(arguments.size() > prefix.size() + suffix.size() && arguments.size() <= 65536 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office annotation arguments are invalid");
+        const auto text = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
+        validateUtf8(text);
+        for (std::size_t i = 0; i < text.size(); ++i) {
+            const auto value = static_cast<unsigned char>(text[i]);
+            require(value >= 32 && value != '"', "Office annotation JSON is invalid");
+            if (value != '\\') continue;
+            require(++i < text.size(), "Office annotation escape is incomplete");
+            if (text[i] == 'u') {
+                require(i + 4 < text.size(), "Office annotation Unicode escape is incomplete");
+                const auto code = text.substr(i + 1, 4);
+                require(code.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos && code != "0000" &&
+                    code[0] != 'd' && code[0] != 'D', "Office annotation Unicode escape is invalid");
+                i += 4;
+            } else require(std::string("\"\\/bfnrt").find(text[i]) != std::string::npos, "Office annotation escape is invalid");
+        }
+        dispatchCommand(command, name, arguments);
+        return;
+    }
+    if (name == ".uno:InsertGraphic") {
+        const std::string prefix = "{\"FileName\":{\"type\":\"string\",\"value\":\"file://";
+        const std::string suffix = "\"}}";
+        require(arguments.size() > prefix.size() + suffix.size() && arguments.size() < 4200 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 &&
+            arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office image arguments are invalid");
+        const auto path = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
+        fileUrl(path);
+        require(path.find_first_not_of("/ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-") == std::string::npos,
+            "Office image path is invalid");
+        const std::string marker = "/document_workbench/office-inputs/";
+        const auto boundary = path.find(marker);
+        require(boundary != std::string::npos, "Office image is outside private inputs");
+        const auto filename = path.substr(boundary + marker.size());
+        require((filename.size() == 40 || filename.size() == 41) &&
+            filename.substr(0, 36).find_first_not_of("0123456789abcdef-") == std::string::npos &&
+            (filename.substr(36) == ".png" || filename.substr(36) == ".jpg" || filename.substr(36) == ".webp"),
+            "Office image filename is invalid");
+        struct stat status{};
+        require(lstat(path.c_str(), &status) == 0 && S_ISREG(status.st_mode) && status.st_size > 0 && status.st_size <= 24 * 1024 * 1024,
+            "Office image input is unavailable or exceeds budget");
+        dispatchCommand(command, name, arguments);
+        return;
+    }
+    require(arguments == "{}", "Office reviewed commands do not accept arguments");
     const bool allowed = name == ".uno:Bold" || name == ".uno:Italic" ||
-        name == ".uno:Underline" || name == ".uno:Undo" || name == ".uno:Redo" || name == ".uno:SelectAll";
+        name == ".uno:Underline" || name == ".uno:Undo" || name == ".uno:Redo" || name == ".uno:SelectAll" ||
+        name == ".uno:Strikeout" || name == ".uno:SuperScript" || name == ".uno:SubScript" ||
+        name == ".uno:LeftPara" || name == ".uno:CenterPara" || name == ".uno:RightPara" || name == ".uno:JustifyPara" ||
+        name == ".uno:DefaultBullet" || name == ".uno:DefaultNumbering" ||
+        name == ".uno:IncrementIndent" || name == ".uno:DecrementIndent" ||
+        name == ".uno:SpacePara1" || name == ".uno:SpacePara15" || name == ".uno:SpacePara2" ||
+        name == ".uno:Grow" || name == ".uno:Shrink" || name == ".uno:SwBackspace" ||
+        name == ".uno:Delete" || name == ".uno:InsertPagebreak";
     require(allowed, "Office command is not exposed for this document");
     dispatchCommand(command, name);
 }
@@ -210,12 +299,12 @@ void Session::commitText(const std::string& command, const std::string& text) {
     dispatchCommand(command, ".uno:Paste");
 }
 
-void Session::dispatchCommand(const std::string& command, const std::string& name) {
+void Session::dispatchCommand(const std::string& command, const std::string& name, const std::string& arguments) {
     validateInvocation(command, name);
     require(document_->pClass->getDocumentType(document_) == LOK_DOCTYPE_TEXT,
         "Office command is not exposed for this document");
     require(!resultsLost_.load(), "Office command notifications are incomplete");
-    document_->pClass->postUnoCommand(document_, command.c_str(), "{}", true);
+    document_->pClass->postUnoCommand(document_, command.c_str(), arguments.c_str(), true);
     checkError("Office command submission failed; outcome is unknown");
 }
 

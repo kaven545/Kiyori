@@ -4,6 +4,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -19,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +60,7 @@ internal fun DocumentViewerScaffold(
     readingPaper: DocumentPaperColors? = null,
     hideStatusBar: Boolean = false,
     hideNavigationBar: Boolean = false,
+    floatingOffice: Boolean = false,
     content: @Composable (PaddingValues, PaddingValues) -> Unit,
 ) {
     var topHeight by remember { mutableIntStateOf(0) }
@@ -85,7 +89,8 @@ internal fun DocumentViewerScaffold(
             .graphicsLayer { translationY = bottomHeight * hiddenFraction }.then(semantics)) {
             KiyoriBrowserTheme {
                 DocumentReaderTheme(readingPaper) {
-                    Box(Modifier.background(MaterialTheme.colorScheme.surface)
+                    Box(Modifier.background(if (floatingOffice) Color.Transparent else MaterialTheme.colorScheme.surface)
+                        .then(if (floatingOffice) Modifier.imePadding() else Modifier)
                         .windowInsetsPadding(if (hideNavigationBar) WindowInsets(0, 0, 0, 0)
                             else WindowInsets.systemBarsIgnoringVisibility.only(WindowInsetsSides.Bottom))) { bottomBar() }
                 }
@@ -140,11 +145,37 @@ internal fun DocumentViewerTopChrome(title: String, subtitle: String?, onBack: (
     }
 }
 
-/** 底部整块：可选情境行 + 固定五格。 */
+/** 普通文本沿用五格；Office/PDF 将四项放入胶囊，AI 独立成圆形按钮。 */
 @Composable
 internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAction: (DocumentViewerAction) -> Unit,
-    onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null) {
-    require(items.size == 5) { "底部必须恒为五格，格式之间不能让图标位置跳动" }
+    onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null, floating: Boolean = false) {
+    require(items.size == 5) { "底部必须包含五个动作" }
+    if (floating) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            contextRow?.invoke()
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(Modifier.weight(1f), color = Color.White, shape = RoundedCornerShape(30.dp), shadowElevation = 5.dp) {
+                    Row(Modifier.height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+                        documentViewerFloatingCapsuleItems(items).forEach { item ->
+                            Column(Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 4.dp)
+                                .background(if (item.selected) Color(0xFFF0F1F3) else Color.Transparent, RoundedCornerShape(22.dp))
+                                .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) }
+                                .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Icon(documentViewerIcon(item.action), item.blockedReason ?: item.label, Modifier.size(22.dp), tint = if (item.enabled) Color(0xFF25272B) else Color.Gray)
+                                Text(item.label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF25272B))
+                            }
+                        }
+                    }
+                }
+                val ai = items.first { it.action == DocumentViewerAction.AI }
+                Surface(modifier = Modifier.size(60.dp), shape = CircleShape, color = Color.White, shadowElevation = 5.dp,
+                    onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) }) {
+                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, "AI 助手", tint = Color(0xFF6077EB)) }
+                }
+            }
+        }
+        return
+    }
     Surface(color = MaterialTheme.colorScheme.surface) {
         Column(Modifier.fillMaxWidth()) {
             contextRow?.let { it(); HorizontalDivider() }
@@ -188,7 +219,11 @@ private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount:
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount,
                 if (compact) Modifier.size(KiyoriTopBarGeometry.icon.dp) else Modifier)
-            else Icon(documentViewerIcon(item.action), null, Modifier.size(if (compact) KiyoriTopBarGeometry.icon.dp else 24.dp).alpha(if (item.enabled) 1f else .38f), tint = tint)
+            else if (item.action == DocumentViewerAction.MODE_EDIT && item.selected) Box(
+                Modifier.size(34.dp).background(Color(0xFFEAF0FF), CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Check, null, Modifier.size(23.dp).alpha(if (item.enabled) 1f else .38f), tint = DocumentOfficeBlue)
+            } else Icon(documentViewerIcon(item.action), null,
+                Modifier.size(if (compact) KiyoriTopBarGeometry.icon.dp else 24.dp).alpha(if (item.enabled) 1f else .38f), tint = tint)
         }
     }
 }
@@ -202,7 +237,7 @@ internal fun documentViewerIcon(action: DocumentViewerAction): ImageVector = whe
     DocumentViewerAction.MODE_READ -> Icons.AutoMirrored.Outlined.MenuBook
     DocumentViewerAction.AI -> Icons.Outlined.AutoAwesome
     DocumentViewerAction.FIND -> Icons.Outlined.Search
-    DocumentViewerAction.TOOLS -> Icons.Outlined.Handyman
+    DocumentViewerAction.TOOLS -> Icons.Outlined.GridView
     DocumentViewerAction.OUTLINE -> Icons.AutoMirrored.Outlined.Segment
     DocumentViewerAction.NARRATE -> Icons.Outlined.RecordVoiceOver
     DocumentViewerAction.PAGE_LAYOUT -> Icons.Outlined.FormatSize

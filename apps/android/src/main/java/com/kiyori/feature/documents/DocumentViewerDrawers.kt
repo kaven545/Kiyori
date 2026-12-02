@@ -58,7 +58,7 @@ internal fun documentFormatShortCode(kind: DocumentKind): String = when (kind) {
 
 /**
  * WPS 风格文件操作抽屉（顶栏三横菜单）：
- * 文档身份卡 + 4 格高频主操作（另存/分享/打印/打开方式）+ 分组文件管理卡片 + 底部关闭会话。
+ * 文档身份卡 + 4 格高频主操作（另存/查找/分享/打印）+ 分组文件与输出操作。
  */
 @Composable
 internal fun DocumentFileActionsDrawer(
@@ -69,6 +69,12 @@ internal fun DocumentFileActionsDrawer(
     onAction: (DocumentFileAction) -> Unit,
     onBlocked: (String) -> Unit,
     pageCount: Int = 0,
+    onDismiss: () -> Unit,
+    onPdf: () -> Unit,
+    onImage: () -> Unit,
+    onOutputs: () -> Unit,
+    onAi: (String) -> Unit,
+    onTools: () -> Unit,
 ) {
     val source = remember(document.source, document.environment) { documentSourceKind(document.source, document.environment) }
     val busy = workspace.busy || workspace.operationInProgress
@@ -87,13 +93,14 @@ internal fun DocumentFileActionsDrawer(
     Column(
         Modifier
             .fillMaxWidth()
+            .background(DocumentOfficePanel)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ── 文档身份摘要卡 ──
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = Color.White,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -125,7 +132,7 @@ internal fun DocumentFileActionsDrawer(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        "${document.kind.label} · ${documentByteLabel(document.snapshot.length())}$pageSuffix",
+                        "字数：${workspace.officeIndex?.stats?.nonSpaceCharacters?.toString() ?: if (document.kind.office) "未统计" else document.text.count { !it.isWhitespace() }.toString()} | ${documentByteLabel(document.snapshot.length())}$pageSuffix",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -135,15 +142,16 @@ internal fun DocumentFileActionsDrawer(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭文件菜单") }
             }
         }
 
         // ── 4 格高频主操作（WPS 经典快捷图标格） ──
         val quickActions = listOf(
             DocumentFileAction.SAVE_COPY,
+            DocumentFileAction.FIND,
             DocumentFileAction.SHARE,
             DocumentFileAction.PRINT,
-            DocumentFileAction.OPEN_WITH,
         )
         Row(
             Modifier.fillMaxWidth(),
@@ -165,7 +173,7 @@ internal fun DocumentFileActionsDrawer(
 
         // ── 文件管理与定位分组卡片 ──
         Surface(
-            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            color = Color.White,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -178,11 +186,10 @@ internal fun DocumentFileActionsDrawer(
                 )
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 val secondaryActions = listOf(
-                    DocumentFileAction.FIND,
                     DocumentFileAction.RENAME,
                     DocumentFileAction.MOVE,
                     DocumentFileAction.COPY,
-                    DocumentFileAction.INFO,
+                    DocumentFileAction.SHARE,
                 )
                 secondaryActions.forEachIndexed { idx, action ->
                     val blocked = documentFileActionBlock(action, source, document.kind, busy)
@@ -196,6 +203,32 @@ internal fun DocumentFileActionsDrawer(
                     if (idx < secondaryActions.lastIndex) {
                         HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     }
+                }
+                val record = workspace.recent.firstOrNull { it.source == document.source && it.environment == document.environment }
+                if (record != null) DocumentDrawerAction(if (record.favorite) "取消收藏" else "添加到收藏", Icons.Outlined.StarOutline, null) { workspace.toggleFavorite(record) }
+            }
+        }
+
+        if (document.kind.office || document.kind == DocumentKind.PDF) Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                val pageBlock = if (document.kind == DocumentKind.XLSX) "连续表格网格没有固定纸张页" else if (busy) "当前文档正在操作" else null
+                DocumentDrawerAction("输出为 PDF（页面图像）", Icons.Outlined.PictureAsPdf, pageBlock) { pageBlock?.let(onBlocked) ?: onPdf() }
+                DocumentDrawerAction("输出当前页为 PNG", Icons.Outlined.Image, pageBlock) { pageBlock?.let(onBlocked) ?: onImage() }
+                DocumentDrawerAction("更多输出转换 / 私有副本", Icons.Outlined.FolderCopy, null, onOutputs)
+                DocumentDrawerAction("AI 生成提纲 / 摘要 / 脑图", Icons.Outlined.AutoAwesome, null) { onAi("根据本文生成提纲与摘要，并给出可复制的 Mermaid 脑图。所有节点必须有原文依据。") }
+            }
+        }
+        Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                DocumentDrawerAction("文档校对", Icons.Outlined.Spellcheck, null) { onAi("校对本文错别字、语病与术语不一致，逐条引用短原文并给出修改建议，不直接改写全文。") }
+                DocumentDrawerAction("全部服务", Icons.Outlined.GridView, null, onTools)
+            }
+        }
+        Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth()) {
+                for (action in listOf(DocumentFileAction.INFO, DocumentFileAction.OPEN_WITH)) {
+                    val blocked = documentFileActionBlock(action, source, document.kind, busy)
+                    DocumentDrawerAction(action.label, documentFileActionIcon(action), blocked) { blocked?.let(onBlocked) ?: onAction(action) }
                 }
             }
         }

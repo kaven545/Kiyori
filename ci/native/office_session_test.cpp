@@ -4,6 +4,8 @@
 #include <cstdlib>
 #include <cstring>
 #include <future>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <stdexcept>
 
@@ -191,6 +193,43 @@ int main() {
             const auto commandResults = session.takeCommandResults();
             expect(commandResults.size() == 1 && commandResults[0].find("abc-123") != std::string::npos);
             expect(session.takeCommandResults().empty());
+            for (const char* name : {"Strikeout", "SuperScript", "SubScript", "LeftPara", "CenterPara", "RightPara", "JustifyPara",
+                    "DefaultBullet", "DefaultNumbering", "IncrementIndent", "DecrementIndent", "SpacePara1", "SpacePara15",
+                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak"}) {
+                const auto command = std::string(".uno:") + name + "?KiyoriInvocation:string=abc-123";
+                session.postCommand(command, "{}");
+                expect(state.lastCommand == command && state.lastArguments == "{}");
+                expect(session.takeCommandResults().size() == 1);
+                rejected([&] { session.postCommand(command, "{\"Value\":1}"); });
+            }
+            char imageRoot[] = "/tmp/kiyori-office-image-XXXXXX";
+            expect(mkdtemp(imageRoot) != nullptr);
+            const auto imageDirectory = std::filesystem::path(imageRoot) / "document_workbench/office-inputs";
+            std::filesystem::create_directories(imageDirectory);
+            const auto imagePath = imageDirectory / "12345678-abcd-abcd-abcd-123456789abc.png";
+            { std::ofstream image(imagePath); image << "test image input"; }
+            const auto imageArguments = std::string("{\"FileName\":{\"type\":\"string\",\"value\":\"file://") + imagePath.string() + "\"}}";
+            session.postCommand(".uno:InsertGraphic?KiyoriInvocation:string=abc", imageArguments);
+            expect(state.lastArguments == imageArguments && session.takeCommandResults().size() == 1);
+            rejected([&] { session.postCommand(".uno:InsertGraphic?KiyoriInvocation:string=abc", "{}"); });
+            rejected([&] { session.postCommand(".uno:InsertGraphic?KiyoriInvocation:string=abc", "{\"FileName\":{\"type\":\"string\",\"value\":\"https://example.com/a.png\"}}"); });
+            std::filesystem::remove_all(imageRoot);
+            rejected([&] { session.postCommand(".uno:InsertGraphic?KiyoriInvocation:string=abc", imageArguments); });
+            for (const auto& entry : std::vector<std::pair<std::string, std::string>>{
+                    {"Color", "{\"Color\":{\"type\":\"long\",\"value\":16711680}}"},
+                    {"CharBackColor", "{\"CharBackColor\":{\"type\":\"long\",\"value\":-1}}"},
+                    {"FontHeight", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":12.5}}}"},
+                    {"StyleApply", "{\"Style\":{\"type\":\"string\",\"value\":\"Heading 1\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}"},
+                    {"InsertAnnotation", "{\"Text\":{\"type\":\"string\",\"value\":\"中文😀\\n\\\"批注\\\"\"}}"}}) {
+                session.postCommand(".uno:" + entry.first + "?KiyoriInvocation:string=abc", entry.second);
+                expect(state.lastArguments == entry.second && session.takeCommandResults().size() == 1);
+                rejected([&] { session.postCommand(".uno:" + entry.first + "?KiyoriInvocation:string=abc", "{}"); });
+            }
+            rejected([&] { session.postCommand(".uno:Color?KiyoriInvocation:string=abc", "{\"Color\":{\"type\":\"long\",\"value\":-1}}"); });
+            rejected([&] { session.postCommand(".uno:Color?KiyoriInvocation:string=abc", "{\"Color\":{\"type\":\"long\",\"value\":01}}"); });
+            rejected([&] { session.postCommand(".uno:FontHeight?KiyoriInvocation:string=abc", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":12.}}}"); });
+            rejected([&] { session.postCommand(".uno:FontHeight?KiyoriInvocation:string=abc", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":999}}}"); });
+            rejected([&] { session.postCommand(".uno:InsertAnnotation?KiyoriInvocation:string=abc", "{\"Text\":{\"type\":\"string\",\"value\":\"x\"},\"Extra\":true}"); });
             rejected([&] { session.postCommand(".uno:Save?KiyoriInvocation:string=abc", "{}"); });
             rejected([&] { session.postCommand(".uno:Bold", "{}"); });
             rejected([&] { session.postCommand(".uno:Bold?KiyoriInvocation:string=abc&Other=1", "{}"); });

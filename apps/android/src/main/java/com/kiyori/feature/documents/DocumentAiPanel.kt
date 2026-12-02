@@ -30,12 +30,12 @@ import kotlinx.coroutines.launch
 internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, selection: EditorInteractionState,
     onClose: () -> Unit, modifier: Modifier = Modifier, novelReading: Boolean = false,
     readingChapter: DocumentAiChapter? = null, readingAnchor: Pair<Int, Int>? = null,
-    officeActivePart: Int = 0) {
+    officeActivePart: Int = 0, initialInstruction: String = "") {
     val document = workspace.document ?: return
     val isOffice = document.kind.office
     LaunchedEffect(document.id, isOffice) { if (isOffice) workspace.prepareOfficeIndex() }
     val officeIndex = workspace.officeIndex
-    var instruction by remember(document.id) { mutableStateOf("") }
+    var instruction by remember(document.id, initialInstruction) { mutableStateOf(initialInstruction) }
     var revise by remember(document.id) { mutableStateOf(false) }
     var rangeKind by remember(document.id) {
         mutableStateOf(

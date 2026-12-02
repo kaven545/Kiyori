@@ -20,8 +20,9 @@ class DocumentViewerChromeTest {
     @Test fun `docx editing provides office top actions and formatting context row`() {
         val caps = DocumentViewerCapabilities(DocumentKind.DOCX, false)
         val items = documentViewerTopActions(caps, 1, DocumentViewerMode.EDIT)
-        assertEquals(listOf(DocumentViewerAction.SAVE_COPY, DocumentViewerAction.UNDO, DocumentViewerAction.REDO,
-            DocumentViewerAction.FIND, DocumentViewerAction.FILE_DRAWER), items.map { it.action })
+        assertEquals(listOf(DocumentViewerAction.UNDO, DocumentViewerAction.REDO, DocumentViewerAction.OPENED_DOCUMENTS,
+            DocumentViewerAction.SHARE, DocumentViewerAction.FILE_DRAWER, DocumentViewerAction.MODE_EDIT), items.map { it.action })
+        assertTrue(items.last().selected)
         assertEquals(DocumentViewerContextRow.OFFICE_EDIT, documentViewerContextRow(DocumentKind.DOCX, DocumentViewerMode.EDIT, false))
     }
 
@@ -34,7 +35,8 @@ class DocumentViewerChromeTest {
                 val items = documentViewerBottomItems(capabilities(kind), mode)
                 assertEquals("$kind/$mode", 5, items.size)
                 assertEquals("$kind/$mode", 5, items.map { it.action }.toSet().size)
-                assertEquals("$kind/$mode", 4, documentViewerTopActions(capabilities(kind), 2).size)
+                assertEquals("$kind/$mode", if (kind.office || kind == DocumentKind.PDF) 5 else 4,
+                    documentViewerTopActions(capabilities(kind), 2).size)
             }
         }
     }
@@ -97,7 +99,7 @@ class DocumentViewerChromeTest {
     }
 
     @Test fun `office bottom read action adapts label per format`() {
-        assertEquals("适应手机", documentViewerBottomItems(capabilities(DocumentKind.DOCX), DocumentViewerMode.PREVIEW)
+        assertEquals("阅读模式", documentViewerBottomItems(capabilities(DocumentKind.DOCX), DocumentViewerMode.PREVIEW)
             .single { it.action == DocumentViewerAction.MODE_READ }.label)
         assertEquals("放映", documentViewerBottomItems(capabilities(DocumentKind.PPTX), DocumentViewerMode.PREVIEW)
             .single { it.action == DocumentViewerAction.MODE_READ }.label)
@@ -143,10 +145,13 @@ class DocumentViewerChromeTest {
         assertEquals(DocumentViewerContextRow.NONE, documentViewerContextRow(DocumentKind.TEXT, DocumentViewerMode.PREVIEW, false))
     }
 
-    @Test fun `page formats keep only five bottom cells without page strip`() {
+    @Test fun `page formats have four capsule actions and an independent AI action`() {
         listOf(DocumentKind.PDF, DocumentKind.PPTX, DocumentKind.DOCX).forEach {
             assertEquals(DocumentViewerContextRow.NONE, documentViewerContextRow(it, DocumentViewerMode.PREVIEW, false))
-            assertEquals(5, documentViewerBottomItems(capabilities(it), DocumentViewerMode.PREVIEW).size)
+            val items = documentViewerBottomItems(capabilities(it), DocumentViewerMode.PREVIEW)
+            assertEquals(listOf(DocumentViewerAction.MODE_EDIT, DocumentViewerAction.MODE_READ, DocumentViewerAction.FIND, DocumentViewerAction.TOOLS),
+                documentViewerFloatingCapsuleItems(items).map { item -> item.action })
+            assertEquals(1, items.count { item -> item.action == DocumentViewerAction.AI })
         }
         assertEquals(DocumentViewerContextRow.SHEET, documentViewerContextRow(DocumentKind.XLSX, DocumentViewerMode.PREVIEW, false))
     }

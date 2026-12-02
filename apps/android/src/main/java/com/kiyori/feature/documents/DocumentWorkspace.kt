@@ -91,6 +91,18 @@ internal class DocumentWorkspace internal constructor(
     private var storageHealthy = true
     private var draftWriteSucceeded = false
     private var writing = false
+    private var officeCameraInput: Pair<String, File>? = null
+    var inkState by mutableStateOf(DocumentInkState()); private set
+    var inkPreferences by mutableStateOf(DocumentInkPreferences()); private set
+    var inkSaving by mutableStateOf(false); private set
+    var inkSaveFailed by mutableStateOf(false); private set
+    private val inkUndo = ArrayDeque<List<DocumentInkStroke>>()
+    private val inkRedo = ArrayDeque<List<DocumentInkStroke>>()
+    private val inkStorageLock = Mutex()
+    private var inkLoadJob: Job? = null
+    var pageOutputs by mutableStateOf<List<DocumentPageOutput>>(emptyList()); private set
+    @Volatile private var inkSaveSequence = 0L
+    var pendingInkPdf by mutableStateOf<DocumentInkPdfTicket?>(null); private set
     @Volatile private var stateRevision = 0L
     private val undo = ArrayDeque<DocumentTextEdit>()
     private val redo = ArrayDeque<DocumentTextEdit>()
@@ -132,14 +144,16 @@ internal class DocumentWorkspace internal constructor(
     var officeIndexLoading by mutableStateOf(false); private set
     var officeIndexError by mutableStateOf<String?>(null); private set
     private var officeIndexDocumentId: String? = null
+    private var officeIndexRevision: Long? = null
+    private var officeIndexSequence = 0L
     private var officeIndexJob: Job? = null
     private var officePrewarmJob: Job? = null
     private var officeDeliveryUnknown by mutableStateOf(false)
     fun officeProtection(state: DocumentOfficeEngineState? = officeEngine?.state?.value): DocumentOfficeProtection =
         document?.takeIf { it.kind.office }?.let { documentOfficeProtection(it.id, state, officeDeliveryUnknown) }
             ?: DocumentOfficeProtection()
-    val needsRecovery: Boolean get() = document?.needsRecovery == true || officeProtection().requiresConfirmation
-    val operationInProgress: Boolean get() = busy || officeProtection().operating
+    val needsRecovery: Boolean get() = document?.needsRecovery == true || officeProtection().requiresConfirmation || inkSaveFailed
+    val operationInProgress: Boolean get() = busy || officeProtection().operating || inkSaving
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
     val canUndo: Boolean get() = !busy && undo.isNotEmpty()
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
@@ -860,12 +874,14 @@ internal class DocumentWorkspace internal constructor(
     }
 
     private fun clearOfficeIndex() {
+        officeIndexSequence++
         officeIndexJob?.cancel()
         officeIndexJob = null
         officeIndex = null
         officeIndexLoading = false
         officeIndexError = null
         officeIndexDocumentId = null
+        officeIndexRevision = null
     }
 
     /**
@@ -885,47 +901,78 @@ internal class DocumentWorkspace internal constructor(
     fun prepareOfficeIndex() {
         val current = document ?: return
         if (!current.kind.office) return
-        if (officeIndexDocumentId == current.id && (officeIndex != null || officeIndexLoading)) return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (state.source?.identity != current.id || state.status != DocumentOfficeEngineStatus.READY || busy) return
+        if (officeIndexDocumentId == current.id && officeIndexRevision == state.contentRevision &&
+            state.pendingEditCount == 0 && (officeIndex != null || officeIndexLoading)) return
         officeIndexJob?.cancel()
+        val sequence = ++officeIndexSequence
         officeIndexDocumentId = current.id
+        officeIndexRevision = state.contentRevision
+        officeIndex = null
         officeIndexLoading = true
         officeIndexError = null
-        val snapshotFile = current.snapshot
         val kind = current.kind
         val docId = current.id
+        // 索引当前修订需要先冻结排队编辑。只在显式阅读/查找/AI 请求时保存，不在每次按键保存。
+        val needsCurrentCopy = state.contentRevision != 0L || state.pendingEditCount != 0
+        if (needsCurrentCopy) busy = true
         officeIndexJob = scope.launch {
             try {
+                var revision = state.contentRevision
+                val snapshotFile = if (!needsCurrentCopy) current.snapshot else {
+                    val known = state.saveResult?.output?.takeIf { it.contentRevision == state.contentRevision && state.pendingEditCount == 0 }
+                    val output = known ?: engine.save(DocumentOfficeSaveRequest(state.generation, DocumentOfficeFormat.forKind(kind))).let { saved ->
+                        check(saved.status == DocumentOfficeSaveStatus.SUCCESS) { saved.message ?: "当前正文无法冻结为阅读副本" }
+                        requireNotNull(saved.output)
+                    }
+                    check(output.identity == docId && output.generation == state.generation &&
+                        output.contentRevision == engine.state.value.contentRevision) { "阅读副本不属于当前正文修订" }
+                    revision = requireNotNull(output.contentRevision)
+                    File(output.path).also { file ->
+                        withContext(ioDispatcher) {
+                            check(file.isFile && file.length() == output.bytes && documentInkFileHash(file) == output.sha256) { "阅读副本核验失败" }
+                        }
+                    }
+                }
                 val built = withContext(ioDispatcher) {
                     val job = currentCoroutineContext()
                     DocumentOfficeTextIndexer.build(snapshotFile, kind) { job.ensureActive() }
                 }
-                if (document?.id == docId) {
+                if (document?.id == docId && sequence == officeIndexSequence && engine.state.value.contentRevision == revision) {
                     officeIndex = built
+                    officeIndexRevision = revision
                     officeIndexError = null
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
-                if (document?.id == docId) {
+                if (document?.id == docId && sequence == officeIndexSequence) {
                     officeIndexError = failure.message ?: "无法提取文档文本索引"
                 }
             } finally {
-                if (document?.id == docId) officeIndexLoading = false
+                if (document?.id == docId && sequence == officeIndexSequence) officeIndexLoading = false
+                if (needsCurrentCopy) busy = false
             }
         }
     }
 
-    /** 执行经审阅的原生 Writer 编辑命令（加粗/斜体/下划线/全选/撤销/重做），完成后立即刷新视图。 */
-    fun executeOfficeCommand(commandName: String, onDone: ((String?) -> Unit)? = null) {
-        val current = document ?: return
-        val engine = officeEngine ?: return
+    /** 命令与文字均同步准入引擎队列；UI 不再用 busy 丢弃后续输入。 */
+    fun executeOfficeCommand(commandName: String, arguments: Map<String, DocumentOfficeArgument> = emptyMap(), onDone: ((String?) -> Unit)? = null): Boolean {
+        val current = document ?: return false
+        val engine = officeEngine ?: return false
         val state = engine.state.value
         if (busy || !current.kind.office || state.source?.identity != current.id ||
-            state.status != DocumentOfficeEngineStatus.READY) return
-        busy = true
-        scope.launch {
+            state.status != DocumentOfficeEngineStatus.READY) return false
+        if (commandName != ".uno:SelectAll" && !officeInkReadyForEdit(current)) return false
+        if (commandName != ".uno:SelectAll" && inkState.strokes.isNotEmpty() && inkState.identity == current.id) {
+            error = "本版式已有页坐标批注。请先导出批注 PDF，或清除批注后编辑正文。"; return false
+        }
+        if (commandName != ".uno:SelectAll") { clearOfficeIndex(); inkPreferences = inkPreferences.copy(enabled = false) }
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
-                val result = engine.execute(DocumentOfficeCommand(state.generation, commandName))
+                val result = engine.execute(DocumentOfficeCommand(state.generation, commandName, arguments))
                 if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
                     engine.refreshView(state.generation)
                 }
@@ -936,21 +983,23 @@ internal class DocumentWorkspace internal constructor(
                 val msg = failure.message ?: "办公命令未能执行"
                 error = msg
                 onDone?.invoke(msg)
-            } finally {
-                busy = false
             }
         }
+        return true
     }
 
     /** 在当前原生 Writer 光标处提交已确认的 UTF-8 文本，完成后立即刷新画布。 */
-    fun commitOfficeText(text: String, onDone: ((Boolean) -> Unit)? = null) {
-        val current = document ?: return
-        val engine = officeEngine ?: return
+    fun commitOfficeText(text: String, onDone: ((Boolean) -> Unit)? = null): Boolean {
+        val current = document ?: return false
+        val engine = officeEngine ?: return false
         val state = engine.state.value
         if (busy || text.isEmpty() || !current.kind.office || state.source?.identity != current.id ||
-            state.status != DocumentOfficeEngineStatus.READY) return
-        busy = true
-        scope.launch {
+            state.status != DocumentOfficeEngineStatus.READY) return false
+        if (!officeInkReadyForEdit(current)) return false
+        if (inkState.strokes.isNotEmpty() && inkState.identity == current.id) { error = "请先导出或清除当前版式批注，再编辑正文"; return false }
+        clearOfficeIndex()
+        inkPreferences = inkPreferences.copy(enabled = false)
+        scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
                 val result = engine.commitText(state.generation, text)
                 if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
@@ -962,9 +1011,372 @@ internal class DocumentWorkspace internal constructor(
             } catch (failure: Exception) {
                 error = failure.message ?: "文本写入未完成"
                 onDone?.invoke(false)
-            } finally {
+            }
+        }
+        return true
+    }
+
+    /** 系统图片选择器只交回 URI；私有快照、预算、代际和真正插入均归工作台。 */
+    fun insertOfficeImage(uri: Uri) {
+        val current = document ?: return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (busy || current.kind != DocumentKind.DOCX || state.source?.identity != current.id ||
+            state.status != DocumentOfficeEngineStatus.READY) return
+        if (!officeInkReadyForEdit(current)) return
+        if (inkState.strokes.isNotEmpty() && inkState.identity == current.id) { error = "请先导出或清除当前版式批注，再插入图片"; return }
+        clearOfficeIndex()
+        inkPreferences = inkPreferences.copy(enabled = false)
+        busy = true
+        scope.launch {
+            var staged: File? = null
+            try {
+                val input = withContext(ioDispatcher) {
+                    val directory = File(root, "office-inputs")
+                    check(directory.mkdirs() || directory.isDirectory) { "无法准备图片输入目录" }
+                    check(directory.canonicalFile == directory.absoluteFile) { "图片输入目录不能是链接" }
+                    val temporary = File(directory, "${UUID.randomUUID()}.input")
+                    staged = temporary
+                    requireNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选图片" }.use { source ->
+                        temporary.outputStream().use { target ->
+                            val buffer = ByteArray(65536)
+                            var total = 0L
+                            while (true) {
+                                currentCoroutineContext().ensureActive()
+                                val count = source.read(buffer)
+                                if (count < 0) break
+                                total += count
+                                require(total <= 24L * 1024 * 1024) { "图片超过 24 MiB，请选择较小的图片" }
+                                target.write(buffer, 0, count)
+                            }
+                        }
+                    }
+                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    android.graphics.BitmapFactory.decodeFile(temporary.absolutePath, bounds)
+                    require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 24_000_000) {
+                        "图片无法解码或超过 2400 万像素"
+                    }
+                    val extension = when (bounds.outMimeType) {
+                        "image/png" -> "png"; "image/jpeg" -> "jpg"; "image/webp" -> "webp"
+                        else -> error("请选择 PNG、JPEG 或 WebP 图片")
+                    }
+                    val image = File(directory, "${UUID.randomUUID()}.$extension")
+                    check(temporary.renameTo(image)) { "无法发布私有图片输入" }
+                    staged = image
+                    image
+                }
+                check(document?.id == current.id && engine.state.value.generation == state.generation) { "文档已切换，未插入图片" }
+                engine.execute(DocumentOfficeCommand(state.generation, ".uno:InsertGraphic",
+                    mapOf("FileName" to DocumentOfficeArgument.Text("file://${input.absolutePath}"))))
+                engine.refreshView(state.generation)
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "图片插入未完成" }
+            finally {
+                val cleaned = withContext(NonCancellable + ioDispatcher) { staged?.let { it.delete() || !it.exists() } ?: true }
+                if (!cleaned) error = "私有图片输入清理未完成，请在文档设置中检查存储"
+                officeCameraInput?.takeIf { (identity, file) -> identity == current.id &&
+                    androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file) == uri }?.let {
+                    if (!it.second.delete() && it.second.exists()) error = "相机临时图片清理未完成"
+                    officeCameraInput = null
+                }
                 busy = false
             }
+        }
+    }
+
+    fun prepareOfficeCamera(): Uri? {
+        val current = document ?: return null
+        if (busy || current.kind != DocumentKind.DOCX) return null
+        return try {
+            officeCameraInput?.second?.let { check(it.delete() || !it.exists()) { "无法清理上次相机输入" } }
+            val directory = File(context.cacheDir, "document-camera")
+            check(directory.mkdirs() || directory.isDirectory)
+            val file = File(directory, "${UUID.randomUUID()}.jpg")
+            check(file.createNewFile())
+            officeCameraInput = current.id to file
+            androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        } catch (failure: Exception) { error = failure.message ?: "无法准备相机图片"; null }
+    }
+
+    fun finishOfficeCamera(success: Boolean) {
+        val input = officeCameraInput ?: return
+        if (success && input.first == document?.id && !busy) {
+            insertOfficeImage(androidx.core.content.FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", input.second))
+        } else {
+            if (!input.second.delete() && input.second.exists()) error = "相机临时图片清理未完成"
+            officeCameraInput = null
+        }
+    }
+
+    private fun officeInkReadyForEdit(current: WorkspaceDocument): Boolean {
+        if (inkState.identity == current.id && inkState.ready) return true
+        prepareDocumentInk()
+        error = "正在核对文档的页面批注，请稍后编辑正文"
+        return false
+    }
+
+    fun prepareDocumentInk() {
+        val current = document ?: return
+        if ((!current.kind.office && current.kind != DocumentKind.PDF) ||
+            (inkState.identity == current.id && (inkState.ready || inkLoadJob?.isActive == true))) return
+        inkLoadJob?.cancel()
+        inkState = DocumentInkState(identity = current.id)
+        inkPreferences = inkPreferences.copy(enabled = false)
+        inkUndo.clear(); inkRedo.clear(); inkSaveFailed = false
+        inkLoadJob = scope.launch {
+            try {
+                val loaded = withContext(ioDispatcher) {
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    current.snapshot.inputStream().use { stream ->
+                        val buffer = ByteArray(65536)
+                        while (true) { currentCoroutineContext().ensureActive(); val count = stream.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+                    }
+                    val fingerprint = digest.digest().joinToString("") { "%02x".format(it) }
+                    val key = java.security.MessageDigest.getInstance("SHA-256")
+                        .digest("${current.source}\u0000${current.environment.orEmpty()}\u0000$fingerprint".toByteArray(Charsets.UTF_8))
+                        .joinToString("") { "%02x".format(it) }
+                    val file = File(root, "annotations/$key.json")
+                    val strokes = if (file.exists()) {
+                        require(file.isFile && file.canonicalFile == file.absoluteFile && file.length() <= 4 * 1024 * 1024) { "批注恢复文件无效或超过预算" }
+                        decodeDocumentInk(file.readText(Charsets.UTF_8), fingerprint)
+                    } else emptyList()
+                    DocumentInkState(current.id, key, fingerprint, strokes, ready = true)
+                }
+                if (document?.id == current.id) inkState = loaded
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { if (document?.id == current.id) error = failure.message ?: "无法读取页面批注" }
+        }
+    }
+
+    fun updateInkPreferences(value: DocumentInkPreferences) {
+        if (value.enabled && (!inkState.ready || inkState.identity != document?.id)) { error = "正在核对批注与文档快照，请稍后启用画笔"; return }
+        if (value.enabled && document?.kind?.office == true && officeEngine?.state?.value?.let { it.contentRevision > 0 || it.pendingEditCount > 0 } == true) {
+            error = "画笔批注绑定原始版式。请先导出正文副本并重新打开该副本，再添加批注。"; return
+        }
+        require(value.width.isFinite() && value.width in .0005f..0.05f)
+        inkPreferences = value
+    }
+
+    fun addInkStroke(stroke: DocumentInkStroke) {
+        if (!inkState.ready || inkState.identity != document?.id || !inkPreferences.enabled) return
+        if (busy || (document?.kind?.office == true && officeEngine?.state?.value?.let { it.contentRevision > 0 || it.pendingEditCount > 0 } == true)) return
+        changeInk(inkState.strokes + stroke)
+    }
+
+    fun eraseInk(page: Int, point: DocumentInkPoint) {
+        if (!inkState.ready || !inkPreferences.enabled) return
+        val remaining = inkState.strokes.filterNot { documentInkHits(it, page, point) }
+        if (remaining != inkState.strokes) changeInk(remaining)
+    }
+
+    fun eraseInkStroke(page: Int, points: List<DocumentInkPoint>) {
+        if (!inkState.ready || !inkPreferences.enabled) return
+        val remaining = inkState.strokes.filterNot { stroke -> points.any { documentInkHits(stroke, page, it) } }
+        if (remaining != inkState.strokes) changeInk(remaining)
+    }
+
+    private fun changeInk(strokes: List<DocumentInkStroke>) {
+        if (strokes.size > 512 || strokes.sumOf { it.points.size } > 65536) { error = "当前文档批注已达 512 笔 / 65536 点，请导出或删除部分批注"; return }
+        inkUndo.addLast(inkState.strokes)
+        while (inkUndo.size > 32) inkUndo.removeFirst()
+        inkRedo.clear()
+        inkState = inkState.copy(strokes = strokes)
+        persistDocumentInk()
+    }
+
+    fun undoInk() {
+        if (inkUndo.isEmpty()) return
+        inkRedo.addLast(inkState.strokes)
+        inkState = inkState.copy(strokes = inkUndo.removeLast())
+        persistDocumentInk()
+    }
+
+    fun redoInk() {
+        if (inkRedo.isEmpty()) return
+        inkUndo.addLast(inkState.strokes)
+        inkState = inkState.copy(strokes = inkRedo.removeLast())
+        persistDocumentInk()
+    }
+
+    fun clearInk() { if (inkState.strokes.isNotEmpty()) changeInk(emptyList()) }
+
+    fun persistDocumentInk() {
+        val value = inkState
+        if (!value.ready || value.identity != document?.id) return
+        val sequence = ++inkSaveSequence
+        inkSaving = true
+        scope.launch {
+            try {
+                withContext(ioDispatcher) {
+                    inkStorageLock.withLock {
+                        if (sequence != inkSaveSequence) return@withLock
+                        val directory = File(root, "annotations")
+                        check(directory.mkdirs() || directory.isDirectory)
+                        check(directory.canonicalFile == directory.absoluteFile)
+                        val file = File(directory, "${value.key}.json")
+                        check(!java.nio.file.Files.isSymbolicLink(file.toPath()))
+                        val atomic = AtomicFile(file)
+                        val stream = atomic.startWrite()
+                        try { stream.write(encodeDocumentInk(value).toByteArray(Charsets.UTF_8)); atomic.finishWrite(stream) }
+                        catch (failure: Exception) { atomic.failWrite(stream); throw failure }
+                    }
+                }
+                if (sequence == inkSaveSequence) inkSaveFailed = false
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) {
+                if (sequence == inkSaveSequence) { inkSaveFailed = true; error = "批注保存失败：${failure.message ?: failure.javaClass.simpleName}" }
+            } finally { if (sequence == inkSaveSequence) inkSaving = false }
+        }
+    }
+
+    fun prepareInkPdf(onReady: (String) -> Unit) = preparePageOutput(null, onReady)
+
+    private fun pageOutputFile(name: String): File {
+        require(name.matches(Regex("[a-f0-9-]{36}\\.(pdf|png)"))) { "页面输出标识无效" }
+        val directory = File(root, "annotation-exports")
+        require(directory.canonicalFile == directory.absoluteFile)
+        return File(directory, name).also { require(it.canonicalFile == it.absoluteFile && it.isFile) { "页面输出不存在或是链接" } }
+    }
+
+    fun refreshPageOutputs() {
+        if (busy) return
+        busy = true
+        scope.launch {
+            try {
+                pageOutputs = withContext(ioDispatcher) {
+                    val directory = File(root, "annotation-exports")
+                    require(directory.canonicalFile == directory.absoluteFile)
+                    directory.listFiles().orEmpty().map { file -> pageOutputFile(file.name).let { DocumentPageOutput(it.name, it.length()) } }
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "无法读取页面输出" }
+            finally { busy = false }
+        }
+    }
+
+    fun discardPageOutput(name: String) {
+        if (busy || pendingInkPdf != null) return
+        busy = true
+        scope.launch {
+            try {
+                withContext(ioDispatcher) { check(pageOutputFile(name).delete()) { "页面输出删除失败" } }
+                pageOutputs = pageOutputs.filterNot { it.name == name }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "无法删除页面输出" }
+            finally { busy = false }
+        }
+    }
+
+    /** 用户从保留列表明确选择另一目标；不重放上次可能部分成功的目标写入。 */
+    fun prepareRetainedPageOutput(name: String, onReady: (String) -> Unit) {
+        val current = document ?: return
+        if (operationInProgress || pendingInkPdf != null) return
+        busy = true
+        scope.launch {
+            var ready = false
+            try {
+                val ticket = withContext(ioDispatcher) {
+                    val file = pageOutputFile(name)
+                    require(file.length() in 1..(128L * 1024 * 1024))
+                    DocumentInkPdfTicket(current.id, file, file.length(), documentInkFileHash(file), preserveOnCancel = true)
+                }
+                check(document?.id == current.id)
+                pendingInkPdf = ticket; ready = true
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "无法准备保留的页面输出" }
+            finally { busy = false }
+            if (ready) onReady("保留输出-$name")
+        }
+    }
+
+    fun preparePageImage(page: Int, onReady: (String) -> Unit) = preparePageOutput(page, onReady)
+
+    private fun preparePageOutput(imagePage: Int?, onReady: (String) -> Unit) {
+        val current = document ?: return
+        if (operationInProgress || pendingInkPdf != null || !inkState.ready || inkState.identity != current.id) return
+        val ink = inkState
+        val engine = officeEngine
+        busy = true
+        scope.launch {
+            var candidate: File? = null
+            var name: String? = null
+            try {
+                val file = withContext(ioDispatcher) {
+                    val directory = File(root, "annotation-exports")
+                    check(directory.mkdirs() || directory.isDirectory)
+                    check(directory.canonicalFile == directory.absoluteFile)
+                    require((directory.listFiles()?.size ?: 0) < 20) { "批注私有输出已达 20 份，请先检查并清理已保留输出" }
+                    File(directory, "${UUID.randomUUID()}.${if (imagePage == null) "pdf" else "png"}").also { check(it.createNewFile()) }
+                }
+                candidate = file
+                if (imagePage == null) writeDocumentInkPdf(file, current, ink, engine)
+                else writeDocumentPagePng(file, current, ink, engine, imagePage)
+                val ticket = withContext(ioDispatcher) {
+                    require(file.length() in 1..(128L * 1024 * 1024))
+                    if (imagePage == null) android.os.ParcelFileDescriptor.open(file, android.os.ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
+                        android.graphics.pdf.PdfRenderer(fd).use { renderer -> require(renderer.pageCount > 0) { "批注 PDF 回读没有页面" } }
+                    } else {
+                        val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                        android.graphics.BitmapFactory.decodeFile(file.absolutePath, bounds)
+                        check(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outMimeType == "image/png") { "页面 PNG 回读核验失败" }
+                    }
+                    DocumentInkPdfTicket(current.id, file, file.length(), documentInkFileHash(file))
+                }
+                check(document?.id == current.id && inkState == ink) { "文档或批注已变化，未发布旧导出" }
+                pendingInkPdf = ticket
+                candidate = null
+                name = current.name.substringBeforeLast('.') + if (imagePage == null) "-页面.pdf" else "-第${imagePage + 1}页.png"
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "无法生成页面输出" }
+            finally {
+                withContext(NonCancellable + ioDispatcher) { candidate?.delete() }
+                busy = false
+            }
+            name?.let(onReady)
+        }
+    }
+
+    fun deliverInkPdf(uri: Uri?) {
+        val ticket = pendingInkPdf ?: return
+        pendingInkPdf = null
+        if (uri == null) {
+            if (!ticket.preserveOnCancel && !ticket.file.delete() && ticket.file.exists()) error = "未能清理已取消的页面输出"
+            return
+        }
+        if (document?.id != ticket.identity || busy) { error = "当前会话已变化，批注 PDF 保留在私有输出中"; return }
+        busy = true
+        scope.launch {
+            var opened = false
+            try {
+                withContext(ioDispatcher) {
+                    require(ticket.file.canonicalFile == ticket.file.absoluteFile && ticket.file.isFile && ticket.file.length() == ticket.bytes &&
+                        documentInkFileHash(ticket.file) == ticket.sha256) { "批注输出文件已变化，未写入目标" }
+                    // 一次目标写入尝试；流开启后失败即为未知结果，不自动重放。
+                    opened = true
+                    requireNotNull(context.contentResolver.openOutputStream(uri, "wt")) { "无法打开所选目标" }.use { target ->
+                        ticket.file.inputStream().use { it.copyTo(target, 65536) }
+                    }
+                    val digest = java.security.MessageDigest.getInstance("SHA-256")
+                    var count = 0L
+                    requireNotNull(context.contentResolver.openInputStream(uri)) { "目标写入后无法回读" }.use { stream ->
+                        val buffer = ByteArray(65536)
+                        while (true) { val length = stream.read(buffer); if (length < 0) break; count += length
+                            require(count <= ticket.bytes) { "目标长度不符" }; digest.update(buffer, 0, length) }
+                    }
+                    val hash = digest.digest().joinToString("") { "%02x".format(it) }
+                    check(count == ticket.bytes && hash == ticket.sha256) { "目标回读摘要不一致" }
+                    check(ticket.file.delete() || !ticket.file.exists()) { "已导出，但私有输出清理失败" }
+                }
+                error = null
+                message = "页面输出已写入，目标回读摘要核验通过"
+            } catch (cancelled: CancellationException) {
+                error = if (opened) "批注导出已中断，目标结果待确认；私有副本已保留，未自动重试。" else "批注导出已取消，私有副本已保留。"
+                throw cancelled
+            }
+            catch (failure: Exception) {
+                error = if (opened) "批注导出结果待确认，请检查所选文件；私有副本已保留，未自动重试。"
+                    else failure.message ?: "批注导出未开始"
+            } finally { busy = false }
         }
     }
 
@@ -980,6 +1392,50 @@ internal class DocumentWorkspace internal constructor(
             catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) { error = "无法切换页面：${failure.message ?: failure.javaClass.simpleName}" }
             finally { busy = false }
+        }
+    }
+
+    /** 分享当前正文修订，不能让“分享副本”退回打开前的原文件。分享不等同于已确认交付。 */
+    fun prepareOfficeShare(onReady: (File) -> Unit) {
+        val current = document ?: return
+        val engine = officeEngine ?: return
+        val state = engine.state.value
+        if (operationInProgress || !current.kind.office || state.source?.identity != current.id || state.status != DocumentOfficeEngineStatus.READY) return
+        busy = true
+        scope.launch {
+            var shared: File? = null
+            try {
+                val format = DocumentOfficeFormat.forKind(current.kind)
+                val output = state.saveResult?.output?.takeIf { it.contentRevision == state.contentRevision && state.pendingEditCount == 0 }
+                    ?: engine.save(DocumentOfficeSaveRequest(state.generation, format)).let {
+                        check(it.status == DocumentOfficeSaveStatus.SUCCESS) { it.message ?: "无法准备当前分享副本" }
+                        requireNotNull(it.output)
+                    }
+                check(document?.id == current.id && engine.state.value.generation == state.generation && output.identity == current.id &&
+                    output.contentRevision == engine.state.value.contentRevision) { "分享副本不属于当前正文修订" }
+                shared = withContext(ioDispatcher) {
+                    val input = File(output.path)
+                    check(input.isFile && input.length() == output.bytes && documentInkFileHash(input) == output.sha256)
+                    val directory = File(context.cacheDir, "document-share")
+                    check(directory.mkdirs() || directory.isDirectory)
+                    check(directory.canonicalFile == directory.absoluteFile)
+                    val base = current.name.substringBeforeLast('.').map { if (it.isLetterOrDigit() || it in "-_ ") it else '_' }.joinToString("").take(80).ifBlank { "文档" }
+                    val file = File(directory, "$base-${output.sha256.take(16)}.${format.extension}")
+                    check(file.canonicalFile == file.absoluteFile)
+                    if (!file.exists()) {
+                        val existing = directory.listFiles().orEmpty()
+                        require(existing.size < 16 && existing.sumOf { it.length() } + output.bytes <= 256L * 1024 * 1024) { "分享缓存已满，请在系统应用存储中清理缓存后再分享" }
+                        check(file.createNewFile())
+                        try { input.inputStream().use { source -> file.outputStream().use { source.copyTo(it, 65536) } } }
+                        catch (failure: Exception) { file.delete(); throw failure }
+                    }
+                    check(file.isFile && file.length() == output.bytes && documentInkFileHash(file) == output.sha256) { "分享缓存核验失败" }
+                    file
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "无法准备办公分享" }
+            finally { busy = false }
+            shared?.let(onReady)
         }
     }
 

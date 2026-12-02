@@ -5,7 +5,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentOfficeCommandTest {
-    private fun command(arguments: Map<String, DocumentOfficeArgument>) = DocumentOfficeCommand(1, ".uno:FontHeight", arguments)
+    // 仅测试通用 JSON 编码；真实 Writer 命令的参数模式由 InvocationTest 单独约束。
+    private fun command(arguments: Map<String, DocumentOfficeArgument>) = DocumentOfficeCommand(1, ".uno:SerializerFixture", arguments)
 
     @Test fun `UNO arguments retain protocol types and numeric values`() {
         val json = JSONObject(command(mapOf(

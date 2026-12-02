@@ -70,7 +70,7 @@ private:
     std::atomic<bool> interactionLost_{false};
     void checkThread() const;
     void checkDocument() const;
-    void dispatchCommand(const std::string& command, const std::string& name);
+    void dispatchCommand(const std::string& command, const std::string& name, const std::string& arguments = "{}");
     void checkError(const char* operation);
     void validateDocument(LibreOfficeKitDocument* document);
     Description describe(LibreOfficeKitDocument* document);

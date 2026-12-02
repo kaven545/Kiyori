@@ -29,7 +29,10 @@ internal data class DocumentOfficePageRectangle(val left: Int, val top: Int, val
 
 internal data class DocumentOfficeGeometry(val descriptor: DocumentOfficeDescriptor,
     val currentPart: Int, val widthTwips: Int, val heightTwips: Int, val pages: List<DocumentOfficePageRectangle>,
-    val partNames: List<String> = emptyList(), val sheet: DocumentSheetGeometry? = null)
+    val partNames: List<String> = emptyList(), val sheet: DocumentSheetGeometry? = null) {
+    /** 几何快照不可变；主流纸宽只排序一次，不在每帧绘制或拖动时排序整本文档。 */
+    val paperWidth: Int by lazy { pages.map { it.width }.sorted().let { it.getOrNull((it.size - 1) / 2) ?: widthTwips } }
+}
 
 /** 原生结果不能通过 toInt 截断变成合法状态；所有界限与 C API 预算一致。 */
 internal fun decodeDocumentOfficeGeometry(values: LongArray): DocumentOfficeGeometry {

@@ -147,7 +147,7 @@ class DocumentOfficeEngineTest {
     @Test fun `render invalidation and selection do not advance content revision`() = runTest(dispatcher) {
         open()
         repeat(3) { backend.invalidations.last().invoke() }
-        assertEquals(3L, engine.state.value.renderRevision)
+        assertEquals(1L, engine.state.value.renderRevision)
         assertEquals(0L, engine.state.value.contentRevision)
         backend.commandChanged = false
         engine.execute(command())
@@ -480,11 +480,26 @@ class DocumentOfficeEngineTest {
         assertEquals(0L, engine.pollInvalidations(generation))
         backend.pollDelivers = 2
         val revision = engine.pollInvalidations(generation)
-        assertEquals(2L, revision)
+        assertEquals(1L, revision)
         assertEquals(revision, engine.state.value.renderRevision)
         // 旧修订的瓦片必须在 poll 之后被拒绝，否则视口会把陈旧内容当作当前内容。
         rejects { engine.renderTile(tile().copy(renderRevision = 0)) }
         assertEquals(2, backend.calls.count { it == "poll" })
+    }
+
+    @Test fun `invalidation bursts coalesce only until matching geometry is published`() = runTest(dispatcher) {
+        open()
+        val generation = engine.state.value.generation
+        val callback = backend.invalidations.single()
+        repeat(100) { callback() }
+        assertEquals(1L, engine.state.value.renderRevision)
+        assertNotNull(engine.refreshView(generation))
+        assertEquals(1L, engine.state.value.view?.renderRevision)
+        callback()
+        assertNull(engine.state.value.view)
+        assertEquals(2L, engine.state.value.renderRevision)
+        rejects { engine.renderTile(tile().copy(renderRevision = 1)) }
+        assertNotNull(engine.refreshView(generation))
     }
 
     @Test fun `poll waits for the serial office lane instead of entering during a tile`() = runTest(dispatcher) {

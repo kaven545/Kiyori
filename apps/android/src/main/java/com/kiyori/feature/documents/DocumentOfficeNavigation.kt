@@ -3,26 +3,33 @@ package com.kiyori.feature.documents
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Writer 画布含边框；整页宽必须取真实纸张，混合纸张以最宽页为基准。 */
+/** 混合方向按中位纸宽适宽；一张横页不能缩小整本文档。 */
 internal fun documentOfficeFitScale(width: Int, pages: List<DocumentOfficePageRectangle>): Double {
     require(width > 0 && pages.isNotEmpty())
-    return width.toDouble() / pages.maxOf { it.width }
+    return width.toDouble() / pages.map { it.width }.sorted()[(pages.size - 1) / 2]
 }
+
+/** 所有纸张共享主流纸宽的中心线；原始 LOK 左边距只用于瓦片及选区转换。 */
+internal fun documentOfficePageLeft(page: DocumentOfficePageRectangle, pages: List<DocumentOfficePageRectangle>): Double {
+    val width = pages.map { it.width }.sorted()[(pages.size - 1) / 2]
+    return documentOfficePageLeft(page, width)
+}
+internal fun documentOfficePageLeft(page: DocumentOfficePageRectangle, referenceWidth: Int): Double = (referenceWidth - page.width) / 2.0
 
 /** 横向边界取纸框而非 LOK 画布；纸框外的边距不能成为可拖动区域。 */
 internal fun DocumentOfficeViewport.paperBounded(width: Int, height: Int, canvasHeight: Int,
-    pages: List<DocumentOfficePageRectangle>, resistVertical: Boolean = false): DocumentOfficeViewport {
+    pages: List<DocumentOfficePageRectangle>, resistVertical: Boolean = false,
+    referenceWidth: Int = pages.map { it.width }.sorted()[(pages.size - 1) / 2]): DocumentOfficeViewport {
     require(pages.isNotEmpty())
-    val paper = pages.maxBy { it.width }
-    val minimum = documentOfficeFitScale(width.coerceAtLeast(1), pages)
-    val fitted = scale <= minimum * (1.0 + 1e-9)
-    val nextScale = if (fitted) minimum else scale
-    val maxLeft = (paper.left + paper.width - width / nextScale).coerceAtLeast(paper.left.toDouble())
-    val maxTop = (canvasHeight - height / nextScale).coerceAtLeast(0.0)
+    val paper = pages[documentOfficePageAt(top, pages)]
+    val pageLeft = documentOfficePageLeft(paper, referenceWidth)
+    val extent = width / scale
+    val minLeft = if (extent >= paper.width) pageLeft - (extent - paper.width) / 2 else pageLeft
+    val maxLeft = if (extent >= paper.width) minLeft else pageLeft + paper.width - extent
+    val maxTop = (canvasHeight - height / scale).coerceAtLeast(0.0)
     val targetTop = top.coerceIn(0.0, maxTop)
-    return copy(scale = nextScale,
-        left = if (fitted) paper.left.toDouble() else left.coerceIn(paper.left.toDouble(), maxLeft),
-        top = if (resistVertical) documentOfficeResisted(top, targetTop, height.coerceAtLeast(1) / nextScale) else targetTop)
+    return copy(left = left.coerceIn(minLeft, maxLeft),
+        top = if (resistVertical) documentOfficeResisted(top, targetTop, height.coerceAtLeast(1) / scale) else targetTop)
 }
 
 /** PPTX 使用统一幻灯片尺寸，累计坐标用 Double，不能把全书高度压入 Int。支持可选页间距以便呈现卡片式幻灯片排版。 */

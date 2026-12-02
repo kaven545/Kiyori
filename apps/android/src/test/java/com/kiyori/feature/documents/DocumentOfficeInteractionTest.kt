@@ -48,10 +48,10 @@ class DocumentOfficeInteractionTest {
 
     @Test fun `screen selection maps through current scale and scroll without clamping to another point`() {
         val geometry = DocumentOfficeGeometry(DocumentOfficeDescriptor(DocumentOfficeType.WRITER, 1, 1, emptySet()),
-            0, 12000, 24000, emptyList())
+            0, 12000, 24000, listOf(DocumentOfficePageRectangle(284, 284, 11432, 23432)))
         val view = DocumentOfficeView(5, 9, geometry)
         val position = DocumentOfficeViewport(.5, 1000.0, 2000.0)
-        assertEquals(DocumentOfficeSelectionRequest(5, 9, DocumentOfficeSelectionEdge.END, 1200, 2400),
+        assertEquals(DocumentOfficeSelectionRequest(5, 9, DocumentOfficeSelectionEdge.END, 1484, 2400),
             position.selectionRequest(view, DocumentOfficeSelectionEdge.END, 100.0, 200.0))
         assertNull(position.selectionRequest(view, DocumentOfficeSelectionEdge.END, Double.NaN, 0.0))
         assertNull(position.selectionRequest(view, DocumentOfficeSelectionEdge.END, -1.0, 0.0))

@@ -2,6 +2,7 @@
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -14,6 +15,13 @@ CORE = ROOT / "apps/android/src/main/cpp/office"
 
 
 class OfficeNativeBridgeTest(TestCase):
+    def test_reviewed_command_names_match_both_transport_guards(self):
+        kotlin = (ROOT / "apps/android/src/main/java/com/kiyori/feature/documents/DocumentOfficeCommand.kt").read_text(encoding="utf-8")
+        commands = kotlin.split("val writerCommands:", 1)[1].split("fun textCommit", 1)[0]
+        native = (CORE / "office_session.cpp").read_text(encoding="utf-8").split("void Session::postCommand", 1)[1].split("void Session::commitText", 1)[0]
+        self.assertEqual(set(re.findall(r'"(\.uno:[A-Za-z]+)"', commands)),
+                         set(re.findall(r'name == "(\.uno:[A-Za-z]+)"', native)))
+
     def test_vendor_headers_match_fixed_office_source_and_license(self):
         manifest = json.loads((CORE / "upstream/manifest.json").read_text(encoding="utf-8"))
         lock = json.loads((ROOT / "tools/office_native_build/source_lock.json").read_text(encoding="utf-8"))

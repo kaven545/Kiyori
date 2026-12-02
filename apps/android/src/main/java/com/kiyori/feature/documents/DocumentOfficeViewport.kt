@@ -24,8 +24,17 @@ internal data class DocumentOfficeViewport(val scale: Double, val left: Double =
     fun selectionRequest(view: DocumentOfficeView, edge: DocumentOfficeSelectionEdge,
         screenX: Double, screenY: Double): DocumentOfficeSelectionRequest? {
         if (!screenX.isFinite() || !screenY.isFinite() || screenX < 0 || screenY < 0) return null
-        val x = left + screenX / scale
+        val displayX = left + screenX / scale
         val y = top + screenY / scale
+        val x = if (view.geometry.descriptor.type == DocumentOfficeType.WRITER) {
+            val pages = view.geometry.pages
+            if (pages.isEmpty()) return null
+            val page = pages.getOrNull(documentOfficePageAt(y, pages)) ?: return null
+            if (y < page.top || y >= page.top.toDouble() + page.height) return null
+            val offset = displayX - documentOfficePageLeft(page, view.geometry.paperWidth)
+            if (offset < 0 || offset >= page.width) return null
+            page.left + offset
+        } else displayX
         if (x < 0 || y < 0 || x >= view.geometry.widthTwips || y >= view.geometry.heightTwips) return null
         return DocumentOfficeSelectionRequest(view.generation, view.renderRevision, edge, x.toInt(), y.toInt())
     }

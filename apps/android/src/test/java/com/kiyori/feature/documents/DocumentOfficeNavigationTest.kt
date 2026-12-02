@@ -8,9 +8,20 @@ class DocumentOfficeNavigationTest {
         DocumentOfficePageRectangle(100, 2300, 2000, 2000), DocumentOfficePageRectangle(100, 4500, 1000, 2000))
 
     @Test fun `fit uses paper width not document border and supports mixed pages`() {
-        assertEquals(.25, documentOfficeFitScale(500, pages), 0.0)
+        assertEquals(.5, documentOfficeFitScale(500, pages), 0.0)
         assertThrows(IllegalArgumentException::class.java) { documentOfficeFitScale(0, pages) }
         assertThrows(IllegalArgumentException::class.java) { documentOfficeFitScale(500, emptyList()) }
+    }
+
+    @Test fun `mixed papers share center line and landscape can pan to either edge`() {
+        assertEquals(0.0, documentOfficePageLeft(pages[0], pages), 0.0)
+        assertEquals(-500.0, documentOfficePageLeft(pages[1], pages), 0.0)
+        val reduced = DocumentOfficeViewport(.25, 9999.0, 100.0).paperBounded(500, 800, 6600, pages)
+        assertEquals(-500.0, reduced.left, 0.0)
+        assertEquals(.25, reduced.scale, 0.0)
+        val wide = DocumentOfficeViewport(.5, -9999.0, 2300.0).paperBounded(500, 800, 6600, pages)
+        assertEquals(-500.0, wide.left, 0.0)
+        assertEquals(500.0, wide.copy(left = 9999.0).paperBounded(500, 800, 6600, pages).left, 0.0)
     }
 
     @Test fun `page membership handles before after and inter page gaps`() {

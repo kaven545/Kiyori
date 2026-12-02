@@ -52,4 +52,41 @@ class DocumentOfficeInvocationTest {
         assertThrows(org.json.JSONException::class.java) { invocation.accept("{".toByteArray()) }
         assertThrows(IllegalArgumentException::class.java) { invocation.accept(ByteArray(65537)) }
     }
+
+    @Test fun `image command only accepts canonical private input URL and preserves typed argument`() {
+        val url = "file:///data/user/0/com.kiyori/no_backup/document_workbench/office-inputs/12345678-abcd-abcd-abcd-123456789abc.png"
+        val command = DocumentOfficeCommand(1, ".uno:InsertGraphic", mapOf("FileName" to DocumentOfficeArgument.Text(url)))
+        val invocation = DocumentOfficeInvocation(command)
+        val json = JSONObject(command.toUnoArgumentsJson()).getJSONObject("FileName")
+        assertEquals("string", json.getString("type"))
+        assertEquals(url, json.getString("value"))
+        assertTrue(requireNotNull(invocation.accept(response(invocation.uri))).changed)
+        for (invalid in listOf("https://example.com/a.png", "file:///sdcard/a.png", url.replace("no_backup", "../no_backup"), url.replace(".png", ".svg"))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                DocumentOfficeInvocation(command.copy(arguments = mapOf("FileName" to DocumentOfficeArgument.Text(invalid))))
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(command.copy(arguments = emptyMap())) }
+    }
+
+    @Test fun `formatting arguments keep reviewed types ranges and cannot smuggle unrelated properties`() {
+        val commands = listOf(
+            DocumentOfficeCommand(1, ".uno:Color", mapOf("Color" to DocumentOfficeArgument.IntegerNumber(0x2979FF))),
+            DocumentOfficeCommand(1, ".uno:CharBackColor", mapOf("CharBackColor" to DocumentOfficeArgument.IntegerNumber(-1))),
+            DocumentOfficeCommand(1, ".uno:FontHeight", mapOf("FontHeight.Height" to DocumentOfficeArgument.DoubleNumber(12.5))),
+            DocumentOfficeCommand(1, ".uno:StyleApply", mapOf("Style" to DocumentOfficeArgument.Text("Heading 1"), "FamilyName" to DocumentOfficeArgument.Text("ParagraphStyles"))),
+            DocumentOfficeCommand(1, ".uno:InsertAnnotation", mapOf("Text" to DocumentOfficeArgument.Text("中文😀\n\"批注\""))),
+        )
+        commands.forEach { command ->
+            val invocation = DocumentOfficeInvocation(command)
+            assertTrue(requireNotNull(invocation.accept(response(invocation.uri))).changed)
+            assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(command.copy(arguments = command.arguments + ("Unexpected" to DocumentOfficeArgument.Flag(true)))) }
+        }
+        val height = JSONObject(commands[2].toUnoArgumentsJson()).getJSONObject("FontHeight.Height")
+        assertEquals("double", height.getJSONObject("value").getString("type"))
+        assertEquals(12.5, height.getJSONObject("value").getDouble("value"), 0.0)
+        assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(commands[0].copy(arguments = mapOf("Color" to DocumentOfficeArgument.IntegerNumber(-1)))) }
+        assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(commands[2].copy(arguments = mapOf("FontHeight.Height" to DocumentOfficeArgument.DoubleNumber(12.25)))) }
+        assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(commands[4].copy(arguments = mapOf("Text" to DocumentOfficeArgument.Text("\uD800")))) }
+    }
 }

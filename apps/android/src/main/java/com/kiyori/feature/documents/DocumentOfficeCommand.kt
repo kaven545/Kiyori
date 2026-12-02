@@ -23,13 +23,19 @@ internal sealed interface DocumentOfficeArgument {
 internal class DocumentOfficeInvocation private constructor(private val name: String) {
     companion object {
         val writerCommands: Set<String> = setOf(".uno:Bold", ".uno:Italic", ".uno:Underline",
-            ".uno:Undo", ".uno:Redo", ".uno:SelectAll")
+            ".uno:Undo", ".uno:Redo", ".uno:SelectAll", ".uno:Strikeout", ".uno:SuperScript", ".uno:SubScript",
+            ".uno:LeftPara", ".uno:CenterPara", ".uno:RightPara", ".uno:JustifyPara",
+            ".uno:DefaultBullet", ".uno:DefaultNumbering", ".uno:IncrementIndent", ".uno:DecrementIndent",
+            ".uno:SpacePara1", ".uno:SpacePara15", ".uno:SpacePara2", ".uno:Grow", ".uno:Shrink",
+            ".uno:SwBackspace", ".uno:Delete", ".uno:InsertPagebreak", ".uno:InsertGraphic",
+            ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation")
+        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation")
         fun textCommit() = DocumentOfficeInvocation(".uno:Paste")
     }
     val uri = "$name?KiyoriInvocation:string=${UUID.randomUUID()}"
     constructor(command: DocumentOfficeCommand) : this(command.name) {
         require(command.name in writerCommands) { "办公命令不在已审阅清单中" }
-        require(command.arguments.isEmpty()) { "该命令不接受额外参数" }
+        require(command.name in argumentCommands || command.arguments.isEmpty()) { "该命令不接受额外参数" }
         command.toUnoArgumentsJson()
     }
 
@@ -61,6 +67,44 @@ internal data class DocumentOfficeCommand(
     fun toUnoArgumentsJson(): String {
         require(generation >= 0)
         require(name.length <= 128 && name.matches(Regex("\\.uno:[A-Za-z][A-Za-z0-9_.]*"))) { "无效的 UNO 命令名" }
+        when (name) {
+            ".uno:Color", ".uno:CharBackColor" -> {
+                val key = name.removePrefix(".uno:")
+                require(arguments.keys == setOf(key))
+                val color = requireNotNull((arguments[key] as? DocumentOfficeArgument.IntegerNumber)?.value)
+                require(color in (if (name == ".uno:CharBackColor") -1 else 0)..0xFFFFFF)
+                return "{\"$key\":{\"type\":\"long\",\"value\":$color}}"
+            }
+            ".uno:FontHeight" -> {
+                require(arguments.keys == setOf("FontHeight.Height"))
+                val height = requireNotNull((arguments["FontHeight.Height"] as? DocumentOfficeArgument.DoubleNumber)?.value)
+                require(height in 1.0..200.0 && height * 2 == kotlin.math.floor(height * 2))
+                return "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":$height}}}"
+            }
+            ".uno:StyleApply" -> {
+                require(arguments.keys == setOf("Style", "FamilyName"))
+                val style = (arguments["Style"] as? DocumentOfficeArgument.Text)?.value
+                require(style in setOf("Heading 1", "Heading 2", "Heading 3", "Text body", "Standard") &&
+                    arguments["FamilyName"] == DocumentOfficeArgument.Text("ParagraphStyles"))
+                return "{\"Style\":{\"type\":\"string\",\"value\":\"$style\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}"
+            }
+            ".uno:InsertAnnotation" -> {
+                require(arguments.keys == setOf("Text"))
+                val text = requireNotNull((arguments["Text"] as? DocumentOfficeArgument.Text)?.value)
+                documentOfficeCommitBytes(text)
+                return "{\"Text\":{\"type\":\"string\",\"value\":${JSONObject.quote(text)}}}"
+            }
+        }
+        if (name == ".uno:InsertGraphic") {
+            require(arguments.keys == setOf("FileName")) { "图片命令只接受私有文件地址" }
+            val url = (arguments["FileName"] as? DocumentOfficeArgument.Text)?.value.orEmpty()
+            require(url.length < 4096 && url.matches(Regex("file:///[-A-Za-z0-9_./]+/document_workbench/office-inputs/[a-f0-9-]{36}\\.(png|jpg|webp)")) &&
+                url.removePrefix("file://").split('/').none { it == "." || it == ".." } && "//" !in url.removePrefix("file://")) {
+                "图片必须来自当前工作台的私有输入目录"
+            }
+            // 两端约定唯一编码，不把任意 JSON 或外部 URL 放入原生文件读取命令。
+            return "{\"FileName\":{\"type\":\"string\",\"value\":\"$url\"}}"
+        }
         require(arguments.size <= 64) { "UNO 参数数量超限" }
         require(arguments.keys.all { it.isNotBlank() && it.length <= 128 && '\u0000' !in it }) { "无效的 UNO 参数名" }
         require(arguments.values.filterIsInstance<DocumentOfficeArgument.Text>().sumOf { it.value.length.toLong() } <= 16384) {
