@@ -199,7 +199,8 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                     result[name] = value
                 }
                 result
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 emptyMap()
             }
         }
@@ -222,7 +223,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
 
         val includeImageLinks = parseBoolean(includeImageLinksParam)
 
-        val targetUri = runCatching { android.net.Uri.parse(targetUrl) }.getOrNull()
+        val targetUri = runCatching { android.net.Uri.parse(targetUrl) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
         val targetScheme = targetUri?.scheme?.lowercase()
         if (targetScheme != "http" && targetScheme != "https") {
             return ToolResult(
@@ -253,6 +254,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                 }
             ToolResult(toolName = tool.name, success = true, result = pageContent, error = null)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error visiting web page", e)
 
             ToolResult(
@@ -480,6 +482,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
             visitCache[visitKey] = compactResultData
             compactResultData
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error parsing extracted web content", e)
             // Fallback for old format or error
             persistVisitContentIfNeeded(
@@ -511,7 +514,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
         val requestBuilder = Request.Builder().url(url).header("User-Agent", userAgent)
         headers.forEach { (name, value) -> requestBuilder.header(name, value) }
 
-        builder.build().newCall(requestBuilder.get().build()).execute().use { response ->
+        return builder.build().newCall(requestBuilder.get().build()).useCancellableResponse { response ->
             if (!response.isSuccessful) {
                 throw KiyoriNetworkException(
                     KiyoriNetworkErrorCode.HTTP_FAILED,
@@ -600,7 +603,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                 )
             val compactResult = persistVisitContentIfNeeded(result)
             visitCache[visitKey] = compactResult
-            return compactResult
+            return@useCancellableResponse compactResult
         }
     }
 
@@ -624,7 +627,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
     private fun writeVisitResultToFile(resultData: VisitWebResultData): File {
         val outputDir = OperitPaths.cleanOnExitInternalDir(context)
         val host =
-                runCatching { android.net.Uri.parse(resultData.url).host.orEmpty() }
+                runCatching { android.net.Uri.parse(resultData.url).host.orEmpty() }.onFailure { if (it is CancellationException) throw it }
                         .getOrDefault("")
                         .replace(Regex("[^A-Za-z0-9._-]+"), "_")
                         .trim('_')
@@ -772,6 +775,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                                 windowManager.removeView(composeView)
                                                 AppLogger.d(TAG, "ComposeView removed from window")
                                             } catch (e: Exception) {
+                                                if (e is CancellationException) throw e
                                                 AppLogger.e(
                                                         TAG,
                                                         "Error removing ComposeView: ${e.message}"
@@ -791,6 +795,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                             }
                                         }
                                     } catch (e: Exception) {
+                                        if (e is CancellationException) throw e
                                         AppLogger.e(TAG, "Error cleaning up resources: ${e.message}")
                                         if (continuation.isActive) {
                                             continuation.resume(
@@ -841,15 +846,18 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                                         overlayLifecycleOwner = null
                                     }
                                 } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
                                     AppLogger.e(TAG, "Error removing view on cancellation: ${e.message}")
                                 }
                             }
                         }
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         AppLogger.e(TAG, "Error showing web browser: ${e.message}")
                         continuation.resume("Error displaying web browser: ${e.message}")
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Error in loadWebPageAndExtractContent: ${e.message}")
                     continuation.resume("General error: ${e.message}")
                 }
@@ -949,6 +957,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
             try {
                 windowManager.removeView(view)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Error removing indicator view: ${e.message}")
             }
         }
@@ -962,6 +971,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
             try {
                 windowManager.removeView(view)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Error removing indicator view: ${e.message}")
             }
         }
@@ -1840,11 +1850,13 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
 
                     callback(processedContent)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Error processing extracted content", e)
                     callback("Error processing content: ${e.message}")
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Exception during JavaScript evaluation", e)
             callback("Error evaluating JavaScript: ${e.message}")
         }
@@ -1972,6 +1984,7 @@ class StandardWebVisitTool(private val context: Context) : ToolExecutor {
                             scrollWaitMillis
                     )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "执行滚动脚本时出错", e)
             // 出错时也要继续后续流程
             onScrollComplete()

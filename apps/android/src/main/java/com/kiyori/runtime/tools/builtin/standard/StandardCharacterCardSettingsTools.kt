@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import com.ai.assistance.operit.core.tools.CharacterCardActivationResultData
 import com.ai.assistance.operit.core.tools.CharacterCardCreateResultData
@@ -43,6 +44,7 @@ class StandardCharacterCardSettingsTools(context: Context) {
                     )
             )
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -177,6 +179,7 @@ class StandardCharacterCardSettingsTools(context: Context) {
         return try {
             ToolResult(toolName = tool.name, success = true, result = operation())
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             failure(tool, error.toString())
         }
     }
@@ -357,6 +360,7 @@ class StandardCharacterCardSettingsTools(context: Context) {
             try {
                 JSONArray(raw)
             } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 throw IllegalArgumentException(
                     "Invalid JSON array parameter: $parameterName",
                     error

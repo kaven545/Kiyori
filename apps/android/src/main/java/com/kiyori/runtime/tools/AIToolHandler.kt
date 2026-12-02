@@ -17,6 +17,8 @@ import com.kiyori.ui.common.displays.MessageContentParser
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.flow
@@ -206,6 +208,16 @@ class AIToolHandler private constructor(private val context: Context) {
                             }
                         }
         )
+    }
+
+    /** 注册挂起工具，同时保留同步调用者的兼容入口。 */
+    fun registerSuspendTool(
+            name: String,
+            descriptionGenerator: ((AITool) -> String)? = null,
+            dispatcher: CoroutineDispatcher = Dispatchers.IO,
+            executor: suspend (AITool) -> ToolResult
+    ) {
+        registerTool(name, descriptionGenerator, SuspendToolExecutor(dispatcher, action = executor))
     }
 
     // Register all default tools

@@ -2,7 +2,7 @@ package com.kiyori.runtime.api.voice.relay
 
 import android.content.Context
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import java.io.BufferedInputStream
 import java.io.ByteArrayOutputStream
@@ -80,7 +80,7 @@ object KiyoriHttpTtsRelayServer {
             acceptJob = scope.launch {
                 acceptLoop(appContext, socket)
             }
-            AppLogger.i(TAG, "HTTP TTS Relay listening on 127.0.0.1:$boundPort")
+            KiyoriLogger.i(TAG, "HTTP TTS Relay listening on 127.0.0.1:$boundPort")
             boundPort
         }.onFailure { error ->
             running.set(false)
@@ -88,7 +88,7 @@ object KiyoriHttpTtsRelayServer {
             serverSocket = null
             val msg = "启动本地 HTTP 中转失败（端口 $safePort）：${KiyoriTtsRelayEngine.sanitizeError(error)}"
             KiyoriTtsRelayEngine.updateHttpServerState(false, safePort, msg)
-            AppLogger.w(TAG, msg)
+            KiyoriLogger.w(TAG, msg)
         }
     }
 

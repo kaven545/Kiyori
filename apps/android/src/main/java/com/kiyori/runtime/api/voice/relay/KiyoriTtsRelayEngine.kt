@@ -9,7 +9,7 @@ import android.provider.Settings
 import com.ai.assistance.operit.core.ffmpeg.runtime.FFmpegRuntimeClient
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import com.kiyori.runtime.api.voice.VoiceServiceFactory
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
@@ -251,7 +251,7 @@ object KiyoriTtsRelayEngine {
         } catch (error: Exception) {
             val elapsed = (SystemClock.elapsedRealtime() - start).coerceAtLeast(1L)
             val safeError = sanitizeError(error)
-            AppLogger.w(TAG, "TTS relay synthesis failed [$source]: $safeError")
+            KiyoriLogger.w(TAG, "TTS relay synthesis failed [$source]: $safeError")
             recordLog(
                 source = source,
                 profileName = resolvedProfileName,

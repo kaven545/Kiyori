@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.Manifest
 import android.app.ActivityManager
 import android.app.AppOpsManager
@@ -132,6 +133,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             }
             ToolResult(toolName = tool.name, success = true, result = StringResultData("OK"))
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -210,6 +212,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 error = "Failed to send notification (missing permission): ${e.message}"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -260,6 +263,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = "No permission to modify system settings. Settings page opened for you, please grant WRITE_SETTINGS permission and retry."
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "打开设置页面失败", e)
                 return ToolResult(
                     toolName = tool.name,
@@ -287,6 +291,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 error = "Security exception when modifying system settings: ${e.message}. This may require higher permissions."
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "修改系统设置时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -349,6 +354,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 error = "Security exception when getting system settings: ${e.message}. This may require higher permissions."
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "获取系统设置时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -411,6 +417,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             )
             ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "请求安装应用时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -459,6 +466,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             )
             ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "请求卸载应用时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -487,6 +495,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                             try {
                                 appInfo.loadLabel(pm).toString()
                             } catch (e: Exception) {
+                                if (e is CancellationException) throw e
                                 AppLogger.w(
                                         TAG,
                                         "Failed to load application label for $packageName",
@@ -506,6 +515,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             
             ToolResult(toolName = tool.name, success = true, result = resultData)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "获取已安装应用列表时出错", e)
             ToolResult(
                     toolName = tool.name,
@@ -540,6 +550,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             }.toString()
             ToolResult(toolName = tool.name, success = true, result = StringResultData(payload), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "获取近期后台应用失败", e)
             ToolResult(
                 toolName = tool.name,
@@ -621,6 +632,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "启动应用时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -663,6 +675,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 error = "Failed to stop app: ${e.message}. Requires KILL_BACKGROUND_PROCESSES permission."
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "停止应用时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -697,6 +710,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 }
                 context.startActivity(intent)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "打开通知使用权设置页面失败", e)
             }
 
@@ -719,6 +733,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             )
             ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "获取通知时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -772,6 +787,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 }
                 context.startActivity(intent)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "打开使用情况访问设置页面失败", e)
             }
 
@@ -832,7 +848,8 @@ open class StandardSystemOperationTools(private val context: Context) {
                             if (applicationInfo != null) {
                                 try {
                                     applicationInfo.loadLabel(context.packageManager).toString()
-                                } catch (_: Exception) {
+                                } catch (error: Exception) {
+                                    if (error is CancellationException) throw error
                                     packageName
                                 }
                             } else {
@@ -873,6 +890,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 error = "Security exception when reading app usage time: ${e.message}"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取应用使用时长时出错", e)
             ToolResult(
                 toolName = tool.name,
@@ -1021,6 +1039,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = "Security exception when reading Bluetooth state: ${e.message}"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取蓝牙状态时出错", e)
             ToolResult(
                     toolName = tool.name,
@@ -1078,6 +1097,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = "Security exception when requesting Bluetooth enable: ${e.message}"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "请求开启蓝牙时出错", e)
             ToolResult(
                     toolName = tool.name,
@@ -1131,6 +1151,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = "Security exception when listing bonded Bluetooth devices: ${e.message}"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取已配对蓝牙设备时出错", e)
             ToolResult(
                     toolName = tool.name,
@@ -1160,6 +1181,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "扫描蓝牙设备时出错", e)
             ToolResult(
                     toolName = tool.name,
@@ -1188,6 +1210,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "连接蓝牙设备时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error connecting Bluetooth device: ${e.message}")
         }
@@ -1208,6 +1231,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "创建蓝牙监听时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error listening for Bluetooth connections: ${e.message}")
         }
@@ -1231,6 +1255,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "接受蓝牙连接时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error accepting Bluetooth connection: ${e.message}")
         }
@@ -1259,6 +1284,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "发送蓝牙数据时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error sending Bluetooth data: ${e.message}")
         }
@@ -1283,6 +1309,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取蓝牙数据时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading Bluetooth data: ${e.message}")
         }
@@ -1307,6 +1334,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "发送并读取蓝牙数据时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error sending and reading Bluetooth data: ${e.message}")
         }
@@ -1321,6 +1349,7 @@ open class StandardSystemOperationTools(private val context: Context) {
             BluetoothSessionManager.closeAny(context, sessionId)
             ToolResult(toolName = tool.name, success = true, result = StringResultData("Bluetooth session closed"), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "关闭蓝牙会话时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error closing Bluetooth session: ${e.message}")
         }
@@ -1344,6 +1373,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "连接 BLE 设备时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error connecting BLE device: ${e.message}")
         }
@@ -1361,6 +1391,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         return try {
             ToolResult(toolName = tool.name, success = true, result = BluetoothSessionManager.discoverBleServices(sessionId, timeoutMs), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "发现 BLE 服务时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error discovering BLE services: ${e.message}")
         }
@@ -1385,6 +1416,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         return try {
             ToolResult(toolName = tool.name, success = true, result = BluetoothSessionManager.readBleCharacteristic(sessionId, serviceUuid(tool), characteristicUuid(tool), timeoutMs), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取 BLE 特征时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading BLE characteristic: ${e.message}")
         }
@@ -1401,6 +1433,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         return try {
             ToolResult(toolName = tool.name, success = true, result = BluetoothSessionManager.writeBleCharacteristic(sessionId, serviceUuid(tool), characteristicUuid(tool), bluetoothPayload(tool)), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "写入 BLE 特征时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error writing BLE characteristic: ${e.message}")
         }
@@ -1435,6 +1468,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                     error = ""
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "写入并读取 BLE 特征时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error writing and reading BLE characteristic: ${e.message}")
         }
@@ -1452,6 +1486,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         return try {
             ToolResult(toolName = tool.name, success = true, result = BluetoothSessionManager.subscribeBleCharacteristic(sessionId, serviceUuid(tool), characteristicUuid(tool), enable), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "订阅 BLE 特征时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error subscribing BLE characteristic: ${e.message}")
         }
@@ -1469,6 +1504,7 @@ open class StandardSystemOperationTools(private val context: Context) {
         return try {
             ToolResult(toolName = tool.name, success = true, result = BluetoothSessionManager.readBleNotifications(sessionId, limit), error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取 BLE 通知时出错", e)
             ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading BLE notifications: ${e.message}")
         }
@@ -1650,6 +1686,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                                         try {
                                             locationManager.removeUpdates(locationListener)
                                         } catch (e: Exception) {
+                                            if (e is CancellationException) throw e
                                             AppLogger.e(TAG, "移除位置更新失败", e)
                                         }
                                     }
@@ -1707,6 +1744,7 @@ open class StandardSystemOperationTools(private val context: Context) {
 
             return ToolResult(toolName = tool.name, success = true, result = resultData, error = "")
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "获取位置信息时出错", e)
             return ToolResult(
                     toolName = tool.name,
@@ -1744,6 +1782,7 @@ open class StandardSystemOperationTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "获取地址信息时出错", e)
         }
 

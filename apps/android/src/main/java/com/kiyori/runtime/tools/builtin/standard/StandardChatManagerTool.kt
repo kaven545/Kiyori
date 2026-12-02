@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -48,6 +49,8 @@ import com.kiyori.platform.util.ChatTrace
 import com.kiyori.platform.util.stream.collectRevisionAppliedText
 import java.time.ZoneId
 import java.util.Locale
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -133,7 +136,8 @@ class StandardChatManagerTool(private val context: Context) {
             "regex" -> {
                 try {
                     Regex(query).containsMatchIn(title)
-                } catch (_: Exception) {
+                } catch (error: Exception) {
+                    if (error is CancellationException) throw error
                     false
                 }
             }
@@ -142,7 +146,7 @@ class StandardChatManagerTool(private val context: Context) {
     }
 
     private fun toSortableNumber(value: String): Long {
-        return runCatching { value.toLong() }
+        return runCatching { value.toLong() }.onFailure { if (it is CancellationException) throw it }
             .getOrElse { 0L }
     }
 
@@ -289,6 +293,7 @@ class StandardChatManagerTool(private val context: Context) {
                 result = buildChatMessagesResult(chatId, effectiveOrder, effectiveLimit, messages)
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to get chat messages", e)
             ToolResult(
                 toolName = tool.name,
@@ -396,6 +401,7 @@ class StandardChatManagerTool(private val context: Context) {
                 )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to get chat messages range", e)
             ToolResult(
                 toolName = tool.name,
@@ -519,6 +525,7 @@ class StandardChatManagerTool(private val context: Context) {
                 )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to get agent status", e)
             ToolResult(
                 toolName = tool.name,
@@ -611,6 +618,7 @@ class StandardChatManagerTool(private val context: Context) {
                 result = ChatFindResultData(matchedCount = matched.size, chat = chatInfo)
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to find chat", e)
             ToolResult(
                 toolName = tool.name,
@@ -665,6 +673,7 @@ class StandardChatManagerTool(private val context: Context) {
                 result = ChatTitleUpdateResultData(chatId = chatId, title = title)
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to update chat title", e)
             ToolResult(
                 toolName = tool.name,
@@ -726,6 +735,7 @@ class StandardChatManagerTool(private val context: Context) {
                 result = ChatDeleteResultData(chatId = chatId)
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to delete chat", e)
             ToolResult(
                 toolName = tool.name,
@@ -824,6 +834,7 @@ class StandardChatManagerTool(private val context: Context) {
                     connectionDeferred.await()
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Service connection timeout", e)
                 if (!connectionDeferred.isCompleted) {
                     connectionDeferred.complete(false)
@@ -869,6 +880,7 @@ class StandardChatManagerTool(private val context: Context) {
                 connectionDeferred.await()
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to ensure service connected", e)
             connectionDeferred.completeExceptionally(e)
             false
@@ -883,6 +895,7 @@ class StandardChatManagerTool(private val context: Context) {
             try {
                 appContext.unbindService(serviceConnection)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Error unbinding service", e)
             }
         }
@@ -910,7 +923,7 @@ class StandardChatManagerTool(private val context: Context) {
                 initialModeParam
                     ?.takeIf { it.isNotBlank() }
                     ?.let { raw ->
-                        runCatching { FloatingMode.valueOf(raw.uppercase()) }.getOrNull()
+                        runCatching { FloatingMode.valueOf(raw.uppercase()) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                     }
             if (initialModeParam != null && initialModeParam.isNotBlank() && initialMode == null) {
                 return ToolResult(
@@ -992,6 +1005,7 @@ class StandardChatManagerTool(private val context: Context) {
                 try {
                     floatingService?.setFloatingWindowVisible(true)
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Failed to set floating window visible", e)
                 }
                 ToolResult(
@@ -1008,6 +1022,7 @@ class StandardChatManagerTool(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to start chat service", e)
             ToolResult(
                 toolName = tool.name,
@@ -1022,13 +1037,14 @@ class StandardChatManagerTool(private val context: Context) {
         return try {
             try {
                 floatingService?.setFloatingWindowVisible(false)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
             }
 
             unbindService()
 
             val intent = Intent(appContext, FloatingChatService::class.java)
-            val stopped = runCatching { appContext.stopService(intent) }.getOrDefault(false)
+            val stopped = runCatching { appContext.stopService(intent) }.onFailure { if (it is CancellationException) throw it }.getOrDefault(false)
 
             ToolResult(
                 toolName = tool.name,
@@ -1036,6 +1052,7 @@ class StandardChatManagerTool(private val context: Context) {
                 result = StringResultData(if (stopped) "Chat service stopped" else "Requested to stop chat service")
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to stop chat service", e)
             ToolResult(
                 toolName = tool.name,
@@ -1128,6 +1145,7 @@ class StandardChatManagerTool(private val context: Context) {
                     newId
                 }
             } catch (_: TimeoutCancellationException) {
+                currentCoroutineContext().ensureActive()
                 null
             }
 
@@ -1141,6 +1159,7 @@ class StandardChatManagerTool(private val context: Context) {
                             true
                         }
                     } catch (_: TimeoutCancellationException) {
+                        currentCoroutineContext().ensureActive()
                         false
                     }
                     if (!switched) {
@@ -1167,6 +1186,7 @@ class StandardChatManagerTool(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to create new chat", e)
             ToolResult(
                 toolName = tool.name,
@@ -1271,6 +1291,7 @@ class StandardChatManagerTool(private val context: Context) {
                 )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to list chats", e)
             ToolResult(
                 toolName = tool.name,
@@ -1355,6 +1376,7 @@ class StandardChatManagerTool(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to switch chat", e)
             ToolResult(
                 toolName = tool.name,
@@ -1456,7 +1478,7 @@ class StandardChatManagerTool(private val context: Context) {
             val roleCardManager = CharacterCardManager.getInstance(appContext)
             val roleCardId = tool.parameters.find { it.name == "role_card_id" }?.value?.trim()
             if (!roleCardId.isNullOrBlank()) {
-                val cardExists = runCatching { roleCardManager.getCharacterCard(roleCardId) }.isSuccess
+                val cardExists = runCatching { roleCardManager.getCharacterCard(roleCardId) }.onFailure { if (it is CancellationException) throw it }.isSuccess
                 if (!cardExists) {
                     return MessageSendStreamStartResult.Failed(
                         ToolResult(
@@ -1587,6 +1609,7 @@ class StandardChatManagerTool(private val context: Context) {
                         }
                     }
                 } catch (e: TimeoutCancellationException) {
+                    currentCoroutineContext().ensureActive()
                     return MessageSendStreamStartResult.Failed(
                         ToolResult(
                             toolName = tool.name,
@@ -1657,7 +1680,8 @@ class StandardChatManagerTool(private val context: Context) {
                     }
                     requireNotNull(stream)
                 } catch (e: TimeoutCancellationException) {
-                    runCatching { core.cancelMessage(resolvedChatId) }
+                    currentCoroutineContext().ensureActive()
+                    runCatching { core.cancelMessage(resolvedChatId) }.onFailure { if (it is CancellationException) throw it }
                     return MessageSendStreamStartResult.Failed(
                         ToolResult(
                             toolName = tool.name,
@@ -1679,12 +1703,13 @@ class StandardChatManagerTool(private val context: Context) {
                                 ?: InputProcessingState.Idle
                         },
                         cancelAction = {
-                            runCatching { core.cancelMessage(resolvedChatId) }
+                            runCatching { core.cancelMessage(resolvedChatId) }.onFailure { if (it is CancellationException) throw it }
                         }
                     )
                 )
             } finally {}
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to send message", e)
             MessageSendStreamStartResult.Failed(
                 ToolResult(
@@ -1721,7 +1746,8 @@ class StandardChatManagerTool(private val context: Context) {
                                 session.responseStream.collectRevisionAppliedText()
                             }
                         } catch (e: TimeoutCancellationException) {
-                            runCatching { session.cancel() }
+                            currentCoroutineContext().ensureActive()
+                            runCatching { session.cancel() }.onFailure { if (it is CancellationException) throw it }
                             return ToolResult(
                                 toolName = tool.name,
                                 success = false,
@@ -1758,6 +1784,7 @@ class StandardChatManagerTool(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to send message", e)
             ToolResult(
                 toolName = tool.name,
@@ -1877,7 +1904,8 @@ class StandardChatManagerTool(private val context: Context) {
                                 result
                             }
                         } catch (e: TimeoutCancellationException) {
-                            runCatching { session.cancel() }
+                            currentCoroutineContext().ensureActive()
+                            runCatching { session.cancel() }.onFailure { if (it is CancellationException) throw it }
                             send(
                                 ToolResult(
                                     toolName = tool.name,
@@ -1916,6 +1944,7 @@ class StandardChatManagerTool(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to stream message", e)
             send(
                 ToolResult(
@@ -1954,6 +1983,7 @@ class StandardChatManagerTool(private val context: Context) {
                 result = result
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to list character cards", e)
             ToolResult(
                 toolName = tool.name,

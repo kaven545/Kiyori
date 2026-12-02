@@ -1,5 +1,131 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-02 Wave 3：HTTP 与核心工具取消、日志清理
+
+目标与范围：在 Wave 1/2 未提交工作区上追加可取消 OkHttp、12 个核心工具取消传播、
+3 个 TTS relay 的 ARCH043 日志迁移及真实 JVM 回归。保留前两轮源码和现有专项正文；
+不改终端子模块、依赖、版本、根 README，不构建 APK、提交或推送。
+
+计划：用 enqueue 和协程取消联动 Call，覆盖响应头及正文生命周期和响应关闭竞态；
+审计宽泛 catch、runCatching 与超时边界；精确同步来源和 logger 清单；
+执行指定四类 JVM 测试并核对 XML、ARCH043、差异和前两轮文件哈希。
+风险与回滚：取消可能与响应交付、IO 错误或本地超时同时发生；只回退本轮精确差异。
+真机、真实公网与覆盖升级保持 `verification_pending`，最终 APK 由协调轮次验证。
+
+
+本轮已核验事实（2026-12-02）：
+
+- `OkHttpCancellableCall.kt` 使用 enqueue/continuation 取消联动，未被接收的响应在取消竞态中关闭；
+  `useCancellableResponse` 在 `.use` 全生命周期保留取消监听，正文阻塞读取同样取消 socket，
+  socket 取消导致的 IO 异常恢复为父 Job 的取消。HTTP、流式 HTTP、multipart 和脚本 WebVisit
+  共四处移除同步 execute；流 reader 与 SAF 文件描述符使用 `.use`。
+- 12 个文件的 175 个宽泛捕获块均在普通错误处理前重抛取消，24 处 runCatching 保护取消；
+  对话工具 6 个本地超时捕获先核对父 Job，保留本地超时行为。工作流 13 处仓库 Result 消费
+  额外重抛以 failure 返回的取消；既有工作流、UI Agent、终端取消清理分支保留。
+- 按检查器实际筛选，Kiyori-owned stale logger 从 3 降为 0（仅迁移三个 TTS relay 文件）。
+  logger 清单保留既有有效条目，替换已不存在的 ImageWorkbenchViewModel 路径为 ImageEditorViewModel，
+  补登 3 个既有 direct logger owner 与三个 relay；清单共 45 项，排序且唯一。
+  检查器数量和明确路径合同及其夹具同步，独立调用 `check_m05b_platform_logging` 全部错误为 0；
+  三项 logger Python 行为测试通过。全量架构中途检查另有 387 条非 ARCH043 报告，未扩大本轮治理范围；
+  中途进程读取过修改中的清单，其 ARCH043 输出不能替代最终独立复核。
+- Wave 1/2 的 27 个非共享路径逐字节不变；来源清单仅追加一个 helper，既有条目完整保留，
+  移除本节插入后，本专项原始字节与基线一致。`visit_web` 的 Wave 1 同步注册未改，
+  本轮不将其同步 invoke 桥宣称为已继承 AI 收集者 Job 的完整异步入口。
+- 指定四类 JVM 命令最终 `BUILD SUCCESSFUL in 1m 50s`，257 个任务（3 执行、254 up-to-date），
+  XML 共 70 项，失败、错误、跳过均为 0：
+  `CancellableHttpAndToolsTest` 24、`ToolExecutorTest` 11、`ProxyToolRegistrationsTest` 9、
+  `LinuxFileSystemToolsConsistencyTest` 26。真实 loopback 七条用例覆盖 helper 与普通/流式/multipart
+  的响应头和正文取消，均断言 30 秒读取超时下取消后 1.5 秒内结束及底层 Call 已取消；
+  受控调度器覆盖取消前后交付响应的关闭、取消后失败回调及普通成功/IO 失败。
+  代表性九类工具调用覆盖路由、SAF 嵌套元数据、系统、设置 Flow、工作流、角色卡与 Intent/广播。
+  第一次编译修正了 OkHttp 新接口夹具；第二轮 68 项中的 5 项夹具失败经同步点、有效表单和
+  权限偏好初始化修正；第三轮 70 项通过，最终再复核夹具返回类型与 API 一致。
+- 正式准备通过，文档检查 617 个文件、0 问题，差异检查通过；最终测试前后代码与配置哈希一致。
+  报告位于 `build/android/app/reports/tests/testDebugUnitTest/`；未提交推送。
+- **协调收尾（Wave 1–3 汇总串行 Debug APK 与实包审计，2026-12-02）**：
+  - 协调复核修正了 Wave 1 `ProxyToolExecutor.invokeAndStream` 对非 CLI `package_proxy` 缺少 `if (cliMode)` 守卫的问题，使 `package_proxy` 流式与同步路径均保持直接委托语义（由 `ToolExecutionManager` 统一处理权限，不重复弹窗），并复验 `ProxyToolRegistrationsTest` 与 `ToolExecutorTest` 全部通过。
+  - 最终串行执行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：`BUILD SUCCESSFUL in 16m 6s`，332 个任务（29 执行、303 up-to-date）；`verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging` 全部通过。
+  - 实际产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 `com.kiyori / 0.1.0 / 1 / arm64-v8a / native`，大小 `691,072,954` 字节，SHA-256 为 `ca029df596f8bffae8170855b07fdcf0cf5139320ed60a4c0c22dba089b62f0a`。
+  - 使用固定 JDK 27 与独立可信证书锚点 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e` 运行 `tools/android/audit_android.py` 通过：80 个 native 库全部 16 KB ELF/ZIP 对齐、V2 签名、搜索与运行时 JNI、C++ 闭合与无障碍契约均通过。
+  - 真机交互与取消延迟、真实 Ubuntu/SSH 切换、真实公网服务与覆盖升级仍保持 `verification_pending`。
+
+## 2026-12-02 Wave 2：Linux provider 一致性与取消传播
+
+基线为 `main / b736b75748af80182c581d574e339dccfdc6086a`，在现有 Wave 1 未提交工作区上追加。
+范围仅为标准、Linux、Debugger 文件工具与代码搜索会话；不改终端子模块、依赖、版本和根 README，
+不提交或推送，按本轮要求不运行 `assembleDebug`。回滚以本轮精确差异为界，保留 Wave 1。
+
+计划与验收：固定单次文件操作及递归跨环境复制的 provider；让 Linux 搜索目标与片段读取器在
+同一会话共享捕获的本地 provider；审计三类文件工具及辅助逻辑的取消捕获和资源关闭；
+用可控 A/B provider、真实挂起模型等待与普通错误夹具回归，再执行指定 11 类 JVM 测试、
+正式准备和差异检查。正式语义见[平台与存储](../../doc-src/contracts/platform_storage.md)。
+
+本轮结果（2026-12-02）：
+
+- 14 个 Linux 文件操作固定本次 provider；`readFilePartWithProvider` 复用原分段实现，
+  `readFile` 委托完整读取时继续传递原 provider。跨环境复制的目录、文件和递归子项共用同一实例；
+  高级本地管理操作的来源、目标及多个路径映射也只解析一次 provider。
+- Linux 代码搜索会话同时持有固定目标与片段读取器，只确认一次本地 provider；模型挂起后
+  三轮扫描和扩读不重新解析活动后端。下一次调用重新解析，活动 SSH 仍明确拒绝 native 搜索；
+  Android 目标准备、默认片段读取、工具参数、结果字段和显式错误文案保持原合同。
+- 三文件共审阅 68 个宽泛捕获块（Linux 15、Standard 30、Debugger 23），均在错误处理前
+  重抛取消；补齐两处 Debugger `runCatching` 的取消保护，ZIP 流改为 `.use`。
+  provider 获取本身仍保留原普通错误边界，不把获取失败当作未处理异常。
+- A/B 夹具在模型真实挂起期间从本地 A 切至模拟 SSH 的 B，核对三轮扫描与三次片段扩读
+  全部保持 A、B 调用为 0；覆盖 14 个 Linux 操作的取消、Standard/Debugger 代表性取消、
+  双向跨环境目录复制、普通 IO/权限/参数错误。`fileInfo` 和 `writeFile` 各只有一次实际 provider
+  调用，没有 `exists` 预检；相应测试在真实调用点切换，不新增探测。跨 `withContext` 的取消测试
+  同时核对异常类型与原始因果链，兼容协程栈恢复复制异常对象的机制。
+- 指定 11 类 JVM 命令最终 `BUILD SUCCESSFUL in 4m 38s`，257 个任务（9 执行、248 up-to-date）；
+  XML 核验共 100 项，失败、错误、跳过均为 0。按类分别为一致性 26、搜索工具 6、搜索目标 10、
+  native 搜索 1、覆盖写入 4、本地搜索 12、暂存文本写入 7、校验移动 10、Debugger 列表 4、
+  代理注册 9、执行器 11。报告位于 `build/android/app/reports/tests/testDebugUnitTest/`。
+- 正式准备通过；文档检查 617 个文件、0 问题；`git diff --check` 通过。Wave 1 的 20 个既有
+  路径逐字节不变，本文件原内容完整保留；最终测试前后源码和测试哈希一致。本轮没有新增生产
+  Kotlin 文件，架构来源与日志清单保留 Wave 1 原样。
+
+本轮源码与本地 JVM 验收完成，未构建 APK、提交或推送。真机取消延迟、真实模型与 Ubuntu/SSH
+切换保持 `verification_pending`；本地模拟 provider 切换不替代真实连接或设备验收。
+
+## 2026-12-02 Wave 1：AI 工具执行与注册拆分
+
+基线为干净的 `main / b736b75748af80182c581d574e339dccfdc6086a`。
+本轮仅统一挂起工具执行器、代理流式取消与领域注册；不改终端子模块、依赖、版本和根 README，
+不提交或推送。按用户要求不执行 `assembleDebug`，最终串行 APK 构建由后续协调轮次负责。
+
+计划与验收：
+
+1. 在 `AIToolHandler` 新增挂起注册入口，保留同步重载；取消测试必须证明 action 的 finally 执行。
+2. 抽取六个领域注册文件及共享上下文，保留公共 FQN 和每次执行解析文件权限的规则。
+3. 保留代理参数、错误和同步行为；流式权限等待与目标收集直接挂起，中间结果逐条转发。
+4. 对比基线全部注册名（含常量和循环），同步架构路径清单并执行用户指定八个 JVM 测试类。
+
+回滚以基线和本轮精确差异为准，不重置工作区。定向测试结果在本节回填，设备与最终 APK
+证据不由本轮 JVM 测试替代。执行契约见[默认工具架构](../../doc-src/architecture/DEFAULT_TOOLS_ARCH.md)。
+
+本轮结果（2026-12-02）：
+
+- `ToolRegistration.kt` 收敛为 15 行协调入口；六领域注册与共享上下文保持同包，
+  `grep_code` / `grep_context` 改用通用挂起执行器，删除旧专用执行器及其重复测试。
+- 对比基线的 181 个显式、常量与循环注册名，缺失、新增、重复均为 0；180 条注册调用
+  （一个调用展开两个名称）的名称与描述内容一致。真实 coordinator 测试连同原有 12 个
+  记忆插件工具核验完整 193 项清单及注册次数。
+- 指定八类 `:app:testDebugUnitTest --no-daemon --console=plain --tests ...` 最终
+  `BUILD SUCCESSFUL in 1m 26s`，257 个任务（3 执行、254 up-to-date）；44 项测试，
+  失败、错误、跳过均为 0。XML 与 HTML 位于 `build/android/app/test-results/testDebugUnitTest/`
+  和 `build/android/app/reports/tests/testDebugUnitTest/`。
+- 回归覆盖冷流、分发器与调用上下文、异常及 validator、代理流顺序、全部系统上下文参数、
+  精确错误和同步 hooks，以及角色解析、权限等待、目标执行三个阶段的取消与 finally。
+- 六个注册文件中的 `runBlocking` 为 0；新增阻塞调用仅位于两个执行器的同步 `invoke()`。
+  全目录文本匹配从基线 180 处降为 51 处，仍包含 13 个未改动文件里的既有桥接或内部实现
+  （如终端、JS、MCP、浏览器和产物路径）。因此全目录“只剩三个指定位置”的断言并非本轮
+  已成立事实；不为该断言扩展修改既有实现。
+- 架构来源清单有序且唯一，登记全部 9 个新增生产文件；无新增 `AppLogger`。
+  正式准备通过，文档检查 617 个文件、0 问题，`git diff --check` 通过。
+
+源码与本地 JVM 验收完成；最终 APK、设备交互与覆盖升级仍由后续轮次分别验收。
+本轮保持 `main / b736b75748af80182c581d574e339dccfdc6086a` 的未提交工作区，未推送。
+
 ## 2026-12-02 Android 文件工具代码搜索归位
 
 - 基线为 `main / a9fa9864f1d4808729d2d8c6f40ab075a6e12a30`，本地跟踪与远端一致，工作区、索引和终端子模块干净。

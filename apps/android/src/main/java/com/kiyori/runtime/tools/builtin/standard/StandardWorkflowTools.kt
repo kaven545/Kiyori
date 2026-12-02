@@ -78,7 +78,7 @@ class StandardWorkflowTools(private val context: Context) {
      */
     suspend fun getAllWorkflows(tool: AITool): ToolResult {
         return try {
-            val result = workflowRepository.getAllWorkflows()
+            val result = workflowRepository.getAllWorkflows().onFailure { if (it is CancellationException) throw it }
             
             if (result.isSuccess) {
                 val workflows = result.getOrNull() ?: emptyList()
@@ -115,6 +115,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to get all workflows", e)
             ToolResult(
                 toolName = tool.name,
@@ -168,7 +169,7 @@ class StandardWorkflowTools(private val context: Context) {
                 enabled = enabled
             )
 
-            val result = workflowRepository.createWorkflow(workflow)
+            val result = workflowRepository.createWorkflow(workflow).onFailure { if (it is CancellationException) throw it }
             
             if (result.isSuccess) {
                 val createdWorkflow = result.getOrNull()!!
@@ -200,6 +201,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to create workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -225,7 +227,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
 
-            val result = workflowRepository.getWorkflowById(workflowId)
+            val result = workflowRepository.getWorkflowById(workflowId).onFailure { if (it is CancellationException) throw it }
             
             if (result.isSuccess) {
                 val workflow = result.getOrNull()
@@ -266,6 +268,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to get workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -292,7 +295,7 @@ class StandardWorkflowTools(private val context: Context) {
             }
 
             // 获取现有工作流
-            val existingResult = workflowRepository.getWorkflowById(workflowId)
+            val existingResult = workflowRepository.getWorkflowById(workflowId).onFailure { if (it is CancellationException) throw it }
             if (existingResult.isFailure || existingResult.getOrNull() == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -341,9 +344,9 @@ class StandardWorkflowTools(private val context: Context) {
                     existingWorkflow.connections != updatedWorkflow.connections
             val enabledChanged = existingWorkflow.enabled != updatedWorkflow.enabled
             val result = if (contentChanged) {
-                workflowRepository.updateWorkflow(updatedWorkflow)
+                workflowRepository.updateWorkflow(updatedWorkflow).onFailure { if (it is CancellationException) throw it }
             } else if (enabledChanged) {
-                workflowRepository.setWorkflowEnabled(workflowId, enabled)
+                workflowRepository.setWorkflowEnabled(workflowId, enabled).onFailure { if (it is CancellationException) throw it }
             } else {
                 Result.success(existingWorkflow)
             }
@@ -378,6 +381,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to update workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -402,7 +406,7 @@ class StandardWorkflowTools(private val context: Context) {
         val action = if (enabled) "enable" else "disable"
 
         return try {
-            val existingResult = workflowRepository.getWorkflowById(workflowId)
+            val existingResult = workflowRepository.getWorkflowById(workflowId).onFailure { if (it is CancellationException) throw it }
             if (existingResult.isFailure || existingResult.getOrNull() == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -421,7 +425,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
 
-            val saveResult = workflowRepository.setWorkflowEnabled(workflowId, enabled)
+            val saveResult = workflowRepository.setWorkflowEnabled(workflowId, enabled).onFailure { if (it is CancellationException) throw it }
             if (saveResult.isSuccess) {
                 val savedWorkflow = saveResult.getOrNull()!!
                 ToolResult(
@@ -438,6 +442,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to $action workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -472,7 +477,7 @@ class StandardWorkflowTools(private val context: Context) {
             }
 
             // 获取现有工作流
-            val existingResult = workflowRepository.getWorkflowById(workflowId)
+            val existingResult = workflowRepository.getWorkflowById(workflowId).onFailure { if (it is CancellationException) throw it }
             if (existingResult.isFailure || existingResult.getOrNull() == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -603,7 +608,8 @@ class StandardWorkflowTools(private val context: Context) {
                             val operatorRaw = patchObj.optString("operator", existingNode.operator.name)
                             try {
                                 ConditionOperator.valueOf(operatorRaw.trim().uppercase())
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
                                 existingNode.operator
                             }
                         } else {
@@ -624,7 +630,8 @@ class StandardWorkflowTools(private val context: Context) {
                             val operatorRaw = patchObj.optString("operator", existingNode.operator.name)
                             try {
                                 LogicOperator.valueOf(operatorRaw.trim().uppercase())
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
                                 existingNode.operator
                             }
                         } else {
@@ -644,7 +651,8 @@ class StandardWorkflowTools(private val context: Context) {
                             val modeRaw = patchObj.optString("mode", existingNode.mode.name)
                             try {
                                 ExtractMode.valueOf(modeRaw.trim().uppercase())
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
                                 existingNode.mode
                             }
                         } else {
@@ -811,9 +819,9 @@ class StandardWorkflowTools(private val context: Context) {
                     existingWorkflow.connections != updatedWorkflow.connections
             val enabledChanged = existingWorkflow.enabled != updatedWorkflow.enabled
             val result = if (contentChanged) {
-                workflowRepository.updateWorkflow(updatedWorkflow)
+                workflowRepository.updateWorkflow(updatedWorkflow).onFailure { if (it is CancellationException) throw it }
             } else if (enabledChanged) {
-                workflowRepository.setWorkflowEnabled(workflowId, enabled)
+                workflowRepository.setWorkflowEnabled(workflowId, enabled).onFailure { if (it is CancellationException) throw it }
             } else {
                 Result.success(existingWorkflow)
             }
@@ -828,6 +836,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to patch workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -853,7 +862,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
 
-            val result = workflowRepository.deleteWorkflow(workflowId)
+            val result = workflowRepository.deleteWorkflow(workflowId).onFailure { if (it is CancellationException) throw it }
             
             if (result.isSuccess) {
                 val deleted = result.getOrNull() ?: false
@@ -880,6 +889,7 @@ class StandardWorkflowTools(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to delete workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -907,7 +917,7 @@ class StandardWorkflowTools(private val context: Context) {
         val currentJob = currentCoroutineContext().job
 
         return try {
-            val result = workflowRepository.triggerWorkflow(workflowId)
+            val result = workflowRepository.triggerWorkflow(workflowId).onFailure { if (it is CancellationException) throw it }
 
             if (result.isSuccess) {
                 ToolResult(
@@ -929,6 +939,7 @@ class StandardWorkflowTools(private val context: Context) {
             }
             throw e
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to trigger workflow", e)
             ToolResult(
                 toolName = tool.name,
@@ -961,6 +972,7 @@ class StandardWorkflowTools(private val context: Context) {
 
             nodes
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to parse nodes JSON", e)
             throw IllegalArgumentException("Invalid node JSON format: ${e.message}")
         }
@@ -1037,7 +1049,8 @@ class StandardWorkflowTools(private val context: Context) {
                     val operatorRaw = nodeObj.optString("operator", "EQ")
                     val operator = try {
                         ConditionOperator.valueOf(operatorRaw.trim().uppercase())
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
                         ConditionOperator.EQ
                     }
 
@@ -1058,7 +1071,8 @@ class StandardWorkflowTools(private val context: Context) {
                     val operatorRaw = nodeObj.optString("operator", nodeObj.optString("operatorLogic", "AND"))
                     val operator = try {
                         LogicOperator.valueOf(operatorRaw.trim().uppercase())
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
                         LogicOperator.AND
                     }
 
@@ -1074,7 +1088,8 @@ class StandardWorkflowTools(private val context: Context) {
                     val modeRaw = nodeObj.optString("mode", "REGEX")
                     val mode = try {
                         ExtractMode.valueOf(modeRaw.trim().uppercase())
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
                         ExtractMode.REGEX
                     }
 
@@ -1124,6 +1139,7 @@ class StandardWorkflowTools(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to parse node", e)
             null
         }
@@ -1176,6 +1192,7 @@ class StandardWorkflowTools(private val context: Context) {
 
             connections
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to parse connections JSON", e)
             throw IllegalArgumentException("Invalid connection JSON format: ${e.message}")
         }
@@ -1218,6 +1235,7 @@ class StandardWorkflowTools(private val context: Context) {
                 condition = condition
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Failed to parse connection", e)
             null
         }

@@ -40,7 +40,12 @@
 
 ### 2.2 必改：工具注册（toolName -> executor）
 
-- **文件**：`apps/android/src/main/java/com/kiyori/runtime/tools/ToolRegistration.kt`
+- **入口**：`apps/android/src/main/java/com/kiyori/runtime/tools/ToolRegistration.kt` 中的
+  `com.kiyori.runtime.tools.registerAllTools` 保持稳定，只协调领域注册。
+- **领域文件**：同包的 `FileSystemToolRegistrations.kt`、`BrowserAndWebToolRegistrations.kt`、
+  `MediaAndToolboxToolRegistrations.kt`、`SettingsAndAiToolRegistrations.kt`、
+  `SystemAndUiToolRegistrations.kt`、`ProxyToolRegistrations.kt`；共享字符串、环境描述和
+  UI 可见性辅助逻辑由 `ToolRegistrationContext` 提供。文件、UI 和系统权限 owner 在执行时解析。
 - **你要做的事**：
   - 确认工具名不变时，一般无需改注册，但要确认调用到的 executor 没变
   - 若工具名/分组变更，需要同步调整注册项
@@ -48,6 +53,16 @@
 为什么必须看：
 
 - 改了工具名或拆分工具时，如果注册没同步，会出现“工具不存在/无法执行”。
+
+挂起操作使用 `AIToolHandler.registerSuspendTool` / `SuspendToolExecutor`。流式入口是冷流，
+通过 `withContext(dispatcher)` 执行 action，取消保持为收集者 Job 的子任务；只有同步
+`invoke()` 使用阻塞桥，并显式携带调用上下文以保留 UI Agent 的审计身份。
+已有多结果工具仍实现 `invokeAndStream()`，同步入口委托通用执行器，不能用一次结果替代原流。
+
+CLI 代理的实际稳定工具名为 `proxy`，另有 `package_proxy`。两者流式路径直接等待角色访问
+解析和权限检查，再收集目标流，逐条保留 payload、success、error 并把 toolName 映射为目标名；
+权限结果只通知一次。同步 CLI 代理保留检查后 `executeTool` 的行为，`package_proxy` 同步入口
+保留历史直接委托语义。参数校验顺序保持稳定，包括 package 目标格式检查早于递归检查。
 
 ### 2.3 必改：Kotlin 执行实现（参数读取与校验）
 
@@ -197,7 +212,7 @@
 新增工具时通常需要：
 
 - `SystemToolPrompts.kt`：新增 ToolPrompt
-- `ToolRegistration.kt`：注册执行器
+- `ToolRegistration.kt` 与对应 `*ToolRegistrations.kt`：接入领域注册并绑定执行器
 - `Standard*Tools.kt`：实现逻辑
 - `JsTools.kt`：暴露给脚本侧（如需要）
 - `extensions/types/*.d.ts`：类型定义（如需要，`Tools.System.*` 记得同步 `extensions/types/system.d.ts`）

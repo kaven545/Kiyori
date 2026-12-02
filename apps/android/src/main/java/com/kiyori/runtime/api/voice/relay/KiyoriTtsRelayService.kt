@@ -8,7 +8,7 @@ import android.speech.tts.TextToSpeechService
 import android.speech.tts.Voice
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences
 import com.kiyori.platform.lifecycle.MainApplicationInitialization
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 import java.util.Locale
 import java.util.UUID
@@ -195,7 +195,7 @@ class KiyoriTtsRelayService : TextToSpeechService() {
         } catch (_: CancellationException) {
             runCatching { callback.done() }
         } catch (error: Exception) {
-            AppLogger.w(TAG, "System TTS relay failed: ${KiyoriTtsRelayEngine.sanitizeError(error)}")
+            KiyoriLogger.w(TAG, "System TTS relay failed: ${KiyoriTtsRelayEngine.sanitizeError(error)}")
             runCatching { callback.error(TextToSpeech.ERROR_SYNTHESIS) }
         } finally {
             activeJob = null

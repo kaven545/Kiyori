@@ -95,6 +95,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "创建或获取终端会话时出错", e)
                 ToolResult(
                     toolName = tool.name,
@@ -181,6 +182,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                 }
                 throw cancelled
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "执行终端命令时出错", e)
                 ToolResult(
                         toolName = tool.name,
@@ -302,6 +304,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
             }
             throw cancelled
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "流式执行终端命令时出错", e)
             send(
                 ToolResult(
@@ -402,6 +405,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     error = errorMessage
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "执行隐藏终端命令时出错", e)
                 ToolResult(
                     toolName = tool.name,
@@ -515,6 +519,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     error = e.message ?: context.getString(R.string.terminal_error_input)
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "向终端会话写入输入时出错", e)
                 ToolResult(
                     toolName = tool.name,
@@ -556,6 +561,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     )
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "关闭终端会话时出错", e)
                 ToolResult(
                     toolName = tool.name,
@@ -609,6 +615,7 @@ class StandardTerminalCommandExecutor(private val context: Context) {
                     )
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e(TAG, "获取终端会话屏幕内容时出错", e)
                 ToolResult(
                     toolName = tool.name,

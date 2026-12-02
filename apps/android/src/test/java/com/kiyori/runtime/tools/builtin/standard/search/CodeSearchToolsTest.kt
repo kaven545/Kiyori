@@ -69,12 +69,13 @@ class CodeSearchToolsTest {
         val reads = mutableListOf<AITool>()
         var calls = 0
         var resolutions = 0
+        val readFilePart: suspend (AITool) -> ToolResult = { request ->
+            reads.add(request)
+            ToolResult(request.name, true, FilePartContentData(guest, "extended", 0, 1, 1, 2, 2, "linux"))
+        }
         val context = CodeContextSearch(
             context = RuntimeEnvironment.getApplication(),
-            readFilePart = { request ->
-                reads.add(request)
-                ToolResult(request.name, true, FilePartContentData(guest, "extended", 0, 1, 1, 2, 2, "linux"))
-            },
+            readFilePart = readFilePart,
             runModel = {
                 when (++calls) {
                     1 -> """{"read":[0]}"""
@@ -91,7 +92,7 @@ class CodeSearchToolsTest {
         val tools = CodeSearchTools({ path ->
             assertEquals(guest, path)
             resolutions++
-            CodeSearchTarget(file.absolutePath, guest)
+            CodeSearchTools.LinuxSearchSession(CodeSearchTarget(file.absolutePath, guest), readFilePart)
         }, context)
         val tool = AITool("grep_context", listOf(
             ToolParameter("path", guest), ToolParameter("intent", "needle"), ToolParameter("file_pattern", "*.py")
@@ -106,9 +107,64 @@ class CodeSearchToolsTest {
         assertEquals(guest, data.matches.single().filePath)
         assertEquals("extended", data.matches.single().lineMatches.single().matchContext)
         assertEquals(listOf("*", "*", "*"), scannedPatterns)
-        assertEquals(3, resolutions)
+        assertEquals(1, resolutions)
         assertEquals("linux", reads.single().parameters.single { it.name == "environment" }.value)
         assertEquals(guest, reads.single().parameters.single { it.name == "path" }.value)
+    }
+
+    @Test
+    fun androidContextSearchKeepsDefaultSnippetReaderAndTargetResolution() = runBlocking {
+        val reads = mutableListOf<AITool>()
+        var rounds = 0
+        var modelCalls = 0
+        val search = CodeSearchTools({ error("Android must not resolve a Linux provider") }, CodeContextSearch(
+            context = RuntimeEnvironment.getApplication(),
+            readFilePart = { request ->
+                reads += request
+                ToolResult(request.name, true, FilePartContentData("/sample.kt", "android snippet", 0, 1, 0, 2, 2))
+            },
+            runModel = { if (++modelCalls == 1) """{"read":[0]}""" else "{}" },
+            scan = { target, _, _ ->
+                rounds++
+                assertEquals(CodeSearchTarget("/", "/"), target)
+                listOf(CodeSearchMatch("/sample.kt", GrepResultData.LineMatch(2, "needle")))
+            }
+        ))
+
+        val result = search.grepContext(AITool("grep_context", listOf(
+            ToolParameter("path", "/"), ToolParameter("intent", "needle")
+        )), "android")
+
+        assertTrue(result.success)
+        assertEquals(3, rounds)
+        val data = result.result as GrepResultData
+        assertEquals("android", data.env)
+        assertEquals("android snippet", data.matches.single().lineMatches.single().matchContext)
+        assertEquals("/sample.kt", reads.single().parameters.single { it.name == "path" }.value)
+        assertFalse(reads.single().parameters.any { it.name == "environment" })
+    }
+
+    @Test
+    fun contextSearchPropagatesCancellationFromModelAndPinnedSnippetReader() = runBlocking {
+        for (cancelDuringRead in listOf(false, true)) {
+            val cancelled = CancellationException("cancel search")
+            val file = temp.newFile()
+            val reader: suspend (AITool) -> ToolResult = { throw cancelled }
+            val search = CodeSearchTools({
+                CodeSearchTools.LinuxSearchSession(CodeSearchTarget(file.absolutePath, "/sample.kt"), reader)
+            }, CodeContextSearch(
+                context = RuntimeEnvironment.getApplication(),
+                readFilePart = { error("The default reader must not be used for Linux") },
+                runModel = { if (cancelDuringRead) """{"read":[0]}""" else throw cancelled },
+                scan = { _, _, _ -> listOf(CodeSearchMatch("/sample.kt", GrepResultData.LineMatch(2, "needle"))) }
+            ))
+
+            assertSame(cancelled, runCatching {
+                search.grepContext(AITool("grep_context", listOf(
+                    ToolParameter("path", "/sample.kt"), ToolParameter("intent", "needle")
+                )), "linux")
+            }.exceptionOrNull())
+        }
     }
 
     @Test

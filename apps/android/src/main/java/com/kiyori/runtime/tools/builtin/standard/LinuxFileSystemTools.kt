@@ -13,6 +13,7 @@ import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
+import com.ai.assistance.operit.terminal.provider.filesystem.FileSystemProvider
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.FileUtils
 import com.kiyori.runtime.tools.ToolExecutionLimits
@@ -29,12 +30,12 @@ import kotlinx.coroutines.sync.withPermit
  * Linux文件系统工具类，专门处理Linux环境下的文件操作
  * 使用SSH/本地文件系统提供者来操作Linux文件系统
  */
-class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) {
+open class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) {
     companion object {
         private const val TAG = "LinuxFileSystemTools"
     }
 
-    // 动态获取文件系统（支持SSH切换）
+    // 新操作使用当前 SSH/本地后端；操作内部和委托读取必须共享捕获的实例。
     private val fs get() = getLinuxFileSystem()
 
     /** 列出Linux目录中的文件 */
@@ -52,8 +53,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            // 文件管理器的 Linux 是本地工作区；捕获同一个 provider，避免检查与枚举之间切换后端。
             val provider = fs
+            // 文件管理器的 Linux 是本地工作区；捕获同一个 provider，避免检查与枚举之间切换后端。
             check(tool.parameters.none { it.name == "local_linux_only" && it.value == "true" } ||
                 provider is com.ai.assistance.operit.terminal.provider.filesystem.LocalFileSystemProvider) {
                 "当前 Linux 指向 SSH，请切回本地 Linux；文件管理器不会混用远端与本地路径"
@@ -105,6 +106,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error listing directory", e)
             return ToolResult(
                 toolName = tool.name,
@@ -118,6 +120,13 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
     /** 读取Linux文件的完整内容 */
     override suspend fun readFileFull(tool: AITool): ToolResult {
         if (tool.parameters.any { it.name == "read_mode" } && !FileMediaReadPolicy.requested(tool)) return executeLocalManagerTool(tool, "linux")
+        PathValidator.validateLinuxPath(tool.parameters.find { it.name == "path" }?.value.orEmpty(), tool.name)?.let { return it }
+        val provider = fs
+        return readFileFullWithProvider(tool, provider)
+    }
+
+    private suspend fun readFileFullWithProvider(tool: AITool, provider: FileSystemProvider): ToolResult {
+        if (tool.parameters.any { it.name == "read_mode" } && !FileMediaReadPolicy.requested(tool)) return executeLocalManagerTool(tool, "linux", provider)
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val textOnly = tool.parameters.find { it.name == "text_only" }?.value?.toBoolean() ?: false
         PathValidator.validateLinuxPath(path, tool.name)?.let { return it }
@@ -131,7 +140,6 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
             )
         }
 
-        val provider = fs
         try {
             if (!provider.exists(path)) {
                 return ToolResult(
@@ -237,7 +245,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            if (!fs.exists(path)) {
+            val provider = fs
+            if (!provider.exists(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -246,7 +255,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            if (!fs.isFile(path)) {
+            if (!provider.isFile(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -255,7 +264,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            val bytes = fs.readFileBytes(path)
+            val bytes = provider.readFileBytes(path)
             if (bytes == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -266,7 +275,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
             }
 
             val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            val size = fs.getFileSize(path)
+            val size = provider.getFileSize(path)
 
             ToolResult(
                 toolName = tool.name,
@@ -280,6 +289,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error reading binary file", e)
             ToolResult(
                 toolName = tool.name,
@@ -305,7 +315,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            val exists = fs.exists(path)
+            val provider = fs
+            val exists = provider.exists(path)
 
             if (!exists) {
                 return ToolResult(
@@ -316,8 +327,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            val isDirectory = fs.isDirectory(path)
-            val size = fs.getFileSize(path)
+            val isDirectory = provider.isDirectory(path)
+            val size = provider.getFileSize(path)
 
             return ToolResult(
                 toolName = tool.name,
@@ -332,6 +343,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error checking file existence", e)
             return ToolResult(
                 toolName = tool.name,
@@ -363,7 +375,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         try {
-            if (!fs.exists(path)) {
+            val provider = fs
+            if (!provider.exists(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -372,7 +385,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            if (!fs.isFile(path)) {
+            if (!provider.isFile(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -383,21 +396,21 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
             val fileExt = path.substringAfterLast('.', "").lowercase()
 
-            if (FileMediaReadPolicy.requested(tool) || FileMediaReadPolicy.format(path) != null) return readFileFull(tool)
+            if (FileMediaReadPolicy.requested(tool) || FileMediaReadPolicy.format(path) != null) return readFileFullWithProvider(tool, provider)
 
             // 特殊文件类型不支持
             if (fileExt in listOf("doc", "docx", "pdf", "jpg", "jpeg", "png", "gif", "bmp", "webp")) {
                 // 对于特殊类型，先尝试读取完整文件
-                return readFileFull(tool)
+                return readFileFullWithProvider(tool, provider)
             }
 
             // 检查文件大小
-            val fileSize = fs.getFileSize(path)
+            val fileSize = provider.getFileSize(path)
             val maxFileSizeBytes = ToolExecutionLimits.MAX_FILE_READ_BYTES
 
             if (fileSize > maxFileSizeBytes) {
                 // 文件过大，读取限制大小
-                val content = fs.readFileWithLimit(path, maxFileSizeBytes)
+                val content = provider.readFileWithLimit(path, maxFileSizeBytes)
                 if (content == null) {
                     return ToolResult(
                         toolName = tool.name,
@@ -421,7 +434,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             } else {
                 // 文件大小合适，读取完整内容
-                return readFileFull(tool)
+                return readFileFullWithProvider(tool, provider)
             }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
@@ -438,6 +451,17 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
 
     /** 按行号范围读取Linux文件内容（行号从1开始，包括开始行和结束行） */
     override suspend fun readFilePart(tool: AITool): ToolResult {
+        PathValidator.validateLinuxPath(tool.parameters.find { it.name == "path" }?.value.orEmpty(), tool.name)?.let { return it }
+        return try {
+            val provider = fs
+            readFilePartWithProvider(tool, provider)
+        } catch (e: Exception) {
+            if (e is CancellationException) throw e
+            filePartReadFailure(tool, e)
+        }
+    }
+
+    internal suspend fun readFilePartWithProvider(tool: AITool, provider: FileSystemProvider): ToolResult {
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val startLineParam = tool.parameters.find { it.name == "start_line" }?.value?.toIntOrNull() ?: 1
         val endLineParam = tool.parameters.find { it.name == "end_line" }?.value?.toIntOrNull()
@@ -453,7 +477,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            if (!fs.exists(path)) {
+            if (!provider.exists(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -462,7 +486,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            if (!fs.isFile(path)) {
+            if (!provider.isFile(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -472,7 +496,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
             }
 
             // 获取总行数
-            val totalLines = fs.getLineCount(path)
+            val totalLines = provider.getLineCount(path)
 
             // 计算实际的行号范围（行号从1开始）
             val startLine = maxOf(1, startLineParam).coerceIn(1, maxOf(1, totalLines))
@@ -482,7 +506,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                     .coerceIn(startLine, maxOf(1, totalLines))
 
             val partContent = if (totalLines > 0) {
-                fs.readFileLines(path, startLine, endLine) ?: ""
+                provider.readFileLines(path, startLine, endLine) ?: ""
             } else {
                 ""
             }
@@ -515,14 +539,19 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Error reading file part", e)
-            ToolResult(
-                toolName = tool.name,
-                success = false,
-                result = StringResultData(""),
-                error = "Error reading file part: ${e.message}"
-            )
+            if (e is CancellationException) throw e
+            filePartReadFailure(tool, e)
         }
+    }
+
+    private fun filePartReadFailure(tool: AITool, error: Exception): ToolResult {
+        AppLogger.e(TAG, "Error reading file part", error)
+        return ToolResult(
+            toolName = tool.name,
+            success = false,
+            result = StringResultData(""),
+            error = "Error reading file part: ${error.message}"
+        )
     }
 
     /** 写入Linux文件 */
@@ -548,7 +577,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            val result = fs.writeFile(path, content, append)
+            val provider = fs
+            val result = provider.writeFile(path, content, append)
 
             if (!result.success) {
                 return ToolResult(
@@ -579,6 +609,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error writing to file", e)
             val errorMessage = "Error writing to file: ${e.message}"
 
@@ -619,9 +650,10 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
+            val provider = fs
             // 解码base64内容
             val bytes = android.util.Base64.decode(base64Content, android.util.Base64.DEFAULT)
-            val result = fs.writeFileBytes(path, bytes)
+            val result = provider.writeFileBytes(path, bytes)
 
             if (!result.success) {
                 return ToolResult(
@@ -651,6 +683,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error writing binary file", e)
             val errorMessage = "Error writing binary file: ${e.message}"
 
@@ -692,7 +725,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            if (!fs.exists(path)) {
+            val provider = fs
+            if (!provider.exists(path)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -707,7 +741,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            val result = fs.delete(path, recursive)
+            val result = provider.delete(path, recursive)
 
             if (!result.success) {
                 return ToolResult(
@@ -737,6 +771,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error deleting file", e)
             val errorMessage = "Error deleting file: ${e.message}"
 
@@ -779,7 +814,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            if (!fs.exists(sourcePath)) {
+            val provider = fs
+            if (!provider.exists(sourcePath)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -794,7 +830,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            val result = fs.move(sourcePath, destPath)
+            val result = provider.move(sourcePath, destPath)
 
             if (!result.success) {
                 return ToolResult(
@@ -824,6 +860,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error moving file", e)
             val errorMessage = "Error moving file: ${e.message}"
 
@@ -867,7 +904,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            val result = fs.copy(sourcePath, destPath, recursive)
+            val provider = fs
+            val result = provider.copy(sourcePath, destPath, recursive)
 
             if (!result.success) {
                 return ToolResult(
@@ -897,6 +935,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error copying file", e)
             val errorMessage = "Error copying file: ${e.message}"
 
@@ -938,7 +977,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            val result = fs.createDirectory(path, createParents)
+            val provider = fs
+            val result = provider.createDirectory(path, createParents)
 
             if (!result.success) {
                 return ToolResult(
@@ -968,6 +1008,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error creating directory", e)
             val errorMessage = "Error creating directory: ${e.message}"
 
@@ -1015,8 +1056,9 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
+            val provider = fs
             ToolProgressBus.update(tool.name, -1f, "Searching...")
-            if (!fs.exists(basePath)) {
+            if (!provider.exists(basePath)) {
                 return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -1025,7 +1067,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            if (!fs.isDirectory(basePath)) {
+            if (!provider.isDirectory(basePath)) {
                 val fileName = basePath.substringAfterLast('/')
                 val regex = globToRegex(pattern, caseInsensitive = caseInsensitive)
                 val files = if (regex.matches(fileName)) listOf(basePath) else emptyList()
@@ -1040,7 +1082,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 )
             }
 
-            val files = fs.findFiles(
+            val files = provider.findFiles(
                 basePath = basePath,
                 pattern = pattern,
                 maxDepth = maxDepth,
@@ -1056,6 +1098,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error finding files", e)
             ToolProgressBus.update(tool.name, 1f, "Search failed")
             return ToolResult(
@@ -1094,7 +1137,8 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
         }
 
         return try {
-            val fileInfo = fs.getFileInfo(path)
+            val provider = fs
+            val fileInfo = provider.getFileInfo(path)
             if (fileInfo == null) {
                 return ToolResult(
                     toolName = tool.name,
@@ -1142,6 +1186,7 @@ class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(context) 
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error getting file info", e)
             return ToolResult(
                 toolName = tool.name,

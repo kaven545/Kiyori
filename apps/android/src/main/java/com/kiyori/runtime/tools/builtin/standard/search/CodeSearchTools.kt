@@ -12,10 +12,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 internal class CodeSearchTools(
-    private val resolveLinuxTarget: (String) -> CodeSearchTarget,
+    private val prepareLinuxSearch: (String) -> LinuxSearchSession,
     private val contextSearch: CodeContextSearch
 ) {
-    private data class PreparedTarget(val target: CodeSearchTarget, val isFile: Boolean)
+    // 每次调用独立持有目标与读取器；不能在模型挂起期间重新解析活动 Linux 后端。
+    internal data class LinuxSearchSession(
+        val target: CodeSearchTarget,
+        val readFilePart: suspend (AITool) -> ToolResult
+    )
+
+    private data class PreparedTarget(
+        val target: CodeSearchTarget,
+        val isFile: Boolean,
+        val session: LinuxSearchSession?
+    )
 
     suspend fun grepCode(tool: AITool, environment: String): ToolResult {
         val path = tool.parameter("path").orEmpty()
@@ -51,6 +61,7 @@ internal class CodeSearchTools(
         if (intent.isBlank()) return failure(tool.name, "Intent parameter is required")
         return execute(tool, path, environment, "Context search") {
             val prepared = prepareTarget(path, environment)
+            val session = prepared.session
             // 显式单文件已确定搜索目标，glob 只用于筛选目录下的文件。
             val filePattern = if (prepared.isFile) {
                 "*"
@@ -64,7 +75,10 @@ internal class CodeSearchTools(
                 intent = intent,
                 filePattern = filePattern,
                 maxResults = tool.parameter("max_results")?.toIntOrNull() ?: 10,
-                targetForRound = { round -> if (round == 1) prepared.target else prepareTarget(path, environment).target }
+                readFilePartForSearch = session?.readFilePart,
+                targetForRound = { round ->
+                    if (session != null || round == 1) prepared.target else prepareTarget(path, environment).target
+                }
             )
         }
     }
@@ -75,8 +89,9 @@ internal class CodeSearchTools(
                 "Unsupported search environment '$environment'. Use android or linux."
             }
             require('\u0000' !in path) { "Search path must not contain NUL" }
-            val target = if (environment == "linux") resolveLinuxTarget(path) else CodeSearchTarget(path, path)
-            PreparedTarget(target, NativeCodeSearch.validateTarget(target, environment))
+            val session = if (environment == "linux") prepareLinuxSearch(path) else null
+            val target = session?.target ?: CodeSearchTarget(path, path)
+            PreparedTarget(target, NativeCodeSearch.validateTarget(target, environment), session)
         }
 
     private fun validateRequest(tool: AITool, path: String, environment: String): ToolResult? =

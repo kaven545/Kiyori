@@ -276,6 +276,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                                 try {
                                     pm.getApplicationLabel(app).toString()
                                 } catch (e: Exception) {
+                                    if (e is CancellationException) throw e
                                     AppLogger.w(
                                             TAG,
                                             "Failed to load application label for ${app.packageName}",
@@ -294,6 +295,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                     }
                     AppLogger.d(TAG, "Found and added ${newPackages.size} new application packages.")
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Failed to scan installed applications", e)
                 } finally {
                     appsScanned = true
@@ -527,7 +529,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
 
             val displayId = try {
                 ShowerController.getDisplayId(agentId)
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
                 null
             }
 
@@ -592,6 +595,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             AppLogger.e(TAG, "UI subagent cancelled", e)
             throw e
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             taskLogStore.finishTask(
                 taskId = taskLogId,
                 status = PhoneAutomationTaskStatus.FAILED,
@@ -670,7 +674,8 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 if (cachedMediaProjectionCaptureManager == null || cachedMediaProjection !== projection) {
                     try {
                         cachedMediaProjectionCaptureManager?.release()
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
                     }
                     cachedMediaProjection = projection
                     MediaProjectionCaptureManager(context, projection).also {
@@ -684,10 +689,12 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             delay(200)
             manager
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "captureScreenshot: Error preparing MediaProjectionCaptureManager", e)
             try {
                 cachedMediaProjectionCaptureManager?.release()
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                if (error is CancellationException) throw error
             }
             cachedMediaProjectionCaptureManager = null
             cachedMediaProjection = null
@@ -730,6 +737,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
                 Pair(null, null)
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "captureScreenshotToFile failed", e)
             Pair(null, null)
         }
@@ -758,6 +766,7 @@ open class StandardUITools(protected val context: Context) : ToolImplementations
             AppLogger.w(TAG, "captureScreenshotToFile: MediaProjectionCaptureManager capture failed")
             Pair(null, null)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "captureScreenshotBitmap failed", e)
             Pair(null, null)
         }

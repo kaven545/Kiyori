@@ -57,7 +57,7 @@ class FileSystemPermissionRoutingTest {
     @Test fun `registered file executors resolve permission at execution not first registration`() {
         val root = generateSequence(File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
             .first { File(it, "apps/android/src/main/java").isDirectory }
-        val registration = File(root, "apps/android/src/main/java/com/kiyori/runtime/tools/ToolRegistration.kt").readText()
+        val registration = File(root, "apps/android/src/main/java/com/kiyori/runtime/tools/FileSystemToolRegistrations.kt").readText()
         assertTrue(registration.contains("fun fileSystemTools() = ToolGetter.getFileSystemTools(context)"))
         assertTrue(registration.contains("fileSystemTools().listFiles(tool)"))
         assertFalse(registration.contains("val fileSystemTools = ToolGetter.getFileSystemTools(context)"))

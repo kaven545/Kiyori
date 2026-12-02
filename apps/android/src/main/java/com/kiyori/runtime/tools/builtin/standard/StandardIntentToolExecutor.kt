@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -119,11 +120,13 @@ class StandardIntentToolExecutor(private val context: Context) {
                     }
                     intent.flags = combinedFlags
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Error parsing flags", e)
                     // Try to parse as a single integer value
                     try {
                         intent.flags = flags.toInt()
                     } catch (e2: Exception) {
+                        if (e2 is CancellationException) throw e2
                         AppLogger.e(TAG, "Error parsing flags as integer", e2)
                     }
                 }
@@ -180,6 +183,7 @@ class StandardIntentToolExecutor(private val context: Context) {
                         }
                     }
                 } catch (e: Exception) {
+                    if (e is CancellationException) throw e
                     AppLogger.e(TAG, "Error parsing extras", e)
                 }
             }
@@ -253,6 +257,7 @@ class StandardIntentToolExecutor(private val context: Context) {
                                 )
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
@@ -261,6 +266,7 @@ class StandardIntentToolExecutor(private val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error executing Intent", e)
             ToolResult(
                     toolName = tool.name,
@@ -333,6 +339,7 @@ class StandardIntentToolExecutor(private val context: Context) {
                     ),
             )
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             AppLogger.e(TAG, "Error executing privileged Intent", error)
             ToolResult(
                 toolName = tool.name,

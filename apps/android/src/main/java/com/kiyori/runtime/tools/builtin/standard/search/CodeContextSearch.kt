@@ -43,6 +43,7 @@ internal class CodeContextSearch(
         intent: String,
         filePattern: String,
         maxResults: Int,
+        readFilePartForSearch: (suspend (AITool) -> ToolResult)? = null,
         targetForRound: suspend (Int) -> CodeSearchTarget
     ): GrepResultData {
         ToolProgressBus.update(toolName, 0f, "Preparing search...")
@@ -77,7 +78,7 @@ internal class CodeContextSearch(
                 emptyMap()
             } else {
                 ToolProgressBus.update(toolName, base + 0.2f, "Reading selected snippets (round $round/3)...")
-                readSnippets(selectedForRead, environment)
+                readSnippets(selectedForRead, environment, readFilePartForSearch ?: readFilePart)
             }
             for (candidate in batch) {
                 val location = candidate.location
@@ -149,7 +150,11 @@ internal class CodeContextSearch(
         }
     }
 
-    private suspend fun readSnippets(candidates: List<Candidate>, environment: String): Map<Pair<String, Int>, String> =
+    private suspend fun readSnippets(
+        candidates: List<Candidate>,
+        environment: String,
+        readFilePart: suspend (AITool) -> ToolResult
+    ): Map<Pair<String, Int>, String> =
         buildMap {
             for (candidate in candidates) {
                 val match = candidate.match

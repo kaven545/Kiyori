@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.api.voice.HttpTtsResponsePipelineStep
@@ -94,6 +95,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 result = EnvironmentVariableReadResultData(key = key, value = value, exists = value != null)
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -144,6 +146,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -204,6 +207,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -366,6 +370,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             try {
                 parseJsonObjectToMap(paramsJson)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 return buildFailure(e.message ?: "Invalid params_json")
             }
 
@@ -373,6 +378,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             try {
                 parseEnvFile(envFilePath.ifBlank { null })
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 return buildFailure(e.message ?: "Invalid env_file_path")
             }
 
@@ -388,6 +394,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     file.readText()
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 return buildFailure(e.message ?: "Failed to read script input")
             }
 
@@ -417,6 +424,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 requestedWaitMs = waitMs
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             buildFailure(e.message ?: "Sandbox script execution failed")
         }
     }
@@ -474,6 +482,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -528,7 +537,8 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                         val jsonObj =
                             try {
                                 JSONObject(raw)
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
                                 throw IllegalArgumentException("Invalid JSON object parameter: tts_headers")
                             }
                         val headers = mutableMapOf<String, String>()
@@ -550,7 +560,8 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                         val arr =
                             try {
                                 JSONArray(raw)
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
                                 throw IllegalArgumentException(
                                     "Invalid JSON array parameter: tts_cleaner_regexs"
                                 )
@@ -571,7 +582,8 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     val raw = getParameterValue(tool, "tts_response_pipeline").orEmpty()
                     try {
                         HttpTtsResponsePipelineStep.parseList(raw)
-                    } catch (_: Exception) {
+                    } catch (error: Exception) {
+                        if (error is CancellationException) throw error
                         throw IllegalArgumentException("Invalid JSON array parameter: tts_response_pipeline")
                     }
                 } else {
@@ -663,7 +675,8 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                         val jsonObj =
                             try {
                                 JSONObject(raw)
-                            } catch (_: Exception) {
+                            } catch (error: Exception) {
+                                if (error is CancellationException) throw error
                                 throw IllegalArgumentException("Invalid JSON object parameter: tts_vits_options")
                             }
                         val options = mutableMapOf<String, String>()
@@ -787,6 +800,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 error = e.message ?: "Invalid parameter"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -908,6 +922,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 error = errorMessage
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             val errorMessage = formatTtsPlaybackError(e)
             ToolResult(
                 toolName = tool.name,
@@ -975,6 +990,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1022,6 +1038,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 error = e.message ?: "Invalid parameter"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1073,7 +1090,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     .map { it.key }
                     .sortedBy { it.name }
             affectedFunctions.forEach { functionType ->
-                runCatching { EnhancedAIService.refreshServiceForFunction(context, functionType) }
+                runCatching { EnhancedAIService.refreshServiceForFunction(context, functionType) }.onFailure { if (it is CancellationException) throw it }
             }
 
             ToolResult(
@@ -1095,6 +1112,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 error = e.message ?: "Invalid parameter"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1163,7 +1181,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             affectedFunctions
                 .sortedBy { it.name }
                 .forEach { functionType ->
-                    runCatching { EnhancedAIService.refreshServiceForFunction(context, functionType) }
+                    runCatching { EnhancedAIService.refreshServiceForFunction(context, functionType) }.onFailure { if (it is CancellationException) throw it }
                 }
 
             ToolResult(
@@ -1178,6 +1196,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1218,6 +1237,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1286,6 +1306,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1344,7 +1365,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             val selectedModel = getModelByIndex(config.modelName, actualModelIndex)
 
             functionalConfigManager.setConfigForFunction(functionType, configId, actualModelIndex)
-            runCatching { EnhancedAIService.refreshServiceForFunction(context, functionType) }
+            runCatching { EnhancedAIService.refreshServiceForFunction(context, functionType) }.onFailure { if (it is CancellationException) throw it }
 
             ToolResult(
                 toolName = tool.name,
@@ -1367,6 +1388,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 error = e.message ?: "Invalid parameter"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1449,6 +1471,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
                 error = e.message ?: "Invalid parameter"
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             ToolResult(
                 toolName = tool.name,
                 success = false,
@@ -1685,6 +1708,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             try {
                 JSONArray(json)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 throw IllegalArgumentException("Invalid JSON array parameter: custom_parameters")
             }
             config.copy(
@@ -1697,6 +1721,7 @@ class StandardSoftwareSettingsModifyTools(private val context: Context) {
             try {
                 JSONObject(json)
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 throw IllegalArgumentException("Invalid JSON object parameter: custom_headers")
             }
             config.copy(customHeaders = json)

@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.database.Cursor
 import android.net.Uri
@@ -69,7 +70,7 @@ class SafFileSystemTools(
         val matched = bookmarks.firstOrNull { it.name == name }
             ?: bookmarks.firstOrNull { it.name.equals(name, ignoreCase = true) }
             ?: return null
-        return runCatching { Uri.parse(matched.uri) }.getOrNull()
+        return runCatching { Uri.parse(matched.uri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
     }
 
     private suspend fun resolveSafPathToDocumentUriOrNull(path: String, environment: String?): Uri? {
@@ -82,7 +83,7 @@ class SafFileSystemTools(
 
         val treeUri = resolveTreeUriFromEnvironment(environment) ?: return null
         val authority = treeUri.authority ?: return null
-        val treeId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.getOrNull() ?: return null
+        val treeId = runCatching { DocumentsContract.getTreeDocumentId(treeUri) }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
         val baseTreeUri = DocumentsContract.buildTreeDocumentUri(authority, treeId)
 
         val abs = normalizeAbsolutePath(path)
@@ -261,6 +262,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -520,6 +522,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -589,6 +592,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -618,7 +622,8 @@ class SafFileSystemTools(
                 if (idx < 0 || cursor.isNull(idx)) return@use null
                 cursor.getString(idx)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             null
         }
     }
@@ -629,9 +634,9 @@ class SafFileSystemTools(
         return mime == DocumentsContract.Document.MIME_TYPE_DIR || isRootTreeUri(uri)
     }
 
-    private fun openInputStreamOrNull(uri: Uri) = runCatching { contentResolver.openInputStream(uri) }.getOrNull()
+    private fun openInputStreamOrNull(uri: Uri) = runCatching { contentResolver.openInputStream(uri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
-    private fun openOutputStreamOrNull(uri: Uri, mode: String) = runCatching { contentResolver.openOutputStream(uri, mode) }.getOrNull()
+    private fun openOutputStreamOrNull(uri: Uri, mode: String) = runCatching { contentResolver.openOutputStream(uri, mode) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
 
     private fun copyStreams(src: Uri, dst: Uri) {
         openInputStreamOrNull(src).use { input ->
@@ -682,7 +687,7 @@ class SafFileSystemTools(
     }
 
     private fun resolveSourceDocumentUriOrNull(sourceStr: String): Uri? {
-        val sourceUri = runCatching { sourceStr.toUri() }.getOrNull() ?: return null
+        val sourceUri = runCatching { sourceStr.toUri() }.onFailure { if (it is CancellationException) throw it }.getOrNull() ?: return null
         return toTreeDocumentUri(sourceUri) ?: sourceUri
     }
 
@@ -833,6 +838,7 @@ class SafFileSystemTools(
                     error = "Unsupported repository mkdir target (use parentUri/name)"
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -995,6 +1001,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -1019,7 +1026,8 @@ class SafFileSystemTools(
                 if (idx < 0 || cursor.isNull(idx)) return@use null
                 cursor.getString(idx)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             null
         }
     }
@@ -1032,7 +1040,8 @@ class SafFileSystemTools(
                 if (idx < 0 || cursor.isNull(idx)) return@use null
                 cursor.getLong(idx)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             null
         }
     }
@@ -1051,7 +1060,8 @@ class SafFileSystemTools(
                 if (idx < 0 || cursor.isNull(idx)) return@use null
                 cursor.getLong(idx)
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             null
         }
     }
@@ -1069,7 +1079,8 @@ class SafFileSystemTools(
         if (millis == null || millis <= 0) return ""
         return try {
             SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).format(Date(millis))
-        } catch (_: Exception) {
+        } catch (error: Exception) {
+            if (error is CancellationException) throw error
             ""
         }
     }
@@ -1115,7 +1126,7 @@ class SafFileSystemTools(
 
     private fun toTreeUriOrNull(uri: Uri): Uri? {
         val authority = uri.authority ?: return null
-        val treeId = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+        val treeId = runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             ?: return null
         return android.provider.DocumentsContract.buildTreeDocumentUri(authority, treeId)
     }
@@ -1127,13 +1138,13 @@ class SafFileSystemTools(
         val treeUri = toTreeUriOrNull(pathUri) ?: return null
         val docId = when {
             android.provider.DocumentsContract.isDocumentUri(context, pathUri) -> {
-                runCatching { android.provider.DocumentsContract.getDocumentId(pathUri) }.getOrNull()
+                runCatching { android.provider.DocumentsContract.getDocumentId(pathUri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
             android.provider.DocumentsContract.isTreeUri(pathUri) -> {
-                runCatching { android.provider.DocumentsContract.getTreeDocumentId(pathUri) }.getOrNull()
+                runCatching { android.provider.DocumentsContract.getTreeDocumentId(pathUri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
             else -> {
-                runCatching { android.provider.DocumentsContract.getDocumentId(pathUri) }.getOrNull()
+                runCatching { android.provider.DocumentsContract.getDocumentId(pathUri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
             }
         } ?: return null
         val childrenUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(treeUri, docId)
@@ -1215,6 +1226,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e("SafFileSystemTools", "Error listing files: $path", e)
                 ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error listing directory: ${e.message}")
             }
@@ -1248,8 +1260,7 @@ class SafFileSystemTools(
 
                 val pfd = contentResolver.openFileDescriptor(uri, "r")
                 if (pfd != null) {
-                    val size = pfd.statSize
-                    pfd.close()
+                    val size = pfd.use { it.statSize }
                     return@withContext ToolResult(
                         toolName = tool.name,
                         success = true,
@@ -1271,6 +1282,7 @@ class SafFileSystemTools(
 
                 ToolResult(toolName = tool.name, success = true, result = FileExistsData(path = path, exists = false, env = envLabel), error = "")
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -1326,6 +1338,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -1368,6 +1381,7 @@ class SafFileSystemTools(
                     )
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -1401,8 +1415,8 @@ class SafFileSystemTools(
             )
 
         val startDocId =
-            runCatching { android.provider.DocumentsContract.getDocumentId(uri) }.getOrNull()
-                ?: runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.getOrNull()
+            runCatching { android.provider.DocumentsContract.getDocumentId(uri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
+                ?: runCatching { android.provider.DocumentsContract.getTreeDocumentId(uri) }.onFailure { if (it is CancellationException) throw it }.getOrNull()
                 ?: return ToolResult(
                     toolName = tool.name,
                     success = false,
@@ -1501,6 +1515,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 ToolProgressBus.update(tool.name, 1f, "Search failed")
                 ToolResult(
                     toolName = tool.name,
@@ -1589,6 +1604,7 @@ class SafFileSystemTools(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e("SafFileSystemTools", "Error reading repository file full: $path", e)
                 ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading file: ${e.message}")
             }
@@ -1619,6 +1635,7 @@ class SafFileSystemTools(
             } catch (cancelled: kotlinx.coroutines.CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e("SafFileSystemTools", "Error reading repository file: $path", e)
                 ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading file: ${e.message}")
             }
@@ -1684,6 +1701,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e("SafFileSystemTools", "Error reading repository file part: $path", e)
                 ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading file part: ${e.message}")
             }
@@ -1710,6 +1728,7 @@ class SafFileSystemTools(
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 AppLogger.e("SafFileSystemTools", "Error reading repository binary file: $path", e)
                 ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Error reading binary file: ${e.message}")
             }

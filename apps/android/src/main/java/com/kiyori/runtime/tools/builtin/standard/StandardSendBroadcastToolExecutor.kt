@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -117,6 +118,7 @@ class StandardSendBroadcastToolExecutor(private val context: Context) {
                             }
                         }
                     } catch (e: Exception) {
+                        if (e is CancellationException) throw e
                         AppLogger.e(TAG, "Error parsing extras", e)
                     }
                 }
@@ -146,6 +148,7 @@ class StandardSendBroadcastToolExecutor(private val context: Context) {
                     )
             )
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "Error sending broadcast", e)
             ToolResult(
                 toolName = tool.name,
@@ -226,6 +229,7 @@ class StandardSendBroadcastToolExecutor(private val context: Context) {
                     ),
             )
         } catch (error: Exception) {
+            if (error is CancellationException) throw error
             AppLogger.e(TAG, "Error sending privileged broadcast", error)
             ToolResult(
                 toolName = tool.name,

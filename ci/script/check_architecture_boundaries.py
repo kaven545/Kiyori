@@ -702,7 +702,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 39
+M05B_KIYORI_CONSUMER_COUNT = 45
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -9275,10 +9275,16 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/feature/anime/AnimeSourcePage.kt",
                     "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
                     "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
-                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorViewModel.kt",
                     "apps/android/src/main/java/com/kiyori/data/anima/AnimaDiagnostics.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/anima/AnimaModelTransferService.kt",
                     "apps/android/src/main/java/com/kiyori/integration/http/SseWriter.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/api/voice/relay/KiyoriHttpTtsRelayServer.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/api/voice/relay/KiyoriTtsRelayEngine.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/api/voice/relay/KiyoriTtsRelayService.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/tools/agent/BackgroundAppTaskManager.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/tools/agent/PhoneAutomationTaskLogStore.kt",
+                    "apps/android/src/main/java/com/kiyori/ui/common/markdown/PooledImageRenderer.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/floating/ToolPkgFloatingWindowController.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTools.kt",
                 }

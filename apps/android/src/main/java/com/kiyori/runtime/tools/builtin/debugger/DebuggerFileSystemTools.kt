@@ -170,7 +170,8 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                             isoMinuteFormat.parse("$date $cleanTime")
                         }
                         parsed?.time ?: 0L
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         0L
                     }
 
@@ -211,7 +212,8 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                         } else {
                             posixYearFormat.parse(dateToken)?.time ?: 0L
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        if (e is kotlinx.coroutines.CancellationException) throw e
                         0L
                     }
 
@@ -304,7 +306,10 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 runCatching {
                     val dir = File(path)
                     dir.exists() && dir.isDirectory && dir.listFiles() != null
-                }.getOrDefault(false)
+                }.getOrElse { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    false
+                }
             }
             if (directCanRead) {
                 val directResult = super.listFiles(tool)
@@ -455,6 +460,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
             return String(permChars)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(
                 TAG,
                 "Error converting octal permission (${ShellCommandDiagnostics.describe(octalPerm)})",
@@ -2022,7 +2028,10 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
         if (shouldPreferDirectLocalListing(path)) {
             val directExists = withContext(Dispatchers.IO) {
-                runCatching { File(path).exists() }.getOrDefault(false)
+                runCatching { File(path).exists() }.getOrElse { failure ->
+                    if (failure is kotlinx.coroutines.CancellationException) throw failure
+                    false
+                }
             }
             if (directExists) {
                 val directResult = super.fileInfo(tool)
@@ -2234,61 +2243,56 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     val fileList = listResult.stdout.trim().split("\n").filter { it.isNotEmpty() }
 
                     // Create ZIP output stream
-                    val fos = FileOutputStream(tempZipFile)
-                    val zos = ZipOutputStream(BufferedOutputStream(fos))
+                    FileOutputStream(tempZipFile).use { fos ->
+                        ZipOutputStream(BufferedOutputStream(fos)).use { zos ->
+                            for (filePath in fileList) {
+                                // Get the file path relative to the source
+                                // directory
+                                val pathInsideSource =
+                                        if (archiveSourcePath == "/") {
+                                            filePath.removePrefix("/")
+                                        } else {
+                                            filePath.removePrefix("$archiveSourcePath/")
+                                        }
+                                val relativePath =
+                                        if (includeRootDirectory && sourceFile.name.isNotEmpty()) {
+                                            "${sourceFile.name}/$pathInsideSource"
+                                        } else {
+                                            pathInsideSource
+                                        }
 
-                    try {
-                        for (filePath in fileList) {
-                            // Get the file path relative to the source
-                            // directory
-                            val pathInsideSource =
-                                    if (archiveSourcePath == "/") {
-                                        filePath.removePrefix("/")
-                                    } else {
-                                        filePath.removePrefix("$archiveSourcePath/")
-                                    }
-                            val relativePath =
-                                    if (includeRootDirectory && sourceFile.name.isNotEmpty()) {
-                                        "${sourceFile.name}/$pathInsideSource"
-                                    } else {
-                                        pathInsideSource
-                                    }
-
-                            // Copy the file from device to temp file
-                            val pullResult =
-                                    AndroidShellExecutor.executeShellCommand(
-                                            "cat ${shQuote(filePath)} > ${shQuote(tempSourceFile.absolutePath)}"
-                                    )
-                            if (!pullResult.success) {
-                                continue // Skip this file if we
-                                // can't pull it
-                            }
-
-                            // Add the file to the ZIP
-                            val fis = FileInputStream(tempSourceFile)
-                            val bis = BufferedInputStream(fis)
-
-                            try {
-                                // Add ZIP entry
-                                val entry = ZipEntry(relativePath)
-                                zos.putNextEntry(entry)
-
-                                // Write file content to ZIP
-                                var len: Int
-                                while (bis.read(buffer).also { len = it } > 0) {
-                                    zos.write(buffer, 0, len)
+                                // Copy the file from device to temp file
+                                val pullResult =
+                                        AndroidShellExecutor.executeShellCommand(
+                                                "cat ${shQuote(filePath)} > ${shQuote(tempSourceFile.absolutePath)}"
+                                        )
+                                if (!pullResult.success) {
+                                    continue // Skip this file if we
+                                    // can't pull it
                                 }
 
-                                zos.closeEntry()
-                            } finally {
-                                bis.close()
-                                fis.close()
-                                tempSourceFile.delete()
+                                // Add the file to the ZIP
+                                try {
+                                    FileInputStream(tempSourceFile).use { fis ->
+                                        BufferedInputStream(fis).use { bis ->
+                                            // Add ZIP entry
+                                            val entry = ZipEntry(relativePath)
+                                            zos.putNextEntry(entry)
+
+                                            // Write file content to ZIP
+                                            var len: Int
+                                            while (bis.read(buffer).also { len = it } > 0) {
+                                                zos.write(buffer, 0, len)
+                                            }
+
+                                            zos.closeEntry()
+                                        }
+                                    }
+                                } finally {
+                                    tempSourceFile.delete()
+                                }
                             }
                         }
-                    } finally {
-                        zos.close()
-                        fos.close()
                     }
                 } else {
                     // For a single file, simpler process
@@ -2307,32 +2311,24 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     }
 
                     // Create zip file with single entry
-                    val fos = FileOutputStream(tempZipFile)
-                    val zos = ZipOutputStream(BufferedOutputStream(fos))
+                    FileOutputStream(tempZipFile).use { fos ->
+                        ZipOutputStream(BufferedOutputStream(fos)).use { zos ->
+                            FileInputStream(tempSourceFile).use { fis ->
+                                BufferedInputStream(fis).use { bis ->
+                                    // Add ZIP entry
+                                    val entry = ZipEntry(sourceFile.name)
+                                    zos.putNextEntry(entry)
 
-                    try {
-                        val fis = FileInputStream(tempSourceFile)
-                        val bis = BufferedInputStream(fis)
+                                    // Write file content to ZIP
+                                    var len: Int
+                                    while (bis.read(buffer).also { len = it } > 0) {
+                                        zos.write(buffer, 0, len)
+                                    }
 
-                        try {
-                            // Add ZIP entry
-                            val entry = ZipEntry(sourceFile.name)
-                            zos.putNextEntry(entry)
-
-                            // Write file content to ZIP
-                            var len: Int
-                            while (bis.read(buffer).also { len = it } > 0) {
-                                zos.write(buffer, 0, len)
+                                    zos.closeEntry()
+                                }
                             }
-
-                            zos.closeEntry()
-                        } finally {
-                            bis.close()
-                            fis.close()
                         }
-                    } finally {
-                        zos.close()
-                        fos.close()
                     }
                 }
 
@@ -2586,17 +2582,15 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
 
                 val totalEntries = try {
                     ZipFile(tempZipFile).use { it.size() }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     null
                 }
                 var processedEntries = 0
 
                 // Extract files using ZipInputStream
                 val buffer = ByteArray(64 * 1024)
-                val zipInputStream =
-                        ZipInputStream(BufferedInputStream(FileInputStream(tempZipFile)))
-
-                try {
+                ZipInputStream(BufferedInputStream(FileInputStream(tempZipFile))).use { zipInputStream ->
                     var zipEntry: ZipEntry? = zipInputStream.nextEntry
                     while (zipEntry != null) {
                         val fileName = zipEntry.name
@@ -2636,15 +2630,11 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                         newFile.parentFile?.mkdirs()
 
                         // Extract file
-                        val fileOutputStream = FileOutputStream(newFile)
-
-                        try {
+                        FileOutputStream(newFile).use { fileOutputStream ->
                             var len: Int
                             while (zipInputStream.read(buffer).also { len = it } > 0) {
                                 fileOutputStream.write(buffer, 0, len)
                             }
-                        } finally {
-                            fileOutputStream.close()
                         }
 
                         // Copy the extracted file to device
@@ -2682,8 +2672,6 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                         ToolProgressBus.update(tool.name, progress, msg)
                         zipEntry = zipInputStream.nextEntry
                     }
-                } finally {
-                    zipInputStream.close()
                 }
 
                 ToolProgressBus.update(tool.name, 1f, "Unzip completed")

@@ -21,7 +21,6 @@ apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBookmarkDrawerHost.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt
-apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriDownloadDrawerHost.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriDownloadSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileApplicationDirectories.kt
@@ -37,7 +36,6 @@ apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPag
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt
-apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt
 apps/android/src/main/java/com/kiyori/app/ai/weather/KiyoriWeatherModels.kt
@@ -754,6 +752,12 @@ apps/android/src/main/java/com/kiyori/feature/token/preferences/UrlConfigManager
 apps/android/src/main/java/com/kiyori/feature/token/webview/DeepseekJsInterface.kt
 apps/android/src/main/java/com/kiyori/feature/token/webview/JsScripts.kt
 apps/android/src/main/java/com/kiyori/feature/token/webview/WebViewConfig.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxCatalog.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxColorPicker.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxGroupEditor.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxGroupManager.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxMoveToolsDrawer.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/KiyoriMusicMinimizedIndicator.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicBackupSettings.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricButton.kt
@@ -773,12 +777,6 @@ apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicPlayerSettingsD
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSearchUi.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSourceSettings.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxCatalog.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxColorPicker.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxGroupEditor.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxGroupManager.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxMoveToolsDrawer.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/music/VideoListeningLyrics.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ProcessLimitRemoverToolScreen.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/RuntimePerformanceScreen.kt
@@ -1287,10 +1285,19 @@ apps/android/src/main/java/com/kiyori/runtime/subpack/WorkspaceExportTree.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/AIToolHandler.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/AIToolHook.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/ArtifactStorageAccess.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/BrowserAndWebToolRegistrations.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/FileSystemToolRegistrations.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/MediaAndToolboxToolRegistrations.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/PackageProxyParams.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/ProxyToolExecutor.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/ProxyToolRegistrations.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/SettingsAndAiToolRegistrations.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/SuspendToolExecutor.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/SystemAndUiToolRegistrations.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/ToolExecutionLimits.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/ToolProgressBus.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/ToolRegistration.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/ToolRegistrationSupport.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/agent/PhoneAgent.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/agent/PhoneAgentJobRegistry.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/agent/ShowerBinderRegistry.kt
@@ -1340,6 +1347,7 @@ apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/NetworkFile
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/NoReplaceCopyTool.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/NoReplaceCreateTool.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/NoReplaceRenameTool.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/OkHttpCancellableCall.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/SafDocumentPaths.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/SafFileSystemTools.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardBrowserSessionTools.kt
@@ -1500,3 +1508,5 @@ apps/android/src/main/java/com/kiyori/ui/components/KiyoriSearchField.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriSemanticIconBadge.kt
 apps/android/src/main/java/com/kiyori/ui/components/KiyoriToolbarAction.kt
 apps/android/src/main/java/com/kiyori/ui/components/ManagedDragonBonesView.kt
+apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt
+apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt

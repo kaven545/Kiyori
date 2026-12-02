@@ -1,5 +1,6 @@
 package com.kiyori.runtime.tools.builtin.standard
 
+import kotlinx.coroutines.CancellationException
 import android.content.Context
 import com.ai.assistance.operit.core.tools.HttpResponseData
 import com.ai.assistance.operit.core.tools.HttpStreamEventData
@@ -136,6 +137,7 @@ class StandardHttpTools(private val context: Context) {
             AppLogger.d(TAG, "使用OkHttp内置string()方法读取响应内容")
             responseBody.string()
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取响应体时发生错误", e)
             ""
         }
@@ -147,6 +149,7 @@ class StandardHttpTools(private val context: Context) {
             val bytes = responseBody.bytes()
             android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "读取响应体为Base64时发生错误", e)
             ""
         }
@@ -311,28 +314,31 @@ class StandardHttpTools(private val context: Context) {
     suspend fun httpRequest(tool: AITool): ToolResult {
         return try {
             val spec = prepareHttpRequest(tool)
-            val response = spec.client.newCall(spec.request).execute()
-            val responseBody = response.body
-            val bodyBytes = responseBody.bytes()
-            val contentType = response.header("Content-Type") ?: ""
-            val responseBodyString =
-                    try {
-                        val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-                        String(bodyBytes, charset)
-                    } catch (e: Exception) {
-                        AppLogger.w(TAG, "Failed to decode response body as text for content-type $contentType", e)
-                        "[Binary Content, decoding failed]"
-                    }
-            val httpResponseData =
-                    buildHttpResponseData(
-                            url = spec.url,
-                            response = response,
-                            content = responseBodyString,
-                            contentBase64 = android.util.Base64.encodeToString(bodyBytes, android.util.Base64.NO_WRAP),
-                            size = bodyBytes.size
-                    )
-            ToolResult(toolName = tool.name, success = true, result = httpResponseData, error = "")
+            spec.client.newCall(spec.request).useCancellableResponse { response ->
+                val responseBody = response.body
+                val bodyBytes = responseBody.bytes()
+                val contentType = response.header("Content-Type") ?: ""
+                val responseBodyString =
+                        try {
+                            val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                            String(bodyBytes, charset)
+                        } catch (e: Exception) {
+                            if (e is CancellationException) throw e
+                            AppLogger.w(TAG, "Failed to decode response body as text for content-type $contentType", e)
+                            "[Binary Content, decoding failed]"
+                        }
+                val httpResponseData =
+                        buildHttpResponseData(
+                                url = spec.url,
+                                response = response,
+                                content = responseBodyString,
+                                contentBase64 = android.util.Base64.encodeToString(bodyBytes, android.util.Base64.NO_WRAP),
+                                size = bodyBytes.size
+                        )
+                ToolResult(toolName = tool.name, success = true, result = httpResponseData, error = "")
+            }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "执行HTTP请求时出错", e)
             errorResult(tool.name, "Error executing HTTP request: ${e.message}")
         }
@@ -341,76 +347,78 @@ class StandardHttpTools(private val context: Context) {
     suspend fun httpRequestStream(tool: AITool): Flow<ToolResult> = flow {
         try {
             val spec = prepareHttpRequest(tool)
-            val response = spec.client.newCall(spec.request).execute()
-            val responseBody = response.body
+            spec.client.newCall(spec.request).useCancellableResponse { response ->
+                val responseBody = response.body
 
 
-            val responseHeadersMap =
-                    response.headers.names().associateWith { name ->
-                        response.headers.get(name) ?: ""
-                    }
-            val contentType = response.header("Content-Type") ?: ""
-            emit(
-                    ToolResult(
-                            toolName = tool.name,
-                            success = true,
-                            result =
-                                    HttpStreamEventData(
-                                            type = "response_started",
-                                            url = spec.url,
-                                            statusCode = response.code,
-                                            statusMessage = response.message,
-                                            headers = responseHeadersMap,
-                                            contentType = contentType,
-                                            receivedBytes = 0
-                                    )
-                    )
-            )
-
-            val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-            val reader = responseBody.charStream()
-            val buffer = CharArray(1024)
-            val aggregatedText = StringBuilder()
-            var chunkIndex = 0
-
-            while (true) {
-                val readCount = reader.read(buffer)
-                if (readCount <= 0) {
-                    break
-                }
-                val chunk = String(buffer, 0, readCount)
-                aggregatedText.append(chunk)
+                val responseHeadersMap =
+                        response.headers.names().associateWith { name ->
+                            response.headers.get(name) ?: ""
+                        }
+                val contentType = response.header("Content-Type") ?: ""
                 emit(
                         ToolResult(
                                 toolName = tool.name,
                                 success = true,
                                 result =
                                         HttpStreamEventData(
-                                                type = "chunk",
+                                                type = "response_started",
                                                 url = spec.url,
+                                                statusCode = response.code,
+                                                statusMessage = response.message,
+                                                headers = responseHeadersMap,
                                                 contentType = contentType,
-                                                chunk = chunk,
-                                                chunkIndex = chunkIndex,
-                                                receivedBytes = aggregatedText.toString().toByteArray(charset).size.toLong()
+                                                receivedBytes = 0
                                         )
                         )
                 )
-                chunkIndex += 1
-            }
-            reader.close()
 
-            val finalText = aggregatedText.toString()
-            val finalBytes = finalText.toByteArray(charset)
-            val finalResponseData =
-                    buildHttpResponseData(
-                            url = spec.url,
-                            response = response,
-                            content = finalText,
-                            contentBase64 = android.util.Base64.encodeToString(finalBytes, android.util.Base64.NO_WRAP),
-                            size = finalBytes.size
-                    )
-            emit(ToolResult(toolName = tool.name, success = true, result = finalResponseData, error = ""))
+                val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                val aggregatedText = StringBuilder()
+                responseBody.charStream().use { reader ->
+                    val buffer = CharArray(1024)
+                    var chunkIndex = 0
+
+                    while (true) {
+                        val readCount = reader.read(buffer)
+                        if (readCount <= 0) {
+                            break
+                        }
+                        val chunk = String(buffer, 0, readCount)
+                        aggregatedText.append(chunk)
+                        emit(
+                                ToolResult(
+                                        toolName = tool.name,
+                                        success = true,
+                                        result =
+                                                HttpStreamEventData(
+                                                        type = "chunk",
+                                                        url = spec.url,
+                                                        contentType = contentType,
+                                                        chunk = chunk,
+                                                        chunkIndex = chunkIndex,
+                                                        receivedBytes = aggregatedText.toString().toByteArray(charset).size.toLong()
+                                                )
+                                )
+                        )
+                        chunkIndex += 1
+                    }
+                }
+
+                val finalText = aggregatedText.toString()
+                val finalBytes = finalText.toByteArray(charset)
+                val finalResponseData =
+                        buildHttpResponseData(
+                                url = spec.url,
+                                response = response,
+                                content = finalText,
+                                contentBase64 = android.util.Base64.encodeToString(finalBytes, android.util.Base64.NO_WRAP),
+                                size = finalBytes.size
+                        )
+                emit(ToolResult(toolName = tool.name, success = true, result = finalResponseData, error = ""))
+            }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "执行流式HTTP请求时出错", e)
             emit(errorResult(tool.name, "Error executing streaming HTTP request: ${e.message}"))
         }
@@ -423,6 +431,7 @@ class StandardHttpTools(private val context: Context) {
             val protocol = url.protocol.lowercase()
             protocol == "http" || protocol == "https"
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             false
         }
     }
@@ -439,6 +448,7 @@ class StandardHttpTools(private val context: Context) {
             }
             result
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "解析请求头时出错", e)
             emptyMap()
         }
@@ -498,6 +508,7 @@ class StandardHttpTools(private val context: Context) {
 
             cookieList
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "解析Cookie时出错", e)
             null
         }
@@ -601,6 +612,7 @@ class StandardHttpTools(private val context: Context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "管理Cookie时出错", e)
             ToolResult(
                     toolName = tool.name,
@@ -714,6 +726,7 @@ class StandardHttpTools(private val context: Context) {
                     multipartBodyBuilder.addFormDataPart(key, value)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
@@ -747,6 +760,7 @@ class StandardHttpTools(private val context: Context) {
                     multipartBodyBuilder.addFormDataPart(fieldName, fileName, fileBody)
                 }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
@@ -767,55 +781,58 @@ class StandardHttpTools(private val context: Context) {
 
             // 执行请求
             val request = requestBuilder.build()
-            val response = client.newCall(request).execute()
+            client.newCall(request).useCancellableResponse { response ->
 
-            // 检查响应类型
-            val contentType = response.header("Content-Type") ?: ""
+                // 检查响应类型
+                val contentType = response.header("Content-Type") ?: ""
 
-            // 处理响应
-            val responseHeadersMap =
-                    response.headers.names().associateWith { name ->
-                        response.headers.get(name) ?: ""
-                    }
+                // 处理响应
+                val responseHeadersMap =
+                        response.headers.names().associateWith { name ->
+                            response.headers.get(name) ?: ""
+                        }
 
-            // 提取响应的Cookie
-            val responseCookieUrl =
-                    url.toHttpUrlOrNull() ?: throw IllegalArgumentException("Invalid URL: $url")
-            val responseCookies = cookieJar.loadForRequest(responseCookieUrl)
-            val cookiesMap = responseCookies.associate { it.name to it.value }
+                // 提取响应的Cookie
+                val responseCookieUrl =
+                        url.toHttpUrlOrNull() ?: throw IllegalArgumentException("Invalid URL: $url")
+                val responseCookies = cookieJar.loadForRequest(responseCookieUrl)
+                val cookiesMap = responseCookies.associate { it.name to it.value }
 
-            val responseBody = response.body
+                val responseBody = response.body
 
 
-            var responseBodyString: String? = null
-            var responseBodyBase64: String?
+                var responseBodyString: String? = null
+                var responseBodyBase64: String?
 
-            val bodyBytes = responseBody.bytes()
-            responseBodyBase64 = android.util.Base64.encodeToString(bodyBytes, android.util.Base64.NO_WRAP)
-            try {
-                val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
-                responseBodyString = String(bodyBytes, charset)
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "Failed to decode response body as text for content-type $contentType", e)
-                responseBodyString = "[Binary Content, decoding failed]"
-            }
+                val bodyBytes = responseBody.bytes()
+                responseBodyBase64 = android.util.Base64.encodeToString(bodyBytes, android.util.Base64.NO_WRAP)
+                try {
+                    val charset = response.body.contentType()?.charset(Charsets.UTF_8) ?: Charsets.UTF_8
+                    responseBodyString = String(bodyBytes, charset)
+                } catch (e: Exception) {
+                    if (e is CancellationException) throw e
+                    AppLogger.w(TAG, "Failed to decode response body as text for content-type $contentType", e)
+                    responseBodyString = "[Binary Content, decoding failed]"
+                }
             
-            // 返回原始内容
-            val httpResponseData =
-                    HttpResponseData(
-                            url = url,
-                            statusCode = response.code,
-                            statusMessage = response.message,
-                            headers = responseHeadersMap,
-                            contentType = contentType,
-                            content = responseBodyString,
-                            contentBase64 = responseBodyBase64,
-                            size = bodyBytes.size,
-                            cookies = cookiesMap
-                    )
+                // 返回原始内容
+                val httpResponseData =
+                        HttpResponseData(
+                                url = url,
+                                statusCode = response.code,
+                                statusMessage = response.message,
+                                headers = responseHeadersMap,
+                                contentType = contentType,
+                                content = responseBodyString,
+                                contentBase64 = responseBodyBase64,
+                                size = bodyBytes.size,
+                                cookies = cookiesMap
+                        )
 
-            ToolResult(toolName = tool.name, success = true, result = httpResponseData, error = "")
+                ToolResult(toolName = tool.name, success = true, result = httpResponseData, error = "")
+            }
         } catch (e: Exception) {
+            if (e is CancellationException) throw e
             AppLogger.e(TAG, "执行多部分表单请求时出错", e)
             ToolResult(
                     toolName = tool.name,

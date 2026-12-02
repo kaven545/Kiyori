@@ -112,7 +112,7 @@ open class StandardFileSystemTools(protected val context: Context) {
     private var lastLinuxFileSystemProviderLabel: String? = null
 
     // Linux文件系统提供者，优先使用SSH连接，否则从TerminalManager获取
-    protected fun getLinuxFileSystem(): FileSystemProvider {
+    protected open fun getLinuxFileSystem(): FileSystemProvider {
         // 先尝试获取SSH连接的文件系统
         val sshProvider = sshFileManager.getFileSystemProvider()
         
@@ -140,7 +140,19 @@ open class StandardFileSystemTools(protected val context: Context) {
     }
 
     protected suspend fun executeLocalManagerTool(tool: AITool, backend: String = "android"): ToolResult =
-        managedLocalBridge.execute(tool, backend)
+        executeLocalManagerTool(tool, backend, null)
+
+    protected suspend fun executeLocalManagerTool(
+        tool: AITool,
+        backend: String,
+        provider: FileSystemProvider?
+    ): ToolResult {
+        // 同一次映射可能包含来源、目标与多个 sources；只在首次需要 Linux 时获取一次。
+        val pinnedProvider by lazy { provider ?: getLinuxFileSystem() }
+        return ManagedLocalFileBridge(context) {
+            check(pinnedProvider is LocalFileSystemProvider) { "当前 Linux 指向 SSH；本地文件操作不会映射远端路径，请切回本地 Linux" }
+        }.execute(tool, backend)
+    }
 
     fun resolveManagedContentPath(path: String, environment: String): String = managedLocalBridge.resolve(path, environment)
 
@@ -166,9 +178,10 @@ open class StandardFileSystemTools(protected val context: Context) {
         CodeSearchTools(::resolveLinuxCodeSearchTarget, CodeContextSearch(context, ::readFilePart))
     }
 
-    private fun resolveLinuxCodeSearchTarget(path: String): CodeSearchTarget {
+    internal fun resolveLinuxCodeSearchTarget(path: String): CodeSearchTools.LinuxSearchSession {
+        val provider = getLinuxFileSystem()
         // 文件提供者可能来自独立 SSH 登录；不能将远端路径误映射到本机同名文件。
-        check(getLinuxFileSystem() is LocalFileSystemProvider) {
+        check(provider is LocalFileSystemProvider) {
             "Native code search is unavailable for the active SSH file system. " +
                 "Use read_file/read_file_part with environment=linux, or run grep in the matching SSH terminal."
         }
@@ -176,7 +189,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         check(ubuntuRoot.isDirectory) {
             "Local Ubuntu file system is not installed. Set up the terminal environment before Linux search."
         }
-        return CodeSearchTarget.linux(path) { guestPath ->
+        val target = CodeSearchTarget.linux(path) { guestPath ->
             PRootMountMapping.mapLinuxPathToHostPath(
                 linuxPath = guestPath,
                 ubuntuRoot = ubuntuRoot,
@@ -186,6 +199,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                 chrootEnabled = context.getSharedPreferences("terminal_settings", Context.MODE_PRIVATE)
                     .getBoolean("chroot_enabled", false)
             )
+        }
+        return CodeSearchTools.LinuxSearchSession(target) { request ->
+            linuxTools.readFilePartWithProvider(request, provider)
         }
     }
 
@@ -405,6 +421,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                         )
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     AppLogger.e(TAG, "Error during Word document text extraction", e)
                     ToolResult(
                         toolName = tool.name,
@@ -458,6 +475,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                         )
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     AppLogger.e(TAG, "Error during PDF document text extraction", e)
                     ToolResult(
                         toolName = tool.name,
@@ -579,6 +597,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                         )
                     }
                 } catch (e: Exception) {
+                    if (e is kotlinx.coroutines.CancellationException) throw e
                     AppLogger.e(TAG, "Error during OCR text extraction", e)
                     ToolResult(
                         toolName = tool.name,
@@ -901,6 +920,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(TAG, "Error reading binary file", e)
                 ToolResult(
                     toolName = tool.name,
@@ -1144,6 +1164,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                     error = ""
                 )
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 AppLogger.e(TAG, "Error reading file part", e)
                 return@withContext ToolResult(
                     toolName = tool.name,
@@ -1398,6 +1419,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error writing binary file", e)
             return ToolResult(
                 toolName = tool.name,
@@ -1526,6 +1548,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error deleting file/directory", e)
             return ToolResult(
                 toolName = tool.name,
@@ -1594,6 +1617,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error checking file existence", e)
             return ToolResult(
                 toolName = tool.name,
@@ -1752,6 +1776,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error moving file", e)
             return ToolResult(
                 toolName = tool.name,
@@ -1773,6 +1798,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         copyLocalDirectory(sourceDir, destDir)
         true
     } catch (e: Exception) {
+        if (e is kotlinx.coroutines.CancellationException) throw e
         AppLogger.e(TAG, "Directory copy failed: " + e.javaClass.simpleName)
         false
     }
@@ -1787,12 +1813,17 @@ open class StandardFileSystemTools(protected val context: Context) {
         destPath: String,
         sourceEnvironment: String,
         destEnvironment: String,
-        recursive: Boolean
+        recursive: Boolean,
+        pinnedProvider: FileSystemProvider? = null
     ): ToolResult {
         // 目标路径保持原样，让 Linux 文件系统提供者处理 ~ 的展开
         val finalDestPath = destPath
 
         return try {
+            // 根调用固定一次，所有递归子项复用；纯 Android/SAF 路径不初始化 Linux。
+            val provider = pinnedProvider ?: if (isLinuxEnvironment(sourceEnvironment) || isLinuxEnvironment(destEnvironment)) {
+                getLinuxFileSystem()
+            } else null
             AppLogger.d(
                 TAG,
                 "Cross-environment copy: $sourceEnvironment:$sourcePath -> $destEnvironment:$finalDestPath"
@@ -1800,7 +1831,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             // 1. 检查源文件是否存在
             val sourceExists = if (isLinuxEnvironment(sourceEnvironment)) {
-                getLinuxFileSystem().exists(sourcePath)
+                requireNotNull(provider).exists(sourcePath)
             } else {
                 File(sourcePath).exists()
             }
@@ -1821,7 +1852,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             // 2. 检查是否是目录
             val isDirectory = if (isLinuxEnvironment(sourceEnvironment)) {
-                getLinuxFileSystem().isDirectory(sourcePath)
+                requireNotNull(provider).isDirectory(sourcePath)
             } else {
                 File(sourcePath).isDirectory
             }
@@ -1847,13 +1878,14 @@ open class StandardFileSystemTools(protected val context: Context) {
                     sourcePath,
                     finalDestPath,
                     sourceEnvironment,
-                    destEnvironment
+                    destEnvironment,
+                    provider
                 )
             }
 
             // 3. 获取文件大小
             val fileSize = if (isLinuxEnvironment(sourceEnvironment)) {
-                getLinuxFileSystem().getFileSize(sourcePath)
+                requireNotNull(provider).getFileSize(sourcePath)
             } else {
                 File(sourcePath).length()
             }
@@ -1866,7 +1898,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 // 从 Linux 读取并写入。必须用 readFileBytes：readFile 走文本解码，
                 // 会把二进制中的非法 UTF-8 字节替换成 U+FFFD，产物（docx/xlsx/pptx/jpg）
                 // 看起来复制成功但实际已损坏，且体积会变大。
-                val bytes = getLinuxFileSystem().readFileBytes(sourcePath) ?: return ToolResult(
+                val bytes = requireNotNull(provider).readFileBytes(sourcePath) ?: return ToolResult(
                     toolName = toolName,
                     success = false,
                     result = FileOperationData(
@@ -1879,7 +1911,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
 
                 if (isLinuxEnvironment(destEnvironment)) {
-                    val result = getLinuxFileSystem().writeFileBytes(finalDestPath, bytes)
+                    val result = requireNotNull(provider).writeFileBytes(finalDestPath, bytes)
                     if (!result.success) {
                         return ToolResult(
                             toolName = toolName,
@@ -1918,7 +1950,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
                     if (isLinuxEnvironment(destEnvironment)) {
                         val bytes = (outputStream as java.io.ByteArrayOutputStream).toByteArray()
-                        val result = getLinuxFileSystem().writeFileBytes(finalDestPath, bytes)
+                        val result = requireNotNull(provider).writeFileBytes(finalDestPath, bytes)
                         if (!result.success) {
                             return ToolResult(
                                 toolName = toolName,
@@ -1950,6 +1982,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error copying file cross-environment", e)
             return ToolResult(
                 toolName = toolName,
@@ -1973,7 +2006,8 @@ open class StandardFileSystemTools(protected val context: Context) {
         sourcePath: String,
         destPath: String,
         sourceEnvironment: String,
-        destEnvironment: String
+        destEnvironment: String,
+        provider: FileSystemProvider?
     ): ToolResult {
         // 目标路径保持原样，让 Linux 文件系统提供者处理 ~ 的展开
         val finalDestPath = destPath
@@ -1986,7 +2020,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             // 1. 创建目标目录
             if (isLinuxEnvironment(destEnvironment)) {
-                val result = getLinuxFileSystem().createDirectory(finalDestPath, createParents = true)
+                val result = requireNotNull(provider).createDirectory(finalDestPath, createParents = true)
                 if (!result.success) {
                     return ToolResult(
                         toolName = toolName,
@@ -2009,7 +2043,7 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             // 2. 列出源目录内容
             val entries = if (isLinuxEnvironment(sourceEnvironment)) {
-                getLinuxFileSystem().listDirectory(sourcePath)?.map { fileInfo ->
+                requireNotNull(provider).listDirectory(sourcePath)?.map { fileInfo ->
                     Pair(fileInfo.name, fileInfo.isDirectory)
                 } ?: emptyList()
             } else {
@@ -2033,7 +2067,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                         srcFullPath,
                         dstFullPath,
                         sourceEnvironment,
-                        destEnvironment
+                        destEnvironment,
+                        provider
                     )
                     if (result.success) {
                         copiedDirs++
@@ -2047,7 +2082,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                         dstFullPath,
                         sourceEnvironment,
                         destEnvironment,
-                        recursive = false
+                        recursive = false,
+                        pinnedProvider = provider
                     )
                     if (result.success) {
                         copiedFiles++
@@ -2073,6 +2109,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error copying directory cross-environment", e)
             return ToolResult(
                 toolName = toolName,
@@ -2286,6 +2323,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 }
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error copying file/directory", e)
             return ToolResult(
                 toolName = tool.name,
@@ -2411,6 +2449,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error creating directory", e)
             return ToolResult(
                 toolName = tool.name,
@@ -2554,6 +2593,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error searching for files", e)
             return ToolResult(
                 toolName = tool.name,
@@ -2832,6 +2872,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error getting file information", e)
             return ToolResult(
                 toolName = tool.name,
@@ -2961,6 +3002,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error compressing files", e)
             return ToolResult(
                 toolName = tool.name,
@@ -3075,7 +3117,8 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             val totalEntries = try {
                 ZipFile(zipFile).use { it.size() }
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 null
             }
             var processedEntries = 0
@@ -3154,6 +3197,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = ""
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error extracting zip file", e)
             return ToolResult(
                 toolName = tool.name,
@@ -3693,7 +3737,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                     result[key] = jsonObj.getString(key)
                 }
                 result
-            } catch (_: Exception) {
+            } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 emptyMap()
             }
         }
@@ -3887,6 +3932,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 ToolProgressBus.clear()
             }
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error downloading file", e)
             return ToolResult(
                 toolName = tool.name,
@@ -4098,6 +4144,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = "No application found to open this file type."
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error opening file", e)
             ToolResult(
                 toolName = tool.name,
@@ -4225,6 +4272,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 error = "No application found to share this file type."
             )
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             AppLogger.e(TAG, "Error sharing file", e)
             ToolResult(
                 toolName = tool.name,
