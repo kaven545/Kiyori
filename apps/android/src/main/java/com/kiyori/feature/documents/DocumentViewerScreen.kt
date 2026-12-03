@@ -112,6 +112,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
 
     var panel by remember(document.id) { mutableStateOf(DocumentViewerPanel.NONE) }
     var officeAnnotation by remember(document.id) { mutableStateOf(false) }
+    var officeTable by remember(document.id) { mutableStateOf(false) }
     var aiInstruction by remember(document.id) { mutableStateOf("") }
     var directoryTab by remember(document.id) { mutableIntStateOf(0) }
     var seekingChapter by remember(document.id) { mutableStateOf(false) }
@@ -140,15 +141,15 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val pagePngPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri -> workspace.deliverInkPdf(uri) }
     var speechToken by rememberSaveable(document.id) { mutableStateOf<String?>(null) }
     var scanToken by rememberSaveable(document.id) { mutableStateOf<String?>(null) }
-    val speechPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+    val speechPicker = key(document.id) { rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         speechToken?.let { token -> workspace.finishOfficeTextImport(token,
             if (result.resultCode == android.app.Activity.RESULT_OK) result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null) }
         speechToken = null
-    }
-    val scanPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+    } }
+    val scanPicker = key(document.id) { rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         scanToken?.let { token -> if (uri == null) workspace.finishOfficeTextImport(token, null) else workspace.scanOfficeText(token, uri) }
         scanToken = null
-    }
+    } }
     var search by remember { mutableStateOf(DocumentSearch()) }
     var replacement by rememberSaveable(document.id) { mutableStateOf("") }
     var showReplace by rememberSaveable { mutableStateOf(false) }
@@ -382,6 +383,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         scanToken = token
         try { scanPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }
         catch (_: android.content.ActivityNotFoundException) { workspace.finishOfficeTextImport(token, null); scanToken = null; notice = "此设备没有可用的图片选择器" }
+        catch (_: SecurityException) { workspace.finishOfficeTextImport(token, null); scanToken = null; notice = "系统未允许打开本次图片选择器" }
     }
 
     val onAction: (DocumentViewerAction) -> Unit = { action ->
@@ -437,6 +439,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
 
     DocumentOfficeTextImportUi(workspace)
+    if (officeTable) DocumentOfficeTableDialog(workspace) { officeTable = false }
     if (officeAnnotation) {
         var text by remember(document.id) { mutableStateOf("") }
         KiyoriAlertDialog(onDismissRequest = { officeAnnotation = false }, title = { Text("插入文档批注") }, text = {
@@ -560,6 +563,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onKeyboard = { if (officeImeVisible) keyboard?.hide() else officeKeyboardRequest++ },
                 onAi = { onAction(DocumentViewerAction.AI) },
                 onImage = { panel = DocumentViewerPanel.IMAGE },
+                onTable = { officeTable = true },
                 keyboardVisible = officeImeVisible,
                 onTypedCommand = { name, args -> workspace.executeOfficeCommand(name, args) },
                 onAnnotation = { officeAnnotation = true },
@@ -853,6 +857,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     onEnterRead = { onAction(DocumentViewerAction.MODE_READ) },
                     onKeyboard = { officeKeyboardRequest++ },
                     onImage = { panel = DocumentViewerPanel.IMAGE },
+                    onTable = { dismiss(); officeTable = true },
                     onExportInk = { workspace.prepareInkPdf { launchPageOutput(it, "pdf") } },
                     onAnnotation = { officeAnnotation = true },
                     onSpeech = { label -> dismiss(); startOfficeSpeech(label) }, onOcr = { dismiss(); startOfficeScan() },

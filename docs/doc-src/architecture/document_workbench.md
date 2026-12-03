@@ -4,6 +4,12 @@
 [专项](../../TODO/document_workbench/index.md)。办公执行引擎继续遵循[扩展契约](../contracts/extensions_workspace.md)。
 原生 Office 引擎集成的独立技术和许可证门槛见[办公引擎集成边界](document_engine_integration.md)。
 
+Word 的字体族选择与空表格插入均走现有 Workspace → OfficeEngine → JNI/LOK 命令队列，
+不维护第二份正文或表格模型。字体只开放已捆绑的五个西文字体族；空表格限制 50 行、20 列，
+可选标题行并提示替换原生选区，使用 Writer 撤销栈。参数类型、范围与允许选项由 Kotlin/C++ 双端校验。
+带参数 Sfx 请求的完成语义由锁定的第三份源码补丁修复，仅已完成且没有显式返回项时补充成功项；
+宿主仍严格拒绝未知结果。设备上的对象编辑、保存往返及版式效果保持 `verification_pending`。
+
 TXT/EPUB 的显式「阅读」动作已接到同 APK 的 MD3 阅读器；原文档、Office、编辑缓冲区和草稿仍由工作台持有。
 双入口、只读 URI、修订及返回语义见[阅读合同](../contracts/legado_md3_reading.md)。
 下文旧小说画布的排版与收栏策略仅描述保留的工作台实现，不作为 MD3 正文 UI 的设计来源；

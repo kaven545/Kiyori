@@ -21,6 +21,23 @@ import com.kiyori.ui.components.KiyoriOutlinedTextField
 @Composable
 internal fun DocumentOfficeCharacterTools(enabled: Boolean, execute: (String, Map<String, DocumentOfficeArgument>) -> Unit) {
     var height by remember { mutableStateOf("") }
+    var fontsExpanded by remember { mutableStateOf(false) }
+    Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
+        Column(Modifier.fillMaxWidth().padding(12.dp)) {
+            Box {
+                TextButton(onClick = { fontsExpanded = true }, enabled = enabled) { Text("选择字体") }
+                DropdownMenu(expanded = fontsExpanded && enabled, onDismissRequest = { fontsExpanded = false }) {
+                    DocumentOfficeFontFamilies.forEach { family ->
+                        DropdownMenuItem(text = { Text(family) }, onClick = {
+                            fontsExpanded = false
+                            execute(".uno:CharFontName", mapOf("CharFontName.FamilyName" to DocumentOfficeArgument.Text(family)))
+                        })
+                    }
+                }
+            }
+            Text("已捆绑的西文字体；中文显示仍取决于设备字体。", style = MaterialTheme.typography.bodySmall)
+        }
+    }
     OfficeToolCard("段落样式") {
         listOf("标题 1" to "Heading 1", "标题 2" to "Heading 2", "标题 3" to "Heading 3", "正文" to "Standard").forEach { (label, style) ->
             TextButton(onClick = { execute(".uno:StyleApply", mapOf("Style" to DocumentOfficeArgument.Text(style), "FamilyName" to DocumentOfficeArgument.Text("ParagraphStyles"))) }, enabled = enabled) { Text(label) }

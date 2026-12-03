@@ -5,6 +5,37 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentOfficeInvocationTest {
+    @Test fun `font command only accepts bundled families and exact property type`() {
+        DocumentOfficeFontFamilies.forEach { family ->
+            val command = DocumentOfficeCommand(1, ".uno:CharFontName", mapOf("CharFontName.FamilyName" to DocumentOfficeArgument.Text(family)))
+            DocumentOfficeInvocation(command)
+            assertEquals(family, JSONObject(command.toUnoArgumentsJson()).getJSONObject("CharFontName.FamilyName").getString("value"))
+        }
+        for (value in listOf(DocumentOfficeArgument.Text("Arial"), DocumentOfficeArgument.Text("Carlito\"}"), DocumentOfficeArgument.IntegerNumber(1))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                DocumentOfficeInvocation(DocumentOfficeCommand(1, ".uno:CharFontName", mapOf("CharFontName.FamilyName" to value)))
+            }
+        }
+    }
+
+    @Test fun `table command bounds dimensions flags and preserves native numeric types`() {
+        fun arguments(columns: Short = 3, rows: Short = 3, flags: Int = 11) = mapOf(
+            "Columns" to DocumentOfficeArgument.ShortNumber(columns), "Rows" to DocumentOfficeArgument.ShortNumber(rows),
+            "Flags" to DocumentOfficeArgument.IntegerNumber(flags))
+        for (args in listOf(arguments(1, 1, 9), arguments(20, 50, 11))) {
+            val command = DocumentOfficeCommand(1, ".uno:InsertTable", args)
+            DocumentOfficeInvocation(command)
+            val json = JSONObject(command.toUnoArgumentsJson())
+            assertEquals("short", json.getJSONObject("Rows").getString("type"))
+            assertEquals("long", json.getJSONObject("Flags").getString("type"))
+        }
+        for (args in listOf(arguments(0), arguments(21), arguments(rows = 51), arguments(flags = 15),
+                arguments() + ("Rows" to DocumentOfficeArgument.IntegerNumber(3)),
+                arguments() + ("Other" to DocumentOfficeArgument.Flag(true)))) {
+            assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(DocumentOfficeCommand(1, ".uno:InsertTable", args)) }
+        }
+    }
+
     private fun invocation(name: String = ".uno:Bold") = DocumentOfficeInvocation(DocumentOfficeCommand(1, name))
     private fun response(name: String, success: Any? = true): ByteArray = JSONObject().put("commandName", name)
         .apply { if (success != null) put("success", success) }.toString().toByteArray(Charsets.UTF_8)

@@ -28,7 +28,7 @@ internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit
     onTools: () -> Unit, onKeyboard: () -> Unit, onAi: () -> Unit, onImage: () -> Unit,
     keyboardVisible: Boolean, onTypedCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit,
     onAnnotation: () -> Unit, onDraw: () -> Unit, onSpeech: (String) -> Unit,
-    onOcr: () -> Unit, onMindMap: () -> Unit) {
+    onOcr: () -> Unit, onMindMap: () -> Unit, onTable: () -> Unit) {
     var secondary by remember { mutableIntStateOf(0) }
     val barHeight = if (keyboardVisible) 48.dp else 60.dp
     CompositionLocalProvider(LocalOfficeBarLabels provides !keyboardVisible) {
@@ -54,6 +54,7 @@ internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit
                         OfficeBarAction("编号", Icons.Outlined.FormatListNumbered, enabled) { onCommand(".uno:DefaultNumbering") }
                     }
                     3 -> {
+                        OfficeBarAction("表格", Icons.Outlined.TableChart, enabled, onTable)
                         OfficeBarAction("批注", Icons.Outlined.Comment, enabled, onAnnotation)
                         OfficeBarAction("自由绘制", Icons.Outlined.Draw, enabled, onDraw)
                         OfficeBarAction("分页符", Icons.Outlined.InsertPageBreak, enabled) { onCommand(".uno:InsertPagebreak") }
@@ -121,7 +122,7 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
     onExport: () -> Unit, onEnterEdit: () -> Unit, onEnterRead: () -> Unit,
     onKeyboard: () -> Unit, onImage: () -> Unit, onExportInk: () -> Unit, onAnnotation: () -> Unit,
     onAi: (String) -> Unit, onNarrate: () -> Unit, onFind: () -> Unit, onSpeech: (String) -> Unit,
-    onOcr: () -> Unit, onDismiss: () -> Unit) {
+    onOcr: () -> Unit, onTable: () -> Unit, onDismiss: () -> Unit) {
     var tab by remember { mutableStateOf(DocumentOfficeToolTab.START) }
     val editable = document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT && !workspace.busy && navigation.facts.ready
     Column(Modifier.fillMaxWidth().background(DocumentOfficePanel).padding(top = 8.dp)) {
@@ -183,6 +184,7 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
                     }
                 }
                 DocumentOfficeToolTab.INSERT -> OfficeToolCard("插入") {
+                    OfficeBarAction("表格", Icons.Outlined.TableChart, editable, onTable)
                     OfficeBarAction("图片", Icons.Outlined.Image, editable, onImage)
                     OfficeBarAction("分页符", Icons.Outlined.InsertPageBreak, editable) { workspace.executeOfficeCommand(".uno:InsertPagebreak") }
                     OfficeBarAction("文字批注", Icons.Outlined.Comment, editable, onAnnotation)

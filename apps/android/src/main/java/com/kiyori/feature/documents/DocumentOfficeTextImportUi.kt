@@ -2,6 +2,8 @@ package com.kiyori.feature.documents
 
 import android.content.ClipData
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,7 +29,7 @@ internal fun DocumentOfficeTextImportUi(workspace: DocumentWorkspace) {
     val scope = rememberCoroutineScope()
     val submitting = workspace.officeTextDraftSubmitting
     KiyoriAlertDialog(onDismissRequest = workspace::discardOfficeTextDraft, title = { Text("${draft.ticket.label} · 审阅结果") }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("请检查识别错误，确认后一次性插入原生光标位置。" + if (draft.ticket.label.startsWith("语音")) "语音由所选系统语音服务处理；记事仅保留转写文字。" else "原始图片不变，识别结果不会自动发送给 AI。")
             KiyoriOutlinedTextField(value = text, onValueChange = workspace::updateOfficeTextDraft,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp, max = 280.dp), enabled = !submitting,

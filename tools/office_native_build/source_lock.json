@@ -29,6 +29,13 @@
       "sha256": "3cde23183f025aecbcf8cd511036f132085db17d7880a84d5e256551dba3e66c",
       "upstream_sha256": "5cbb08a1e5ef0c4340361b3259e1ec24e76088fdd2c81f0aec79e870024463dc",
       "patched_sha256": "5915b5bd2aefa51147af3693ed1c0b88cf8ad63bbf21c3bab3c238f6f8dbde72"
+    },
+    {
+      "path": "patches/0003-lok-argument-dispatch-completion.patch",
+      "source_path": "sfx2/source/control/dispatch.cxx",
+      "sha256": "5f41ea73eedc832f97a51fae6208b00a055d5d3f84e870f5221c8ba8667a71d7",
+      "upstream_sha256": "7021551b92bb3301a983988a765981c97f9b4141bea0b8bdfb8223c2eb404637",
+      "patched_sha256": "91d6db6f217be6f0e950066e1bfc759c304fa86ad0e3d63e542d8de8514af391"
     }
   ]
 }

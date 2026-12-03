@@ -5,6 +5,8 @@ import java.nio.charset.CodingErrorAction
 import java.util.UUID
 import org.json.JSONObject
 
+internal val DocumentOfficeFontFamilies = listOf("Liberation Sans", "Liberation Serif", "Liberation Mono", "Carlito", "Caladea")
+
 /** UNO 的 long 是 sal_Int32；不把 Kotlin Long 或所有值强制转换为字符串。 */
 internal sealed interface DocumentOfficeArgument {
     data class Text(val value: String) : DocumentOfficeArgument
@@ -28,8 +30,9 @@ internal class DocumentOfficeInvocation private constructor(private val name: St
             ".uno:DefaultBullet", ".uno:DefaultNumbering", ".uno:IncrementIndent", ".uno:DecrementIndent",
             ".uno:SpacePara1", ".uno:SpacePara15", ".uno:SpacePara2", ".uno:Grow", ".uno:Shrink",
             ".uno:SwBackspace", ".uno:Delete", ".uno:InsertPagebreak", ".uno:InsertGraphic",
-            ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation")
-        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation")
+            ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation",
+            ".uno:CharFontName", ".uno:InsertTable")
+        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation", ".uno:CharFontName", ".uno:InsertTable")
         fun textCommit() = DocumentOfficeInvocation(".uno:Paste")
     }
     val uri = "$name?KiyoriInvocation:string=${UUID.randomUUID()}"
@@ -68,6 +71,20 @@ internal data class DocumentOfficeCommand(
         require(generation >= 0)
         require(name.length <= 128 && name.matches(Regex("\\.uno:[A-Za-z][A-Za-z0-9_.]*"))) { "无效的 UNO 命令名" }
         when (name) {
+            ".uno:CharFontName" -> {
+                require(arguments.keys == setOf("CharFontName.FamilyName"))
+                val family = (arguments["CharFontName.FamilyName"] as? DocumentOfficeArgument.Text)?.value
+                require(family in DocumentOfficeFontFamilies) { "请选择已捆绑字体" }
+                return "{\"CharFontName.FamilyName\":{\"type\":\"string\",\"value\":\"$family\"}}"
+            }
+            ".uno:InsertTable" -> {
+                require(arguments.keys == setOf("Columns", "Rows", "Flags"))
+                val columns = requireNotNull((arguments["Columns"] as? DocumentOfficeArgument.ShortNumber)?.value).toInt()
+                val rows = requireNotNull((arguments["Rows"] as? DocumentOfficeArgument.ShortNumber)?.value).toInt()
+                val flags = requireNotNull((arguments["Flags"] as? DocumentOfficeArgument.IntegerNumber)?.value)
+                require(columns in 1..20 && rows in 1..50 && flags in setOf(9, 11)) { "表格最多 50 行、20 列，选项无效" }
+                return "{\"Columns\":{\"type\":\"short\",\"value\":$columns},\"Rows\":{\"type\":\"short\",\"value\":$rows},\"Flags\":{\"type\":\"long\",\"value\":$flags}}"
+            }
             ".uno:Color", ".uno:CharBackColor" -> {
                 val key = name.removePrefix(".uno:")
                 require(arguments.keys == setOf(key))

@@ -143,6 +143,12 @@ Workspace 打开三格式时通过 `DocumentOfficeRuntime` 准备唯一 Engine�
   分发，结果保留完整 commandName。迟到的同名结果不能完成新调用。Session 回调队列最多 64 项、
   每项 64 KiB、总计 256 KiB；丢失/溢出标记保持到关闭。15 秒无结果表示未知，不是成功或允许重放。
   部分图表/公式上下文在专用分支提前返回，仍会明确停写，不能承诺所有上下文都可编辑。
+  固定源码补丁 `0003-lok-argument-dispatch-completion.patch` 使 LOK 带参数路径中已 `Done` 且
+  无显式返回项的 Sfx 请求回报明确成功，与无参数路径一致；显式 false 和未完成请求保持原语义。
+  这修复字体、字号、表格等已执行却没有返回项的根因，不放宽宿主的结果身份或未知状态检查。
+  字体族仅开放资源中已有的 Liberation Sans/Serif/Mono、Carlito、Caladea；不伪造当前选区字体状态。
+  空表格使用 `Columns`/`Rows` 的 short 与 `Flags` 的 long，限 20 列、50 行，固定边框及跨页选项，
+  可选标题行；原生会替换选中文字，UI 必须提示，内容及撤销由 Writer 持有。双端拒绝额外参数和未定义选项。
 - 保存先原子进入 SAVING，禁止重复保存和新编辑，等待预约前已接收编辑的完成凭据再开始文件事务。
   `contentRevision` 只随已确认且可能改变内容的编辑单调推进；渲染失效、选区操作不推进该计数。
   未知编辑设置 `editOutcomeUnknown`，不能猜测操作是否修改正文。保存等先行编辑后冻结内容修订，

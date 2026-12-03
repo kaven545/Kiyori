@@ -216,6 +216,8 @@ int main() {
             std::filesystem::remove_all(imageRoot);
             rejected([&] { session.postCommand(".uno:InsertGraphic?KiyoriInvocation:string=abc", imageArguments); });
             for (const auto& entry : std::vector<std::pair<std::string, std::string>>{
+                    {"CharFontName", "{\"CharFontName.FamilyName\":{\"type\":\"string\",\"value\":\"Carlito\"}}"},
+                    {"InsertTable", "{\"Columns\":{\"type\":\"short\",\"value\":20},\"Rows\":{\"type\":\"short\",\"value\":50},\"Flags\":{\"type\":\"long\",\"value\":11}}"},
                     {"Color", "{\"Color\":{\"type\":\"long\",\"value\":16711680}}"},
                     {"CharBackColor", "{\"CharBackColor\":{\"type\":\"long\",\"value\":-1}}"},
                     {"FontHeight", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":12.5}}}"},
@@ -231,6 +233,15 @@ int main() {
             rejected([&] { session.postCommand(".uno:FontHeight?KiyoriInvocation:string=abc", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":999}}}"); });
             rejected([&] { session.postCommand(".uno:InsertAnnotation?KiyoriInvocation:string=abc", "{\"Text\":{\"type\":\"string\",\"value\":\"x\"},\"Extra\":true}"); });
             rejected([&] { session.postCommand(".uno:Save?KiyoriInvocation:string=abc", "{}"); });
+            rejected([&] { session.postCommand(".uno:CharFontName?KiyoriInvocation:string=abc", "{\"CharFontName.FamilyName\":{\"type\":\"string\",\"value\":\"Arial\"}}"); });
+            for (const auto& column : {"0", "21", "01", "-1", "99999999999999999999", "1.0"}) {
+                rejected([&] { session.postCommand(".uno:InsertTable?KiyoriInvocation:string=abc",
+                    std::string("{\"Columns\":{\"type\":\"short\",\"value\":") + column + "},\"Rows\":{\"type\":\"short\",\"value\":3},\"Flags\":{\"type\":\"long\",\"value\":11}}"); });
+            }
+            for (const auto& flags : {"0", "3", "10", "15"}) {
+                rejected([&] { session.postCommand(".uno:InsertTable?KiyoriInvocation:string=abc",
+                    std::string("{\"Columns\":{\"type\":\"short\",\"value\":3},\"Rows\":{\"type\":\"short\",\"value\":3},\"Flags\":{\"type\":\"long\",\"value\":") + flags + "}}"); });
+            }
             rejected([&] { session.postCommand(".uno:Bold", "{}"); });
             rejected([&] { session.postCommand(".uno:Bold?KiyoriInvocation:string=abc&Other=1", "{}"); });
             rejected([&] { session.open("/other.docx", LOK_DOCTYPE_TEXT); });

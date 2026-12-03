@@ -117,18 +117,23 @@ class OfficeNativeBuildTest(TestCase):
         self.assertEqual("", result.stdout)
 
     def test_new_patch_is_required_without_reapplying_the_existing_patch(self):
-        new = self.lock["additional_patches"][0]
-        host = FakeHost({
-            ("git", "-C", "/source", "diff", "HEAD", "--name-only", "-z", "--"): (0, self.lock["source_patch"]["source_path"] + "\0"),
-            ("sha256sum", "--", "/source/" + new["source_path"]): (0, new["upstream_sha256"] + "  source"),
-        })
-        states = prepare.source_patch_states(host, self.lock, "/source")
-        self.assertEqual("applied", states[self.lock["source_patch"]["source_path"]])
-        self.assertEqual("required", states[new["source_path"]])
-        # 校验拒绝仅应用了一半的单份补丁，不能借支持多补丁续接放行任意工作树。
-        host.overrides[("sha256sum", "--", "/source/" + new["source_path"])] = (0, "0" * 64 + "  source")
-        with self.assertRaises(prepare.BuildInputError):
-            prepare.source_patch_states(host, self.lock, "/source")
+        patches = prepare.source_patches(self.lock)
+        for new in self.lock["additional_patches"]:
+            with self.subTest(new=new["source_path"]):
+                applied = [patch for patch in patches if patch is not new]
+                host = FakeHost({
+                    ("git", "-C", "/source", "diff", "HEAD", "--name-only", "-z", "--"): (0,
+                        "".join(patch["source_path"] + "\0" for patch in applied)),
+                    ("sha256sum", "--", "/source/" + new["source_path"]): (0, new["upstream_sha256"] + "  source"),
+                })
+                states = prepare.source_patch_states(host, self.lock, "/source")
+                for patch in applied:
+                    self.assertEqual("applied", states[patch["source_path"]])
+                self.assertEqual("required", states[new["source_path"]])
+                # 校验拒绝仅应用了一半的单份补丁，不能借支持多补丁续接放行任意工作树。
+                host.overrides[("sha256sum", "--", "/source/" + new["source_path"])] = (0, "0" * 64 + "  source")
+                with self.assertRaises(prepare.BuildInputError):
+                    prepare.source_patch_states(host, self.lock, "/source")
 
     def test_duplicate_patch_targets_are_rejected(self):
         invalid = dict(self.lock, additional_patches=[self.lock["source_patch"]])

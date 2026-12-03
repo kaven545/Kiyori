@@ -202,6 +202,46 @@ void Session::postCommand(const std::string& command, const std::string& argumen
         dispatchCommand(command, name, arguments);
         return;
     }
+    if (name == ".uno:CharFontName") {
+        const std::string prefix = "{\"CharFontName.FamilyName\":{\"type\":\"string\",\"value\":\"";
+        const std::string suffix = "\"}}";
+        require(arguments.size() > prefix.size() + suffix.size() && arguments.size() < 160 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office font arguments are invalid");
+        const auto font = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
+        require(font == "Liberation Sans" || font == "Liberation Serif" || font == "Liberation Mono" || font == "Carlito" || font == "Caladea",
+            "Office font family is not bundled");
+        dispatchCommand(command, name, arguments);
+        return;
+    }
+    if (name == ".uno:InsertTable") {
+        const std::string prefix = "{\"Columns\":{\"type\":\"short\",\"value\":";
+        const std::string rowMarker = "},\"Rows\":{\"type\":\"short\",\"value\":";
+        const std::string flagMarker = "},\"Flags\":{\"type\":\"long\",\"value\":";
+        const std::string suffix = "}}";
+        require(arguments.size() < 200 && arguments.compare(0, prefix.size(), prefix) == 0 &&
+            arguments.size() > prefix.size() + suffix.size() && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office table arguments are invalid");
+        const auto rowOffset = arguments.find(rowMarker, prefix.size());
+        require(rowOffset != std::string::npos, "Office table rows are missing");
+        const auto flagOffset = arguments.find(flagMarker, rowOffset + rowMarker.size());
+        require(flagOffset != std::string::npos, "Office table flags are missing");
+        const auto decimal = [](const std::string& text, int maximum) {
+            require(!text.empty() && text.size() <= 2 && text[0] != '0' && text.find_first_not_of("0123456789") == std::string::npos,
+                "Office table number is not canonical");
+            int value = 0;
+            for (char digit : text) value = value * 10 + digit - '0';
+            require(value >= 1 && value <= maximum, "Office table number is out of range");
+            return value;
+        };
+        decimal(arguments.substr(prefix.size(), rowOffset - prefix.size()), 20);
+        decimal(arguments.substr(rowOffset + rowMarker.size(), flagOffset - rowOffset - rowMarker.size()), 50);
+        const auto flags = decimal(arguments.substr(flagOffset + flagMarker.size(), arguments.size() - suffix.size() - flagOffset - flagMarker.size()), 11);
+        // 固定上游 itabenum.hxx：默认边框 1、允许跨页 8、标题行 2；不接受未定义位。
+        require(flags == 9 || flags == 11, "Office table flags are not exposed");
+        dispatchCommand(command, name, arguments);
+        return;
+    }
     if (name == ".uno:StyleApply") {
         const std::string prefix = "{\"Style\":{\"type\":\"string\",\"value\":\"";
         const std::string suffix = "\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}";

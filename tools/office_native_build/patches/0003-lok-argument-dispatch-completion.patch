@@ -1,0 +1,13 @@
+diff --git a/sfx2/source/control/dispatch.cxx b/sfx2/source/control/dispatch.cxx
+--- a/sfx2/source/control/dispatch.cxx
++++ b/sfx2/source/control/dispatch.cxx
+@@ -812,5 +812,9 @@
+         aReq.SetModifier( nModi );
+ 
+         Execute_( *pShell, *pSlot, aReq, nCall );
++        // LOK argument dispatch needs the same completed-request semantics as bindings dispatch.
++        // Preserve explicit results (including false); an unfinished request is never successful.
++        if (comphelper::LibreOfficeKit::isActive() && aReq.IsDone() && !aReq.GetReturnValue())
++            aReq.SetReturnValue(SfxBoolItem(nSlot, true));
+         return aReq.GetReturnValue();
+     }

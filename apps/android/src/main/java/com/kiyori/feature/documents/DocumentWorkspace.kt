@@ -982,7 +982,8 @@ internal class DocumentWorkspace internal constructor(
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
                 val result = engine.execute(DocumentOfficeCommand(state.generation, commandName, arguments))
-                if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                check(result != null) { "文档已切换或命令未执行，请重新确认" }
+                if (engine.state.value.status == DocumentOfficeEngineStatus.READY) {
                     engine.refreshView(state.generation)
                 }
                 onDone?.invoke(null)
