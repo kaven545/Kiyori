@@ -6,6 +6,7 @@ import java.util.UUID
 import org.json.JSONObject
 
 internal val DocumentOfficeFontFamilies = listOf("Liberation Sans", "Liberation Serif", "Liberation Mono", "Carlito", "Caladea")
+internal val DocumentOfficeLayoutCommands = setOf(".uno:BrowseView", ".uno:PrintLayout")
 
 /** UNO 的 long 是 sal_Int32；不把 Kotlin Long 或所有值强制转换为字符串。 */
 internal sealed interface DocumentOfficeArgument {
@@ -31,8 +32,8 @@ internal class DocumentOfficeInvocation private constructor(private val name: St
             ".uno:SpacePara1", ".uno:SpacePara15", ".uno:SpacePara2", ".uno:Grow", ".uno:Shrink",
             ".uno:SwBackspace", ".uno:Delete", ".uno:InsertPagebreak", ".uno:InsertGraphic",
             ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation",
-            ".uno:CharFontName", ".uno:InsertTable")
-        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation", ".uno:CharFontName", ".uno:InsertTable")
+            ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView", ".uno:PrintLayout")
+        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation", ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView")
         fun textCommit() = DocumentOfficeInvocation(".uno:Paste")
     }
     val uri = "$name?KiyoriInvocation:string=${UUID.randomUUID()}"
@@ -50,7 +51,8 @@ internal class DocumentOfficeInvocation private constructor(private val name: St
         if (result.getString("commandName") != uri) return null
         val success = result.opt("success")
         check(success is Boolean && success) { "办公命令未明确完成，内容可能已改变" }
-        return DocumentOfficeCommandResult(changed = name != ".uno:SelectAll")
+        return DocumentOfficeCommandResult(changed = name != ".uno:SelectAll" && name !in DocumentOfficeLayoutCommands,
+            viewChanged = name != ".uno:SelectAll")
     }
 }
 
@@ -71,6 +73,13 @@ internal data class DocumentOfficeCommand(
         require(generation >= 0)
         require(name.length <= 128 && name.matches(Regex("\\.uno:[A-Za-z][A-Za-z0-9_.]*"))) { "无效的 UNO 命令名" }
         when (name) {
+            ".uno:BrowseView" -> {
+                require(arguments.keys == setOf("WidthTwips", "HeightTwips"))
+                val width = requireNotNull((arguments["WidthTwips"] as? DocumentOfficeArgument.IntegerNumber)?.value)
+                val height = requireNotNull((arguments["HeightTwips"] as? DocumentOfficeArgument.IntegerNumber)?.value)
+                require(width in 1920..86400 && height in 960..86400) { "手机流式视口超出支持范围" }
+                return "{\"WidthTwips\":{\"type\":\"long\",\"value\":$width},\"HeightTwips\":{\"type\":\"long\",\"value\":$height}}"
+            }
             ".uno:CharFontName" -> {
                 require(arguments.keys == setOf("CharFontName.FamilyName"))
                 val family = (arguments["CharFontName.FamilyName"] as? DocumentOfficeArgument.Text)?.value

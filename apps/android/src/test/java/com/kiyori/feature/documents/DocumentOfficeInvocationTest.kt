@@ -5,6 +5,23 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentOfficeInvocationTest {
+    @Test fun `layout commands refresh geometry without claiming body changes and reject unbounded viewport`() {
+        val arguments = mapOf("WidthTwips" to DocumentOfficeArgument.IntegerNumber(5400),
+            "HeightTwips" to DocumentOfficeArgument.IntegerNumber(10800))
+        for (command in listOf(DocumentOfficeCommand(1, ".uno:BrowseView", arguments), DocumentOfficeCommand(1, ".uno:PrintLayout"))) {
+            val invocation = DocumentOfficeInvocation(command)
+            val result = requireNotNull(invocation.accept(response(invocation.uri)))
+            assertFalse(result.changed)
+            assertTrue(result.viewChanged)
+        }
+        for (args in listOf(arguments + ("WidthTwips" to DocumentOfficeArgument.IntegerNumber(1919)),
+                arguments + ("HeightTwips" to DocumentOfficeArgument.IntegerNumber(86401)),
+                arguments + ("WidthTwips" to DocumentOfficeArgument.Text("5400")),
+                arguments + ("Other" to DocumentOfficeArgument.Flag(true)))) {
+            assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(DocumentOfficeCommand(1, ".uno:BrowseView", args)) }
+        }
+    }
+
     @Test fun `font command only accepts bundled families and exact property type`() {
         DocumentOfficeFontFamilies.forEach { family ->
             val command = DocumentOfficeCommand(1, ".uno:CharFontName", mapOf("CharFontName.FamilyName" to DocumentOfficeArgument.Text(family)))

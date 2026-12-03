@@ -1,0 +1,75 @@
+diff --git a/sw/source/uibase/uiview/view0.cxx b/sw/source/uibase/uiview/view0.cxx
+--- a/sw/source/uibase/uiview/view0.cxx
++++ b/sw/source/uibase/uiview/view0.cxx
+@@ -23,6 +23,8 @@
+ #include <SwSpellDialogChildWindow.hxx>
+ #include <navipi.hxx>
+ #include <svl/eitem.hxx>
++#include <svl/intitem.hxx>
++#include <comphelper/lok.hxx>
+ #include <unotools/configmgr.hxx>
+ #include <unotools/linguprops.hxx>
+ #include <unotools/lingucfg.hxx>
+@@ -407,9 +409,12 @@
+     int eState = STATE_TOGGLE;
+     bool bSet = false;
+     bool bBrowseModeChanged = false;
++    bool bLOKViewportChanged = false;
+ 
+     const SfxItemSet *pArgs = rReq.GetArgs();
+     sal_uInt16 nSlot = rReq.GetSlot();
++    const bool bLOKLayoutRequest = comphelper::LibreOfficeKit::isActive()
++        && (nSlot == SID_BROWSER_MODE || nSlot == FN_PRINT_LAYOUT);
+     const SfxPoolItem* pAttr=nullptr;
+ 
+     if( pArgs && SfxItemState::SET == pArgs->GetItemState( nSlot , false, &pAttr ))
+@@ -481,13 +486,33 @@
+         break;
+ 
+     case SID_BROWSER_MODE:
++    {
++        if (bLOKLayoutRequest && pArgs)
++        {
++            const auto* pWidth = pArgs->GetItemIfSet(TypedWhichId<SfxInt32Item>(FN_PARAM_1), false);
++            const auto* pHeight = pArgs->GetItemIfSet(TypedWhichId<SfxInt32Item>(FN_PARAM_2), false);
++            if (pWidth || pHeight)
++            {
++                if (!pWidth || !pHeight || pWidth->GetValue() < 1920 || pWidth->GetValue() > 86400
++                    || pHeight->GetValue() < 960 || pHeight->GetValue() > 86400)
++                {
++                    rReq.SetReturnValue(SfxBoolItem(nSlot, false));
++                    return;
++                }
++                bLOKViewportChanged = GetWrtShell().SetLOKBrowseViewport(
++                    Size(pWidth->GetValue(), pHeight->GetValue()));
++            }
++        }
+         bBrowseModeChanged = !pOpt->getBrowseMode();
+-        pOpt->setBrowseMode(true );
+-        break;
++        pOpt->setBrowseMode(true);
++        break;
++    }
+ 
+     case FN_PRINT_LAYOUT:
++        if (bLOKLayoutRequest)
++            bLOKViewportChanged = GetWrtShell().SetLOKBrowseViewport(Size());
+         bBrowseModeChanged = pOpt->getBrowseMode();
+-        pOpt->setBrowseMode( false );
++        pOpt->setBrowseMode(false);
+         break;
+ 
+     case SID_TOGGLE_NOTES:
+@@ -866,7 +891,11 @@
+     if( !bModified )
+         rSh.ResetModified();
+ 
+-    pModule->ApplyUsrPref( *pOpt, this, bWebView ? SvViewOpt::DestWeb : SvViewOpt::DestText );
++    // A client layout choice must not become the default for unrelated documents.
++    if (!bLOKLayoutRequest)
++        pModule->ApplyUsrPref(*pOpt, this, bWebView ? SvViewOpt::DestWeb : SvViewOpt::DestText);
++    if (bLOKViewportChanged)
++        rSh.InvalidateLOKBrowseLayout();
+ 
+     if (nSlot == SID_SPOTLIGHT_CHARSTYLES || nSlot == SID_SPOTLIGHT_PARASTYLES)
+     {

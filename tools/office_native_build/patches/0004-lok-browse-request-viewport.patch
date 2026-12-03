@@ -1,0 +1,15 @@
+diff --git a/sfx2/sdi/sfx.sdi b/sfx2/sdi/sfx.sdi
+--- a/sfx2/sdi/sfx.sdi
++++ b/sfx2/sdi/sfx.sdi
+@@ -568,7 +568,10 @@
+ 
+ 
+ SfxBoolItem BrowseView SID_BROWSER_MODE
+-
++(
++    SfxInt32Item WidthTwips FN_PARAM_1,
++    SfxInt32Item HeightTwips FN_PARAM_2
++)
+ [
+     AutoUpdate = TRUE,
+     FastCall = FALSE,

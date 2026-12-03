@@ -128,7 +128,8 @@ void setup(Runtime& state) {
         runtime->error.clear(); *width = runtime->badSize ? -1 : 12000; *height = 37000;
     };
     api.initializeForRendering = [](LibreOfficeKitDocument* p, const char* options) {
-        expect(std::string(options) == "{}");
+        expect(std::string(options) == (doc(p)->type == LOK_DOCTYPE_TEXT
+            ? "{\".uno:KiyoriControlledLayout\":{\"type\":\"boolean\",\"value\":true}}" : "{}"));
         if (doc(p)->callback) doc(p)->callback(LOK_CALLBACK_INVALIDATE_TILES, "EMPTY", doc(p)->callbackData);
     };
     api.registerCallback = [](LibreOfficeKitDocument* p, LibreOfficeKitCallback cb, void* data) {
@@ -195,7 +196,7 @@ int main() {
             expect(session.takeCommandResults().empty());
             for (const char* name : {"Strikeout", "SuperScript", "SubScript", "LeftPara", "CenterPara", "RightPara", "JustifyPara",
                     "DefaultBullet", "DefaultNumbering", "IncrementIndent", "DecrementIndent", "SpacePara1", "SpacePara15",
-                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak"}) {
+                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak", "PrintLayout"}) {
                 const auto command = std::string(".uno:") + name + "?KiyoriInvocation:string=abc-123";
                 session.postCommand(command, "{}");
                 expect(state.lastCommand == command && state.lastArguments == "{}");
@@ -216,6 +217,7 @@ int main() {
             std::filesystem::remove_all(imageRoot);
             rejected([&] { session.postCommand(".uno:InsertGraphic?KiyoriInvocation:string=abc", imageArguments); });
             for (const auto& entry : std::vector<std::pair<std::string, std::string>>{
+                    {"BrowseView", "{\"WidthTwips\":{\"type\":\"long\",\"value\":5400},\"HeightTwips\":{\"type\":\"long\",\"value\":10800}}"},
                     {"CharFontName", "{\"CharFontName.FamilyName\":{\"type\":\"string\",\"value\":\"Carlito\"}}"},
                     {"InsertTable", "{\"Columns\":{\"type\":\"short\",\"value\":20},\"Rows\":{\"type\":\"short\",\"value\":50},\"Flags\":{\"type\":\"long\",\"value\":11}}"},
                     {"Color", "{\"Color\":{\"type\":\"long\",\"value\":16711680}}"},
@@ -233,6 +235,10 @@ int main() {
             rejected([&] { session.postCommand(".uno:FontHeight?KiyoriInvocation:string=abc", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":999}}}"); });
             rejected([&] { session.postCommand(".uno:InsertAnnotation?KiyoriInvocation:string=abc", "{\"Text\":{\"type\":\"string\",\"value\":\"x\"},\"Extra\":true}"); });
             rejected([&] { session.postCommand(".uno:Save?KiyoriInvocation:string=abc", "{}"); });
+            for (const auto& width : {"0", "1919", "86401", "05400", "99999999999999999999", "1.0", "-1"}) {
+                rejected([&] { session.postCommand(".uno:BrowseView?KiyoriInvocation:string=abc",
+                    std::string("{\"WidthTwips\":{\"type\":\"long\",\"value\":") + width + "},\"HeightTwips\":{\"type\":\"long\",\"value\":10800}}"); });
+            }
             rejected([&] { session.postCommand(".uno:CharFontName?KiyoriInvocation:string=abc", "{\"CharFontName.FamilyName\":{\"type\":\"string\",\"value\":\"Arial\"}}"); });
             for (const auto& column : {"0", "21", "01", "-1", "99999999999999999999", "1.0"}) {
                 rejected([&] { session.postCommand(".uno:InsertTable?KiyoriInvocation:string=abc",

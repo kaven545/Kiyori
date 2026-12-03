@@ -36,6 +36,62 @@
       "sha256": "5f41ea73eedc832f97a51fae6208b00a055d5d3f84e870f5221c8ba8667a71d7",
       "upstream_sha256": "7021551b92bb3301a983988a765981c97f9b4141bea0b8bdfb8223c2eb404637",
       "patched_sha256": "91d6db6f217be6f0e950066e1bfc759c304fa86ad0e3d63e542d8de8514af391"
+    },
+    {
+      "path": "patches/0004-lok-browse-request-viewport.patch",
+      "source_path": "sfx2/sdi/sfx.sdi",
+      "sha256": "63e84807cda5cda3027dd53aec0554570b4204829a0b0e07ce200e43b96e081c",
+      "upstream_sha256": "c322246f31cd103e7756a45284ea159e6a0d6b9edc323b1f1666cd8be543f53a",
+      "patched_sha256": "c72ab999d79209bfc7b944e04fac1d655f3f792675a00c8e61865d005bd70cb4"
+    },
+    {
+      "path": "patches/0005-lok-browse-viewport-state.patch",
+      "source_path": "sw/inc/viewsh.hxx",
+      "sha256": "932fcb6032dc4553b7a1005abc96ecbbaaa127da212a61b5df9494f0679139c9",
+      "upstream_sha256": "cf8cf72446d937c2ab5375ea5fb80bd7f3c2aea581075f50832595bafa9b5bec",
+      "patched_sha256": "52143610a87cc75d3fac1b2ff67387e8cb7a3afaa3bb16cae1fa2541510a3fcc"
+    },
+    {
+      "path": "patches/0006-lok-browse-viewport-metrics.patch",
+      "source_path": "sw/source/core/view/viewsh.cxx",
+      "sha256": "a4e6f6ad087de47c51bc06decc2120895f208f8f589893b33b8eb9be2501055d",
+      "upstream_sha256": "a064d95ffce48f29a257f6cfe5994f161078ecdf338ffa3697743552981dfb06",
+      "patched_sha256": "274b2ff90f8bf107f3e42c432976280acfd71d8d9cbe57eaad2abc3df25210a3"
+    },
+    {
+      "path": "patches/0007-lok-browse-view-dispatch.patch",
+      "source_path": "sw/source/uibase/uiview/view0.cxx",
+      "sha256": "92b96a18eb21f0d8bdfa5c61a9f75f62986e260006eb2d221e120d4faf333c7e",
+      "upstream_sha256": "38c4bf7df7daaea49d35120a6da22b3363dc31dca906890fa27bd4a842cd7133",
+      "patched_sha256": "dccfad430058882feecbb6f304c402457216e2681cc8afe5ea05da453eeea09c"
+    },
+    {
+      "path": "patches/0008-lok-browse-stable-page-size.patch",
+      "source_path": "sw/source/core/layout/calcmove.cxx",
+      "sha256": "faeb5a2205840866dd7248156ca21b076d99e9e21a9d834ee6dc4133e136a02a",
+      "upstream_sha256": "99e49e77344865fb241100160321596dc2aa2f4f1d225bbfab0b13a9882bad71",
+      "patched_sha256": "1627c834998d770945c1ce4f2bcf3bec5e595bc38d59216396ef47dbc7c94eb9"
+    },
+    {
+      "path": "patches/0009-lok-browse-minimum-width.patch",
+      "source_path": "sw/source/core/layout/pagechg.cxx",
+      "sha256": "a79263297668f89e6e5f4a287d2f59f2303c9ddee70c2f967b8069001aee5d0f",
+      "upstream_sha256": "e8a566f2bc7fcb4d8c63c7a4ab32021fd68deb9dd92ef07029e4efa0b83e7d77",
+      "patched_sha256": "5fec00516bfdcb3f42da9abd96c2e535f53c9912674e59eab713945089f471af"
+    },
+    {
+      "path": "patches/0010-lok-controlled-layout-open.patch",
+      "source_path": "sw/source/uibase/uno/unotxdoc.cxx",
+      "sha256": "ae36c377fbc1e20970c9191bb88fe07ab3cea1e46a3f693d9b41f3b19b9786bb",
+      "upstream_sha256": "3305143e99158f506f4f10b242a8b9acc3a42c1574d9e82e87b8cf8eb89493bb",
+      "patched_sha256": "1f056789fc60d4c42cc8860fe02ad4c0b9e9e0f7005a421a77b2a4b0b294acfa"
+    },
+    {
+      "path": "patches/0011-lok-mobile-layout-export-preference.patch",
+      "source_path": "sw/source/filter/ww8/docxexport.cxx",
+      "sha256": "ab77d974a3aba5575c20c2bf5ae3a5b3aed6afe5073acd87be9d07c44319706a",
+      "upstream_sha256": "6905bd1248c65a3a5eb3b5eebd973f0f39632cb871e480554a3cc87dcee0c8fa",
+      "patched_sha256": "a66e89312f9c1bf9e2f9a249b8e136490ef3dac961a1f3e465bbfa375ce7fded"
     }
   ]
 }

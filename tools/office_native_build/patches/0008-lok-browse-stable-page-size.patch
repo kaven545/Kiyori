@@ -1,0 +1,47 @@
+diff --git a/sw/source/core/layout/calcmove.cxx b/sw/source/core/layout/calcmove.cxx
+--- a/sw/source/core/layout/calcmove.cxx
++++ b/sw/source/core/layout/calcmove.cxx
+@@ -866,7 +866,9 @@
+                 if (pSh && pSh->GetViewOptions()->getBrowseMode())
+                 {
+                     // In BrowseView, we use fixed settings
+-                    const Size aBorder = pRenderContext->PixelToLogic( pSh->GetBrowseBorder() );
++                    const Size aBorder = pSh->GetLOKBrowseViewport().Width() > 0
++                        ? Size(SwViewShell::LOK_BROWSE_BORDER_TWIPS, SwViewShell::LOK_BROWSE_BORDER_TWIPS)
++                        : pRenderContext->PixelToLogic(pSh->GetBrowseBorder());
+                     const tools::Long nTop    = pAttrs->CalcTopLine()   + aBorder.Height();
+                     const tools::Long nBottom = pAttrs->CalcBottomLine()+ aBorder.Height();
+ 
+@@ -899,7 +901,9 @@
+                             // visible area.
+                             if ( !GetPrev() && !GetNext() )
+                             {
+-                                nBot = std::max( nBot, pSh->VisArea().Height() );
++                                const auto nVisibleHeight = pSh->GetLOKBrowseViewport().Width() > 0
++                                    ? pSh->GetLOKBrowseViewport().Height() : pSh->VisArea().Height();
++                                nBot = std::max(nBot, nVisibleHeight);
+                             }
+                             // #i35143# - Assure, that the page
+                             // doesn't exceed the defined browse height.
+@@ -1196,7 +1200,9 @@
+ 
+         SwViewShell *pSh = getRootFrame()->GetCurrShell();
+         SwTwips nWidthArea;
+-        if( pSh && 0!=(nWidthArea=aRectFnSet.GetWidth(pSh->VisArea())) &&
++        if( pSh && 0!=(nWidthArea = pSh->GetLOKBrowseViewport().Width() > 0
++                ? (IsVertical() ? pSh->GetLOKBrowseViewport().Height() : pSh->GetLOKBrowseViewport().Width())
++                : aRectFnSet.GetWidth(pSh->VisArea())) &&
+             GetUpper()->IsPageBodyFrame() && // but not for BodyFrames in Columns
+             pSh->GetViewOptions()->getBrowseMode() )
+         {
+@@ -1226,7 +1232,9 @@
+                 }
+             }
+ 
+-            const Size aBorder = pSh->GetOut()->PixelToLogic( pSh->GetBrowseBorder() );
++            const Size aBorder = pSh->GetLOKBrowseViewport().Width() > 0
++                ? Size(SwViewShell::LOK_BROWSE_BORDER_TWIPS, SwViewShell::LOK_BROWSE_BORDER_TWIPS)
++                : pSh->GetOut()->PixelToLogic(pSh->GetBrowseBorder());
+             tools::Long nWidth = nWidthArea - 2 * ( IsVertical() ? aBorder.Height() : aBorder.Width() );
+             nWidth -= aRectFnSet.GetLeft(getFramePrintArea());
+             nWidth -= rAttrs.CalcRightLine();

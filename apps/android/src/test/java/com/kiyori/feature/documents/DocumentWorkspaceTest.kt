@@ -472,7 +472,10 @@ class DocumentWorkspaceTest {
         var commitGate: CompletableDeferred<Unit>? = null
         var failClose = false
         private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1,
-            setOf(".uno:Bold"), canCommitText = format == DocumentOfficeFormat.DOCX)
+            setOf(".uno:Bold", ".uno:BrowseView", ".uno:PrintLayout"), canCommitText = format == DocumentOfficeFormat.DOCX)
+        val layoutCommands = mutableListOf<DocumentOfficeCommand>()
+        var layoutGate: CompletableDeferred<Unit>? = null
+        var failLayout = false
         override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
         override suspend fun describe() = descriptor
         override suspend fun geometry() = DocumentOfficeGeometry(descriptor, 0, 12000, 18000, emptyList())
@@ -480,7 +483,13 @@ class DocumentWorkspaceTest {
         override suspend fun pollInvalidations() = Unit
         override suspend fun interaction() = DocumentOfficeInteraction()
         override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) = Unit
-        override suspend fun execute(command: DocumentOfficeCommand) = DocumentOfficeCommandResult(true)
+        override suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult {
+            if (command.name !in DocumentOfficeLayoutCommands) return DocumentOfficeCommandResult(true)
+            layoutCommands += command
+            layoutGate?.await()
+            if (failLayout) error("layout result unavailable")
+            return DocumentOfficeCommandResult(false, viewChanged = true)
+        }
         override suspend fun commitText(text: String): DocumentOfficeCommandResult {
             commitGate?.await()
             committedTexts += text
@@ -495,6 +504,92 @@ class DocumentWorkspaceTest {
         }
         override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = descriptor
         override suspend fun close() { if (failClose) error("close failed") }
+    }
+
+    @Test fun `mobile layout publishes only confirmed native state and merges viewport changes`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val identity = workspace.document!!.id
+        val generation = engine.state.value.generation
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        val originalIndex = workspace.officeIndex
+        assertNotNull(originalIndex)
+        workspace.updateOfficeCanvasViewport(identity, generation, 1080, 2160, 3f, 1f)
+        backend.layoutGate = CompletableDeferred()
+        assertTrue(workspace.requestOfficeMobileLayout(true))
+        assertTrue(workspace.operationInProgress)
+        assertFalse(workspace.officeFlowLayout)
+        scheduler.advanceTimeBy(90); scheduler.runCurrent()
+        assertEquals(1, backend.layoutCommands.size)
+        workspace.updateOfficeCanvasViewport(identity, generation, 900, 1800, 3f, 1f)
+        workspace.updateOfficeCanvasViewport(identity, generation, 960, 1440, 3f, 1f)
+        backend.layoutGate!!.complete(Unit)
+        scheduler.advanceUntilIdle()
+        assertTrue(workspace.officeFlowLayout)
+        assertEquals(DocumentOfficeMobileViewport(4800, 7200), workspace.officeMobileViewport)
+        assertEquals(2, backend.layoutCommands.size)
+        assertEquals(0L, engine.state.value.contentRevision)
+        assertSame(originalIndex, workspace.officeIndex)
+        workspace.updateInkPreferences(workspace.inkPreferences.copy(enabled = true))
+        assertFalse(workspace.inkPreferences.enabled)
+        var outputRequested = false
+        workspace.preparePageImage(0) { outputRequested = true }
+        assertFalse(outputRequested)
+        assertTrue(workspace.error.orEmpty().contains("原始版式"))
+        assertFalse(workspace.officeLayoutBusy)
+        assertTrue(workspace.requestOfficeMobileLayout(false))
+        workspace.updateOfficeCanvasViewport(identity, generation, 1080, 2160, 3f, 1f)
+        scheduler.advanceUntilIdle()
+        assertFalse(workspace.officeFlowLayout)
+        assertEquals(".uno:PrintLayout", backend.layoutCommands.last().name)
+        assertEquals(3, backend.layoutCommands.size)
+    }
+
+    @Test fun `annotation history cannot restore old page coordinates into flow or edited content`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        workspace.updateInkPreferences(workspace.inkPreferences.copy(enabled = true))
+        val stroke = DocumentInkStroke(0, -16777216, .004f, false, listOf(DocumentInkPoint(.2f, .4f)))
+        workspace.addInkStroke(stroke)
+        workspace.clearInk(); scheduler.runCurrent()
+        workspace.updateOfficeCanvasViewport(workspace.document!!.id, engine.state.value.generation, 1080, 2160, 3f, 1f)
+        assertTrue(workspace.requestOfficeMobileLayout(true)); scheduler.advanceUntilIdle()
+        workspace.undoInk()
+        assertTrue(workspace.inkState.strokes.isEmpty())
+        assertTrue(workspace.requestOfficeMobileLayout(false)); scheduler.advanceUntilIdle()
+        workspace.undoInk(); scheduler.runCurrent()
+        assertEquals(listOf(stroke), workspace.inkState.strokes)
+        assertFalse(workspace.requestOfficeMobileLayout(true))
+        workspace.clearInk(); scheduler.runCurrent()
+        assertTrue(workspace.executeOfficeCommand(".uno:Bold")); scheduler.runCurrent()
+        workspace.undoInk()
+        assertTrue(workspace.inkState.strokes.isEmpty())
+    }
+
+    @Test fun `stale measurements and unknown layout completion never publish or replay a mode`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val identity = workspace.document!!.id
+        val generation = engine.state.value.generation
+        workspace.updateOfficeCanvasViewport("old", generation, 1080, 2160, 3f, 1f)
+        workspace.updateOfficeCanvasViewport(identity, generation - 1, 1080, 2160, 3f, 1f)
+        assertFalse(workspace.requestOfficeMobileLayout(true))
+        workspace.updateOfficeCanvasViewport(identity, generation, 1080, 2160, 3f, 1f)
+        backend.failLayout = true
+        assertTrue(workspace.requestOfficeMobileLayout(true))
+        scheduler.advanceUntilIdle()
+        assertFalse(workspace.officeFlowLayout)
+        assertFalse(workspace.officeLayoutBusy)
+        assertEquals(1, backend.layoutCommands.size)
+        assertTrue(workspace.error.orEmpty().contains("layout"))
+        scheduler.advanceTimeBy(1000); scheduler.runCurrent()
+        assertEquals(1, backend.layoutCommands.size)
     }
 
     private fun targetUri(): Uri = mock<Uri>().also {

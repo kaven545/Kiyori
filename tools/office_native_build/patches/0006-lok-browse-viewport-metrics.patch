@@ -1,0 +1,29 @@
+diff --git a/sw/source/core/view/viewsh.cxx b/sw/source/core/view/viewsh.cxx
+--- a/sw/source/core/view/viewsh.cxx
++++ b/sw/source/core/view/viewsh.cxx
+@@ -2251,13 +2251,24 @@
+     }
+ }
+ 
++void SwViewShell::InvalidateLOKBrowseLayout()
++{
++    if (GetLayout())
++        GetLayout()->InvalidateBrowseWidth();
++    InvalidateLayout(true);
++}
++
+ const Size& SwViewShell::GetBrowseBorder() const
+ {
+-    return maBrowseBorder;
++    // Mobile margins are fixed logical twips, not pixels in a temporary tile map mode.
++    static const Size aNoPixelBorder;
++    return maLOKBrowseViewport.Width() > 0 ? aNoPixelBorder : maBrowseBorder;
+ }
+ 
+ sal_Int32 SwViewShell::GetBrowseWidth() const
+ {
++    if (maLOKBrowseViewport.Width() > 0)
++        return static_cast<sal_Int32>(maLOKBrowseViewport.Width() - 2 * LOK_BROWSE_BORDER_TWIPS);
+     const SwPostItMgr* pPostItMgr = GetPostItMgr();
+     if ( pPostItMgr && pPostItMgr->HasNotes() && pPostItMgr->ShowNotes() )
+     {

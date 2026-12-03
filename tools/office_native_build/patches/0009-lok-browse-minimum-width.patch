@@ -1,0 +1,26 @@
+diff --git a/sw/source/core/layout/pagechg.cxx b/sw/source/core/layout/pagechg.cxx
+--- a/sw/source/core/layout/pagechg.cxx
++++ b/sw/source/core/layout/pagechg.cxx
+@@ -221,7 +221,8 @@
+         if ( bBrowseMode )
+         {
+             aFrm.Height( 0 );
+-            tools::Long nWidth = pSh->VisArea().Width();
++            tools::Long nWidth = pSh->GetLOKBrowseViewport().Width() > 0
++                ? pSh->GetLOKBrowseViewport().Width() : pSh->VisArea().Width();
+ 
+             if ( !nWidth )
+             {
+@@ -1885,7 +1886,11 @@
+ 
+     mbBrowseWidthValid = true;
+     SwViewShell *pSh = getRootFrame()->GetCurrShell();
+-    mnBrowseWidth = (!comphelper::LibreOfficeKit::isActive() && pSh)? MINLAY + 2 * pSh->GetOut()-> PixelToLogic( pSh->GetBrowseBorder() ).Width(): MIN_BROWSE_WIDTH;
++    // A controlled mobile viewport must not inherit the 200 mm tiled-layout minimum.
++    mnBrowseWidth = pSh && pSh->GetLOKBrowseViewport().Width() > 0 ? MINLAY
++        : ((!comphelper::LibreOfficeKit::isActive() && pSh)
++            ? MINLAY + 2 * pSh->GetOut()->PixelToLogic(pSh->GetBrowseBorder()).Width()
++            : MIN_BROWSE_WIDTH);
+ 
+     do
+     {

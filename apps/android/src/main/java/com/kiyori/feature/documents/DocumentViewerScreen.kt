@@ -349,6 +349,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         }
     }
     fun startPrint() {
+        if (workspace.officeFlowLayout || workspace.officeLayoutBusy) {
+            notice = "请先在工具的查看面板恢复原始版式，再打印分页文档"
+            return
+        }
         launchDocumentPrint(context, document, workspace.officeEngine).onFailure {
             notice = it.message ?: "无法发起打印"
         }
@@ -558,7 +562,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
             if (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) DocumentOfficeEditBar(
                 enabled = !busy && navigation.snapshot.facts.ready,
                 onCommand = { workspace.executeOfficeCommand(it) },
-                onFit = { navigation.snapshot.setZoomRatio(if (navigation.snapshot.zoomPercent >= 95) .8 else 1.0) },
+                onFit = { workspace.requestOfficeMobileLayout(!workspace.officeFlowLayout) },
+                mobileLayout = workspace.officeFlowLayout,
+                layoutBusy = workspace.officeLayoutBusy,
                 onTools = { panel = DocumentViewerPanel.TOOLS },
                 onKeyboard = { if (officeImeVisible) keyboard?.hide() else officeKeyboardRequest++ },
                 onAi = { onAction(DocumentViewerAction.AI) },

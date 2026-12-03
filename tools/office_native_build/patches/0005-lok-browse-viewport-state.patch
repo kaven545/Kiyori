@@ -1,0 +1,29 @@
+diff --git a/sw/inc/viewsh.hxx b/sw/inc/viewsh.hxx
+--- a/sw/inc/viewsh.hxx
++++ b/sw/inc/viewsh.hxx
+@@ -139,6 +139,7 @@
+     Point         maPrtOffset;       // Offset for Printer,
+                                      // non-printable margin.
+     Size          maBrowseBorder;    // Border for frame documents.
++    Size          maLOKBrowseViewport; // Stable layout size, independent of the painted tile.
+     SwRect        maInvalidRect;
+ 
+     SfxViewShell *mpSfxViewShell;
+@@ -553,6 +554,17 @@
+     // headers and footers as necessary.
+     void InvalidateLayout(bool bSizeChanged);
+ 
++    static constexpr sal_Int32 LOK_BROWSE_BORDER_TWIPS = 240;
++    const Size& GetLOKBrowseViewport() const { return maLOKBrowseViewport; }
++    bool SetLOKBrowseViewport(const Size& rSize)
++    {
++        if (maLOKBrowseViewport == rSize)
++            return false;
++        maLOKBrowseViewport = rSize;
++        return true;
++    }
++    void InvalidateLOKBrowseLayout();
++
+     const Size& GetBrowseBorder() const;
+     sal_Int32 GetBrowseWidth() const;
+     void SetBrowseBorder( const Size& rNew );

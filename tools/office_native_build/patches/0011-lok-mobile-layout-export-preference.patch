@@ -1,0 +1,14 @@
+diff --git a/sw/source/filter/ww8/docxexport.cxx b/sw/source/filter/ww8/docxexport.cxx
+--- a/sw/source/filter/ww8/docxexport.cxx
++++ b/sw/source/filter/ww8/docxexport.cxx
+@@ -1194,7 +1194,9 @@
+     }
+ 
+     // View
+-    if (pViewShell && pViewShell->GetViewOptions()->getBrowseMode())
++    // A controlled phone viewport is a session choice, not a DOCX Web-view preference.
++    if (pViewShell && pViewShell->GetViewOptions()->getBrowseMode()
++        && pViewShell->GetLOKBrowseViewport().Width() == 0)
+     {
+         pFS->singleElementNS(XML_w, XML_view, FSNS(XML_w, XML_val), "web");
+     }

@@ -182,6 +182,27 @@ void Session::postCommand(const std::string& command, const std::string& argumen
     checkDocument();
     // 带内容参数的 InsertText 在固定上游没有返回值，不能由 failure 猜成成功。
     const auto name = command.substr(0, command.find('?'));
+    if (name == ".uno:BrowseView") {
+        const std::string prefix = "{\"WidthTwips\":{\"type\":\"long\",\"value\":";
+        const std::string separator = "},\"HeightTwips\":{\"type\":\"long\",\"value\":";
+        const std::string suffix = "}}";
+        require(arguments.size() > prefix.size() + separator.size() + suffix.size() && arguments.size() < 180 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office browse viewport arguments are invalid");
+        const auto offset = arguments.find(separator, prefix.size());
+        require(offset != std::string::npos, "Office browse viewport height is missing");
+        const auto dimension = [](const std::string& text, int minimum) {
+            require(!text.empty() && text.size() <= 5 && text[0] != '0' && text.find_first_not_of("0123456789") == std::string::npos,
+                "Office browse viewport dimension is not canonical");
+            int value = 0;
+            for (char digit : text) value = value * 10 + digit - '0';
+            require(value >= minimum && value <= 86400, "Office browse viewport dimension is out of range");
+        };
+        dimension(arguments.substr(prefix.size(), offset - prefix.size()), 1920);
+        dimension(arguments.substr(offset + separator.size(), arguments.size() - suffix.size() - offset - separator.size()), 960);
+        dispatchCommand(command, name, arguments);
+        return;
+    }
     if (name == ".uno:Color" || name == ".uno:CharBackColor" || name == ".uno:FontHeight") {
         const bool height = name == ".uno:FontHeight";
         const auto prefix = height ? std::string("{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":") :
@@ -311,7 +332,7 @@ void Session::postCommand(const std::string& command, const std::string& argumen
         name == ".uno:IncrementIndent" || name == ".uno:DecrementIndent" ||
         name == ".uno:SpacePara1" || name == ".uno:SpacePara15" || name == ".uno:SpacePara2" ||
         name == ".uno:Grow" || name == ".uno:Shrink" || name == ".uno:SwBackspace" ||
-        name == ".uno:Delete" || name == ".uno:InsertPagebreak";
+        name == ".uno:Delete" || name == ".uno:InsertPagebreak" || name == ".uno:PrintLayout";
     require(allowed, "Office command is not exposed for this document");
     dispatchCommand(command, name);
 }
@@ -403,7 +424,8 @@ Description Session::open(const std::string& path, int expectedType) {
     sourceUrl_ = url;
     validateDocument(document_);
     document_->pClass->registerCallback(document_, callback, this);
-    document_->pClass->initializeForRendering(document_, "{}");
+    document_->pClass->initializeForRendering(document_, document_->pClass->getDocumentType(document_) == LOK_DOCTYPE_TEXT
+        ? "{\".uno:KiyoriControlledLayout\":{\"type\":\"boolean\",\"value\":true}}" : "{}");
     checkError("Office rendering initialization failed");
     auto result = describe();
     require(result.type == expectedType, "Office loaded a different document format");
@@ -542,7 +564,8 @@ Description Session::inspect(const std::string& path, int expectedType) {
         inspected = office_->pClass->documentLoadWithOptions(office_, url.c_str(),
             "EnableMacrosExecution=false,MacroSecurityLevel=3,ReadOnly=true");
         validateDocument(inspected);
-        inspected->pClass->initializeForRendering(inspected, "{}");
+        inspected->pClass->initializeForRendering(inspected, inspected->pClass->getDocumentType(inspected) == LOK_DOCTYPE_TEXT
+            ? "{\".uno:KiyoriControlledLayout\":{\"type\":\"boolean\",\"value\":true}}" : "{}");
         checkError("Office output rendering initialization failed");
         auto result = describe(inspected);
         require(result.type == expectedType, "Office output has a different format");

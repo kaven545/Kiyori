@@ -1,0 +1,49 @@
+diff --git a/sw/source/uibase/uno/unotxdoc.cxx b/sw/source/uibase/uno/unotxdoc.cxx
+--- a/sw/source/uibase/uno/unotxdoc.cxx
++++ b/sw/source/uibase/uno/unotxdoc.cxx
+@@ -3887,6 +3887,8 @@
+     pView->SetViewLayout(1/*nColumns*/, false/*bBookMode*/, true);
+ 
+     // Tiled rendering defaults.
++    const bool bWasModified = pView->GetWrtShell().IsModified();
++    bool bControlledLayout = false;
+     SwViewOption aViewOption(*pViewShell->GetViewOptions());
+     aViewOption.SetHardBlank(false);
+ 
+@@ -3904,7 +3906,9 @@
+ 
+     for (const beans::PropertyValue& rValue : rArguments)
+     {
+-        if (rValue.Name == ".uno:HideWhitespace" && rValue.Value.has<bool>())
++        if (rValue.Name == ".uno:KiyoriControlledLayout" && rValue.Value.has<bool>())
++            bControlledLayout = rValue.Value.get<bool>();
++        else if (rValue.Name == ".uno:HideWhitespace" && rValue.Value.has<bool>())
+             aViewOption.SetHideWhitespaceMode(rValue.Value.get<bool>());
+         else if (rValue.Name == ".uno:ShowBorderShadow" && rValue.Value.has<bool>())
+             aViewOption.SetAppearanceFlag(ViewOptFlags::Shadow , rValue.Value.get<bool>());
+@@ -3938,6 +3942,12 @@
+         }
+     }
+ 
++    if (bControlledLayout)
++    {
++        pViewShell->SetLOKBrowseViewport(Size());
++        aViewOption.setBrowseMode(false);
++    }
++
+     // Set the initial zoom value to 1; usually it is set in setClientZoom and
+     // SwViewShell::PaintTile; zoom value is used for chart in place
+     // editing, see postMouseEvent and setGraphicSelection methods.
+@@ -3945,6 +3955,12 @@
+ 
+     aViewOption.SetPostIts(comphelper::LibreOfficeKit::isTiledAnnotations());
+     pViewShell->ApplyViewOptions(aViewOption);
++    if (bControlledLayout)
++    {
++        m_pDocShell->ToggleLayoutMode(pView);
++        if (!bWasModified)
++            pView->GetWrtShell().ResetModified();
++    }
+ 
+     // position the pages again after setting view options. Eg: if postit
+     // rendering is false, then there would be no sidebar, so width of the

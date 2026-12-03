@@ -136,6 +136,10 @@ internal fun DocumentOfficeContent(
                         state = state,
                         enabled = !workspace.busy,
                         editMode = editMode,
+                        mobileLayout = workspace.officeFlowLayout,
+                        onViewport = { width, height, density, fontScale ->
+                            workspace.updateOfficeCanvasViewport(document.id, state.generation, width, height, density, fontScale)
+                        },
                         selectPart = workspace::selectOfficePart,
                         navigation = navigation,
                         showZipper = showZipper,
@@ -290,6 +294,8 @@ private fun DocumentOfficeCanvas(
     state: DocumentOfficeEngineState,
     enabled: Boolean,
     editMode: Boolean,
+    mobileLayout: Boolean,
+    onViewport: (Int, Int, Float, Float) -> Unit,
     selectPart: (Int) -> Unit,
     navigation: DocumentCanvasNavigation,
     showZipper: Boolean,
@@ -319,6 +325,9 @@ private fun DocumentOfficeCanvas(
     var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
     var lastTapTime by remember { mutableLongStateOf(0L) }
     var lastTapOffset by remember { mutableStateOf(Offset.Zero) }
+    LaunchedEffect(state.source?.identity, state.generation, size, density, densityObj.fontScale) {
+        onViewport(size.width, size.height, density, densityObj.fontScale)
+    }
     var selectionEdge by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var selecting by remember { mutableStateOf(false) }
     var showHeaders by remember { mutableStateOf(true) }
@@ -335,6 +344,17 @@ private fun DocumentOfficeCanvas(
     }
     var renderTick by remember(engine, state.generation) { mutableIntStateOf(0) }
     var lastValidView by remember(engine, state.generation) { mutableStateOf<DocumentOfficeView?>(null) }
+    var lastValidMobileLayout by remember(engine, state.generation) { mutableStateOf(mobileLayout) }
+    // 原生确认与新几何之间仍显示旧帧时，必须沿用旧帧的版式比例，不能提前按手机比例放大分页底图。
+    val renderMobileLayout = if (state.view == null) lastValidMobileLayout else mobileLayout
+    LaunchedEffect(renderMobileLayout, density, densityObj.fontScale) {
+        activeAnimJob?.cancel()
+        pendingSingleTapJob?.cancel()
+        rawGesture = null
+        isGesturing = false
+        viewport = null
+        viewportPart = -1
+    }
     val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG) }
     val paperShadowPaint = remember {
         Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -366,7 +386,10 @@ private fun DocumentOfficeCanvas(
         }
     }
 
-    LaunchedEffect(state.view) { state.view?.let { lastValidView = it } }
+    LaunchedEffect(state.view, mobileLayout) { state.view?.let {
+        lastValidView = it
+        lastValidMobileLayout = mobileLayout
+    } }
 
     DisposableEffect(store) { onDispose { store.retain(-1, -1) } }
 
@@ -446,6 +469,7 @@ private fun DocumentOfficeCanvas(
         } else null
     }
     val defaultScale = when {
+        writer && renderMobileLayout -> density * densityObj.fontScale / 15.0
         writer -> contentWidth.toDouble() / geometry.paperWidth
         calc -> density / 15.0
         else -> (contentWidth.toDouble() / geometry.widthTwips).coerceAtLeast(.000001)
@@ -607,6 +631,7 @@ private fun DocumentOfficeCanvas(
     val latestContentW by rememberUpdatedState(contentWidth)
     val latestContentH by rememberUpdatedState(contentHeight)
     val latestDefaultScale by rememberUpdatedState(defaultScale)
+    val latestMobileLayout by rememberUpdatedState(renderMobileLayout)
     val latestMinimum by rememberUpdatedState(minimum)
     val latestMaximum by rememberUpdatedState(maximum)
     val latestSheetBounds by rememberUpdatedState(sheetBounds)
@@ -767,7 +792,7 @@ private fun DocumentOfficeCanvas(
         }
     }
 
-    // ── 第二层：Excel 大瓦片 + Overscan 预渲染，以及 Word / PPT 放大后的高清细节瓦片 ──
+    // 第二层：Excel、手机流式长页，以及 Word / PPT 放大后的可见区域高清瓦片。
     LaunchedEffect(view.generation, view.renderRevision, renderReady, geometry.currentPart, lifecycle) {
         if (!renderReady) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -786,7 +811,7 @@ private fun DocumentOfficeCanvas(
                 val pos = latestPosition
                 val baseScale = latestDefaultScale
 
-                // Word / PPT 只有在放大超过 1.28× 且手势稳定后才叠加高清细节层。
+                // 手机流式长页在默认比例也需高清层；原始分页/幻灯片保留放大阈值。
                 if (writer || slides) {
                     // 超预算文档可能淘汰远页。回到该页时补一张底图，不重复整本预渲染。
                     val first = if (writer) documentOfficePageAt(pos.top, geometry.pages) else presentation?.partAt(pos.top) ?: 0
@@ -808,7 +833,7 @@ private fun DocumentOfficeCanvas(
                             renderTick++
                         } finally { inFlightWholePages.remove(key) }
                     }
-                    if (isGesturing || pos.scale <= baseScale * OFFICE_DETAIL_ZOOM_THRESHOLD) return@collectLatest
+                    if (isGesturing || !documentOfficeNeedsDetailTiles(latestMobileLayout, pos.scale, baseScale)) return@collectLatest
                     delay(90)
                 }
 
@@ -888,7 +913,7 @@ private fun DocumentOfficeCanvas(
         }
     }
 
-    val deskColor = if (darkTheme) Color(0xFF16181D) else Color(0xFFECEEF2)
+    val deskColor = if (renderMobileLayout) Color.White else if (darkTheme) Color(0xFF16181D) else Color(0xFFECEEF2)
     val borderColor = if (darkTheme) android.graphics.Color.argb(60, 255, 255, 255) else android.graphics.Color.argb(42, 0, 0, 0)
     val headerBgColor = if (darkTheme) Color(0xFF23262E) else Color(0xFFF3F5F8)
     val headerLineColor = if (darkTheme) Color(0xFF393E4A) else Color(0xFFD5DAE2)
@@ -1034,7 +1059,7 @@ private fun DocumentOfficeCanvas(
 
                 when {
                     writer -> {
-                        val showDetail = position.scale > defaultScale * OFFICE_DETAIL_ZOOM_THRESHOLD
+                        val showDetail = documentOfficeNeedsDetailTiles(renderMobileLayout, position.scale, defaultScale)
                         val (fallbackDetails, crispDetails) = if (showDetail) {
                             store.detailSnapshotAtTileTwips(0, preferredTileTwips)
                         } else emptyList<OfficeBitmap>() to emptyList()
@@ -1050,7 +1075,7 @@ private fun DocumentOfficeCanvas(
                             store.bestWholePage(index)?.let { whole ->
                                 native.drawBitmap(whole.bitmap, null, pageRect, bitmapPaint)
                             }
-                            native.drawRect(pageRect, paperBorderPaint)
+                            if (!renderMobileLayout) native.drawRect(pageRect, paperBorderPaint)
                         }
                         if (showDetail) {
                             fun drawTileList(list: List<OfficeBitmap>) {

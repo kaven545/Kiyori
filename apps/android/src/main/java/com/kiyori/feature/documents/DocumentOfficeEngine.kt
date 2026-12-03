@@ -285,8 +285,8 @@ internal class DocumentOfficeEngine(
                     action().also {
                         // native 返回即已有确定结果；随后调用方取消不能把已执行命令当成未提交。
                         outcome = EditOutcome.COMPLETED
-                        if (it.changed) updateCurrent(generation) { current ->
-                            current.copy(contentRevision = Math.addExact(current.contentRevision, 1L),
+                        if (it.changed || it.viewChanged) updateCurrent(generation) { current ->
+                            current.copy(contentRevision = if (it.changed) Math.addExact(current.contentRevision, 1L) else current.contentRevision,
                                 renderRevision = current.renderRevision + 1, view = null, interaction = null)
                         }
                     }
@@ -606,7 +606,8 @@ internal data class DocumentOfficeTile(
 
 internal enum class DocumentOfficePixelFormat { RGBA8888, BGRA8888 }
 
-internal data class DocumentOfficeCommandResult(val changed: Boolean, val message: String? = null)
+/** 正文修订与版式失效分别记录；视图命令不能制造未保存正文，但仍须刷新几何和选区。 */
+internal data class DocumentOfficeCommandResult(val changed: Boolean, val message: String? = null, val viewChanged: Boolean = changed)
 
 internal data class DocumentOfficeSaveRequest(val generation: Long, val format: DocumentOfficeFormat)
 internal data class DocumentOfficeWriteRequest(val generation: Long, val targetPath: String, val format: DocumentOfficeFormat)

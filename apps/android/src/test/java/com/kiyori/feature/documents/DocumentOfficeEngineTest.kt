@@ -144,6 +144,21 @@ class DocumentOfficeEngineTest {
         assertEquals(DocumentOfficeEngineStatus.READY, engine.state.value.status)
     }
 
+    @Test fun `confirmed layout invalidates geometry without marking body changed`() = runTest(dispatcher) {
+        backend.descriptor = backend.descriptor.copy(commands = setOf(".uno:BrowseView"))
+        open()
+        engine.refreshView(engine.state.value.generation)
+        val before = engine.state.value
+        backend.commandChanged = false
+        backend.commandViewChanged = true
+        val result = engine.execute(command(".uno:BrowseView").copy(arguments = DocumentOfficeMobileViewport(5400, 10800).arguments()))
+        assertTrue(result!!.viewChanged)
+        assertFalse(result.changed)
+        assertEquals(before.contentRevision, engine.state.value.contentRevision)
+        assertEquals(before.renderRevision + 1, engine.state.value.renderRevision)
+        assertNull(engine.state.value.view)
+    }
+
     @Test fun `render invalidation and selection do not advance content revision`() = runTest(dispatcher) {
         open()
         repeat(3) { backend.invalidations.last().invoke() }
@@ -1106,6 +1121,7 @@ class DocumentOfficeEngineTest {
         var wrongTile = false
         var invalidateOnLoad = false
         var commandChanged = true
+        var commandViewChanged: Boolean? = null
         var invalidationExecutor: ExecutorService? = null
         val invalidations = mutableListOf<() -> Unit>()
         val executedCommands = mutableListOf<DocumentOfficeCommand>()
@@ -1151,7 +1167,7 @@ class DocumentOfficeEngineTest {
                 afterCommandFailure?.invoke()
                 throw java.io.IOException("edit response lost")
             }
-            DocumentOfficeCommandResult(commandChanged)
+            DocumentOfficeCommandResult(commandChanged, viewChanged = commandViewChanged ?: commandChanged)
         }
         override suspend fun commitText(text: String) = call("text") {
             committedText += text

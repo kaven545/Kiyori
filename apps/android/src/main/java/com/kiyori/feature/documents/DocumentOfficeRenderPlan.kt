@@ -22,6 +22,10 @@ internal const val OFFICE_WHOLE_PAGE_CACHE_BYTES = 96L * 1024 * 1024
 internal const val OFFICE_DETAIL_TILE_CACHE_BYTES = 48L * 1024 * 1024
 internal const val OFFICE_DETAIL_ZOOM_THRESHOLD = 1.28
 
+/** 流式长页的整页底图受像素预算缩小，默认字号也必须由可见区域细节瓦片保证清晰度。 */
+internal fun documentOfficeNeedsDetailTiles(mobileLayout: Boolean, scale: Double, fitScale: Double): Boolean =
+    mobileLayout || scale > fitScale * OFFICE_DETAIL_ZOOM_THRESHOLD
+
 private val OFFICE_ZOOM_MULTIPLIERS = doubleArrayOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0)
 
 /**

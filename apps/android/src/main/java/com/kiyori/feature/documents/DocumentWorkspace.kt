@@ -141,6 +141,16 @@ internal class DocumentWorkspace internal constructor(
     var settingsReady by mutableStateOf(false); private set
     var writeGeneration by mutableLongStateOf(0L); private set
     var officeEngine by mutableStateOf<DocumentOfficeEngine?>(null); private set
+    private var officeLayoutState by mutableStateOf<DocumentOfficeLayoutState?>(null)
+    private var officeMeasuredViewport: DocumentOfficeLayoutState? = null
+    private var officeLayoutDesired: DocumentOfficeLayoutState? = null
+    private var officeLayoutTarget: DocumentOfficeLayoutState? = null
+    private var officeLayoutWorker: Job? = null
+    var officeLayoutBusy by mutableStateOf(false); private set
+    val officeMobileViewport: DocumentOfficeMobileViewport? get() = officeLayoutState?.takeIf {
+        it.identity == document?.id && it.generation == officeEngine?.state?.value?.generation
+    }?.viewport
+    val officeFlowLayout: Boolean get() = officeMobileViewport != null
     // 与当前文档生命周期绑定；关闭瞬时提示不能抹掉画布无法打开的原因。
     var officeOpenError by mutableStateOf<String?>(null); private set
     var pendingOfficeExport by mutableStateOf<DocumentOfficeExportTicket?>(null); private set
@@ -159,7 +169,7 @@ internal class DocumentWorkspace internal constructor(
         document?.takeIf { it.kind.office }?.let { documentOfficeProtection(it.id, state, officeDeliveryUnknown) }
             ?: DocumentOfficeProtection()
     val needsRecovery: Boolean get() = document?.needsRecovery == true || officeProtection().requiresConfirmation || inkSaveFailed || officeTextDraft != null
-    val operationInProgress: Boolean get() = busy || officeProtection().operating || inkSaving || officeTextDraftSubmitting
+    val operationInProgress: Boolean get() = busy || officeProtection().operating || inkSaving || officeTextDraftSubmitting || officeLayoutBusy
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
     val canUndo: Boolean get() = !busy && undo.isNotEmpty()
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
@@ -967,6 +977,74 @@ internal class DocumentWorkspace internal constructor(
         }
     }
 
+    /** 尺寸只是当前画布的呈现事实；只有确认的原生命令才能改变实际布局投影。 */
+    fun updateOfficeCanvasViewport(identity: String, generation: Long, widthPx: Int, heightPx: Int, density: Float, fontScale: Float) {
+        val current = document ?: return
+        val state = officeEngine?.state?.value ?: return
+        if (identity != current.id || generation != state.generation || current.kind != DocumentKind.DOCX || state.source?.identity != current.id || state.status != DocumentOfficeEngineStatus.READY) return
+        val measured = documentOfficeMobileViewport(widthPx, heightPx, density, fontScale)
+        officeMeasuredViewport = measured?.let { DocumentOfficeLayoutState(current.id, state.generation, it) }
+        val desired = officeLayoutDesired
+        val flowRequested = if (desired?.identity == current.id && desired.generation == state.generation) desired.viewport != null else officeFlowLayout
+        if (measured == null) {
+            if (flowRequested) error = "当前画布或字体倍率超出手机流式范围，请扩大可用区域或恢复原始版式"
+            return
+        }
+        if (flowRequested) {
+            val target = DocumentOfficeLayoutState(current.id, state.generation, measured)
+            if (target == officeLayoutState && !officeLayoutBusy) return
+            officeLayoutDesired = target
+            officeLayoutTarget = target
+            startOfficeLayoutWorker()
+        }
+    }
+
+    fun requestOfficeMobileLayout(enabled: Boolean): Boolean {
+        val current = document ?: return false
+        val state = officeEngine?.state?.value ?: return false
+        if (busy || officeLayoutBusy || current.kind != DocumentKind.DOCX || state.source?.identity != current.id || state.status != DocumentOfficeEngineStatus.READY) return false
+        if (!officeInkReadyForEdit(current)) return false
+        if (inkState.strokes.isNotEmpty()) { error = "请先导出或清除原始版式批注，再切换流式布局"; return false }
+        val measured = officeMeasuredViewport?.takeIf { it.identity == current.id && it.generation == state.generation }?.viewport
+        if (enabled && measured == null) { error = "手机流式画布尺寸尚未就绪或可用区域过小"; return false }
+        val target = DocumentOfficeLayoutState(current.id, state.generation, if (enabled) measured else null)
+        officeLayoutDesired = target
+        officeLayoutTarget = target
+        startOfficeLayoutWorker()
+        return true
+    }
+
+    private fun startOfficeLayoutWorker() {
+        if (officeLayoutWorker?.isActive == true) return
+        officeLayoutBusy = true
+        officeLayoutWorker = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            try {
+                while (true) {
+                    // 合并 IME/横竖屏连续尺寸；已经进入原生队列的请求不取消、不重放。
+                    kotlinx.coroutines.delay(90)
+                    val target = officeLayoutTarget ?: break
+                    officeLayoutTarget = null
+                    val engineState = officeEngine?.state?.value ?: break
+                    if (target.identity != document?.id || target.generation != engineState.generation) continue
+                    if (target == officeLayoutState) continue
+                    val completion = kotlinx.coroutines.CompletableDeferred<String?>()
+                    val admitted = executeOfficeCommand(if (target.viewport == null) ".uno:PrintLayout" else ".uno:BrowseView",
+                        target.viewport?.arguments().orEmpty()) { completion.complete(it) }
+                    if (!admitted || completion.await() != null) {
+                        if (!admitted && target.identity == document?.id && target.generation == officeEngine?.state?.value?.generation && error == null)
+                            error = "当前有其他文档操作，版式切换尚未执行，请稍后重新确认"
+                        officeLayoutTarget = null
+                        officeLayoutDesired = officeLayoutState
+                        break
+                    }
+                }
+            } finally {
+                officeLayoutBusy = false
+                officeLayoutWorker = null
+            }
+        }.takeIf { it.isActive }
+    }
+
     /** 命令与文字均同步准入引擎队列；UI 不再用 busy 丢弃后续输入。 */
     fun executeOfficeCommand(commandName: String, arguments: Map<String, DocumentOfficeArgument> = emptyMap(), onDone: ((String?) -> Unit)? = null): Boolean {
         val current = document ?: return false
@@ -978,11 +1056,21 @@ internal class DocumentWorkspace internal constructor(
         if (commandName != ".uno:SelectAll" && inkState.strokes.isNotEmpty() && inkState.identity == current.id) {
             error = "本版式已有页坐标批注。请先导出批注 PDF，或清除批注后编辑正文。"; return false
         }
-        if (commandName != ".uno:SelectAll") { clearOfficeIndex(); inkPreferences = inkPreferences.copy(enabled = false) }
+        val argumentsSnapshot = arguments.toMap()
+        if (commandName != ".uno:SelectAll") {
+            if (commandName !in DocumentOfficeLayoutCommands) clearOfficeIndex()
+            inkPreferences = inkPreferences.copy(enabled = false)
+        }
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
-                val result = engine.execute(DocumentOfficeCommand(state.generation, commandName, arguments))
+                val result = engine.execute(DocumentOfficeCommand(state.generation, commandName, argumentsSnapshot))
                 check(result != null) { "文档已切换或命令未执行，请重新确认" }
+                if (commandName in DocumentOfficeLayoutCommands && document?.id == current.id && engine.state.value.generation == state.generation) {
+                    val viewport = if (commandName == ".uno:BrowseView") DocumentOfficeMobileViewport(
+                        (argumentsSnapshot.getValue("WidthTwips") as DocumentOfficeArgument.IntegerNumber).value,
+                        (argumentsSnapshot.getValue("HeightTwips") as DocumentOfficeArgument.IntegerNumber).value) else null
+                    officeLayoutState = DocumentOfficeLayoutState(current.id, state.generation, viewport)
+                }
                 if (engine.state.value.status == DocumentOfficeEngineStatus.READY) {
                     engine.refreshView(state.generation)
                 }
@@ -1221,6 +1309,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun updateInkPreferences(value: DocumentInkPreferences) {
+        if (value.enabled && (officeFlowLayout || officeLayoutBusy)) { error = "请先关闭适应屏幕，返回原始版式后添加页坐标批注"; return }
         if (value.enabled && (!inkState.ready || inkState.identity != document?.id)) { error = "正在核对批注与文档快照，请稍后启用画笔"; return }
         if (value.enabled && document?.kind?.office == true && officeEngine?.state?.value?.let { it.contentRevision > 0 || it.pendingEditCount > 0 } == true) {
             error = "画笔批注绑定原始版式。请先导出正文副本并重新打开该副本，再添加批注。"; return
@@ -1230,6 +1319,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     fun addInkStroke(stroke: DocumentInkStroke) {
+        if (officeFlowLayout || officeLayoutBusy) return
         if (!inkState.ready || inkState.identity != document?.id || !inkPreferences.enabled) return
         if (busy || (document?.kind?.office == true && officeEngine?.state?.value?.let { it.contentRevision > 0 || it.pendingEditCount > 0 } == true)) return
         changeInk(inkState.strokes + stroke)
@@ -1256,8 +1346,25 @@ internal class DocumentWorkspace internal constructor(
         persistDocumentInk()
     }
 
+    private fun canRestoreInkHistory(): Boolean {
+        val current = document ?: return false
+        if (!inkState.ready || inkState.identity != current.id || busy) return false
+        if (officeFlowLayout || officeLayoutBusy) {
+            error = "请先恢复原始版式，再撤销或重做页面批注"
+            return false
+        }
+        if (current.kind.office && officeEngine?.state?.value?.let {
+            it.status != DocumentOfficeEngineStatus.READY || it.source?.identity != current.id || it.contentRevision > 0 || it.pendingEditCount > 0
+        } != false) {
+            error = "正文已改变或正在处理，不能恢复旧版式批注；请导出正文副本并重新打开后批注"
+            return false
+        }
+        return true
+    }
+
     fun undoInk() {
         if (inkUndo.isEmpty()) return
+        if (!canRestoreInkHistory()) return
         inkRedo.addLast(inkState.strokes)
         inkState = inkState.copy(strokes = inkUndo.removeLast())
         persistDocumentInk()
@@ -1265,6 +1372,7 @@ internal class DocumentWorkspace internal constructor(
 
     fun redoInk() {
         if (inkRedo.isEmpty()) return
+        if (!canRestoreInkHistory()) return
         inkUndo.addLast(inkState.strokes)
         inkState = inkState.copy(strokes = inkRedo.removeLast())
         persistDocumentInk()
@@ -1365,6 +1473,10 @@ internal class DocumentWorkspace internal constructor(
 
     private fun preparePageOutput(imagePage: Int?, onReady: (String) -> Unit) {
         val current = document ?: return
+        if (officeFlowLayout || officeLayoutBusy) {
+            error = "请先关闭适应屏幕并恢复原始版式，再导出分页 PDF 或页面图片"
+            return
+        }
         if (operationInProgress || pendingInkPdf != null || !inkState.ready || inkState.identity != current.id) return
         val ink = inkState
         val engine = officeEngine

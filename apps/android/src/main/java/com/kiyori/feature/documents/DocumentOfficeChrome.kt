@@ -16,11 +16,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.font.FontWeight
 
 internal val DocumentOfficeBlue = Color(0xFF2962FF)
 internal val DocumentOfficePanel = Color(0xFFF4F5F7)
 private val LocalOfficeBarLabels = staticCompositionLocalOf { true }
+private val LocalOfficeBarTint = staticCompositionLocalOf { Color(0xFF25272B) }
 
 /** 二级浮条和主胶囊共享呈现状态，固定工具/键盘不会被横滑移出视口。 */
 @Composable
@@ -28,7 +33,8 @@ internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit
     onTools: () -> Unit, onKeyboard: () -> Unit, onAi: () -> Unit, onImage: () -> Unit,
     keyboardVisible: Boolean, onTypedCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit,
     onAnnotation: () -> Unit, onDraw: () -> Unit, onSpeech: (String) -> Unit,
-    onOcr: () -> Unit, onMindMap: () -> Unit, onTable: () -> Unit) {
+    onOcr: () -> Unit, onMindMap: () -> Unit, onTable: () -> Unit,
+    mobileLayout: Boolean, layoutBusy: Boolean) {
     var secondary by remember { mutableIntStateOf(0) }
     val barHeight = if (keyboardVisible) 48.dp else 60.dp
     CompositionLocalProvider(LocalOfficeBarLabels provides !keyboardVisible) {
@@ -77,15 +83,25 @@ internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit
             Surface(Modifier.weight(1f), shape = RoundedCornerShape(30.dp), color = Color.White, shadowElevation = 5.dp) {
                 Row(Modifier.height(barHeight), verticalAlignment = Alignment.CenterVertically) {
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
-                        OfficeBarAction("适应屏幕", Icons.Outlined.FitScreen, enabled, onFit)
+                        Box(Modifier.background(if (mobileLayout) DocumentOfficePanel else Color.Transparent, RoundedCornerShape(14.dp))
+                            .semantics(mergeDescendants = true) {
+                                selected = mobileLayout
+                                stateDescription = if (layoutBusy) "正在等待原生版式确认" else if (mobileLayout) "手机流式布局" else "原始分页版式"
+                            }) {
+                            CompositionLocalProvider(LocalOfficeBarTint provides if (mobileLayout) DocumentOfficeBlue else Color(0xFF25272B)) {
+                                OfficeBarAction(if (layoutBusy) "切换版式" else "适应屏幕", Icons.Outlined.FitScreen, enabled && !layoutBusy, onFit)
+                            }
+                        }
                         OfficeBarAction("格式", Icons.Outlined.TextFormat, enabled) { secondary = if (secondary == 1) 0 else 1 }
                         OfficeBarAction("段落", Icons.Outlined.FormatAlignLeft, enabled) { secondary = if (secondary == 2) 0 else 2 }
                         OfficeBarAction("图片", Icons.Outlined.Image, enabled, onImage)
                         OfficeBarAction("插入", Icons.Outlined.AddCircleOutline, enabled) { secondary = if (secondary == 3) 0 else 3 }
-                        OfficeBarAction("语音输入", Icons.Outlined.Mic, enabled) { onSpeech("语音输入") }
-                        OfficeBarAction("思维导图", Icons.Outlined.AccountTree, enabled, onMindMap)
-                        OfficeBarAction("扫描文本", Icons.Outlined.DocumentScanner, enabled, onOcr)
-                        OfficeBarAction("语音记事", Icons.Outlined.Notes, enabled) { onSpeech("语音记事（转文字）") }
+                        if (!keyboardVisible) {
+                            OfficeBarAction("语音输入", Icons.Outlined.Mic, enabled) { onSpeech("语音输入") }
+                            OfficeBarAction("思维导图", Icons.Outlined.AccountTree, enabled, onMindMap)
+                            OfficeBarAction("扫描文本", Icons.Outlined.DocumentScanner, enabled, onOcr)
+                            OfficeBarAction("语音记事", Icons.Outlined.Notes, enabled) { onSpeech("语音记事（转文字）") }
+                        }
                     }
                     VerticalDivider(Modifier.height(28.dp), color = Color(0xFFE7E8EB))
                     OfficeBarAction("工具", Icons.Outlined.GridView, true, onTools)
@@ -103,11 +119,12 @@ internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit
 @Composable
 internal fun OfficeBarAction(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
     val labels = LocalOfficeBarLabels.current
+    val tint = if (enabled) LocalOfficeBarTint.current else Color(0xFFB9BBC0)
     Column(Modifier.widthIn(min = if (labels) 52.dp else 44.dp).heightIn(min = if (labels) 56.dp else 44.dp).clickable(enabled = enabled, onClick = onClick)
         .padding(horizontal = 8.dp, vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center) {
-        Icon(icon, label, Modifier.size(22.dp), tint = if (enabled) Color(0xFF25272B) else Color(0xFFB9BBC0))
-        if (labels) Text(label, color = if (enabled) Color(0xFF25272B) else Color(0xFFB9BBC0), style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        Icon(icon, label, Modifier.size(22.dp), tint = tint)
+        if (labels) Text(label, color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
 }
 
@@ -130,14 +147,14 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
                 DocumentOfficeToolTab.entries.forEach { item ->
                     Column(Modifier.clickable { tab = item }.padding(horizontal = 13.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(item.label, Modifier.padding(vertical = 12.dp), color = if (tab == item) DocumentOfficeBlue else Color(0xFF25272B),
-                            style = MaterialTheme.typography.labelLarge)
+                        Text(item.label, Modifier.padding(vertical = 12.dp), color = if (tab == item) Color(0xFF25272B) else Color(0xFF62656D),
+                            fontWeight = if (tab == item) FontWeight.Bold else FontWeight.Normal, style = MaterialTheme.typography.labelLarge)
                         Box(Modifier.width(22.dp).height(3.dp).background(if (tab == item) DocumentOfficeBlue else Color.Transparent, RoundedCornerShape(2.dp)))
                     }
                 }
             }
             IconButton(onClick = { onDismiss(); onKeyboard() }, enabled = editable) { Icon(Icons.Outlined.Keyboard, "键盘", tint = DocumentOfficeBlue) }
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ExpandMore, "收起工具") }
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭工具") }
         }
         Column(Modifier.fillMaxWidth().heightIn(min = 250.dp, max = 460.dp).verticalScroll(rememberScrollState()).padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -196,7 +213,12 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
                 DocumentOfficeToolTab.VIEW -> {
                     OfficeToolCard("页面视图") {
                         OfficeBarAction("查找", Icons.Outlined.Search, document.kind != DocumentKind.PDF, onFind)
-                        OfficeBarAction("适应屏幕", Icons.Outlined.FitScreen, navigation.facts.ready) { navigation.invoke(DocumentNavigationAction.FIT) }
+                        if (document.kind == DocumentKind.DOCX) {
+                            OfficeBarAction(if (workspace.officeFlowLayout) "原始版式" else "手机流式", Icons.Outlined.FitScreen,
+                                (workspace.officeFlowLayout || navigation.facts.ready) && !workspace.officeLayoutBusy && !workspace.busy) {
+                                workspace.requestOfficeMobileLayout(!workspace.officeFlowLayout)
+                            }
+                        } else OfficeBarAction("适应屏幕", Icons.Outlined.FitScreen, navigation.facts.ready) { navigation.invoke(DocumentNavigationAction.FIT) }
                         OfficeBarAction("缩小", Icons.Outlined.ZoomOut, navigation.facts.ready) { navigation.invoke(DocumentNavigationAction.ZOOM_OUT) }
                         OfficeBarAction("放大", Icons.Outlined.ZoomIn, navigation.facts.ready) { navigation.invoke(DocumentNavigationAction.ZOOM_IN) }
                         OfficeBarAction("跳页", Icons.Outlined.MyLocation, navigation.facts.ready, onPageJump)
