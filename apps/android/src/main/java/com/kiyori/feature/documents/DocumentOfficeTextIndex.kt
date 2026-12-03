@@ -9,12 +9,15 @@ import org.jsoup.nodes.Document
 import org.jsoup.nodes.Element
 import org.jsoup.parser.Parser
 
+internal const val DOCUMENT_OFFICE_TRUNCATION_NOTICE = "文字提取已达到上限，阅读、查找、统计和 AI 仅包含已提取部分。"
+
 internal data class DocumentOfficeOutlineItem(
     val title: String,
     val depth: Int = 0,
     val partIndex: Int = 0,
     val progressFraction: Float = 0f,
     val subtitle: String? = null,
+    val readingOffset: Int? = null,
 )
 
 internal data class DocumentOfficeSearchEntry(
@@ -23,7 +26,10 @@ internal data class DocumentOfficeSearchEntry(
     val partIndex: Int,
     val progressFraction: Float = 0f,
     val cellAddress: String? = null,
+    val readingOffset: Int? = null,
 )
+
+internal data class DocumentOfficeReadingLocation(val section: Int, val character: Int)
 
 internal data class DocumentOfficeSearchMatch(
     val locationLabel: String,
@@ -33,6 +39,7 @@ internal data class DocumentOfficeSearchMatch(
     val cellAddress: String? = null,
     val matchStartInSnippet: Int = 0,
     val matchLength: Int = 0,
+    val readingLocation: DocumentOfficeReadingLocation? = null,
 )
 
 internal data class DocumentOfficeCellData(
@@ -110,6 +117,24 @@ internal data class DocumentOfficeTextIndex(
     val slides: List<DocumentOfficeSlideData> = emptyList(),
     val truncated: Boolean = false,
 ) {
+    // 搜索和目录共用原始分段的字符坐标；不能用页进度乘分段数冒充阅读位置。
+    private val readingSectionStarts by lazy {
+        IntArray(sections.size + 1).also { starts ->
+            sections.forEachIndexed { index, section -> starts[index + 1] = starts[index] + section.textLength }
+        }
+    }
+
+    fun readingLocationAt(offset: Int): DocumentOfficeReadingLocation? {
+        if (sections.isEmpty() || offset < 0 || offset > readingSectionStarts.last()) return null
+        var low = 0
+        var high = sections.lastIndex
+        while (low < high) {
+            val middle = (low + high + 1) / 2
+            if (readingSectionStarts[middle] <= offset) low = middle else high = middle - 1
+        }
+        return DocumentOfficeReadingLocation(low, offset - readingSectionStarts[low])
+    }
+
     fun aiContextFor(partIndex: Int, scope: String): String = when (kind) {
         DocumentKind.XLSX -> {
             if (scope == "全文") sections.joinToString("\n\n") { "【${it.title}】\n${it.text}" }
@@ -126,7 +151,7 @@ internal data class DocumentOfficeTextIndex(
             else sections.getOrNull(partIndex)?.text ?: sections.joinToString("\n") { it.text }
         }
         else -> sections.joinToString("\n") { it.text }
-    }
+    }.let { if (truncated) "【$DOCUMENT_OFFICE_TRUNCATION_NOTICE】\n$it" else it }
 
     fun search(
         query: String,
@@ -156,6 +181,7 @@ internal data class DocumentOfficeTextIndex(
                     cellAddress = entry.cellAddress,
                     matchStartInSnippet = prefix.length + (match.start - snippetStart),
                     matchLength = match.end - match.start,
+                    readingLocation = entry.readingOffset?.let { readingLocationAt(it + match.start) },
                 )
             }
         }
@@ -190,12 +216,12 @@ internal object DocumentOfficeTextIndexer {
     private fun elements(root: Element, localName: String): List<Element> =
         root.getAllElements().filter { it.tagName().substringAfter(':') == localName }
 
-    private fun resolvePath(base: String, relative: String): String {
+    private fun resolvePath(base: String, relative: String, allowPackageRoot: Boolean = false): String {
         val uri = URI(null, null, base, null).resolve(relative).normalize()
         require(!uri.isAbsolute && uri.authority == null && uri.query == null && uri.fragment == null) {
             "不支持外部文档引用"
         }
-        val path = uri.path
+        val path = uri.path.let { if (allowPackageRoot) it.removePrefix("/") else it }
         require(!path.startsWith('/') && path.split('/').none { it == ".." } && '\\' !in path) {
             "文档引用超出包范围"
         }
@@ -240,17 +266,35 @@ internal object DocumentOfficeTextIndexer {
         val nonBlankParagraphs = ArrayList<Triple<String, Int?, Int>>()
         var totalChars = 0
         var truncated = false
+        val noteReferences = LinkedHashMap<Pair<DocxNoteKind, Int>, DocxNoteReference>()
+        val noteOrdinals = mutableMapOf<DocxNoteKind, Int>()
+        var projectedBodyChars = 0
         for ((idx, paragraph) in paragraphs.withIndex()) {
             if (idx % 128 == 0) checkActive()
             val text = elements(paragraph, "t").joinToString("") { it.wholeText() }.trim()
-            if (text.isEmpty()) continue
-            if (totalChars + text.length > MAX_TOTAL_CHARS) {
+            val headingDepth = if (text.isEmpty()) null else detectDocxHeadingDepth(paragraph)
+            val prefixChars = (if (nonBlankParagraphs.isEmpty()) 0 else 1) +
+                (if (headingDepth == null) 0 else (headingDepth + 1).coerceIn(1, 3) + 1)
+            if (text.isNotEmpty() && (totalChars + text.length > MAX_TOTAL_CHARS ||
+                    projectedBodyChars + prefixChars + text.length > MAX_TOTAL_CHARS)) {
                 truncated = true
                 break
             }
-            val headingDepth = detectDocxHeadingDepth(paragraph)
+            val anchor = if (text.isEmpty()) (nonBlankParagraphs.size - 1).coerceAtLeast(0) else nonBlankParagraphs.size
+            for ((elementIndex, element) in paragraph.getAllElements().withIndex()) {
+                if (elementIndex % 128 == 0) checkActive()
+                val kind = DocxNoteKind.entries.firstOrNull { isWordElement(element, it.reference) } ?: continue
+                if (element.parents().firstOrNull { isWordElement(it, "p") } != paragraph) continue
+                val id = wordAttribute(element, "id").trim().toIntOrNull()
+                require(id != null) { "${kind.label}引用标识无效" }
+                val ordinal = (noteOrdinals[kind] ?: 0) + 1
+                noteOrdinals[kind] = ordinal
+                noteReferences.putIfAbsent(kind to id, DocxNoteReference(kind, id, anchor, ordinal))
+            }
+            if (text.isEmpty()) continue
             nonBlankParagraphs += Triple(text, headingDepth, idx)
             totalChars += text.length
+            projectedBodyChars += prefixChars + text.length
         }
 
         val fullText = StringBuilder()
@@ -259,8 +303,14 @@ internal object DocumentOfficeTextIndexer {
         val totalP = nonBlankParagraphs.size.coerceAtLeast(1)
         var nonSpace = 0
         var words = 0
+        var noteParagraphs = 0
         nonBlankParagraphs.forEachIndexed { index, (text, headingDepth, _) ->
             val fraction = index.toFloat() / totalP.toFloat()
+            if (fullText.isNotEmpty()) fullText.append("\n")
+            if (headingDepth != null) {
+                fullText.append("#".repeat((headingDepth + 1).coerceIn(1, 3))).append(' ')
+            }
+            val readingOffset = fullText.length
             if (headingDepth != null) {
                 outline += DocumentOfficeOutlineItem(
                     title = text.take(80),
@@ -268,6 +318,7 @@ internal object DocumentOfficeTextIndexer {
                     partIndex = 0,
                     progressFraction = fraction,
                     subtitle = "第 ${index + 1} 段",
+                    readingOffset = readingOffset,
                 )
             }
             searchEntries += DocumentOfficeSearchEntry(
@@ -275,14 +326,39 @@ internal object DocumentOfficeTextIndexer {
                 locationLabel = if (headingDepth != null) "标题 · ${text.take(18)}" else "第 ${index + 1} 段",
                 partIndex = 0,
                 progressFraction = fraction,
+                readingOffset = readingOffset,
             )
-            if (fullText.isNotEmpty()) fullText.append("\n")
-            if (headingDepth != null) {
-                fullText.append("#".repeat((headingDepth + 1).coerceIn(1, 3))).append(' ')
-            }
             fullText.append(text)
             nonSpace += text.count { !it.isWhitespace() }
             words += countWords(text)
+        }
+        val notes = readDocxNotes(zip, noteReferences.values.toList(), checkActive)
+        noteLoop@ for ((reference, note) in notes) {
+            checkActive()
+            var started = false
+            for (paragraph in elements(note, "p").filter { isWordElement(it, "p") }) {
+                checkActive()
+                val text = docxNoteParagraphText(paragraph, checkActive)
+                if (text.isEmpty()) continue
+                val label = "${reference.kind.label} · 第 ${reference.ordinal} 处引用"
+                val prefixLength = if (started) 1 else (if (fullText.isEmpty()) 0 else 1) + 3 + label.length + 1
+                if (totalChars + text.length > MAX_TOTAL_CHARS || fullText.length + prefixLength + text.length > MAX_TOTAL_CHARS) {
+                    truncated = true; break@noteLoop
+                }
+                if (!started) {
+                    if (fullText.isNotEmpty()) fullText.append('\n')
+                    fullText.append("## ").append(label).append('\n')
+                    started = true
+                } else fullText.append('\n')
+                searchEntries += DocumentOfficeSearchEntry(text, label, 0,
+                    progressFraction = reference.paragraph.toFloat() / totalP,
+                    readingOffset = fullText.length)
+                fullText.append(text)
+                totalChars += text.length
+                nonSpace += text.count { !it.isWhitespace() }
+                words += countWords(text)
+                noteParagraphs++
+            }
         }
         val sections = if (fullText.isEmpty()) {
             listOf(DocumentSection("正文", "当前 Word 文档没有可提取的纯文本内容（可能为纯图片或扫描件）。"))
@@ -298,19 +374,105 @@ internal object DocumentOfficeTextIndexer {
                 characters = totalChars,
                 nonSpaceCharacters = nonSpace,
                 words = words,
-                paragraphs = nonBlankParagraphs.size,
+                paragraphs = nonBlankParagraphs.size + noteParagraphs,
             ),
             truncated = truncated,
         )
     }
 
+    private enum class DocxNoteKind(val reference: String, val element: String, val label: String) {
+        FOOTNOTE("footnoteReference", "footnote", "脚注"), ENDNOTE("endnoteReference", "endnote", "尾注"),
+    }
+
+    private data class DocxNoteReference(val kind: DocxNoteKind, val id: Int, val paragraph: Int, val ordinal: Int)
+
+    private val wordNamespaces = setOf("http://schemas.openxmlformats.org/wordprocessingml/2006/main",
+        "http://purl.oclc.org/ooxml/wordprocessingml/main")
+
+    private fun namespace(element: Element, prefix: String): String {
+        val attribute = if (prefix.isEmpty()) "xmlns" else "xmlns:$prefix"
+        var owner: Element? = element
+        while (owner != null) {
+            if (owner.hasAttr(attribute)) return owner.attr(attribute)
+            owner = owner.parent()
+        }
+        return ""
+    }
+
+    private fun isWordElement(element: Element, name: String): Boolean {
+        val tag = element.tagName()
+        return tag.substringAfter(':') == name && namespace(element, tag.substringBefore(':', "")) in wordNamespaces
+    }
+
+    private fun wordAttribute(element: Element, name: String): String {
+        val matches = element.attributes().filter {
+            ':' in it.key && it.key.substringAfter(':') == name && namespace(element, it.key.substringBefore(':')) in wordNamespaces
+        }
+        require(matches.size <= 1) { "Word 属性重复：$name" }
+        return matches.firstOrNull()?.value.orEmpty()
+    }
+
+    private fun docxNoteParagraphText(paragraph: Element, checkActive: () -> Unit): String = buildString {
+        for ((index, element) in paragraph.getAllElements().withIndex()) {
+            if (index % 128 == 0) checkActive()
+            // 文本框的嵌套段落单独遍历；同一个文字节点不能又计入外层段落。
+            if (element.parents().firstOrNull { isWordElement(it, "p") } != paragraph) continue
+            when {
+                isWordElement(element, "t") -> append(element.wholeText())
+                isWordElement(element, "tab") -> append('\t')
+                isWordElement(element, "br") || isWordElement(element, "cr") -> append('\n')
+            }
+        }
+    }.trim()
+
+    /** 注释只能来自正文的实际关系；不扫描同名孤立 ZIP 文件，也不吞掉错误而呈现缺失的正文。 */
+    private fun readDocxNotes(zip: DocumentZipArchive, references: List<DocxNoteReference>, checkActive: () -> Unit): List<Pair<DocxNoteReference, Element>> {
+        if (references.isEmpty()) return emptyList()
+        checkActive()
+        val relationshipsRoot = readXml(zip, "word/_rels/document.xml.rels").children().singleOrNull()
+        require(relationshipsRoot != null && relationshipsRoot.tagName().substringAfter(':') == "Relationships" &&
+            namespace(relationshipsRoot, relationshipsRoot.tagName().substringBefore(':', "")) == "http://schemas.openxmlformats.org/package/2006/relationships") {
+            "注释关系内容类型无效"
+        }
+        val relationships = relationshipsRoot.children().filter { it.tagName().substringAfter(':') == "Relationship" &&
+            namespace(it, it.tagName().substringBefore(':', "")) == "http://schemas.openxmlformats.org/package/2006/relationships" }
+        val parts = mutableMapOf<DocxNoteKind, Map<Int, Element>>()
+        for (kind in references.map { it.kind }.distinct()) {
+            checkActive()
+            val types = setOf("http://schemas.openxmlformats.org/officeDocument/2006/relationships/${kind.element}s",
+                "http://purl.oclc.org/ooxml/officeDocument/relationships/${kind.element}s")
+            val matches = relationships.filter { it.attr("Type") in types }
+            require(matches.size == 1) { "${kind.label}必须有唯一的包内关系" }
+            val relationship = matches.single()
+            require(relationship.attr("TargetMode").isEmpty() || relationship.attr("TargetMode") == "Internal") { "不支持外部${kind.label}引用" }
+            val target = relationship.attr("Target")
+            require(target.isNotBlank()) { "${kind.label}关系缺少目标" }
+            val root = readXml(zip, resolvePath("word/document.xml", target, allowPackageRoot = true))
+            require(isWordElement(root.children().singleOrNull() ?: root, "${kind.element}s")) { "${kind.label}内容类型无效" }
+            val notes = mutableMapOf<Int, Element>()
+            for (note in elements(root, kind.element).filter { isWordElement(it, kind.element) }) {
+                checkActive()
+                val type = wordAttribute(note, "type")
+                if (type in setOf("separator", "continuationSeparator", "continuationNotice")) continue
+                require(type.isEmpty() || type == "normal") { "${kind.label}类型无效" }
+                val id = wordAttribute(note, "id").trim().toIntOrNull()
+                require(id != null && notes.put(id, note) == null) { "${kind.label}标识缺失或重复" }
+            }
+            parts[kind] = notes
+        }
+        return references.map { reference ->
+            checkActive()
+            reference to requireNotNull(parts[reference.kind]?.get(reference.id)) { "${reference.kind.label}引用缺少对应正文" }
+        }
+    }
+
     private fun detectDocxHeadingDepth(paragraph: Element): Int? {
         val pPr = paragraph.children().firstOrNull { it.tagName().substringAfter(':') == "pPr" } ?: return null
         val outlineLvl = pPr.children().firstOrNull { it.tagName().substringAfter(':') == "outlineLvl" }
-            ?.attr("w:val")?.toIntOrNull()
+            ?.let { wordAttribute(it, "val") }?.toIntOrNull()
         if (outlineLvl != null && outlineLvl in 0..5) return outlineLvl
         val style = pPr.children().firstOrNull { it.tagName().substringAfter(':') == "pStyle" }
-            ?.attr("w:val")?.trim().orEmpty()
+            ?.let { wordAttribute(it, "val") }?.trim().orEmpty()
         if (style.isEmpty()) return null
         val headingMatch = Regex("^(?:Heading|heading|标题|Title)([1-6])?$").matchEntire(style)
         if (headingMatch != null) {

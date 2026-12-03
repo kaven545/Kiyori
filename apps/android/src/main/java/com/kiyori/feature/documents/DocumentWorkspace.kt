@@ -635,11 +635,14 @@ internal class DocumentWorkspace internal constructor(
                             if (index in openingSection - 1..openingSection + 1) item.copy(text = item.readText()) else item
                         })
                     WorkspaceDocument(UUID.randomUUID().toString(), displayName, source, environment, kind, local, content,
-                        section = if (kind == DocumentKind.PDF) savedPosition?.section ?: 0 else savedPosition?.section?.coerceIn(0, (content.sections.size - 1).coerceAtLeast(0)) ?: 0,
+                        section = if (kind in setOf(DocumentKind.PDF, DocumentKind.DOCX)) savedPosition?.section?.coerceAtLeast(0) ?: 0 else savedPosition?.section?.coerceIn(0, (content.sections.size - 1).coerceAtLeast(0)) ?: 0,
                         readingOffset = savedPosition?.offset ?: 0, readingCharacter = savedPosition?.character,
                         readingTarget = savedPosition?.character?.let { character ->
-                            val section = savedPosition.section.coerceIn(0, content.sections.lastIndex.coerceAtLeast(0))
-                            DocumentReadingTarget(++readingTargetSequence, section, character.coerceAtMost(content.sections.getOrNull(section)?.textLength ?: 0))
+                            val section = if (kind == DocumentKind.DOCX) savedPosition.section.coerceAtLeast(0)
+                                else savedPosition.section.coerceIn(0, content.sections.lastIndex.coerceAtLeast(0))
+                            val boundedCharacter = if (kind == DocumentKind.DOCX) character.coerceAtLeast(0)
+                                else character.coerceIn(0, content.sections.getOrNull(section)?.textLength ?: 0)
+                            DocumentReadingTarget(++readingTargetSequence, section, boundedCharacter)
                         })
                 }
                 if (ticket == generation) {
@@ -755,9 +758,18 @@ internal class DocumentWorkspace internal constructor(
         navigateToReadingOffset(index, 0)
     }
 
+    /** 原生输入快照没有阅读分段；只允许当前修订的索引作为 Word 阅读坐标来源。 */
+    private fun readingSections(current: WorkspaceDocument): List<DocumentSection> {
+        if (current.kind != DocumentKind.DOCX) return current.content.sections
+        val state = officeEngine?.state?.value ?: return emptyList()
+        return if (officeIndexDocumentId == current.id && state.source?.identity == current.id &&
+            officeIndexRevision == state.contentRevision && state.status == DocumentOfficeEngineStatus.READY && state.pendingEditCount == 0)
+            officeIndex?.sections.orEmpty() else emptyList()
+    }
+
     private fun navigateToReadingOffset(section: Int, offset: Int): Boolean {
         val current = document ?: return false
-        if (current.kind == DocumentKind.PDF || section !in current.content.sections.indices || offset < 0) return false
+        if (current.kind == DocumentKind.PDF || section !in readingSections(current).indices || offset < 0) return false
         document = current.copy(section = section, readingOffset = offset, readingCharacter = null,
             readingTarget = DocumentReadingTarget(++readingTargetSequence, section, offset, DocumentReadingCoordinate.PIXEL))
         return true
@@ -766,7 +778,7 @@ internal class DocumentWorkspace internal constructor(
     fun navigateToText(section: Int, offset: Int) {
         val current = document ?: return
         if (current.kind == DocumentKind.PDF) return
-        val length = current.content.sections.getOrNull(section)?.textLength ?: return
+        val length = readingSections(current).getOrNull(section)?.textLength ?: return
         if (offset !in 0..length) return
         // 同一章节连续点击同一锚点也要获得新序号；旧布局的异步完成不能清除新定位。
         document = current.copy(section = section, readingOffset = 0, readingCharacter = offset,
@@ -812,9 +824,10 @@ internal class DocumentWorkspace internal constructor(
     fun saveReadingPosition(id: String, section: Int, offset: Int, character: Int? = null) {
         val current = document ?: return
         if (preferencePreviewOriginal != null) return
-        if (current.id != id || current.readingTarget != null || section !in current.content.sections.indices) return
+        val sections = readingSections(current)
+        if (current.id != id || current.readingTarget != null || section !in sections.indices) return
         val boundedOffset = offset.coerceAtLeast(0)
-        val anchor = character?.coerceIn(0, current.content.sections[section].textLength)
+        val anchor = character?.coerceIn(0, sections[section].textLength)
             // 只有同一像素位置才可沿用旧字符锚点；滚动后未测出新字符时保留旧锚点
             // 会让百分比、目录和书签持续指向上一处正文。
             ?: current.readingCharacter.takeIf { current.section == section && current.readingOffset == boundedOffset }
@@ -911,6 +924,9 @@ internal class DocumentWorkspace internal constructor(
         officeIndexError = null
         officeIndexDocumentId = null
         officeIndexRevision = null
+        document?.takeIf { it.kind == DocumentKind.DOCX && it.readingTarget != null }?.let {
+            document = it.copy(readingTarget = null)
+        }
     }
 
     /**
@@ -973,6 +989,12 @@ internal class DocumentWorkspace internal constructor(
                     officeIndex = built
                     officeIndexRevision = revision
                     officeIndexError = null
+                    document?.takeIf { it.kind == DocumentKind.DOCX }?.let { current ->
+                        val section = current.section.coerceIn(0, built.sections.lastIndex.coerceAtLeast(0))
+                        val character = current.readingCharacter?.coerceIn(0, built.sections.getOrNull(section)?.textLength ?: 0)
+                        document = current.copy(section = section, readingCharacter = character,
+                            readingTarget = character?.let { DocumentReadingTarget(++readingTargetSequence, section, it) })
+                    }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -1895,7 +1917,7 @@ internal class DocumentWorkspace internal constructor(
     fun addBookmark() {
         val current = document ?: return
         if (current.source.startsWith("draft:")) { error = "请先把新文档导出并重新打开，再添加阅读书签"; return }
-        val title = if (current.kind == DocumentKind.PDF) "第 ${current.section + 1} 页" else current.content.sections.getOrNull(current.section)?.title ?: current.name
+        val title = if (current.kind == DocumentKind.PDF) "第 ${current.section + 1} 页" else readingSections(current).getOrNull(current.section)?.title ?: current.name
         val bookmark = DocumentBookmark(current.source, current.environment, current.section, current.readingOffset, title.take(120), current.readingCharacter)
         bookmarks = (listOf(bookmark) + bookmarks.filterNot { it.source == bookmark.source && it.environment == bookmark.environment && it.section == bookmark.section && it.offset == bookmark.offset }).take(100)
         persistState(); message = "已添加书签"
@@ -1906,9 +1928,10 @@ internal class DocumentWorkspace internal constructor(
     fun jumpToBookmark(bookmark: DocumentBookmark) {
         val current = document ?: return
         if (current.source != bookmark.source || current.environment != bookmark.environment) return
+        val sections = readingSections(current)
         if (current.kind == DocumentKind.PDF) selectPdfPage(bookmark.section)
-        else if (bookmark.section !in current.content.sections.indices) error = "书签位置不再适用于当前文档"
-        else if (bookmark.character != null) navigateToText(bookmark.section, bookmark.character.coerceAtMost(current.content.sections[bookmark.section].textLength))
+        else if (bookmark.section !in sections.indices) error = "书签位置不再适用于当前文档，请先准备阅读内容"
+        else if (bookmark.character != null) navigateToText(bookmark.section, bookmark.character.coerceAtMost(sections[bookmark.section].textLength))
         else if (!navigateToReadingOffset(bookmark.section, bookmark.offset)) error = "书签位置不再适用于当前文档"
     }
 

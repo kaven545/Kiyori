@@ -915,7 +915,7 @@ internal fun DocumentInformationDialog(
                         }
                     }
                     if (workspace?.officeIndex?.truncated == true) {
-                        Text("文档较大，统计已按安全上限采样。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             } else if (document.hasTextBuffer) {

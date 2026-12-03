@@ -565,6 +565,90 @@ class DocumentWorkspaceTest {
         override suspend fun close() { if (failClose) error("close failed") }
     }
 
+    private fun writeWordReadingFixture(file: File) {
+        val namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+        writeOfficeFixture(file, DocumentOfficeFormat.DOCX, mapOf(
+            "word/document.xml" to """<w:document xmlns:w="$namespace"><w:body>
+                <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>正文标题</w:t></w:r></w:p>
+                <w:p><w:r><w:t>正文内容</w:t><w:footnoteReference w:id="4"/></w:r></w:p>
+                </w:body></w:document>""".toByteArray(),
+            "word/_rels/document.xml.rels" to """<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="f" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes" Target="footnotes.xml"/></Relationships>""".toByteArray(),
+            "word/footnotes.xml" to """<w:footnotes xmlns:w="$namespace"><w:footnote w:id="4"><w:p><w:r><w:t>这是一段需要定位和恢复的脚注正文</w:t></w:r></w:p></w:footnote></w:footnotes>""".toByteArray(),
+        ))
+    }
+
+    @Test fun `Word reading navigation progress and bookmarks use the revision index rather than source placeholders`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        writeWordReadingFixture(workspace.document!!.snapshot)
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        val index = requireNotNull(workspace.officeIndex)
+        val hit = requireNotNull(index.search("恢复").single().readingLocation)
+        assertTrue(hit.section > 0)
+        assertEquals(1, workspace.document!!.content.sections.size)
+        workspace.navigateToText(hit.section, hit.character)
+        val current = workspace.document!!
+        val target = requireNotNull(current.readingTarget)
+        assertEquals(hit.section, target.section); assertEquals(hit.character, target.offset)
+        workspace.finishReadingNavigation(current.id, target, 50)
+        workspace.saveReadingPosition(current.id, hit.section, 60, hit.character + 1)
+        workspace.addBookmark(); scheduler.advanceUntilIdle()
+        val bookmark = workspace.bookmarks.single()
+        assertTrue(bookmark.title.startsWith("脚注"))
+        assertEquals(hit.section, workspace.recent.single().section)
+        assertEquals(hit.character + 1, bookmark.character)
+        workspace.selectSection(0)
+        workspace.finishReadingNavigation(current.id, requireNotNull(workspace.document!!.readingTarget))
+        workspace.jumpToBookmark(bookmark)
+        assertEquals(hit.section, workspace.document!!.readingTarget!!.section)
+        assertTrue(workspace.executeOfficeCommand(".uno:Bold")); scheduler.runCurrent()
+        assertNull(workspace.officeIndex); assertNull(workspace.document!!.readingTarget)
+        workspace.navigateToText(hit.section, hit.character)
+        assertNull(workspace.document!!.readingTarget)
+        backend.savedText = "新正文"
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        assertEquals(0, workspace.document!!.section)
+        assertTrue(workspace.document!!.readingCharacter!! <= "新正文".length)
+    }
+
+    @Test fun `real Word source loading defers saved note coordinate validation until the index is ready`() = runTest(dispatcher) {
+        val sourceFile = File(root, "source.docx").also(::writeWordReadingFixture)
+        val source = "content://test/document/source"
+        val uri: Uri = mock()
+        whenever(uri.scheme).thenReturn("content")
+        val resolver: ContentResolver = mock()
+        whenever(context.contentResolver).thenReturn(resolver)
+        whenever(resolver.openInputStream(uri)).thenAnswer { sourceFile.inputStream() }
+        Mockito.mockStatic(Uri::class.java).use { parser ->
+            parser.`when`<Uri> { Uri.parse(source) }.thenReturn(uri)
+            fun freshWorkspace(): DocumentWorkspace {
+                val engine = DocumentOfficeEngine(ExportBackend(DocumentOfficeFormat.DOCX), scope, dispatcher,
+                    DocumentOfficeFiles(File(root, "office-${java.util.UUID.randomUUID()}")))
+                return DocumentWorkspace(context, dispatcher, executeTool = { error("unexpected external tool") },
+                    scope = scope, callModel = { error("unexpected model") }, officeFactory = { engine })
+            }
+            val first = freshWorkspace()
+            first.open(source, "source.docx"); scheduler.runCurrent()
+            assertNotNull(first.document)
+            first.prepareDocumentInk(); scheduler.runCurrent()
+            first.prepareOfficeIndex(); scheduler.runCurrent()
+            val location = requireNotNull(first.officeIndex!!.search("恢复").single().readingLocation)
+            first.saveReadingPosition(first.document!!.id, location.section, 75, location.character)
+            scheduler.advanceUntilIdle()
+            val restored = freshWorkspace()
+            restored.open(source, "source.docx"); scheduler.runCurrent()
+            assertTrue(restored.document!!.content.sections.isEmpty())
+            assertEquals(location.section, restored.document!!.section)
+            assertEquals(location.character, restored.document!!.readingCharacter)
+            restored.prepareDocumentInk(); scheduler.runCurrent()
+            restored.prepareOfficeIndex(); scheduler.runCurrent()
+            assertEquals(location.section, restored.document!!.readingTarget!!.section)
+            assertEquals(location.character, restored.document!!.readingTarget!!.offset)
+        }
+    }
+
     @Test fun `page fields require original layout while confirmed fields advance the current body revision`() = runTest(dispatcher) {
         val backend = ExportBackend(DocumentOfficeFormat.DOCX)
         val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))

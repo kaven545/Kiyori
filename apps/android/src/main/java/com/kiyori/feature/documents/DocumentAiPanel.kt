@@ -78,7 +78,7 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
         document.kind == DocumentKind.PDF -> "第 ${document.section + 1} 页"
         revise && rangeKind != "选区" -> "全文"
         else -> rangeKind
-    }
+    }.let { if (isOffice && officeIndex?.truncated == true) "$it（已提取部分）" else it }
     val previewRanges = remember(text) { documentReadingTextRanges(text) }
     LaunchedEffect(text, actualScope) { previewPage = 0 }
     Column(modifier.fillMaxWidth().imePadding()) {
@@ -133,6 +133,8 @@ internal fun DocumentAiPanel(workspace: DocumentWorkspace, sectionText: String, 
                 workspace.officeIndexError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                if (officeIndex?.truncated == true) Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             } else if (novelReading) {
                 Text(readingChapter?.title ?: "正在读取当前章节…", style = MaterialTheme.typography.titleSmall)
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

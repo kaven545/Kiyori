@@ -276,7 +276,12 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 }
             }
             DocumentKind.PPTX -> snap.jumpToPage(match.partIndex)
-            DocumentKind.DOCX -> snap.seek(match.progressFraction)
+            DocumentKind.DOCX -> {
+                if (mode == DocumentViewerMode.READ) match.readingLocation?.let {
+                    immersiveOffice = true
+                    workspace.navigateToText(it.section, it.character)
+                } else snap.seek(match.progressFraction)
+            }
             else -> Unit
         }
     }
@@ -528,6 +533,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onAction = onAction, onBlocked = { notice = it },
                 iconOnly = floatingOffice || mode == DocumentViewerMode.EDIT,
                 secondRow = when {
+                    officeReadFlow && workspace.officeIndex?.truncated == true -> { {
+                        Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE, Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    } }
                     mode == DocumentViewerMode.EDIT && document.kind == DocumentKind.DOCX -> null
                     mode == DocumentViewerMode.EDIT -> { {
                         DocumentViewerEditorIdentity(document, interaction)
@@ -543,6 +552,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                             search = search,
                             onSearch = { search = it },
                             loading = workspace.officeIndexLoading && workspace.officeIndex == null,
+                            error = workspace.officeIndexError, truncated = workspace.officeIndex?.truncated == true,
                             matches = officeSearchResults,
                             matchIndex = matchIndex,
                             onSelect = ::selectOfficeMatch,
@@ -920,8 +930,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                 DocumentKind.PPTX -> navigation.snapshot.jumpToPage(item.partIndex)
                                 DocumentKind.DOCX -> {
                                     if (mode == DocumentViewerMode.READ) {
-                                        val secIdx = (item.progressFraction * sections.size).toInt().coerceIn(0, sections.lastIndex.coerceAtLeast(0))
-                                        workspace.navigateToText(secIdx, 0)
+                                        item.readingOffset?.let { workspace.officeIndex?.readingLocationAt(it) }?.let {
+                                            immersiveOffice = true
+                                            workspace.navigateToText(it.section, it.character)
+                                        }
                                     } else {
                                         navigation.snapshot.seek(item.progressFraction)
                                     }
@@ -1101,6 +1113,8 @@ private fun DocumentOfficeFindBar(
     search: DocumentSearch,
     onSearch: (DocumentSearch) -> Unit,
     loading: Boolean,
+    error: String?,
+    truncated: Boolean,
     matches: List<DocumentOfficeSearchMatch>,
     matchIndex: Int,
     onSelect: (Int) -> Unit,
@@ -1115,6 +1129,9 @@ private fun DocumentOfficeFindBar(
             label = { Text("在文档中查找") },
             trailingIcon = { DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose) },
         )
+        if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        else if (truncated) Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilterChip(search.matchCase, { onSearch(search.copy(matchCase = !search.matchCase)) }, label = { Text("Aa") })
             Spacer(Modifier.width(6.dp))
