@@ -352,7 +352,8 @@ class DocumentWorkspaceTest {
 
     private fun workspace(kind: DocumentKind = DocumentKind.TEXT, section: Int = 0,
         nativeSource: Boolean = false,
-        officeFactory: suspend () -> DocumentOfficeEngine = { error("unexpected office initialization") }) = DocumentWorkspace(context, dispatcher, loadOverride = { source, name, environment, _ ->
+        ioDispatcher: CoroutineDispatcher = dispatcher,
+        officeFactory: suspend () -> DocumentOfficeEngine = { error("unexpected office initialization") }) = DocumentWorkspace(context, ioDispatcher, loadOverride = { source, name, environment, _ ->
         readGate?.await()
         if (failRead) throw java.io.IOException("read failed")
         WorkspaceDocument(source, name ?: "note.txt", source, environment, kind,
@@ -467,8 +468,11 @@ class DocumentWorkspaceTest {
     private class ExportBackend(private val format: DocumentOfficeFormat) : DocumentOfficeEngineBackend {
         var saves = 0
         var savedText: String? = null
+        val committedTexts = mutableListOf<String>()
+        var commitGate: CompletableDeferred<Unit>? = null
         var failClose = false
-        private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1, setOf(".uno:Bold"))
+        private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1,
+            setOf(".uno:Bold"), canCommitText = format == DocumentOfficeFormat.DOCX)
         override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
         override suspend fun describe() = descriptor
         override suspend fun geometry() = DocumentOfficeGeometry(descriptor, 0, 12000, 18000, emptyList())
@@ -477,7 +481,11 @@ class DocumentWorkspaceTest {
         override suspend fun interaction() = DocumentOfficeInteraction()
         override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) = Unit
         override suspend fun execute(command: DocumentOfficeCommand) = DocumentOfficeCommandResult(true)
-        override suspend fun commitText(text: String) = DocumentOfficeCommandResult(true)
+        override suspend fun commitText(text: String): DocumentOfficeCommandResult {
+            commitGate?.await()
+            committedTexts += text
+            return DocumentOfficeCommandResult(true)
+        }
         override suspend fun renderTile(request: DocumentOfficeTileRequest): DocumentOfficeTile = error("not used")
         override suspend fun save(request: DocumentOfficeWriteRequest): DocumentOfficeSaveResult {
             saves++; writeOfficeFixture(File(request.targetPath), format, savedText?.let {
@@ -569,6 +577,120 @@ class DocumentWorkspaceTest {
         workspace.discardPageOutput(file.name); scheduler.runCurrent()
         assertFalse(file.exists())
         assertTrue(workspace.pageOutputs.isEmpty())
+    }
+
+    @Test fun `recognized voice text is reviewed by the owner and committed only after explicit confirmation`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val token = requireNotNull(workspace.beginOfficeTextImport("语音输入"))
+        workspace.finishOfficeTextImport(token, "中文识别结果")
+        assertEquals("中文识别结果", workspace.officeTextDraft!!.text)
+        assertTrue(backend.committedTexts.isEmpty())
+        assertTrue(workspace.needsRecovery)
+        workspace.hide(); assertTrue(workspace.visible)
+        val identity = workspace.document!!.id
+        workspace.open("/another.docx"); scheduler.runCurrent()
+        assertEquals(identity, workspace.document!!.id)
+        workspace.updateOfficeTextDraft("人工审阅后的文字")
+        backend.commitGate = CompletableDeferred()
+        workspace.insertOfficeTextDraft(workspace.officeTextDraft!!.text)
+        assertTrue(workspace.officeTextDraftSubmitting)
+        workspace.insertOfficeTextDraft(workspace.officeTextDraft!!.text)
+        scheduler.runCurrent()
+        assertTrue(backend.committedTexts.isEmpty())
+        backend.commitGate!!.complete(Unit)
+        scheduler.runCurrent()
+        assertEquals(listOf("人工审阅后的文字"), backend.committedTexts)
+        assertNull(workspace.officeTextDraft)
+        assertFalse(workspace.officeTextDraftSubmitting)
+        workspace.finishOfficeTextImport(token, "重复结果")
+        assertNull(workspace.officeTextDraft)
+    }
+
+    @Test fun `changed native revision retains recognized draft instead of inserting into different content`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val token = requireNotNull(workspace.beginOfficeTextImport("语音记事（转文字）"))
+        engine.execute(DocumentOfficeCommand(engine.state.value.generation, ".uno:Bold"))
+        workspace.finishOfficeTextImport(token, "应保留供复制的结果")
+        workspace.insertOfficeTextDraft(workspace.officeTextDraft!!.text); scheduler.runCurrent()
+        assertTrue(backend.committedTexts.isEmpty())
+        assertEquals("应保留供复制的结果", workspace.officeTextDraft!!.text)
+        assertFalse(workspace.officeTextDraftSubmitting)
+        workspace.discardOfficeTextDraft()
+        assertNotNull(workspace.beginOfficeTextImport("语音输入"))
+    }
+
+    @Test fun `scan read failure releases input ticket and private staging without editing document`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true,
+            ioDispatcher = StandardTestDispatcher(scheduler, "scan-io"), officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val resolver: ContentResolver = mock()
+        whenever(context.contentResolver).thenReturn(resolver)
+        whenever(resolver.openInputStream(any())).thenThrow(java.io.FileNotFoundException("provider read failed"))
+        val token = requireNotNull(workspace.beginOfficeTextImport("扫描文本"))
+        workspace.scanOfficeText(token, targetUri())
+        assertTrue(workspace.officeTextImportBusy)
+        scheduler.runCurrent()
+        assertFalse(workspace.officeTextImportBusy)
+        assertFalse(workspace.busy)
+        assertNull(workspace.officeTextDraft)
+        assertEquals(0L, engine.state.value.contentRevision)
+        assertTrue(File(root, "document_workbench/office-inputs").listFiles().orEmpty().isEmpty())
+        assertTrue(workspace.error.orEmpty().contains("provider read failed"))
+        val retry = requireNotNull(workspace.beginOfficeTextImport("扫描文本"))
+        workspace.scanOfficeText(retry, targetUri()); scheduler.runCurrent()
+        verify(resolver, times(2)).openInputStream(any())
+        assertFalse(workspace.busy)
+    }
+
+    @Test fun `long recognized result remains copyable while oversized and invalid edits cannot reach native`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val token = requireNotNull(workspace.beginOfficeTextImport("扫描文本"))
+        val recognized = "文字".repeat(9000)
+        workspace.finishOfficeTextImport(token, recognized)
+        assertEquals(recognized, workspace.officeTextDraft!!.text)
+        workspace.insertOfficeTextDraft(recognized); scheduler.runCurrent()
+        assertTrue(backend.committedTexts.isEmpty())
+        workspace.updateOfficeTextDraft("bad\u0000input")
+        assertEquals(recognized, workspace.officeTextDraft!!.text)
+        workspace.updateOfficeTextDraft("\uD83D")
+        assertEquals(recognized, workspace.officeTextDraft!!.text)
+        workspace.updateOfficeTextDraft("a".repeat(65537))
+        assertEquals(recognized, workspace.officeTextDraft!!.text)
+        workspace.updateOfficeTextDraft("已精简")
+        workspace.insertOfficeTextDraft(workspace.officeTextDraft!!.text); scheduler.runCurrent()
+        assertEquals(listOf("已精简"), backend.committedTexts)
+        assertNull(workspace.officeTextDraft)
+    }
+
+    @Test fun `immediate scan cancellation releases admission before IO starts`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true,
+            ioDispatcher = StandardTestDispatcher(scheduler, "scan-io"), officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val resolver: ContentResolver = mock()
+        whenever(context.contentResolver).thenReturn(resolver)
+        val token = requireNotNull(workspace.beginOfficeTextImport("扫描文本"))
+        workspace.scanOfficeText(token, targetUri())
+        workspace.cancelOfficeTextScan()
+        scheduler.runCurrent()
+        assertFalse(workspace.busy)
+        assertFalse(workspace.officeTextImportBusy)
+        assertNull(workspace.officeTextDraft)
+        assertTrue(backend.committedTexts.isEmpty())
+        verify(resolver, never()).openInputStream(any())
+        assertNotNull(workspace.beginOfficeTextImport("扫描文本"))
     }
 
     @Test fun `native modifications block replacement close hide and stale handoff even after private save`() = runTest(dispatcher) {

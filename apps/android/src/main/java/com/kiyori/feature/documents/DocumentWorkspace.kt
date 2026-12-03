@@ -73,6 +73,7 @@ internal class DocumentWorkspace internal constructor(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate),
     private val callModel: suspend (AITool) -> com.ai.assistance.operit.data.model.ToolResult = context.applicationContext.let { app -> { StandardChatManagerTool(app).callChatModel(it) } },
     private val officeFactory: suspend () -> DocumentOfficeEngine = context.applicationContext.let { app -> { DocumentOfficeRuntime.engine(app) } },
+    private val recognizeImage: suspend (File) -> String = ::recognizeDocumentImage,
 ) {
     private val context = context.applicationContext
     private val storageLock = Mutex()
@@ -92,6 +93,11 @@ internal class DocumentWorkspace internal constructor(
     private var draftWriteSucceeded = false
     private var writing = false
     private var officeCameraInput: Pair<String, File>? = null
+    private var textImportTicket: DocumentOfficeTextImportTicket? = null
+    private var textImportJob: Job? = null
+    var officeTextImportBusy by mutableStateOf(false); private set
+    var officeTextDraft by mutableStateOf<DocumentOfficeTextDraft?>(null); private set
+    var officeTextDraftSubmitting by mutableStateOf(false); private set
     var inkState by mutableStateOf(DocumentInkState()); private set
     var inkPreferences by mutableStateOf(DocumentInkPreferences()); private set
     var inkSaving by mutableStateOf(false); private set
@@ -152,8 +158,8 @@ internal class DocumentWorkspace internal constructor(
     fun officeProtection(state: DocumentOfficeEngineState? = officeEngine?.state?.value): DocumentOfficeProtection =
         document?.takeIf { it.kind.office }?.let { documentOfficeProtection(it.id, state, officeDeliveryUnknown) }
             ?: DocumentOfficeProtection()
-    val needsRecovery: Boolean get() = document?.needsRecovery == true || officeProtection().requiresConfirmation || inkSaveFailed
-    val operationInProgress: Boolean get() = busy || officeProtection().operating || inkSaving
+    val needsRecovery: Boolean get() = document?.needsRecovery == true || officeProtection().requiresConfirmation || inkSaveFailed || officeTextDraft != null
+    val operationInProgress: Boolean get() = busy || officeProtection().operating || inkSaving || officeTextDraftSubmitting
     val canCancelRead: Boolean get() = busy && !writing && loadJob?.isActive == true
     val canUndo: Boolean get() = !busy && undo.isNotEmpty()
     val canRedo: Boolean get() = !busy && redo.isNotEmpty()
@@ -247,6 +253,7 @@ internal class DocumentWorkspace internal constructor(
     }
     private fun hideAfter(onHidden: (() -> Unit)?) {
         if (operationInProgress) return
+        if (officeTextDraft != null || inkSaveFailed) { error = "请先处理识别文字或保存失败的页面批注，再离开文档"; return }
         cancelAi()
         if (document?.kind?.office == true && officeProtection().requiresConfirmation) {
             // 原生内容仍在同一进程会话中，不能写入文本 draft.json 冒充可跨进程恢复。
@@ -291,6 +298,7 @@ internal class DocumentWorkspace internal constructor(
                     snapshot?.let { documentNovelStore(it).delete() }
                 } }
                 document = null; answer = null; proposal = null; officeOpenError = null
+                textImportTicket = null; officeTextDraft = null; officeTextDraftSubmitting = false
                 clearOfficeIndex()
                 closing?.let(::rememberClosed)
                 pendingOfficeExport = null; officeDeliveryUnknown = false
@@ -867,6 +875,7 @@ internal class DocumentWorkspace internal constructor(
     }
 
     private fun checkOfficeCanPark() {
+        check(officeTextDraft == null) { "请先插入、复制或取消当前识别文字" }
         // 已导出修订也可能不同于输入快照。当前版本没有原生多会话恢复协议，不能切回旧输入冒充新内容。
         check(document?.kind?.office != true || (officeEngine?.state?.value?.contentRevision ?: 0L) == 0L) {
             "当前办公文档内容已改变，请先导出并明确关闭，再打开其他文档"
@@ -1005,7 +1014,7 @@ internal class DocumentWorkspace internal constructor(
                 if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
                     engine.refreshView(state.generation)
                 }
-                onDone?.invoke(true)
+                onDone?.invoke(result != null)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
@@ -1032,38 +1041,7 @@ internal class DocumentWorkspace internal constructor(
             var staged: File? = null
             try {
                 val input = withContext(ioDispatcher) {
-                    val directory = File(root, "office-inputs")
-                    check(directory.mkdirs() || directory.isDirectory) { "无法准备图片输入目录" }
-                    check(directory.canonicalFile == directory.absoluteFile) { "图片输入目录不能是链接" }
-                    val temporary = File(directory, "${UUID.randomUUID()}.input")
-                    staged = temporary
-                    requireNotNull(context.contentResolver.openInputStream(uri)) { "无法读取所选图片" }.use { source ->
-                        temporary.outputStream().use { target ->
-                            val buffer = ByteArray(65536)
-                            var total = 0L
-                            while (true) {
-                                currentCoroutineContext().ensureActive()
-                                val count = source.read(buffer)
-                                if (count < 0) break
-                                total += count
-                                require(total <= 24L * 1024 * 1024) { "图片超过 24 MiB，请选择较小的图片" }
-                                target.write(buffer, 0, count)
-                            }
-                        }
-                    }
-                    val bounds = android.graphics.BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    android.graphics.BitmapFactory.decodeFile(temporary.absolutePath, bounds)
-                    require(bounds.outWidth > 0 && bounds.outHeight > 0 && bounds.outWidth.toLong() * bounds.outHeight <= 24_000_000) {
-                        "图片无法解码或超过 2400 万像素"
-                    }
-                    val extension = when (bounds.outMimeType) {
-                        "image/png" -> "png"; "image/jpeg" -> "jpg"; "image/webp" -> "webp"
-                        else -> error("请选择 PNG、JPEG 或 WebP 图片")
-                    }
-                    val image = File(directory, "${UUID.randomUUID()}.$extension")
-                    check(temporary.renameTo(image)) { "无法发布私有图片输入" }
-                    staged = image
-                    image
+                    copyDocumentImageInput(context, root, uri).also { staged = it }
                 }
                 check(document?.id == current.id && engine.state.value.generation == state.generation) { "文档已切换，未插入图片" }
                 engine.execute(DocumentOfficeCommand(state.generation, ".uno:InsertGraphic",
@@ -1083,6 +1061,99 @@ internal class DocumentWorkspace internal constructor(
             }
         }
     }
+
+    fun beginOfficeTextImport(label: String): String? {
+        val current = document ?: return null
+        val state = officeEngine?.state?.value ?: return null
+        if (operationInProgress || current.kind != DocumentKind.DOCX || state.status != DocumentOfficeEngineStatus.READY ||
+            state.source?.identity != current.id || state.pendingEditCount != 0) return null
+        if (state.descriptor?.canCommitText != true) { error = "当前办公引擎不支持文字插入"; return null }
+        if (textImportTicket?.let { it.identity != current.id || it.generation != state.generation } == true) textImportTicket = null
+        if (officeTextDraft != null || textImportTicket != null) { error = "请先处理当前识别结果或关闭系统输入窗口"; return null }
+        if (!officeInkReadyForEdit(current)) return null
+        if (inkState.strokes.isNotEmpty()) { error = "请先导出或清除页面批注，再插入识别文字"; return null }
+        require(label in setOf("语音输入", "语音记事（转文字）", "扫描文本"))
+        error = null
+        return UUID.randomUUID().toString().also { token ->
+            textImportTicket = DocumentOfficeTextImportTicket(token, current.id, state.generation, state.contentRevision, label)
+        }
+    }
+
+    fun finishOfficeTextImport(token: String, text: String?) {
+        val ticket = textImportTicket?.takeIf { it.token == token } ?: return
+        textImportTicket = null
+        val state = officeEngine?.state?.value
+        if (document?.id != ticket.identity || state?.generation != ticket.generation) return
+        if (text == null) return
+        try {
+            require(text.isNotBlank()) { "没有识别到文字，请重试或选择更清晰的图片" }
+            validateDocumentOfficeReviewText(text)
+            officeTextDraft = DocumentOfficeTextDraft(ticket, text)
+            error = null
+        } catch (failure: IllegalArgumentException) { error = failure.message ?: "识别文字超过审阅预算" }
+    }
+
+    fun discardOfficeTextDraft() { if (!officeTextDraftSubmitting) officeTextDraft = null }
+
+    fun updateOfficeTextDraft(text: String) {
+        val draft = officeTextDraft ?: return
+        if (officeTextDraftSubmitting) return
+        try { validateDocumentOfficeReviewText(text) }
+        catch (failure: IllegalArgumentException) { error = failure.message; return }
+        officeTextDraft = draft.copy(text = text)
+    }
+
+    fun insertOfficeTextDraft(text: String) {
+        val draft = officeTextDraft ?: return
+        val state = officeEngine?.state?.value ?: return
+        if (officeTextDraftSubmitting || busy) return
+        if (document?.id != draft.ticket.identity || state.generation != draft.ticket.generation ||
+            state.contentRevision != draft.ticket.contentRevision || state.pendingEditCount != 0) {
+            error = "识别期间正文已变化。请先复制识别结果，取消后在当前正文重新输入，未自动插入旧结果。"; return
+        }
+        try { documentOfficeCommitBytes(text) }
+        catch (failure: IllegalArgumentException) { error = failure.message; return }
+        error = null
+        officeTextDraftSubmitting = true
+        if (!commitOfficeText(text) { accepted ->
+                officeTextDraftSubmitting = false
+                if (accepted && officeTextDraft?.ticket == draft.ticket) officeTextDraft = null
+            }) officeTextDraftSubmitting = false
+    }
+
+    fun scanOfficeText(token: String, uri: Uri) {
+        val ticket = textImportTicket?.takeIf { it.token == token } ?: return
+        if (textImportJob != null) return
+        if (operationInProgress || document?.id != ticket.identity) { finishOfficeTextImport(token, null); return }
+        busy = true
+        officeTextImportBusy = true
+        // 在返回取消句柄前进入 finally 的保护范围，立即取消也必须释放 busy 与请求身份。
+        textImportJob = scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            var image: File? = null
+            var text: String? = null
+            try {
+                text = withContext(ioDispatcher) {
+                    val input = copyDocumentImageInput(context, root, uri).also { image = it }
+                    recognizeImage(input)
+                }
+            } catch (cancelled: CancellationException) { throw cancelled }
+            catch (failure: Exception) { error = failure.message ?: "图片文字识别失败" }
+            finally {
+                val requestJob = currentCoroutineContext()[Job]
+                // IO 清理后的状态复位也必须完成；切回已取消的上下文会在复位前再次抛取消。
+                withContext(NonCancellable) {
+                    val cleaned = withContext(ioDispatcher) { image?.let { it.delete() || !it.exists() } ?: true }
+                    busy = false
+                    officeTextImportBusy = false
+                    textImportJob = null
+                    finishOfficeTextImport(token, text.takeIf { requestJob?.isActive == true })
+                    if (!cleaned) error = "扫描图片私有输入清理失败"
+                }
+            }
+        }.takeIf { it.isActive }
+    }
+
+    fun cancelOfficeTextScan() { textImportJob?.cancel() }
 
     fun prepareOfficeCamera(): Uri? {
         val current = document ?: return null

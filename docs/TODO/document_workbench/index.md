@@ -18,7 +18,18 @@ status: verification_pending
 - 本轮已核实：`:app:testDebugUnitTest --tests "com.kiyori.feature.documents.*" :app:compileDebugAndroidTestKotlin --no-daemon --console=plain` 成功，51 类 540 项、0 失败/错误、1 项因未指定 APK 条件跳过。原生画笔像素覆盖 API 28/35；完整 PDF/PNG 导出回读属于 Android 测试，仅编译未现场执行（本机 Robolectric 4.18 没有 PDF API 替身，不能以返回空句柄的 JVM 环境作现场证据）。native bridge 3 项通过，覆盖真实 Linux C++ 核心与 JNI 守卫，不是 LOK 设备执行；文档检查 617 文件、0 问题；正式开发准备 PASS。
 - Debug：串行 `:app:assembleDebug --no-daemon --console=plain` 成功（2m 8s）；标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 697574261 字节，SHA-256 `93cbd90806cd320ab0bd5e7a657ad58bd742875b433db9433b630f70bf2951b0`。身份 `com.kiyori / 1 / 0.1.0`、minSdk 26、targetSdk 36、`arm64-v8a`，V2 签名及 16 KiB ZIP 对齐通过；14 个 Office 库、177 项资源摘要通过，APK bridge 的 17 个 JNI 导出与未改动的 map 完全一致。APK 从保留既有 anime 修改的工作树构建，不将其冒充只含候选提交的干净树产物。
 - APK 补验：显式设置 `KIYORI_OFFICE_TEST_APK` 指向上述产物，单独运行 `DocumentOfficePackagedRuntimeTest` 成功（1 项、0 失败/错误/跳过）；生产资源 owner 从实际 APK 提取、验证并重新打开资源。该项是宿主资源导入证据，不是 Android native/LOK 启动或文档往返证据。
-- 继续工作：真正的手机流式**编辑**尚未接入（当前编辑“适应屏幕”只切换页面缩放）；表格、形状、文本框、图表、字体族/格式刷/分栏、页眉页脚/脚注、修订审阅对象、语音输入/OCR/语音记事等能力尚未完整实现，不能将六个 Tab 已存在写成全部 WPS 能力完成。文件位置导航、截图逐像素、真实 LOK 回调/往返、输入法与多指手势、热量/帧时仍待后续实现或现场验收。
+- 继续工作：真正的手机流式**编辑**尚未接入（当前编辑“适应屏幕”只切换页面缩放）；表格、形状、文本框、图表、字体族/格式刷/分栏、页眉页脚/脚注、修订审阅对象等能力尚未完整实现，不能将六个 Tab 已存在写成全部 WPS 能力完成。文件位置导航、截图逐像素、真实 LOK 回调/往返、输入法与多指手势、热量/帧时仍待后续实现或现场验收。
+
+### 语音与扫描文字插入（2026-12-02，进行中）
+
+- 基线与范围：接续 `8f8e1e4229dd30562cb8b9334a544c479aa7b525`，补全编辑二级条的语音输入、思维导图、扫描文本、语音记事，以及插入 Tab 的同源入口；继续保留 5 个既有 anime 修改。
+- 实现：系统语音活动返回候选文本；语音记事明确标为转文字，不存音频。扫描复用已有本地 ML Kit 中文模型和有界私有图片输入。思维导图填写既有 AI 面板预设，须用户明确发送，不以按钮触发模型调用。
+- 安全与状态：结果先进入 Workspace 持有的审阅窗口，支持修改、复制、取消和确认插入；绑定身份、代际、修订及请求 token，重复/跨文档结果不写入。原生修订已变化时保留文字供复制，禁止自动插入过时位置；审阅结果参与离开保护但不宣称跨进程持久化。
+- 风险与验证：系统语音服务可自行决定是否联网，离线优先只是请求；扫描取消后须等底层任务完成再释放图片，确保不会提前回收识别位图。重点回归确认前零编辑、陈旧结果拒绝、识别失败与立即取消清理、输入字节预算。JVM/构建结果待本轮回填；实际语音服务、ML Kit 识别质量和触摸视觉为 `verification_pending`。
+- 回滚：仅撤销本轮文档领域文件与文档，不改变依赖、原文件、JNI、版本或其他领域。
+- 最终 JVM 回归：文档领域 52 类、549 项，0 失败、0 错误、1 项缺少显式 APK 输入条件跳过；`compileDebugAndroidTestKotlin` 通过。新增用例覆盖审阅前零写入、重复确认只提交一次、正文修订变化拒绝插入、长结果保留供复制、NUL/不完整 Unicode/超限拒绝、输入失败可重试、调度前立即取消和实际图片输入流释放。取消用例发现 IO 清理切回已取消上下文后跳过状态复位的问题，已将资源与状态收尾放入同一不可取消范围并回归通过。
+- 文档检查：617 文件、0 问题；本轮同步修正用户指南和原生引擎文档中已过期的只读/未开放输入说明。
+- Debug：串行构建成功（1m 49s），标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 697602419 字节，SHA-256 `67b4a61586a19c7270a9dbc438fc1097f8461d22244ecbdb4fc1ff16c3abc3e8`；`com.kiyori / 1 / 0.1.0`、minSdk 26、targetSdk 36、`arm64-v8a`，V2 签名及 16 KiB ZIP 对齐通过；Office 14 库与 177 项资源摘要通过。APK 包含保留的既有 anime 源码修改，不宣称是仅候选提交的干净树构建。系统语音、本地 OCR 质量、LOK 往返和像素级效果仍为 `verification_pending`。
 
 ## TXT/EPUB 连续行边界与交互复核（2026-09-25）
 

@@ -1,6 +1,8 @@
 package com.kiyori.feature.documents
 
 import android.content.ClipData
+import android.content.Intent
+import android.speech.RecognizerIntent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -136,6 +138,17 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     LaunchedEffect(document.id) { if (floatingOffice) workspace.prepareDocumentInk() }
     val inkPdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> workspace.deliverInkPdf(uri) }
     val pagePngPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("image/png")) { uri -> workspace.deliverInkPdf(uri) }
+    var speechToken by rememberSaveable(document.id) { mutableStateOf<String?>(null) }
+    var scanToken by rememberSaveable(document.id) { mutableStateOf<String?>(null) }
+    val speechPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        speechToken?.let { token -> workspace.finishOfficeTextImport(token,
+            if (result.resultCode == android.app.Activity.RESULT_OK) result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() else null) }
+        speechToken = null
+    }
+    val scanPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        scanToken?.let { token -> if (uri == null) workspace.finishOfficeTextImport(token, null) else workspace.scanOfficeText(token, uri) }
+        scanToken = null
+    }
     var search by remember { mutableStateOf(DocumentSearch()) }
     var replacement by rememberSaveable(document.id) { mutableStateOf("") }
     var showReplace by rememberSaveable { mutableStateOf(false) }
@@ -349,6 +362,27 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         if (document.kind.office) workspace.prepareOfficeShare { manager.shareSourceFiles(listOf(FileManagerLocation(it.absolutePath, null))) }
         else manager.shareSourceFiles(listOf(shareLocation))
     }
+    fun startOfficeSpeech(label: String) {
+        val token = workspace.beginOfficeTextImport(label) ?: return
+        speechToken = token
+        try { speechPicker.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, java.util.Locale.getDefault().toLanguageTag())
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, label)
+        }) } catch (_: android.content.ActivityNotFoundException) {
+            workspace.finishOfficeTextImport(token, null); speechToken = null; notice = "此设备没有可用的系统语音输入服务"
+        } catch (_: SecurityException) {
+            workspace.finishOfficeTextImport(token, null); speechToken = null; notice = "系统语音服务未获准处理本次输入"
+        }
+    }
+    fun startOfficeScan() {
+        val token = workspace.beginOfficeTextImport("扫描文本") ?: return
+        scanToken = token
+        try { scanPicker.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }
+        catch (_: android.content.ActivityNotFoundException) { workspace.finishOfficeTextImport(token, null); scanToken = null; notice = "此设备没有可用的图片选择器" }
+    }
 
     val onAction: (DocumentViewerAction) -> Unit = { action ->
         when (action) {
@@ -402,6 +436,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         }
     }
 
+    DocumentOfficeTextImportUi(workspace)
     if (officeAnnotation) {
         var text by remember(document.id) { mutableStateOf("") }
         KiyoriAlertDialog(onDismissRequest = { officeAnnotation = false }, title = { Text("插入文档批注") }, text = {
@@ -528,6 +563,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 keyboardVisible = officeImeVisible,
                 onTypedCommand = { name, args -> workspace.executeOfficeCommand(name, args) },
                 onAnnotation = { officeAnnotation = true },
+                onSpeech = ::startOfficeSpeech, onOcr = ::startOfficeScan,
+                onMindMap = { onAction(DocumentViewerAction.AI); aiInstruction = "根据本文生成有依据的章节提纲与可复制的 Mermaid 脑图，不添加原文没有的信息。" },
                 onDraw = { workspace.updateInkPreferences(workspace.inkPreferences.copy(enabled = true)) },
             ) else DocumentViewerBottomChrome(
                 documentViewerBottomItems(capabilities, mode), onAction, { notice = it },
@@ -818,6 +855,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     onImage = { panel = DocumentViewerPanel.IMAGE },
                     onExportInk = { workspace.prepareInkPdf { launchPageOutput(it, "pdf") } },
                     onAnnotation = { officeAnnotation = true },
+                    onSpeech = { label -> dismiss(); startOfficeSpeech(label) }, onOcr = { dismiss(); startOfficeScan() },
                     onAi = { instruction -> onAction(DocumentViewerAction.AI); aiInstruction = instruction },
                     onNarrate = { onAction(DocumentViewerAction.NARRATE) },
                     onFind = { onAction(DocumentViewerAction.FIND); dismiss() },

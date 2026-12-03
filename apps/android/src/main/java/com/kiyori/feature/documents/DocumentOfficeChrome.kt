@@ -27,7 +27,8 @@ private val LocalOfficeBarLabels = staticCompositionLocalOf { true }
 internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit, onFit: () -> Unit,
     onTools: () -> Unit, onKeyboard: () -> Unit, onAi: () -> Unit, onImage: () -> Unit,
     keyboardVisible: Boolean, onTypedCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit,
-    onAnnotation: () -> Unit, onDraw: () -> Unit) {
+    onAnnotation: () -> Unit, onDraw: () -> Unit, onSpeech: (String) -> Unit,
+    onOcr: () -> Unit, onMindMap: () -> Unit) {
     var secondary by remember { mutableIntStateOf(0) }
     val barHeight = if (keyboardVisible) 48.dp else 60.dp
     CompositionLocalProvider(LocalOfficeBarLabels provides !keyboardVisible) {
@@ -80,6 +81,10 @@ internal fun DocumentOfficeEditBar(enabled: Boolean, onCommand: (String) -> Unit
                         OfficeBarAction("段落", Icons.Outlined.FormatAlignLeft, enabled) { secondary = if (secondary == 2) 0 else 2 }
                         OfficeBarAction("图片", Icons.Outlined.Image, enabled, onImage)
                         OfficeBarAction("插入", Icons.Outlined.AddCircleOutline, enabled) { secondary = if (secondary == 3) 0 else 3 }
+                        OfficeBarAction("语音输入", Icons.Outlined.Mic, enabled) { onSpeech("语音输入") }
+                        OfficeBarAction("思维导图", Icons.Outlined.AccountTree, enabled, onMindMap)
+                        OfficeBarAction("扫描文本", Icons.Outlined.DocumentScanner, enabled, onOcr)
+                        OfficeBarAction("语音记事", Icons.Outlined.Notes, enabled) { onSpeech("语音记事（转文字）") }
                     }
                     VerticalDivider(Modifier.height(28.dp), color = Color(0xFFE7E8EB))
                     OfficeBarAction("工具", Icons.Outlined.GridView, true, onTools)
@@ -115,7 +120,8 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
     onStats: () -> Unit, onOutline: () -> Unit, onPageJump: () -> Unit, onPrint: () -> Unit,
     onExport: () -> Unit, onEnterEdit: () -> Unit, onEnterRead: () -> Unit,
     onKeyboard: () -> Unit, onImage: () -> Unit, onExportInk: () -> Unit, onAnnotation: () -> Unit,
-    onAi: (String) -> Unit, onNarrate: () -> Unit, onFind: () -> Unit, onDismiss: () -> Unit) {
+    onAi: (String) -> Unit, onNarrate: () -> Unit, onFind: () -> Unit, onSpeech: (String) -> Unit,
+    onOcr: () -> Unit, onDismiss: () -> Unit) {
     var tab by remember { mutableStateOf(DocumentOfficeToolTab.START) }
     val editable = document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT && !workspace.busy && navigation.facts.ready
     Column(Modifier.fillMaxWidth().background(DocumentOfficePanel).padding(top = 8.dp)) {
@@ -181,6 +187,9 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
                     OfficeBarAction("分页符", Icons.Outlined.InsertPageBreak, editable) { workspace.executeOfficeCommand(".uno:InsertPagebreak") }
                     OfficeBarAction("文字批注", Icons.Outlined.Comment, editable, onAnnotation)
                     OfficeBarAction("书签", Icons.Outlined.BookmarkAdd) { workspace.addBookmark() }
+                    OfficeBarAction("扫描文本", Icons.Outlined.DocumentScanner, editable, onOcr)
+                    OfficeBarAction("语音输入", Icons.Outlined.Mic, editable) { onSpeech("语音输入") }
+                    OfficeBarAction("思维导图", Icons.Outlined.AccountTree) { onAi("根据本文生成有原文依据的分层提纲与 Mermaid 脑图，不添加未提供的信息。") }
                 }
                 DocumentOfficeToolTab.VIEW -> {
                     OfficeToolCard("页面视图") {

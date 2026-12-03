@@ -1,6 +1,6 @@
 # 原生办公引擎集成边界
 
-本文记录专业原生办公的技术与交付边界。三格式已接入真实引擎的只读瓦片画布，
+本文记录专业原生办公的技术与交付边界。三格式已接入真实引擎瓦片画布，Writer 已接入原生正文输入与受限编辑命令，
 源码接线不构成本文的完成条件；仍须通过真实显示、编辑、格式回读、打印与真机验收。
 
 ## 参照截图转成可验证能力
@@ -103,7 +103,7 @@ Kiyori 的固定源码加载补丁随 `source_lock.json` 锁定，必须先显�
 `DocumentOfficeEngine` 是原生后端宿主，`DocumentOfficeNativeBackend` 适配 JNI 原语；
 Workspace 打开三格式时通过 `DocumentOfficeRuntime` 准备唯一 Engine，等待真实 load 返回。
 `DocumentOfficeReader` 消费其几何与瓦片，不读取结构文字作为替代画布。
-当前仅开放只读预览与 part 导航；设备可用性、编辑和打印仍未验收。
+三格式提供预览与 part 导航，Writer 提供原生光标、组合输入与工具面板；设备可用性、编辑保真和打印仍未验收。
 
 - 宿主必须显式注入专用 `OfficeThread` dispatcher。互斥通道串行执行后端操作，不能用通用 IO 池
   替代 LOK 的线程亲和性。调用方必须在取消宿主 scope、释放 dispatcher 之前等待 `close()` 完成。
@@ -245,12 +245,13 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 - 同格式 saveAs 不带 TakeOwnership，拒绝同工作路径；独立回读带 ReadOnly=true，完成或失败都释放
   回读文档并恢复活动 view。原生打开后验证失败仍保留句柄，直到明确 close，不能提前释放工作副本。
   JNI 原语返回不替代 DocumentOfficeFiles 的密封、格式校验和最终目录交付。
-- 已开放的 Writer 格式命令仅限 `Bold`、`Italic`、`Underline`、`Undo`、`Redo`、`SelectAll`，每次 URI
+- 已开放的 Writer 格式命令使用 Kotlin/C++ 一致的白名单，包括字符/段落格式、撤销/重做、选择、
+  文字批注和私有图片插入；带参数命令逐项限制键、类型与数值。每次 URI
   带随机 `KiyoriInvocation` 身份并等待完整 UNO_RESULT。`InsertText` 明确未开放：固定上游的
   `FN_INSERT_STRING` 不设置返回值，不能把失败回调解释成文字已经写入。
 - 已新增独立 `commitText` 原语：宿主先将已确认的 UTF-8 文本写入当前 LOK 私有 clipboard，再以带身份的
   `.uno:Paste` dispatch 提交并等待完成；不使用 Android 系统剪贴板，不接受 NUL/孤立代理/超长文本。
-  组合输入、光标选择、撤销栈的 UI 接线和真实设备输入法验收仍待后续。资源生成已提供独立入口。
+  组合输入、光标选择与撤销栈已接入原生输入连接和工具栏，真实设备输入法与内容往返仍待验收。资源生成已提供独立入口。
   原生返回错误只上报固定操作名，不将可能含私有正文/路径的 LOK 错误字符串写入日志。
 
 `ci/test/test_office_native_bridge.py` 在 Linux g++/JDK 或显式 WSL 上编译真实 C++ 与 JNI，使用 LOK C
@@ -298,7 +299,7 @@ Session 将光标、选择矩形、起终点和可见性五类回调合并为最
 固定上游的 JSON 光标 `viewId` 是十进制字符串，解析后核对身份，丢弃 hyperlink 等非几何信息。
 Engine 复用有界编辑准入，在入队与实际执行前两次校验当前画布修订及坐标；选择不推进内容修订。
 UI 的“浏览／定位光标／选区起点／选区终点”复用同一视口和瓦片，仅用回调矩形绘制光标、高亮和端点，
-不根据点击位置猜字形边界。每次只提交一个点击，连续点击不产生无界任务；当前仍未开放正文输入。
+不根据点击位置猜字形边界。每次只提交一个点击，连续点击不产生无界任务；正文确认后经独立 `commitText` 原语写入。
 
 `DocumentOfficeRuntime` 是进程级初始化 owner，持有唯一 `KiyoriOfficeThread` 和既有
 `DocumentOfficeEngine`。资源准备、native 初始化、后续 Engine 后端调用位于同一专用线程。
