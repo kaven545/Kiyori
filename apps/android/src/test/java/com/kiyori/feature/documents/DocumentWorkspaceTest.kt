@@ -463,6 +463,58 @@ class DocumentWorkspaceTest {
         assertEquals(DocumentOfficeEngineStatus.FAILED, engine.state.value.status)
     }
 
+    @Test fun `source location preserves the current session and environment but rejects stale identity`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace)
+        val original = workspace.document!!
+        var opened: Pair<String, String?>? = null
+        workspace.openSourceLocation("old") { path, env -> opened = path to env }
+        assertNull(opened); assertTrue(workspace.visible)
+        workspace.openSourceLocation(original.id) { path, env -> opened = path to env }
+        assertEquals("/storage" to "linux", opened)
+        assertFalse(workspace.visible)
+        assertEquals(original.id, workspace.document!!.id)
+        assertEquals(original.text, workspace.document!!.text)
+    }
+
+    @Test fun `source navigation waits for text draft persistence and keeps the edited content`() = runTest(dispatcher) {
+        val workspace = workspace(); open(workspace); workspace.update("edited draft")
+        var opened = false
+        workspace.openSourceLocation(workspace.document!!.id) { _, _ -> opened = true }
+        assertFalse(opened); assertTrue(workspace.visible)
+        scheduler.runCurrent()
+        assertTrue(opened); assertFalse(workspace.visible)
+        assertEquals("edited draft", workspace.document!!.text)
+    }
+
+    @Test fun `failed draft persistence and external uri cannot navigate through private snapshot paths`() = runTest(dispatcher) {
+        val edited = workspace(); open(edited); edited.update("edited draft"); failDraft = true
+        var opened = false
+        edited.openSourceLocation(edited.document!!.id) { _, _ -> opened = true }
+        scheduler.runCurrent()
+        assertFalse(opened); assertTrue(edited.visible)
+        assertEquals("edited draft", edited.document!!.text)
+        val external = workspace()
+        external.open("content://provider/document/1", "external.txt"); scheduler.runCurrent()
+        external.openSourceLocation(external.document!!.id) { _, _ -> opened = true }
+        assertFalse(opened); assertTrue(external.visible)
+        assertTrue(external.error.orEmpty().contains("原文件目录"))
+    }
+
+    @Test fun `unexported native edits keep the source location action in the current session`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        assertTrue(workspace.executeOfficeCommand(".uno:Bold")); scheduler.runCurrent()
+        val original = workspace.document!!
+        var opened = false
+        workspace.openSourceLocation(original.id) { _, _ -> opened = true }
+        assertFalse(opened); assertTrue(workspace.visible)
+        assertEquals(original.id, workspace.document!!.id)
+        assertEquals(1L, engine.state.value.contentRevision)
+        assertTrue(workspace.error.orEmpty().contains("导出"))
+    }
+
     private fun open(workspace: DocumentWorkspace) { workspace.open("/storage/note.txt", environment = "linux"); scheduler.runCurrent() }
 
     private class ExportBackend(private val format: DocumentOfficeFormat) : DocumentOfficeEngineBackend {
@@ -472,10 +524,12 @@ class DocumentWorkspaceTest {
         var commitGate: CompletableDeferred<Unit>? = null
         var failClose = false
         private val descriptor get() = DocumentOfficeDescriptor(format.type, 1, if (format == DocumentOfficeFormat.XLSX) null else 1,
-            setOf(".uno:Bold", ".uno:BrowseView", ".uno:PrintLayout"), canCommitText = format == DocumentOfficeFormat.DOCX)
+            setOf(".uno:Bold", ".uno:BrowseView", ".uno:PrintLayout") + DocumentOfficeInsertFields, canCommitText = format == DocumentOfficeFormat.DOCX)
         val layoutCommands = mutableListOf<DocumentOfficeCommand>()
         var layoutGate: CompletableDeferred<Unit>? = null
         var failLayout = false
+        var fieldGate: CompletableDeferred<Unit>? = null
+        val fieldCommands = mutableListOf<DocumentOfficeCommand>()
         override suspend fun open(source: DocumentOfficeSource, onTilesInvalidated: () -> Unit) = descriptor
         override suspend fun describe() = descriptor
         override suspend fun geometry() = DocumentOfficeGeometry(descriptor, 0, 12000, 18000, emptyList())
@@ -484,6 +538,11 @@ class DocumentWorkspaceTest {
         override suspend fun interaction() = DocumentOfficeInteraction()
         override suspend fun selectText(edge: DocumentOfficeSelectionEdge, x: Int, y: Int) = Unit
         override suspend fun execute(command: DocumentOfficeCommand): DocumentOfficeCommandResult {
+            if (command.name in DocumentOfficeInsertFields) {
+                fieldCommands += command
+                fieldGate?.await()
+                return DocumentOfficeCommandResult(true)
+            }
             if (command.name !in DocumentOfficeLayoutCommands) return DocumentOfficeCommandResult(true)
             layoutCommands += command
             layoutGate?.await()
@@ -504,6 +563,34 @@ class DocumentWorkspaceTest {
         }
         override suspend fun inspectSavedDocument(path: String, format: DocumentOfficeFormat) = descriptor
         override suspend fun close() { if (failClose) error("close failed") }
+    }
+
+    @Test fun `page fields require original layout while confirmed fields advance the current body revision`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        workspace.updateOfficeCanvasViewport(workspace.document!!.id, engine.state.value.generation, 1080, 2160, 3f, 1f)
+        assertTrue(workspace.requestOfficeMobileLayout(true)); scheduler.advanceUntilIdle()
+        assertFalse(workspace.executeOfficeCommand(".uno:InsertPageNumberField"))
+        assertFalse(workspace.executeOfficeCommand(".uno:InsertPageCountField"))
+        assertEquals(0L, engine.state.value.contentRevision)
+        assertTrue(workspace.requestOfficeMobileLayout(false)); scheduler.advanceUntilIdle()
+        workspace.prepareOfficeIndex(); scheduler.runCurrent()
+        assertNotNull(workspace.officeIndex)
+        backend.fieldGate = CompletableDeferred()
+        var confirmed = false
+        assertTrue(workspace.executeOfficeCommand(".uno:InsertPageNumberField") { confirmed = it == null })
+        assertFalse(confirmed)
+        scheduler.runCurrent()
+        assertFalse(confirmed)
+        assertFalse(workspace.executeOfficeCommand(".uno:InsertFootnote"))
+        assertFalse(workspace.executeOfficeCommand(".uno:InsertTimeField"))
+        assertEquals(1, backend.fieldCommands.size)
+        backend.fieldGate!!.complete(Unit); scheduler.runCurrent()
+        assertTrue(confirmed)
+        assertEquals(1L, engine.state.value.contentRevision)
+        assertNull(workspace.officeIndex)
     }
 
     @Test fun `mobile layout publishes only confirmed native state and merges viewport changes`() = runTest(dispatcher) {

@@ -86,6 +86,7 @@ private val DOCUMENT_CHROME_THRESHOLD = 24.dp
 internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Unit, onSave: () -> Unit,
     onSettings: () -> Unit, onClose: () -> Unit, onWindows: () -> Unit, onOpenOffice: (() -> Unit)?,
     onOpenVoiceSettings: (() -> Unit)?, onOpenWebLink: (String) -> Unit, fileManager: FileManagerViewModel?,
+    onFileLocation: (String, String?) -> Unit,
     modifier: Modifier = Modifier) {
     val document = workspace.document ?: return
     var requested by rememberSaveable(document.id) { mutableStateOf(DocumentViewerMode.PREVIEW) }
@@ -314,7 +315,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val onCanvasTap: (Boolean) -> Unit = { selecting ->
         chrome.value = documentChromeAfterTap(chrome.value, documentChromeTogglesOnTap(mode, selecting))
     }
-    val busy = workspace.busy || protection.operating
+    val busy = workspace.operationInProgress
     val locks = DocumentChromeLocks(
         keyboard = WindowInsets.isImeVisible,
         drawer = panel != DocumentViewerPanel.NONE || seekingChapter || info || goToLine || pageJump || cellJump ||
@@ -836,6 +837,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                             }
                             DocumentFileAction.SHARE -> shareCurrentDocument()
                             DocumentFileAction.INFO -> info = true
+                            DocumentFileAction.LOCATION -> workspace.openSourceLocation(document.id, onFileLocation)
                             DocumentFileAction.OPEN_WITH ->
                                 if (fileManager == null) notice = "文件管理组件未就绪，暂时无法选择打开方式"
                                 else openWith = true

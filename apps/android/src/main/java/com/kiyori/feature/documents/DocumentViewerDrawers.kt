@@ -226,7 +226,7 @@ internal fun DocumentFileActionsDrawer(
         }
         Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth()) {
-                for (action in listOf(DocumentFileAction.INFO, DocumentFileAction.OPEN_WITH)) {
+                for (action in listOf(DocumentFileAction.LOCATION, DocumentFileAction.INFO, DocumentFileAction.OPEN_WITH)) {
                     val blocked = documentFileActionBlock(action, source, document.kind, busy)
                     DocumentDrawerAction(action.label, documentFileActionIcon(action), blocked) { blocked?.let(onBlocked) ?: onAction(action) }
                 }
@@ -1036,6 +1036,7 @@ private fun documentFileActionIcon(action: DocumentFileAction): ImageVector = wh
     DocumentFileAction.FIND -> Icons.Outlined.Search
     DocumentFileAction.SHARE -> Icons.Outlined.Share
     DocumentFileAction.INFO -> Icons.Outlined.Description
+    DocumentFileAction.LOCATION -> Icons.Outlined.FolderOpen
     DocumentFileAction.OPEN_WITH -> Icons.AutoMirrored.Outlined.OpenInNew
     DocumentFileAction.RENAME -> Icons.Outlined.DriveFileRenameOutline
     DocumentFileAction.MOVE -> Icons.AutoMirrored.Outlined.DriveFileMove

@@ -57,9 +57,7 @@ internal fun projectDocumentRecords(records: List<RecentDocument>, query: String
 internal fun visibleDocumentSelection(selected: Set<String>, records: List<RecentDocument>): Set<String> =
     selected.intersect(records.map { it.recordKey() }.toSet())
 
-internal fun RecentDocument.parentLocation(): String? = source.takeIf {
-    it.startsWith('/') && !it.contains("://")
-}?.substringBeforeLast('/', "")?.ifEmpty { "/" }
+internal fun RecentDocument.parentLocation(): String? = documentSourceParent(source)
 
 internal fun RecentDocument.recordKey(): String = source + "\u0000" + environment.orEmpty()
 

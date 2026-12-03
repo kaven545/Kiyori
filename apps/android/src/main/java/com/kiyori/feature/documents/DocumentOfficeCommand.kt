@@ -7,6 +7,9 @@ import org.json.JSONObject
 
 internal val DocumentOfficeFontFamilies = listOf("Liberation Sans", "Liberation Serif", "Liberation Mono", "Carlito", "Caladea")
 internal val DocumentOfficeLayoutCommands = setOf(".uno:BrowseView", ".uno:PrintLayout")
+internal val DocumentOfficePaginationFields = setOf(".uno:InsertPageNumberField", ".uno:InsertPageCountField")
+internal val DocumentOfficeInsertFields = setOf(".uno:InsertFootnote", ".uno:InsertEndnote",
+    ".uno:InsertDateField", ".uno:InsertTimeField") + DocumentOfficePaginationFields
 
 /** UNO 的 long 是 sal_Int32；不把 Kotlin Long 或所有值强制转换为字符串。 */
 internal sealed interface DocumentOfficeArgument {
@@ -32,7 +35,9 @@ internal class DocumentOfficeInvocation private constructor(private val name: St
             ".uno:SpacePara1", ".uno:SpacePara15", ".uno:SpacePara2", ".uno:Grow", ".uno:Shrink",
             ".uno:SwBackspace", ".uno:Delete", ".uno:InsertPagebreak", ".uno:InsertGraphic",
             ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation",
-            ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView", ".uno:PrintLayout")
+            ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView", ".uno:PrintLayout",
+            ".uno:InsertFootnote", ".uno:InsertEndnote", ".uno:InsertDateField", ".uno:InsertTimeField",
+            ".uno:InsertPageNumberField", ".uno:InsertPageCountField")
         val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation", ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView")
         fun textCommit() = DocumentOfficeInvocation(".uno:Paste")
     }

@@ -332,7 +332,9 @@ void Session::postCommand(const std::string& command, const std::string& argumen
         name == ".uno:IncrementIndent" || name == ".uno:DecrementIndent" ||
         name == ".uno:SpacePara1" || name == ".uno:SpacePara15" || name == ".uno:SpacePara2" ||
         name == ".uno:Grow" || name == ".uno:Shrink" || name == ".uno:SwBackspace" ||
-        name == ".uno:Delete" || name == ".uno:InsertPagebreak" || name == ".uno:PrintLayout";
+        name == ".uno:Delete" || name == ".uno:InsertPagebreak" || name == ".uno:PrintLayout" ||
+        name == ".uno:InsertFootnote" || name == ".uno:InsertEndnote" || name == ".uno:InsertDateField" ||
+        name == ".uno:InsertTimeField" || name == ".uno:InsertPageNumberField" || name == ".uno:InsertPageCountField";
     require(allowed, "Office command is not exposed for this document");
     dispatchCommand(command, name);
 }

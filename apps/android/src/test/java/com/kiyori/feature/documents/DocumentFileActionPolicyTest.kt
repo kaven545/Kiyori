@@ -4,6 +4,21 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentFileActionPolicyTest {
+    @Test fun `source location only exposes real parent paths and has source specific admission`() {
+        assertEquals("/storage", documentSourceParent("/storage/note.docx"))
+        assertEquals("/", documentSourceParent("/note.docx"))
+        assertEquals("/home/user", documentSourceParent("/home/user/note.docx"))
+        assertNull(documentSourceParent("content://provider/document/1"))
+        assertNull(documentSourceParent("draft:note"))
+        assertNull(documentSourceParent("/content://provider/document/1"))
+        for (source in listOf(DocumentSourceKind.LOCAL_PATH, DocumentSourceKind.LINUX_PATH)) {
+            assertNull(documentFileActionBlock(DocumentFileAction.LOCATION, source, DocumentKind.DOCX, false))
+            assertNotNull(documentFileActionBlock(DocumentFileAction.LOCATION, source, DocumentKind.DOCX, true))
+        }
+        assertTrue(documentFileActionBlock(DocumentFileAction.LOCATION, DocumentSourceKind.GRANTED_URI, DocumentKind.DOCX, false)!!.contains("外部授权"))
+        assertTrue(documentFileActionBlock(DocumentFileAction.LOCATION, DocumentSourceKind.DRAFT, DocumentKind.TEXT, false)!!.contains("草稿"))
+    }
+
     @Test fun `source kind is decided by environment and scheme rather than the file name`() {
         assertEquals(DocumentSourceKind.DRAFT, documentSourceKind("draft:abc", null))
         assertEquals(DocumentSourceKind.DRAFT, documentSourceKind("draft:abc", "ubuntu"))

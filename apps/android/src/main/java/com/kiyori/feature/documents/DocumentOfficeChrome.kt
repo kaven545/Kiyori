@@ -141,7 +141,23 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
     onAi: (String) -> Unit, onNarrate: () -> Unit, onFind: () -> Unit, onSpeech: (String) -> Unit,
     onOcr: () -> Unit, onTable: () -> Unit, onDismiss: () -> Unit) {
     var tab by remember { mutableStateOf(DocumentOfficeToolTab.START) }
+    var fieldPending by remember(document.id) { mutableStateOf(false) }
+    val fieldPanelActive = remember(document.id) { java.util.concurrent.atomic.AtomicBoolean(true) }
+    DisposableEffect(fieldPanelActive) { onDispose { fieldPanelActive.set(false) } }
     val editable = document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT && !workspace.busy && navigation.facts.ready
+    fun insertField(command: String, keyboard: Boolean = false) {
+        if (fieldPending || workspace.operationInProgress) return
+        val generation = workspace.officeEngine?.state?.value?.generation ?: return
+        fieldPending = true
+        val admitted = workspace.executeOfficeCommand(command) { failure ->
+            fieldPending = false
+            if (fieldPanelActive.get() && failure == null && workspace.document?.id == document.id && workspace.officeEngine?.state?.value?.generation == generation) {
+                onDismiss()
+                if (keyboard) onKeyboard()
+            }
+        }
+        if (!admitted) fieldPending = false
+    }
     Column(Modifier.fillMaxWidth().background(DocumentOfficePanel).padding(top = 8.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Row(Modifier.weight(1f).horizontalScroll(rememberScrollState())) {
@@ -200,15 +216,34 @@ internal fun DocumentOfficeToolsDrawer(workspace: DocumentWorkspace, document: W
                         }
                     }
                 }
-                DocumentOfficeToolTab.INSERT -> OfficeToolCard("插入") {
-                    OfficeBarAction("表格", Icons.Outlined.TableChart, editable, onTable)
-                    OfficeBarAction("图片", Icons.Outlined.Image, editable, onImage)
-                    OfficeBarAction("分页符", Icons.Outlined.InsertPageBreak, editable) { workspace.executeOfficeCommand(".uno:InsertPagebreak") }
-                    OfficeBarAction("文字批注", Icons.Outlined.Comment, editable, onAnnotation)
-                    OfficeBarAction("书签", Icons.Outlined.BookmarkAdd) { workspace.addBookmark() }
-                    OfficeBarAction("扫描文本", Icons.Outlined.DocumentScanner, editable, onOcr)
-                    OfficeBarAction("语音输入", Icons.Outlined.Mic, editable) { onSpeech("语音输入") }
-                    OfficeBarAction("思维导图", Icons.Outlined.AccountTree) { onAi("根据本文生成有原文依据的分层提纲与 Mermaid 脑图，不添加未提供的信息。") }
+                DocumentOfficeToolTab.INSERT -> {
+                    val fieldEnabled = editable && !fieldPending && !workspace.operationInProgress
+                    OfficeToolCard("插入") {
+                        OfficeBarAction("表格", Icons.Outlined.TableChart, editable, onTable)
+                        OfficeBarAction("图片", Icons.Outlined.Image, editable, onImage)
+                        OfficeBarAction("分页符", Icons.Outlined.InsertPageBreak, editable) { workspace.executeOfficeCommand(".uno:InsertPagebreak") }
+                        OfficeBarAction("文字批注", Icons.Outlined.Comment, editable, onAnnotation)
+                        OfficeBarAction("书签", Icons.Outlined.BookmarkAdd) { workspace.addBookmark() }
+                        OfficeBarAction("扫描文本", Icons.Outlined.DocumentScanner, editable, onOcr)
+                        OfficeBarAction("语音输入", Icons.Outlined.Mic, editable) { onSpeech("语音输入") }
+                        OfficeBarAction("思维导图", Icons.Outlined.AccountTree) { onAi("根据本文生成有原文依据的分层提纲与 Mermaid 脑图，不添加未提供的信息。") }
+                    }
+                    OfficeToolCard("脚注与尾注") {
+                        OfficeBarAction("脚注", Icons.Outlined.FormatQuote, fieldEnabled) { insertField(".uno:InsertFootnote", keyboard = true) }
+                        OfficeBarAction("尾注", Icons.Outlined.Notes, fieldEnabled) { insertField(".uno:InsertEndnote", keyboard = true) }
+                    }
+                    Text("先将光标放在正文，再插入脚注或尾注；插入后可直接输入注释正文，点击文档正文可继续编辑。", style = MaterialTheme.typography.bodySmall, color = Color(0xFF62656D))
+                    OfficeToolCard("固定日期与时间") {
+                        OfficeBarAction("日期", Icons.Outlined.Today, fieldEnabled) { insertField(".uno:InsertDateField") }
+                        OfficeBarAction("时间", Icons.Outlined.Schedule, fieldEnabled) { insertField(".uno:InsertTimeField") }
+                    }
+                    OfficeToolCard("页码字段") {
+                        val enabled = fieldEnabled && !workspace.officeFlowLayout && !workspace.officeLayoutBusy
+                        OfficeBarAction("当前页码", Icons.Outlined.FormatListNumbered, enabled) { insertField(".uno:InsertPageNumberField") }
+                        OfficeBarAction("总页数", Icons.Outlined.Numbers, enabled) { insertField(".uno:InsertPageCountField") }
+                    }
+                    Text(if (workspace.officeFlowLayout) "请先恢复原始版式，再插入页码字段。" else "页码字段插入当前光标处，随文档分页更新。",
+                        style = MaterialTheme.typography.bodySmall, color = Color(0xFF62656D))
                 }
                 DocumentOfficeToolTab.VIEW -> {
                     OfficeToolCard("页面视图") {

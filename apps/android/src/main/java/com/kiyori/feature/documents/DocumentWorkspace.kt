@@ -261,6 +261,16 @@ internal class DocumentWorkspace internal constructor(
         val url = try { documentWebLink(target) } catch (failure: IllegalArgumentException) { error = failure.message; return }
         hideAfter { onOpen(url) }
     }
+    fun openSourceLocation(identity: String, onOpen: (String, String?) -> Unit) {
+        val current = document?.takeIf { it.id == identity } ?: return
+        val parent = documentSourceParent(current.source)
+        if (parent == null) { error = "当前来源没有可打开的原文件目录，请先另存副本"; return }
+        // 与普通离开共用草稿/原生修改保护；延迟回调不能定位到已经替换的文档。
+        hideAfter {
+            if (document?.id == current.id && document?.source == current.source && document?.environment == current.environment)
+                onOpen(parent, current.environment)
+        }
+    }
     private fun hideAfter(onHidden: (() -> Unit)?) {
         if (operationInProgress) return
         if (officeTextDraft != null || inkSaveFailed) { error = "请先处理识别文字或保存失败的页面批注，再离开文档"; return }
@@ -1052,6 +1062,14 @@ internal class DocumentWorkspace internal constructor(
         val state = engine.state.value
         if (busy || !current.kind.office || state.source?.identity != current.id ||
             state.status != DocumentOfficeEngineStatus.READY) return false
+        if (commandName in DocumentOfficeInsertFields && operationInProgress) {
+            error = "请等待当前文档操作完成，再插入脚注或字段"
+            return false
+        }
+        if (commandName in DocumentOfficePaginationFields && (officeFlowLayout || officeLayoutBusy)) {
+            error = "请先恢复原始版式，再在光标处插入页码或总页数字段"
+            return false
+        }
         if (commandName != ".uno:SelectAll" && !officeInkReadyForEdit(current)) return false
         if (commandName != ".uno:SelectAll" && inkState.strokes.isNotEmpty() && inkState.identity == current.id) {
             error = "本版式已有页坐标批注。请先导出批注 PDF，或清除批注后编辑正文。"; return false

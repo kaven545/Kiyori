@@ -196,7 +196,8 @@ int main() {
             expect(session.takeCommandResults().empty());
             for (const char* name : {"Strikeout", "SuperScript", "SubScript", "LeftPara", "CenterPara", "RightPara", "JustifyPara",
                     "DefaultBullet", "DefaultNumbering", "IncrementIndent", "DecrementIndent", "SpacePara1", "SpacePara15",
-                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak", "PrintLayout"}) {
+                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak", "PrintLayout",
+                    "InsertFootnote", "InsertEndnote", "InsertDateField", "InsertTimeField", "InsertPageNumberField", "InsertPageCountField"}) {
                 const auto command = std::string(".uno:") + name + "?KiyoriInvocation:string=abc-123";
                 session.postCommand(command, "{}");
                 expect(state.lastCommand == command && state.lastArguments == "{}");

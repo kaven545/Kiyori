@@ -5,6 +5,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class DocumentOfficeInvocationTest {
+    @Test fun `native notes and fields are body edits and reject dialog or argument substitution`() {
+        DocumentOfficeInsertFields.forEach { name ->
+            val command = DocumentOfficeCommand(1, name)
+            val request = DocumentOfficeInvocation(command)
+            val result = requireNotNull(request.accept(response(request.uri)))
+            assertTrue(result.changed)
+            assertTrue(result.viewChanged)
+            assertEquals("{}", command.toUnoArgumentsJson())
+            assertThrows(IllegalArgumentException::class.java) {
+                DocumentOfficeInvocation(command.copy(arguments = mapOf("Text" to DocumentOfficeArgument.Text("substitution"))))
+            }
+        }
+        assertThrows(IllegalArgumentException::class.java) { invocation(".uno:InsertFootnoteDialog") }
+        assertThrows(IllegalArgumentException::class.java) { invocation(".uno:InsertDateFieldVar") }
+    }
+
     @Test fun `layout commands refresh geometry without claiming body changes and reject unbounded viewport`() {
         val arguments = mapOf("WidthTwips" to DocumentOfficeArgument.IntegerNumber(5400),
             "HeightTwips" to DocumentOfficeArgument.IntegerNumber(10800))

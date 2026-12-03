@@ -148,7 +148,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
     val current = workspace.document
     val officeProtection = officeProtectionState(workspace)
     val needsRecovery = current?.needsRecovery == true || officeProtection.requiresConfirmation
-    val operating = workspace.busy || officeProtection.operating
+    val operating = workspace.operationInProgress
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try { context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
@@ -241,7 +241,7 @@ internal fun DocumentWorkbench(workspace: DocumentWorkspace, onOpenOffice: (() -
                     onSettings = { settings = true }, onClose = { if (needsRecovery) closeDocument = true else workspace.clearDocument(false) },
                     onWindows = { windows = true }, onOpenOffice = onOpenOffice,
                     onOpenVoiceSettings = onOpenVoiceSettings, onOpenWebLink = onOpenWebLink,
-                    fileManager = fileManager, modifier = Modifier.weight(1f))
+                    fileManager = fileManager, onFileLocation = onFileLocation, modifier = Modifier.weight(1f))
             }
             if (workspace.busy) {
                 LinearProgressIndicator(Modifier.fillMaxWidth())

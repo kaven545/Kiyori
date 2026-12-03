@@ -14,10 +14,15 @@ internal enum class DocumentSourceKind(val label: String) {
 internal enum class DocumentFileAction(val label: String) {
     SAVE_COPY("另存副本"), FIND("查找"), SHARE("分享"), INFO("文件信息"),
     OPEN_WITH("打开方式"), RENAME("重命名"), MOVE("移动"), COPY("复制"), PRINT("打印"),
-    CLOSE("关闭当前文档")
+    LOCATION("打开文件位置"), CLOSE("关闭当前文档")
 }
 
 private const val OPERATING = "当前文档正在操作"
+
+/** 仅真实路径可定位；不得把外部授权 URI 换成工作台内部快照目录。 */
+internal fun documentSourceParent(source: String): String? = source.takeIf {
+    it.startsWith('/') && !it.contains("://")
+}?.substringBeforeLast('/', "")?.ifEmpty { "/" }
 
 internal fun documentSourceKind(source: String, environment: String?): DocumentSourceKind = when {
     source.startsWith("draft:") -> DocumentSourceKind.DRAFT
@@ -30,6 +35,12 @@ internal fun documentSourceKind(source: String, environment: String?): DocumentS
 internal fun documentFileActionBlock(action: DocumentFileAction, source: DocumentSourceKind,
     kind: DocumentKind, busy: Boolean): String? = when (action) {
     DocumentFileAction.INFO -> null
+    DocumentFileAction.LOCATION -> when {
+        busy -> OPERATING
+        source == DocumentSourceKind.DRAFT -> "草稿尚未保存，没有原文件目录"
+        source == DocumentSourceKind.GRANTED_URI -> "外部授权未提供可打开的原文件目录"
+        else -> null
+    }
     DocumentFileAction.SAVE_COPY, DocumentFileAction.CLOSE -> OPERATING.takeIf { busy }
     DocumentFileAction.FIND -> documentViewerFindBlock(kind)
     DocumentFileAction.SHARE -> when {
@@ -67,5 +78,5 @@ internal fun documentFileActionBlock(action: DocumentFileAction, source: Documen
 internal val documentFileActionOrder: List<DocumentFileAction> = listOf(
     DocumentFileAction.SAVE_COPY, DocumentFileAction.FIND, DocumentFileAction.SHARE, DocumentFileAction.INFO,
     DocumentFileAction.OPEN_WITH, DocumentFileAction.RENAME, DocumentFileAction.MOVE, DocumentFileAction.COPY,
-    DocumentFileAction.PRINT, DocumentFileAction.CLOSE,
+    DocumentFileAction.PRINT, DocumentFileAction.LOCATION, DocumentFileAction.CLOSE,
 )
