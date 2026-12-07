@@ -54,16 +54,49 @@ class DocumentOfficeRenderPlanTest {
         assertEquals("12345", store.bestWholePage(10))
     }
 
-    @Test fun `quantized scale groups nearby pinch values into discrete tiers`() {
+    @Test fun `quantized scale groups nearby pinch values into discrete tiers without blurry undersampling`() {
         val base = 0.09
-        val min = base
+        val min = base * 0.5
         val max = base * 8.0
         val a = documentOfficeQuantizedScale(base * 1.48, base, min, max)
         val b = documentOfficeQuantizedScale(base * 1.52, base, min, max)
         assertEquals(base * 1.5, a, 1e-9)
         assertEquals(a, b, 1e-9)
         assertEquals(base, documentOfficeQuantizedScale(base * 1.01, base, min, max), 1e-9)
+        // 1.30x 不允许被压到 1.25x 欠采样，应向上命中 1.5x 高清档位。
+        assertEquals(base * 1.5, documentOfficeQuantizedScale(base * 1.30, base, min, max), 1e-9)
+        assertEquals(base * 2.5, documentOfficeQuantizedScale(base * 2.35, base, min, max), 1e-9)
         assertEquals(max, documentOfficeQuantizedScale(base * 9.0, base, min, max), 1e-9)
+    }
+
+    @Test fun `whole page width and pre-render budget adapt to RAM without evicting visible pages`() {
+        assertEquals(128L * 1024 * 1024, documentOfficeWholePageBudgetBytes(3L * 1024 * 1024 * 1024))
+        assertEquals(160L * 1024 * 1024, documentOfficeWholePageBudgetBytes(4L * 1024 * 1024 * 1024))
+        assertEquals(208L * 1024 * 1024, documentOfficeWholePageBudgetBytes(6L * 1024 * 1024 * 1024))
+        assertEquals(256L * 1024 * 1024, documentOfficeWholePageBudgetBytes(12L * 1024 * 1024 * 1024))
+
+        // 常见 15 页文档在 1080px / 1440px 屏幕上保持满血物理像素清晰度。
+        assertEquals(1080, documentOfficeWholePageMaxWidth(1080, 15, 256L * 1024 * 1024))
+        assertEquals(1440, documentOfficeWholePageMaxWidth(1440, 15, 256L * 1024 * 1024))
+        // 超长文档平滑收敛但不少于 760px，且预热页数上限绝不超过缓存容量。
+        val longWidth = documentOfficeWholePageMaxWidth(1440, 120, 192L * 1024 * 1024)
+        assertTrue(longWidth in 760..1440)
+        val budgetPages = documentOfficePreRenderPageBudget(pageCount = 200, estimatedPageBytes = 4L * 1024 * 1024, budgetBytes = 128L * 1024 * 1024)
+        assertTrue(budgetPages in 25..32)
+        assertEquals(12, documentOfficePreRenderPageBudget(pageCount = 12, estimatedPageBytes = 4L * 1024 * 1024, budgetBytes = 128L * 1024 * 1024))
+    }
+
+    @Test fun `detail snapshots sort coarsest to finest and retain sharper tiles for supersampled zoom-out`() {
+        val store = DocumentOfficeBitmapStore<String>(100, 100) { it.length }
+        store.retain(1, 0)
+        store.putDetailTile(DocumentOfficeTileKey(0, 0, 0, tileTwips = 2000), "coarse")
+        store.putDetailTile(DocumentOfficeTileKey(0, 0, 0, tileTwips = 1000), "medium")
+        store.putDetailTile(DocumentOfficeTileKey(0, 0, 0, tileTwips = 500), "fine")
+        val (fallback, preferred) = store.detailSnapshotAtTileTwips(0, preferredTileTwips = 1000)
+        assertEquals(listOf("coarse", "fine"), fallback)
+        assertEquals(listOf("medium"), preferred)
+        // 缩小时保留所有比整页底图（如 tileTwips=1200）更清晰的缓存瓦片，且按由粗到细排序。
+        assertEquals(listOf("medium", "fine"), store.sharperDetailSnapshot(0, maxTileTwips = 1200))
     }
 
     @Test fun `whole page request preserves aspect ratio and stays inside tile limits`() {

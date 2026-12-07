@@ -21,6 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 internal class DocumentOfficeInputView(context: Context) : View(context) {
     var onText: (String) -> Boolean = { false }
     var onCommand: (String) -> Boolean = { false }
+    var onComposingChanged: (String) -> Unit = {}
     var requestVersion = 0
     private var activeInput: InputConnection? = null
     init { isFocusable = true; isFocusableInTouchMode = true }
@@ -31,17 +32,29 @@ internal class DocumentOfficeInputView(context: Context) : View(context) {
         outAttrs.initialSelStart = 0
         outAttrs.initialSelEnd = 0
         return object : BaseInputConnection(this, true) {
+            private fun notifyComposing() {
+                onComposingChanged(editable?.toString().orEmpty())
+            }
+            override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean {
+                return super.setComposingText(text, newCursorPosition).also { notifyComposing() }
+            }
             override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean {
                 val confirmed = text?.toString().orEmpty()
-                if (confirmed.isNotEmpty() && !onText(confirmed)) { super.setComposingText(confirmed, newCursorPosition); return false }
+                if (confirmed.isNotEmpty() && !onText(confirmed)) {
+                    super.setComposingText(confirmed, newCursorPosition)
+                    notifyComposing()
+                    return false
+                }
                 // 确认时整段提交一次；本地组合缓冲不得再次经过 finishComposingText 写入正文。
                 requireNotNull(editable).clear()
+                notifyComposing()
                 return true
             }
             override fun finishComposingText(): Boolean {
                 val confirmed = requireNotNull(editable).toString()
                 if (confirmed.isNotEmpty() && !onText(confirmed)) return false
                 requireNotNull(editable).clear()
+                notifyComposing()
                 return super.finishComposingText()
             }
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
@@ -57,6 +70,7 @@ internal class DocumentOfficeInputView(context: Context) : View(context) {
                     buffer.delete(end, right)
                     buffer.delete(left, start)
                     Selection.setSelection(buffer, left)
+                    notifyComposing()
                     return true
                 }
                 repeat(beforeLength) { if (!onCommand(".uno:SwBackspace")) return false }
@@ -72,6 +86,7 @@ internal class DocumentOfficeInputView(context: Context) : View(context) {
                 val left = Character.offsetByCodePoints(buffer, start, -minOf(beforeLength, Character.codePointCount(buffer, 0, start)))
                 val right = Character.offsetByCodePoints(buffer, end, minOf(afterLength, Character.codePointCount(buffer, end, buffer.length)))
                 buffer.delete(end, right); buffer.delete(left, start); Selection.setSelection(buffer, left)
+                notifyComposing()
                 return true
             }
             private var accent = 0
@@ -112,12 +127,22 @@ internal class DocumentOfficeInputView(context: Context) : View(context) {
 }
 
 @Composable
-internal fun DocumentOfficeInput(request: Int, onText: (String) -> Boolean, onCommand: (String) -> Boolean) {
+internal fun DocumentOfficeInput(
+    request: Int,
+    onText: (String) -> Boolean,
+    onCommand: (String) -> Boolean,
+    onComposingChanged: (String) -> Unit = {},
+) {
     val text = rememberUpdatedState(onText)
     val command = rememberUpdatedState(onCommand)
+    val composing = rememberUpdatedState(onComposingChanged)
     AndroidView(factory = { DocumentOfficeInputView(it) }, modifier = Modifier.size(1.dp), update = { view ->
         view.onText = { text.value(it) }
         view.onCommand = { command.value(it) }
+        view.onComposingChanged = { composing.value(it) }
         if (request > view.requestVersion) { view.requestVersion = request; view.showKeyboard() }
-    }, onRelease = { it.clearFocus() })
+    }, onRelease = {
+        it.onComposingChanged("")
+        it.clearFocus()
+    })
 }

@@ -1,5 +1,7 @@
 package com.kiyori.feature.documents
 
+import android.app.ActivityManager
+import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Paint
 import android.graphics.RectF
@@ -9,6 +11,7 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -18,6 +21,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -31,6 +35,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -53,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
@@ -103,6 +109,7 @@ internal fun DocumentOfficeContent(
     editMode: Boolean = false,
     onRequestPageJump: () -> Unit = {},
     onRequestKeyboard: () -> Unit = {},
+    composingText: String = "",
     onSelectionCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit = { _, _ -> },
     onSelectionAnnotation: () -> Unit = {},
 ) {
@@ -151,6 +158,7 @@ internal fun DocumentOfficeContent(
                         onTap = onTap,
                         onRequestPageJump = onRequestPageJump,
                         onRequestKeyboard = onRequestKeyboard,
+                        composingText = composingText,
                         onSelectionCommand = onSelectionCommand,
                         onSelectionAnnotation = onSelectionAnnotation,
                         ink = workspace.inkState,
@@ -309,6 +317,7 @@ private fun DocumentOfficeCanvas(
     onTap: (Boolean) -> Unit,
     onRequestPageJump: () -> Unit,
     onRequestKeyboard: () -> Unit,
+    composingText: String,
     onSelectionCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit,
     onSelectionAnnotation: () -> Unit,
     ink: DocumentInkState,
@@ -318,9 +327,18 @@ private fun DocumentOfficeCanvas(
     modifier: Modifier,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val context = LocalContext.current
     val darkTheme = isSystemInDarkTheme()
     val densityObj = LocalDensity.current
     val density = densityObj.density
+    val wholePageBudgetBytes = remember(context) {
+        val manager = context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+        val info = ActivityManager.MemoryInfo()
+        if (manager != null) {
+            manager.getMemoryInfo(info)
+            documentOfficeWholePageBudgetBytes(info.totalMem)
+        } else OFFICE_WHOLE_PAGE_CACHE_BYTES
+    }
     var problem by remember { mutableStateOf<String?>(null) }
     var inkDraft by remember { mutableStateOf<DocumentInkStroke?>(null) }
     LaunchedEffect(inkPreferences, state.generation, state.renderRevision) { inkDraft = null }
@@ -329,6 +347,7 @@ private fun DocumentOfficeCanvas(
     var viewportPart by remember { mutableIntStateOf(-1) }
     var rawGesture by remember { mutableStateOf<DocumentOfficeViewport?>(null) }
     var isGesturing by remember { mutableStateOf(false) }
+    var isPinching by remember { mutableStateOf(false) }
     var activeAnimJob by remember { mutableStateOf<Job?>(null) }
     var pendingSingleTapJob by remember { mutableStateOf<Job?>(null) }
     var lastTapTime by remember { mutableLongStateOf(0L) }
@@ -348,13 +367,19 @@ private fun DocumentOfficeCanvas(
     var hudZoomVisible by remember { mutableStateOf(false) }
     var hudInteractionCounter by remember { mutableIntStateOf(0) }
     var preRenderedPages by remember { mutableIntStateOf(0) }
+    var lastContentEditTick by remember(engine, state.generation) { mutableLongStateOf(0L) }
+    var lastWholePageWidthPx by remember(engine, state.generation) { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     val selectionColor = MaterialTheme.colorScheme.primary
-    val store = remember(engine, state.generation) {
-        DocumentOfficeBitmapStore<OfficeBitmap> { it.bitmap.allocationByteCount }
+    val store = remember(engine, state.generation, wholePageBudgetBytes) {
+        DocumentOfficeBitmapStore<OfficeBitmap>(
+            wholePageMaxBytes = wholePageBudgetBytes,
+            detailTileMaxBytes = OFFICE_DETAIL_TILE_CACHE_BYTES,
+        ) { it.bitmap.allocationByteCount }
     }
     var renderTick by remember(engine, state.generation) { mutableIntStateOf(0) }
     var lastValidView by remember(engine, state.generation) { mutableStateOf<DocumentOfficeView?>(null) }
+    var lastValidInteraction by remember(engine, state.generation) { mutableStateOf<DocumentOfficeInteraction?>(null) }
     var lastValidMobileLayout by remember(engine, state.generation) { mutableStateOf(mobileLayout) }
     // 原生确认与新几何之间仍显示旧帧时，必须沿用旧帧的版式比例，不能提前按手机比例放大分页底图。
     val renderMobileLayout = if (state.view == null) lastValidMobileLayout else mobileLayout
@@ -363,8 +388,16 @@ private fun DocumentOfficeCanvas(
         pendingSingleTapJob?.cancel()
         rawGesture = null
         isGesturing = false
+        isPinching = false
         viewport = null
         viewportPart = -1
+        lastValidInteraction = null
+        // 切换原始分页 <-> 手机流式时清理旧版式过渡图，防止不同宽高比的页面被拉伸错位。
+        store.clearFallback()
+        renderTick++
+    }
+    LaunchedEffect(state.contentRevision) {
+        if (state.contentRevision > 0L) lastContentEditTick = android.os.SystemClock.uptimeMillis()
     }
     val bitmapPaint = remember { Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG) }
     val paperShadowPaint = remember {
@@ -396,23 +429,40 @@ private fun DocumentOfficeCanvas(
             typeface = Typeface.DEFAULT_BOLD
         }
     }
+    val composingBgPaint = remember {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = android.graphics.Color.argb(235, 32, 35, 42) }
+    }
+    val composingTextPaint = remember(density) {
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            textSize = 13f * density
+            typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+        }
+    }
 
     LaunchedEffect(state.view, mobileLayout) { state.view?.let {
         lastValidView = it
         lastValidMobileLayout = mobileLayout
     } }
+    LaunchedEffect(state.interaction) {
+        state.interaction?.let { lastValidInteraction = it }
+    }
 
     DisposableEffect(store) { onDispose { store.retain(-1, -1) } }
 
-    // 轮询失效：编辑/选区态 350ms 快速响应，纯阅读态 1200ms 轻轮询，避免高频抢占 OfficeThread 拖慢预渲染。
+    // 轮询失效：编辑/选区态 450ms 响应（有排队编辑时让路），纯阅读态 2500ms 轻轮询，避免无故打断一次性预渲染。
     LaunchedEffect(engine, state.generation, lifecycle, editMode, selectionEdge) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            val interval = if (editMode || selectionEdge != null) 350L else 1200L
+            val interval = if (editMode || selectionEdge != null) 450L else 2500L
             while (isActive) {
                 try {
-                    engine.pollInvalidations(state.generation)
-                    // 同一轮轮询内刷新几何，不额外等待下一个 350/1200ms 周期。
-                    if (engine.state.value.view == null) engine.refreshView(state.generation)
+                    if (engine.state.value.pendingEditCount == 0) {
+                        engine.pollInvalidations(state.generation)
+                        // 同一轮轮询内刷新几何，不额外等待下一个轮询周期。
+                        if (engine.state.value.view == null && engine.state.value.pendingEditCount == 0) {
+                            engine.refreshView(state.generation)
+                        }
+                    }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (failure: Exception) {
@@ -426,9 +476,15 @@ private fun DocumentOfficeCanvas(
 
     DisposableEffect(navigation) { onDispose { navigation.snapshot = DocumentCanvasNavigationSnapshot() } }
 
-    LaunchedEffect(editMode, state.interaction?.cursor, state.interaction?.cursorVisible, isGesturing) {
-        if (editMode && state.interaction?.cursor != null && state.interaction.cursorVisible && !isGesturing) {
+    val activeInteraction = state.interaction ?: lastValidInteraction
+
+    // 打字期间保持光标常亮不闪烁，停顿 450ms 后恢复平滑呼吸闪烁，贴近原生编辑手感。
+    LaunchedEffect(editMode, activeInteraction?.cursor, activeInteraction?.cursorVisible, state.contentRevision, composingText, isGesturing) {
+        if (editMode && activeInteraction?.cursor != null && activeInteraction.cursorVisible && !isGesturing) {
             cursorBlinkVisible = true
+            if (composingText.isNotEmpty()) return@LaunchedEffect
+            val sinceEdit = android.os.SystemClock.uptimeMillis() - lastContentEditTick
+            if (sinceEdit in 0L..449L) delay(450L - sinceEdit)
             while (isActive) {
                 delay(530)
                 cursorBlinkVisible = !cursorBlinkVisible
@@ -492,7 +548,7 @@ private fun DocumentOfficeCanvas(
         } else null
     }
     val defaultScale = when {
-        writer && renderMobileLayout -> density * densityObj.fontScale / 15.0
+        writer && renderMobileLayout -> documentOfficeMobileFitScale(contentWidth, geometry.paperWidth, density, densityObj.fontScale)
         writer -> contentWidth.toDouble() / geometry.paperWidth
         calc -> density / 15.0
         else -> (contentWidth.toDouble() / geometry.widthTwips).coerceAtLeast(.000001)
@@ -596,79 +652,6 @@ private fun DocumentOfficeCanvas(
         }
     }
 
-    LaunchedEffect(navigation, view, position, facts, selectionEdge, showHeaders, canvasTint, preRenderedPages) {
-        navigation.snapshot = DocumentCanvasNavigationSnapshot(
-            facts = facts,
-            partNames = if (writer || slides) emptyList() else geometry.partNames,
-            invoke = { action ->
-                when (action) {
-                    DocumentNavigationAction.ZOOM_OUT -> animateZoomTo(position.scale * 0.8, contentWidth / 2.0, contentHeight / 2.0)
-                    DocumentNavigationAction.ZOOM_IN -> animateZoomTo(position.scale * 1.25, contentWidth / 2.0, contentHeight / 2.0)
-                    DocumentNavigationAction.FIT -> animateZoomTo(defaultScale, contentWidth / 2.0, contentHeight / 2.0)
-                    DocumentNavigationAction.PREVIOUS -> page(pageIndex - 1)
-                    DocumentNavigationAction.NEXT -> page(pageIndex + 1)
-                    DocumentNavigationAction.HEADERS -> showHeaders = !showHeaders
-                    else -> Unit
-                }
-            },
-            seek = { fraction ->
-                if (writer || slides) navigate(position.copy(top = documentOfficeScrollTop(fraction, maximumTop)))
-                else page(documentOfficePageFromFraction(fraction, pageCount))
-            },
-            jumpToPage = ::page,
-            setZoomRatio = { ratio -> animateZoomTo(defaultScale * ratio, contentWidth / 2.0, contentHeight / 2.0) },
-            zoomPercent = zoomPercent,
-            selectPart = { if (it != geometry.currentPart) { highlightedCell = null; selectPart(it) } },
-            usedRange = geometry.sheet?.let { "数据区 A1:${documentCellLabel(it.lastUsed)}" },
-            locate = { address ->
-                if (!enabled || engine.state.value.view == null) {
-                    DocumentCellJumpResult(false, "工作表已变化，请等待页面刷新后重新定位")
-                } else try {
-                    val sheet = requireNotNull(geometry.sheet) { "当前不是工作表" }
-                    val cell = documentCellAddress(address)
-                    val target = documentSheetLocate(sheet, cell, position, contentWidth, contentHeight)
-                    highlightedCell = cell
-                    navigate(target.viewport)
-                    DocumentCellJumpResult(true, target.note)
-                } catch (failure: IllegalArgumentException) {
-                    DocumentCellJumpResult(false, failure.message)
-                }
-            },
-            canSelectText = geometry.descriptor.canSelectText && enabled && !selecting,
-            selectionEdge = selectionEdge,
-            selectTextMode = { if (enabled && !selecting) selectionEdge = it },
-            showHeaders = showHeaders,
-            toggleHeaders = { showHeaders = !showHeaders },
-            eyeCareFilter = eyeCareFilter,
-            toggleEyeCareFilter = {
-                canvasTint = if (canvasTint == DocumentCanvasTint.NONE) DocumentCanvasTint.WARM else DocumentCanvasTint.NONE
-            },
-            canvasTint = canvasTint,
-            setCanvasTint = { canvasTint = it },
-            preRenderedPages = preRenderedPages,
-            totalPages = pageCount,
-        )
-    }
-
-    LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
-
-    // 编辑态光标移动或输入法弹出缩窄视口时，自动将光标保持在可见安全区内。
-    LaunchedEffect(editMode, writer, state.interaction?.cursor, contentHeight) {
-        val cursor = state.interaction?.cursor ?: return@LaunchedEffect
-        if (!editMode || !writer || isGesturing || draggingHandle != null || contentHeight <= 0) return@LaunchedEffect
-        val viewportHeightTwips = contentHeight / position.scale
-        val marginTwips = minOf(viewportHeightTwips * 0.22, 1440.0)
-        val targetTop = documentOfficeCursorScrollTop(
-            currentTop = position.top,
-            cursorTop = cursor.top.toDouble(),
-            cursorBottom = cursor.top.toDouble() + cursor.height.toDouble(),
-            viewportHeightTwips = viewportHeightTwips,
-            marginTwips = marginTwips,
-            maxTop = maximumTop,
-        )
-        if (targetTop != null) move(bounded(position.copy(top = targetTop)))
-    }
-
     val latestPosition by rememberUpdatedState(position)
     val latestView by rememberUpdatedState(view)
     val latestSize by rememberUpdatedState(size)
@@ -682,7 +665,100 @@ private fun DocumentOfficeCanvas(
     val latestEditMode by rememberUpdatedState(editMode)
     val latestSelectionEdge by rememberUpdatedState(selectionEdge)
     val latestEnabled by rememberUpdatedState(enabled)
-    val latestInteraction by rememberUpdatedState(state.interaction)
+    val latestInteraction by rememberUpdatedState(activeInteraction)
+    val latestMaxTop by rememberUpdatedState(maximumTop)
+    val latestWholePageWidthPx by rememberUpdatedState(lastWholePageWidthPx)
+
+    // 仅在离散状态变化时更新导航快照，滚动时逐像素变化不触发外层 DocumentViewerScreen 重组。
+    LaunchedEffect(
+        navigation, view, pageIndex, pageCount, zoomPercent, facts.ready, facts.busy,
+        selectionEdge, showHeaders, canvasTint, preRenderedPages, renderMobileLayout,
+    ) {
+        navigation.snapshot = DocumentCanvasNavigationSnapshot(
+            facts = facts,
+            partNames = if (writer || slides) emptyList() else geometry.partNames,
+            invoke = { action ->
+                val cur = latestPosition
+                val cw = latestContentW
+                val ch = latestContentH
+                when (action) {
+                    DocumentNavigationAction.ZOOM_OUT -> animateZoomTo(cur.scale * 0.8, cw / 2.0, ch / 2.0)
+                    DocumentNavigationAction.ZOOM_IN -> animateZoomTo(cur.scale * 1.25, cw / 2.0, ch / 2.0)
+                    DocumentNavigationAction.FIT -> animateZoomTo(latestDefaultScale, cw / 2.0, ch / 2.0)
+                    DocumentNavigationAction.PREVIOUS -> page(pageIndex - 1)
+                    DocumentNavigationAction.NEXT -> page(pageIndex + 1)
+                    DocumentNavigationAction.HEADERS -> showHeaders = !showHeaders
+                    else -> Unit
+                }
+            },
+            seek = { fraction ->
+                if (writer || slides) navigate(latestPosition.copy(top = documentOfficeScrollTop(fraction, latestMaxTop)))
+                else page(documentOfficePageFromFraction(fraction, pageCount))
+            },
+            jumpToPage = ::page,
+            setZoomRatio = { ratio -> animateZoomTo(latestDefaultScale * ratio, latestContentW / 2.0, latestContentH / 2.0) },
+            zoomPercent = zoomPercent,
+            selectPart = { if (it != geometry.currentPart) { highlightedCell = null; selectPart(it) } },
+            usedRange = geometry.sheet?.let { "数据区 A1:${documentCellLabel(it.lastUsed)}" },
+            locate = { address ->
+                if (!latestEnabled || engine.state.value.view == null) {
+                    DocumentCellJumpResult(false, "工作表已变化，请等待页面刷新后重新定位")
+                } else try {
+                    val sheet = requireNotNull(geometry.sheet) { "当前不是工作表" }
+                    val cell = documentCellAddress(address)
+                    val target = documentSheetLocate(sheet, cell, latestPosition, latestContentW, latestContentH)
+                    highlightedCell = cell
+                    navigate(target.viewport)
+                    DocumentCellJumpResult(true, target.note)
+                } catch (failure: IllegalArgumentException) {
+                    DocumentCellJumpResult(false, failure.message)
+                }
+            },
+            canSelectText = geometry.descriptor.canSelectText && latestEnabled && !selecting,
+            selectionEdge = selectionEdge,
+            selectTextMode = { if (latestEnabled && !selecting) selectionEdge = it },
+            showHeaders = showHeaders,
+            toggleHeaders = { showHeaders = !showHeaders },
+            eyeCareFilter = eyeCareFilter,
+            toggleEyeCareFilter = {
+                canvasTint = if (canvasTint == DocumentCanvasTint.NONE) DocumentCanvasTint.WARM else DocumentCanvasTint.NONE
+            },
+            canvasTint = canvasTint,
+            setCanvasTint = { canvasTint = it },
+            preRenderedPages = preRenderedPages,
+            totalPages = pageCount,
+        )
+    }
+
+    val atTop = position.top <= 0.0
+    LaunchedEffect(atTop) { onScroll(0f, atTop) }
+
+    // 编辑态光标移动或输入法弹出缩窄视口时，平滑缓动将光标保持在可见安全区内，避免生硬瞬跳。
+    LaunchedEffect(editMode, writer, activeInteraction?.cursor, contentHeight) {
+        val cursor = activeInteraction?.cursor ?: return@LaunchedEffect
+        if (!editMode || !writer || isGesturing || draggingHandle != null || contentHeight <= 0) return@LaunchedEffect
+        val cur = latestPosition
+        val viewportHeightTwips = contentHeight / cur.scale
+        val marginTwips = minOf(viewportHeightTwips * 0.22, 1440.0)
+        val targetTop = documentOfficeCursorScrollTop(
+            currentTop = cur.top,
+            cursorTop = cursor.top.toDouble(),
+            cursorBottom = cursor.top.toDouble() + cursor.height.toDouble(),
+            viewportHeightTwips = viewportHeightTwips,
+            marginTwips = marginTwips,
+            maxTop = latestMaxTop,
+        )
+        if (targetTop != null) {
+            val from = cur
+            val to = bounded(cur.copy(top = targetTop))
+            activeAnimJob?.cancel()
+            activeAnimJob = scope.launch {
+                animate(0f, 1f, animationSpec = tween(140)) { value, _ ->
+                    move(documentOfficeRebound(from, to, value))
+                }
+            }
+        }
+    }
 
     fun interactionDisplayLeft(rect: DocumentOfficeInteractionRectangle): Double {
         if (!writer) return rect.left.toDouble()
@@ -788,20 +864,48 @@ private fun DocumentOfficeCanvas(
     })
 
     val inFlightWholePages = remember(view.generation, view.renderRevision) { mutableSetOf<DocumentOfficePageKey>() }
-    // 第一层预热不因滚动重启；共享准入集合，避免可见页补图与后台预热重复调用 native。
-    LaunchedEffect(view.generation, view.renderRevision, renderReady, contentWidth, geometry.currentPart, lifecycle) {
-        if ((!writer && !slides) || !renderReady) return@LaunchedEffect
+    // 第一层：整页一次性全量预渲染（原始分页 Word / PPT）。
+    // - 手机流式长页（BrowseView）完全跳过 68px 糊图，直接交由第二层全宽高清瓦片+Overscan；
+    // - 严格按预算限定最大预热页数，绝不驱逐用户当前可见页，彻底杜绝边滑边渲染；
+    // - 正在连续打字时优先让路给可见视口极速刷新与后续击键，停顿后再静默刷新整页底图，杜绝“每字整本重绘”。
+    LaunchedEffect(view.generation, view.renderRevision, renderReady, contentWidth, geometry.currentPart, renderMobileLayout, lifecycle) {
+        if ((!writer && !slides) || (writer && renderMobileLayout) || !renderReady) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (contentWidth < 1 || contentHeight < 1) return@repeatOnLifecycle
             preRenderedPages = store.wholePageCount
-            val targetWidth = documentOfficeWholePageMaxWidth(contentWidth, pageCount)
+            val sampleAspect = if (writer) {
+                val firstPage = geometry.pages.firstOrNull()
+                if (firstPage != null && firstPage.width > 0) firstPage.height.toDouble() / firstPage.width.toDouble() else 1.42
+            } else {
+                if (geometry.widthTwips > 0) geometry.heightTwips.toDouble() / geometry.widthTwips.toDouble() else 0.5625
+            }
+            val targetWidth = documentOfficeWholePageMaxWidth(contentWidth, pageCount, wholePageBudgetBytes, sampleAspect)
+            lastWholePageWidthPx = targetWidth
+            val sampleReq = if (writer) {
+                val rect = geometry.pages.first()
+                documentOfficeWholePageRequest(view.generation, view.renderRevision, 0, rect.left, rect.top, rect.width, rect.height, targetWidth)
+            } else {
+                documentOfficeWholePageRequest(view.generation, view.renderRevision, 0, 0, 0, geometry.widthTwips, geometry.heightTwips, targetWidth)
+            }
+            val estPageBytes = sampleReq.pixelWidth.toLong() * sampleReq.pixelHeight.toLong() * 4L
+            val maxPreRender = documentOfficePreRenderPageBudget(pageCount, estPageBytes, wholePageBudgetBytes)
             val attempted = mutableSetOf<Int>()
             problem = null
+            // 编辑态刚提交文字时，先把 OfficeThread 让给可见视口局部热区极速刷新（~15–30ms），停顿后再补齐整页底图。
+            val recentEdit = latestEditMode && state.contentRevision > 0L && store.bestWholePage(0) != null
+            if (recentEdit) {
+                delay(280)
+                while (isActive && engine.state.value.pendingEditCount > 0) delay(30)
+            }
             try {
                 while (isActive) {
+                    if (engine.state.value.pendingEditCount > 0) {
+                        delay(40)
+                        continue
+                    }
                     val anchor = if (writer) documentOfficePageAt(latestPosition.top, geometry.pages)
                     else presentation?.partAt(latestPosition.top) ?: 0
-                    val order = documentOfficePageRenderOrder(anchor, pageCount)
+                    val order = documentOfficePageRenderOrder(anchor, pageCount, maxPages = maxPreRender)
                     var nextIndex = -1
                     var nextReq: DocumentOfficeTileRequest? = null
                     var nextKey: DocumentOfficePageKey? = null
@@ -829,6 +933,11 @@ private fun DocumentOfficeCanvas(
                     if (nextIndex < 0 || nextReq == null || nextKey == null) {
                         break
                     }
+                    // 编辑态中，当前页刷新完毕后稍作等待，确保连续打字绝不被非可见页后台渲染卡顿。
+                    if (recentEdit && nextIndex != anchor) {
+                        delay(180)
+                        if (engine.state.value.pendingEditCount > 0) continue
+                    }
                     inFlightWholePages.add(nextKey)
                     try {
                         val tile = engine.renderTile(nextReq) ?: return@repeatOnLifecycle
@@ -851,8 +960,11 @@ private fun DocumentOfficeCanvas(
         }
     }
 
-    // 第二层：Excel、手机流式长页，以及 Word / PPT 放大后的可见区域高清瓦片。
-    LaunchedEffect(view.generation, view.renderRevision, renderReady, geometry.currentPart, lifecycle) {
+    // 第二层：
+    // - Word 手机流式长页（BrowseView）：可见视口 + 上下 1.5 屏 Overscan，滚动中不阻塞，彻底告别糊图与白块；
+    // - Word / PPT 原始分页：双指缩放过程中实时按紧致量化档位刷新高清瓦片（不再等松手），编辑击键后极速刷新可见区并整帧原子切换；
+    // - Excel：可见视口 + 周边一屏 Overscan。
+    LaunchedEffect(view.generation, view.renderRevision, renderReady, geometry.currentPart, renderMobileLayout, lifecycle) {
         if (!renderReady) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             snapshotFlow {
@@ -862,7 +974,12 @@ private fun DocumentOfficeCanvas(
                 // 将视口坐标按半格步长对齐，小幅滑动不反复触发重排，保持后台预渲染流畅推进。
                 val snapX = floor(p.left / (gridStep * 0.5)).toLong()
                 val snapY = floor(p.top / (gridStep * 0.5)).toLong()
-                listOf(snapX, snapY, qScale.toBits(), if (isGesturing) 1L else 0L, latestContentW.toLong(), latestContentH.toLong())
+                val gestureMode = when {
+                    isPinching -> 2L
+                    isGesturing -> 1L
+                    else -> 0L
+                }
+                listOf(snapX, snapY, qScale.toBits(), gestureMode, latestContentW.toLong(), latestContentH.toLong(), latestWholePageWidthPx.toLong())
             }.distinctUntilChanged().collectLatest {
                 val cw = latestContentW
                 val ch = latestContentH
@@ -870,17 +987,20 @@ private fun DocumentOfficeCanvas(
                 val pos = latestPosition
                 val baseScale = latestDefaultScale
 
-                // 手机流式长页在默认比例也需高清层；原始分页/幻灯片保留放大阈值。
-                if (writer || slides) {
-                    // 超预算文档可能淘汰远页。回到该页时补一张底图，不重复整本预渲染。
-                    val first = if (writer) documentOfficePageAt(pos.top, geometry.pages) else presentation?.partAt(pos.top) ?: 0
+                if (writer && !latestMobileLayout) {
+                    // 仅当超巨型文档（超过缓存容量上限）淘汰了远页时，回到该页立刻补一张底图。
+                    val first = documentOfficePageAt(pos.top, geometry.pages)
                     val bottom = pos.top + ch / pos.scale
-                    val last = if (writer) documentOfficePageAt(bottom, geometry.pages) else presentation?.partAt(bottom) ?: first
+                    val last = documentOfficePageAt(bottom, geometry.pages)
+                    val sampleAspect = geometry.pages.firstOrNull()?.let { if (it.width > 0) it.height.toDouble() / it.width else 1.42 } ?: 1.42
+                    val fallbackW = documentOfficeWholePageMaxWidth(cw, pageCount, wholePageBudgetBytes, sampleAspect)
                     for (index in first..last) {
                         if (store.bestWholePage(index) != null) continue
-                        val rect = if (writer) geometry.pages[index] else DocumentOfficePageRectangle(0, 0, geometry.widthTwips, geometry.heightTwips)
-                        val req = documentOfficeWholePageRequest(view.generation, view.renderRevision, if (writer) 0 else index,
-                            rect.left, rect.top, rect.width, rect.height, documentOfficeWholePageMaxWidth(cw, pageCount))
+                        val rect = geometry.pages[index]
+                        val req = documentOfficeWholePageRequest(
+                            view.generation, view.renderRevision, 0,
+                            rect.left, rect.top, rect.width, rect.height, fallbackW,
+                        )
                         val key = DocumentOfficePageKey(index, req.pixelWidth, req.pixelHeight)
                         if (!inFlightWholePages.add(key)) continue
                         try {
@@ -892,16 +1012,50 @@ private fun DocumentOfficeCanvas(
                             renderTick++
                         } finally { inFlightWholePages.remove(key) }
                     }
-                    if (isGesturing || !documentOfficeNeedsDetailTiles(latestMobileLayout, pos.scale, baseScale)) return@collectLatest
-                    delay(90)
+                    val activeEditingRefresh = latestEditMode && state.contentRevision > 0L &&
+                        store.getWholePage(DocumentOfficePageKey(first, fallbackW, documentOfficeWholePageRequest(
+                            view.generation, view.renderRevision, 0, geometry.pages[first].left, geometry.pages[first].top,
+                            geometry.pages[first].width, geometry.pages[first].height, fallbackW).pixelHeight)) == null
+                    val needsDetail = activeEditingRefresh ||
+                        documentOfficeNeedsDetailTiles(false, pos.scale, baseScale, latestWholePageWidthPx, cw)
+                    // 单指快速滑动时已有高清整页底图，跳过细节瓦片抢占；双指缩放中（isPinching）保持实时高清刷新！
+                    if (!needsDetail || (isGesturing && !isPinching)) return@collectLatest
+                    if (isPinching) delay(28)
+                } else if (slides) {
+                    val first = presentation?.partAt(pos.top) ?: 0
+                    val bottom = pos.top + ch / pos.scale
+                    val last = presentation?.partAt(bottom) ?: first
+                    val sampleAspect = if (geometry.widthTwips > 0) geometry.heightTwips.toDouble() / geometry.widthTwips else 0.5625
+                    val fallbackW = documentOfficeWholePageMaxWidth(cw, pageCount, wholePageBudgetBytes, sampleAspect)
+                    for (index in first..last) {
+                        if (store.bestWholePage(index) != null) continue
+                        val req = documentOfficeWholePageRequest(
+                            view.generation, view.renderRevision, index,
+                            0, 0, geometry.widthTwips, geometry.heightTwips, fallbackW,
+                        )
+                        val key = DocumentOfficePageKey(index, req.pixelWidth, req.pixelHeight)
+                        if (!inFlightWholePages.add(key)) continue
+                        try {
+                            val tile = engine.renderTile(req) ?: return@collectLatest
+                            val bitmap = withContext(Dispatchers.Default) { tile.toAndroidBitmap() }
+                            currentCoroutineContext().ensureActive()
+                            if (engine.state.value.view != view) return@collectLatest
+                            store.putWholePage(key, OfficeBitmap(req, bitmap))
+                            renderTick++
+                        } finally { inFlightWholePages.remove(key) }
+                    }
+                    val needsDetail = documentOfficeNeedsDetailTiles(false, pos.scale, baseScale, latestWholePageWidthPx, cw)
+                    if (!needsDetail || (isGesturing && !isPinching)) return@collectLatest
+                    if (isPinching) delay(28)
                 }
 
                 val qScale = documentOfficeQuantizedScale(pos.scale, baseScale, latestMinimum, latestMaximum)
-                val requests: List<DocumentOfficeTileRequest>
+                val visibleRequests: List<DocumentOfficeTileRequest>
+                val overscanRequests: List<DocumentOfficeTileRequest>
                 val grid: DocumentOfficeTileGrid
                 if (presentation != null) {
                     grid = DocumentOfficeTileGrid(presentation.width, presentation.height, OFFICE_DETAIL_TILE_PIXELS, qScale)
-                    requests = presentation.requests(
+                    visibleRequests = presentation.requests(
                         view,
                         pos.copy(scale = qScale),
                         ceil(cw * qScale / pos.scale).toInt().coerceAtLeast(1),
@@ -909,12 +1063,13 @@ private fun DocumentOfficeCanvas(
                         maxTiles = 48,
                         tilePixels = OFFICE_DETAIL_TILE_PIXELS,
                     )
+                    overscanRequests = emptyList()
                 } else {
                     val canvasW = latestSheetBounds?.width ?: geometry.widthTwips
                     val canvasH = latestSheetBounds?.height ?: geometry.heightTwips
                     grid = DocumentOfficeTileGrid(canvasW, canvasH, OFFICE_DETAIL_TILE_PIXELS, qScale)
-                    requests = if (calc) {
-                        documentOfficeOverscanRequests(
+                    if (calc) {
+                        val all = documentOfficeOverscanRequests(
                             grid = grid,
                             generation = view.generation,
                             renderRevision = view.renderRevision,
@@ -926,19 +1081,38 @@ private fun DocumentOfficeCanvas(
                             visibleBudget = 48,
                             overscanBudget = if (isGesturing) 0 else 72,
                         )
+                        visibleRequests = all
+                        overscanRequests = emptyList()
                     } else if (writer) {
-                        geometry.pages.flatMap { rect ->
+                        val visWTwips = ceil(cw / pos.scale).toInt().coerceAtLeast(1)
+                        val visHTwips = ch / pos.scale
+                        visibleRequests = geometry.pages.flatMap { rect ->
                             val top = maxOf(pos.top, rect.top.toDouble())
-                            val bottom = minOf(pos.top + ch / pos.scale, rect.top.toDouble() + rect.height)
+                            val bottom = minOf(pos.top + visHTwips, rect.top.toDouble() + rect.height)
                             if (bottom <= top) emptyList() else grid.requests(
                                 view.generation, view.renderRevision, 0,
                                 floor(rect.left + (pos.left - documentOfficePageLeft(rect, geometry.paperWidth)).coerceAtLeast(0.0)).toInt(),
-                                floor(top).toInt(), ceil(cw / pos.scale).toInt().coerceAtLeast(1),
+                                floor(top).toInt(), visWTwips,
                                 ceil(bottom - floor(top)).toInt().coerceAtLeast(1), maxTiles = 48,
                             )
                         }.distinct().take(48)
+                        // 手机流式长页与缩放后均追加上下 Overscan 预渲染，避免向下滑动时边滑边渲染。
+                        overscanRequests = if (isPinching) emptyList() else {
+                            val seen = visibleRequests.mapTo(HashSet()) { grid.keyOf(0, it) }
+                            val padY = if (latestMobileLayout) visHTwips * 1.5 else visHTwips * 0.65
+                            geometry.pages.flatMap { rect ->
+                                val top = maxOf(pos.top - padY, rect.top.toDouble())
+                                val bottom = minOf(pos.top + visHTwips + padY, rect.top.toDouble() + rect.height)
+                                if (bottom <= top) emptyList() else grid.requests(
+                                    view.generation, view.renderRevision, 0,
+                                    floor(rect.left + (pos.left - documentOfficePageLeft(rect, geometry.paperWidth)).coerceAtLeast(0.0)).toInt(),
+                                    floor(top).toInt(), visWTwips,
+                                    ceil(bottom - floor(top)).toInt().coerceAtLeast(1), maxTiles = 64,
+                                )
+                            }.filter { seen.add(grid.keyOf(0, it)) }.take(40)
+                        }
                     } else {
-                        grid.requests(
+                        visibleRequests = grid.requests(
                             view.generation, view.renderRevision, geometry.currentPart,
                             floor(pos.left).toInt().coerceAtLeast(0),
                             floor(pos.top).toInt().coerceAtLeast(0),
@@ -946,12 +1120,37 @@ private fun DocumentOfficeCanvas(
                             ceil(ch / pos.scale).toInt().coerceAtLeast(1),
                             maxTiles = 48,
                         )
+                        overscanRequests = emptyList()
                     }
                 }
 
                 problem = null
                 try {
-                    for (request in requests) {
+                    // 可见区瓦片先整批渲染完再原子翻转一帧，消除编辑或缩放时逐块撕裂感。
+                    val batch = mutableListOf<Pair<DocumentOfficeTileKey, OfficeBitmap>>()
+                    for (request in visibleRequests) {
+                        val key = grid.keyOf(request.part, request)
+                        if (store.getDetailTile(key) != null) continue
+                        val tile = engine.renderTile(request) ?: return@collectLatest
+                        val bitmap = withContext(Dispatchers.Default) { tile.toAndroidBitmap() }
+                        currentCoroutineContext().ensureActive()
+                        val latest = engine.state.value
+                        if (latest.generation != view.generation || latest.renderRevision != view.renderRevision) return@collectLatest
+                        if (calc) {
+                            store.putDetailTile(key, OfficeBitmap(request, bitmap))
+                            renderTick++
+                        } else {
+                            batch += key to OfficeBitmap(request, bitmap)
+                        }
+                        yield()
+                    }
+                    if (batch.isNotEmpty()) {
+                        batch.forEach { (key, bmp) -> store.putDetailTile(key, bmp) }
+                        renderTick++
+                    }
+                    // 随后在后台静默补齐 Overscan 瓦片（有排队编辑时主动让路）。
+                    for (request in overscanRequests) {
+                        if (engine.state.value.pendingEditCount > 0) break
                         val key = grid.keyOf(request.part, request)
                         if (store.getDetailTile(key) != null) continue
                         val tile = engine.renderTile(request) ?: return@collectLatest
@@ -1042,6 +1241,7 @@ private fun DocumentOfficeCanvas(
                             if (activePointers >= 2) {
                                 drawing = false; inkDraft = null
                                 wasMultiTouch = true
+                                isPinching = true
                                 moved = true
                                 val zoom = event.calculateZoom()
                                 val pan = event.calculatePan()
@@ -1073,6 +1273,7 @@ private fun DocumentOfficeCanvas(
                             }
                         }
                         isGesturing = false
+                        isPinching = false
                         if (activeHandle != null) {
                             selectAt(activeHandle, lastHandlePos.x, (lastHandlePos.y - 14f * density).coerceAtLeast(0f), triggerKeyboard = false)
                             draggingHandle = null
@@ -1146,10 +1347,18 @@ private fun DocumentOfficeCanvas(
 
                 when {
                     writer -> {
-                        val showDetail = documentOfficeNeedsDetailTiles(renderMobileLayout, position.scale, defaultScale)
+                        val showDetail = documentOfficeNeedsDetailTiles(
+                            renderMobileLayout, position.scale, defaultScale, lastWholePageWidthPx, contentWidth,
+                        ) || (editMode && state.contentRevision > 0L)
                         val (fallbackDetails, crispDetails) = if (showDetail) {
                             store.detailSnapshotAtTileTwips(0, preferredTileTwips)
-                        } else emptyList<OfficeBitmap>() to emptyList()
+                        } else {
+                            // 缩小或回到 100% 时仍保留比整页底图更清晰的缓存细节瓦片做 GPU 超采样降采样，全程保持锐利。
+                            val wholeTileTwips = if (lastWholePageWidthPx > 0 && geometry.paperWidth > 0) {
+                                (OFFICE_DETAIL_TILE_PIXELS.toDouble() * geometry.paperWidth / lastWholePageWidthPx).roundToInt().coerceAtLeast(1)
+                            } else Int.MAX_VALUE
+                            store.sharperDetailSnapshot(0, wholeTileTwips) to emptyList()
+                        }
 
                         geometry.pages.forEachIndexed { index, rect ->
                             val left = ((documentOfficePageLeft(rect, geometry.paperWidth) - position.left) * position.scale).toFloat()
@@ -1159,12 +1368,14 @@ private fun DocumentOfficeCanvas(
                             if (bottom < -32f || top > this.size.height + 32f) return@forEachIndexed
                             val pageRect = RectF(left, top, right, bottom)
                             native.drawRect(pageRect, paperShadowPaint)
-                            store.bestWholePage(index)?.let { whole ->
-                                native.drawBitmap(whole.bitmap, null, pageRect, bitmapPaint)
+                            if (!renderMobileLayout) {
+                                store.bestWholePage(index)?.let { whole ->
+                                    native.drawBitmap(whole.bitmap, null, pageRect, bitmapPaint)
+                                }
+                                native.drawRect(pageRect, paperBorderPaint)
                             }
-                            if (!renderMobileLayout) native.drawRect(pageRect, paperBorderPaint)
                         }
-                        if (showDetail) {
+                        if (fallbackDetails.isNotEmpty() || crispDetails.isNotEmpty()) {
                             fun drawTileList(list: List<OfficeBitmap>) {
                                 list.forEach { tile ->
                                     val r = tile.request
@@ -1176,6 +1387,7 @@ private fun DocumentOfficeCanvas(
                                         val top = ((r.topTwips - position.top) * position.scale).toFloat()
                                         val right = left + (r.widthTwips * position.scale).toFloat()
                                         val bottom = top + (r.heightTwips * position.scale).toFloat()
+                                        if (bottom < -32f || top > this.size.height + 32f) return@pageLoop
                                         native.save()
                                         native.clipRect(((paperLeft - position.left) * position.scale).toFloat(),
                                             ((page.top - position.top) * position.scale).toFloat(),
@@ -1371,8 +1583,8 @@ private fun DocumentOfficeCanvas(
                 drawLine(headerLineColor, Offset(0f, headerTopPx), Offset(headerLeftPx, headerTopPx), 1.5f)
             }
 
-            // ── Word 光标与文本选区高亮（编辑态与选区态均可见，支持闪烁光标与水滴选区柄） ──
-            if (editMode || selectionEdge != null) state.interaction?.let { interaction ->
+            // ── Word 光标与文本选区高亮（沿用上一有效交互帧避免打字瞬间光标闪烁消失） ──
+            if (editMode || selectionEdge != null) activeInteraction?.let { interaction ->
                 fun rectangle(rect: DocumentOfficeInteractionRectangle, alpha: Float, cursor: Boolean = false) {
                     val x = headerLeftPx + ((interactionDisplayLeft(rect) - position.left) * position.scale).toFloat()
                     val y = headerTopPx + ((rect.top - position.top) * position.scale).toFloat()
@@ -1388,6 +1600,30 @@ private fun DocumentOfficeCanvas(
                 interaction.selection.forEach { rectangle(it, .22f) }
                 if (interaction.cursorVisible && (!editMode || cursorBlinkVisible || interaction.selection.isNotEmpty())) {
                     interaction.cursor?.let { rectangle(it, 1f, true) }
+                }
+                // 输入法组合态（如拼音预编辑）实时浮标预览，让中文输入在光标处即时可见。
+                if (editMode && composingText.isNotEmpty()) {
+                    interaction.cursor?.let { cursorRect ->
+                        val cx = headerLeftPx + ((interactionDisplayLeft(cursorRect) - position.left) * position.scale).toFloat()
+                        val cy = headerTopPx + ((cursorRect.top - position.top) * position.scale).toFloat()
+                        val preview = composingText.take(24)
+                        val textW = composingTextPaint.measureText(preview)
+                        val padH = 8f * density
+                        val pillH = 24f * density
+                        val pillW = textW + padH * 2f
+                        val pillLeft = cx.coerceIn(6f * density, (this.size.width - pillW - 6f * density).coerceAtLeast(6f * density))
+                        val pillTop = (cy - pillH - 6f * density).let { if (it < 6f * density) cy + (cursorRect.height * position.scale).toFloat() + 6f * density else it }
+                        drawIntoCanvas { c ->
+                            val rectF = RectF(pillLeft, pillTop, pillLeft + pillW, pillTop + pillH)
+                            c.nativeCanvas.drawRoundRect(rectF, 6f * density, 6f * density, composingBgPaint)
+                            c.nativeCanvas.drawText(
+                                preview,
+                                pillLeft + padH,
+                                rectF.centerY() - (composingTextPaint.descent() + composingTextPaint.ascent()) / 2f,
+                                composingTextPaint,
+                            )
+                        }
+                    }
                 }
                 val handleRadius = 8.dp.toPx()
                 val handleStemOffset = 10.dp.toPx()
@@ -1412,55 +1648,58 @@ private fun DocumentOfficeCanvas(
             }
         }
 
-        // ── Word 编辑态选中文本悬浮情景工具条（加粗 / 高亮 / 批注 / 清除格式 / 删除 / 全选） ──
-        if (editMode && writer && !isGesturing && draggingHandle == null && size.width > 0 && size.height > 0) {
-            val selectionRects = state.interaction?.selection.orEmpty()
-            if (selectionRects.isNotEmpty()) {
-                val topMost = selectionRects.minBy { it.top }
-                val bottomMost = selectionRects.maxBy { it.top + it.height }
-                val barTopPx = headerTopPx + ((topMost.top - position.top) * position.scale).toFloat() - 52f * density
-                val barY = if (barTopPx >= 8f * density) barTopPx.roundToInt()
-                else (headerTopPx + ((bottomMost.top + bottomMost.height - position.top) * position.scale).toFloat() + 26f * density)
-                    .roundToInt()
-                    .coerceIn((8f * density).roundToInt(), (size.height - 56f * density).roundToInt().coerceAtLeast(8))
-                val palette = rememberDocumentOfficePalette()
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = palette.card,
-                    shadowElevation = 6.dp,
-                    border = BorderStroke(0.5.dp, palette.border),
-                    modifier = Modifier
-                        .align(Alignment.TopCenter)
-                        .offset { IntOffset(0, barY) }
-                        .padding(horizontal = 12.dp),
+        // ── Word 编辑态选中文本悬浮情景工具条（支持横向滚动防窄屏裁切） ──
+        val selectionRects = if (editMode && writer && !isGesturing && draggingHandle == null && size.width > 0 && size.height > 0) {
+            activeInteraction?.selection.orEmpty()
+        } else emptyList()
+        if (selectionRects.isNotEmpty()) {
+            val topMost = selectionRects.minBy { it.top }
+            val bottomMost = selectionRects.maxBy { it.top + it.height }
+            val barTopPx = headerTopPx + ((topMost.top - position.top) * position.scale).toFloat() - 52f * density
+            val barY = if (barTopPx >= 8f * density) barTopPx.roundToInt()
+            else (headerTopPx + ((bottomMost.top + bottomMost.height - position.top) * position.scale).toFloat() + 26f * density)
+                .roundToInt()
+                .coerceIn((8f * density).roundToInt(), (size.height - 56f * density).roundToInt().coerceAtLeast(8))
+            val palette = rememberDocumentOfficePalette()
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = palette.card,
+                shadowElevation = 6.dp,
+                border = BorderStroke(0.5.dp, palette.border),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .offset { IntOffset(0, barY) }
+                    .padding(horizontal = 12.dp),
+            ) {
+                Row(
+                    Modifier
+                        .height(42.dp)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
-                    Row(
-                        Modifier.height(42.dp).padding(horizontal = 6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        val quickItems = listOf(
-                            Triple("加粗", Icons.Outlined.FormatBold) { onSelectionCommand(".uno:Bold", emptyMap()) },
-                            Triple("高亮", Icons.Outlined.Highlight) {
-                                onSelectionCommand(".uno:CharBackColor", mapOf("CharBackColor" to DocumentOfficeArgument.IntegerNumber(0xFFF176)))
-                            },
-                            Triple("批注", Icons.Outlined.Comment) { onSelectionAnnotation() },
-                            Triple("清格式", Icons.Outlined.FormatClear) { onSelectionCommand(".uno:ResetAttributes", emptyMap()) },
-                            Triple("删除", Icons.Outlined.DeleteOutline) { onSelectionCommand(".uno:Delete", emptyMap()) },
-                            Triple("全选", Icons.Outlined.SelectAll) { onSelectionCommand(".uno:SelectAll", emptyMap()) },
-                        )
-                        quickItems.forEach { (label, icon, action) ->
-                            Row(
-                                Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = enabled, onClick = action)
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                            ) {
-                                Icon(icon, label, Modifier.size(16.dp), tint = if (enabled) palette.ink else palette.disabled)
-                                Text(label, style = MaterialTheme.typography.labelSmall, color = if (enabled) palette.ink else palette.disabled, maxLines = 1)
-                            }
+                    val quickItems = listOf(
+                        Triple("加粗", Icons.Outlined.FormatBold) { onSelectionCommand(".uno:Bold", emptyMap()) },
+                        Triple("高亮", Icons.Outlined.Highlight) {
+                            onSelectionCommand(".uno:CharBackColor", mapOf("CharBackColor" to DocumentOfficeArgument.IntegerNumber(0xFFF176)))
+                        },
+                        Triple("批注", Icons.Outlined.Comment) { onSelectionAnnotation() },
+                        Triple("清格式", Icons.Outlined.FormatClear) { onSelectionCommand(".uno:ResetAttributes", emptyMap()) },
+                        Triple("删除", Icons.Outlined.DeleteOutline) { onSelectionCommand(".uno:Delete", emptyMap()) },
+                        Triple("全选", Icons.Outlined.SelectAll) { onSelectionCommand(".uno:SelectAll", emptyMap()) },
+                    )
+                    quickItems.forEach { (label, icon, action) ->
+                        Row(
+                            Modifier
+                                .clip(RoundedCornerShape(14.dp))
+                                .clickable(enabled = enabled, onClick = action)
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            Icon(icon, label, Modifier.size(16.dp), tint = if (enabled) palette.ink else palette.disabled)
+                            Text(label, style = MaterialTheme.typography.labelSmall, color = if (enabled) palette.ink else palette.disabled, maxLines = 1)
                         }
                     }
                 }

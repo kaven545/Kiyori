@@ -1060,6 +1060,9 @@ internal class DocumentWorkspace internal constructor(
         }
         if (flowRequested) {
             val target = DocumentOfficeLayoutState(current.id, state.generation, measured)
+            val confirmed = officeLayoutState?.takeIf { it.identity == current.id && it.generation == state.generation }?.viewport
+            // 流式重排折行仅取决于宽度；键盘弹收或编辑二级浮条显隐仅改变高度时，不重复派发 BrowseView 引起整篇重排闪烁。
+            if (confirmed != null && confirmed.widthTwips == measured.widthTwips && !officeLayoutBusy) return
             if (target == officeLayoutState && !officeLayoutBusy) return
             officeLayoutDesired = target
             officeLayoutTarget = target
@@ -1147,7 +1150,9 @@ internal class DocumentWorkspace internal constructor(
                         (argumentsSnapshot.getValue("HeightTwips") as DocumentOfficeArgument.IntegerNumber).value) else null
                     officeLayoutState = DocumentOfficeLayoutState(current.id, state.generation, viewport)
                 }
-                if (engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                if (engine.state.value.status == DocumentOfficeEngineStatus.READY &&
+                    (commandName in DocumentOfficeLayoutCommands || engine.state.value.pendingEditCount == 0)
+                ) {
                     engine.refreshView(state.generation)
                 }
                 onDone?.invoke(null)
@@ -1176,7 +1181,10 @@ internal class DocumentWorkspace internal constructor(
         scope.launch(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
             try {
                 val result = engine.commitText(state.generation, text)
-                if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                // 连续打字或长按退格排队时，把几何与光标刷新合并给队尾编辑一次执行，避免逐字抢占 OfficeThread。
+                if (result != null && engine.state.value.status == DocumentOfficeEngineStatus.READY &&
+                    engine.state.value.pendingEditCount == 0
+                ) {
                     engine.refreshView(state.generation)
                 }
                 onDone?.invoke(result != null)

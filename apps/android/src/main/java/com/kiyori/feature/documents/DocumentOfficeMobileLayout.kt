@@ -23,3 +23,24 @@ internal fun documentOfficeMobileViewport(widthPx: Int, heightPx: Int, density: 
     if (width !in 1920.0..86400.0 || height !in 960.0..86400.0) return null
     return DocumentOfficeMobileViewport(width.roundToInt(), height.roundToInt())
 }
+
+/**
+ * 计算手机流式版式（BrowseView）的默认适应屏幕缩放比例：
+ * 始终以实际返回纸宽 [paperWidthTwips] 与逻辑字号比例两者中的较小值（或贴合纸宽比例）为准，
+ * 确保即使文档包含宽表格、宽图片或流式页边距，也能严丝合缝适应屏幕宽度而不横向溢出。
+ */
+internal fun documentOfficeMobileFitScale(
+    contentWidthPx: Int,
+    paperWidthTwips: Int,
+    density: Float,
+    fontScale: Float,
+): Double {
+    val safeWidth = contentWidthPx.coerceAtLeast(1).toDouble()
+    val safePaper = paperWidthTwips.coerceAtLeast(1).toDouble()
+    val fitPaperScale = safeWidth / safePaper
+    val logicalScale = if (density.isFinite() && density > 0 && fontScale.isFinite() && fontScale > 0) {
+        density.toDouble() * fontScale.toDouble() / 15.0
+    } else fitPaperScale
+    // 流式纸宽接近逻辑视口时精确按纸宽贴满，避免边缘出现微像素裁切或灰缝；遇到宽表格/宽图时按纸宽收敛防溢出。
+    return if (fitPaperScale <= logicalScale * 1.08) fitPaperScale else logicalScale
+}

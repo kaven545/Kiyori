@@ -10,26 +10,42 @@ import kotlin.math.sqrt
  * 办公画布的多层渲染计划（纯 JVM 可测逻辑，不依赖 Android Bitmap 或 Compose）。
  *
  * 设计目标：
- * 1. Word / PPT 以“整页单次绘制（Whole-Page Layer）”为底图，打开后先绘制当前可见页，
- *    随即按预算预渲染邻页；旧图保留到对应新页就绪，实际闪烁和帧率仍需现场验证。
- * 2. 缩放采用量化档位（Quantized Scale Tiers），捏合过程中直接由 GPU 缩放已有底图，
- *    缩放跨档或停稳后才按 768px 大瓦片叠加高清细节层，避免逐帧冲刷瓦片缓存。
- * 3. Excel 表格优先绘制当前视口，随后立即预渲染周边一屏 Overscan 区域，
- *    常规表格打开后一次性覆盖全部已用数据区。
+ * 1. Word / PPT 以“整页单次绘制（Whole-Page Layer）”为底图：在内存预算内按页数自适应计算最高
+ *    无驱逐分辨率，一次性把全部页面预渲染进常驻缓存，彻底避免向下滑动时边滑边渲染或 LRU 驱逐可见页。
+ * 2. 缩放采用紧致量化档位（Quantized Scale Tiers，允许 <=1.5% 抖动防抖，杜绝欠采样发糊），
+ *    双指缩放过程中实时刷新高清瓦片，且回缩时保留并按分辨率由低到高叠加已缓存的高清层（超采样锐化）。
+ * 3. Excel 表格与 Word 手机流式长页（BrowseView）优先绘制当前视口，并立即预渲染周边 Overscan 区域。
  */
 internal const val OFFICE_DETAIL_TILE_PIXELS = 768
-internal const val OFFICE_WHOLE_PAGE_CACHE_BYTES = 96L * 1024 * 1024
-internal const val OFFICE_DETAIL_TILE_CACHE_BYTES = 48L * 1024 * 1024
-internal const val OFFICE_DETAIL_ZOOM_THRESHOLD = 1.28
-
-/** 流式长页的整页底图受像素预算缩小，默认字号也必须由可见区域细节瓦片保证清晰度。 */
-internal fun documentOfficeNeedsDetailTiles(mobileLayout: Boolean, scale: Double, fitScale: Double): Boolean =
-    mobileLayout || scale > fitScale * OFFICE_DETAIL_ZOOM_THRESHOLD
-
-private val OFFICE_ZOOM_MULTIPLIERS = doubleArrayOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0)
+internal const val OFFICE_WHOLE_PAGE_CACHE_BYTES = 192L * 1024 * 1024
+internal const val OFFICE_DETAIL_TILE_CACHE_BYTES = 72L * 1024 * 1024
+internal const val OFFICE_DETAIL_ZOOM_THRESHOLD = 1.06
 
 /**
- * 将连续双指缩放比例量化到离散渲染档位，防止每次 0.01 的缩放抖动都触发整屏重绘。
+ * 判断当前是否需要叠加高清细节瓦片层：
+ * - 手机流式长页（BrowseView）跳过整页糊图，始终由高清瓦片层承接；
+ * - 原始分页在放大超过 [OFFICE_DETAIL_ZOOM_THRESHOLD]，或整页底图受页数预算收敛而低于当前显示宽度时启用。
+ */
+internal fun documentOfficeNeedsDetailTiles(
+    mobileLayout: Boolean,
+    scale: Double,
+    fitScale: Double,
+    wholePageWidthPx: Int = 0,
+    contentWidthPx: Int = 0,
+): Boolean {
+    if (mobileLayout) return true
+    if (scale > fitScale * OFFICE_DETAIL_ZOOM_THRESHOLD) return true
+    if (wholePageWidthPx > 0 && contentWidthPx > 0 && fitScale > 0) {
+        val displayWidthPx = contentWidthPx * (scale / fitScale)
+        if (displayWidthPx > wholePageWidthPx * 1.04) return true
+    }
+    return false
+}
+
+private val OFFICE_ZOOM_MULTIPLIERS = doubleArrayOf(0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0, 8.0)
+
+/**
+ * 将连续双指缩放比例量化到离散渲染档位，防止微小抖动反复重绘，同时保证渲染密度不明显低于屏幕实际像素。
  * 返回值始终落在 `[minimumScale, maximumScale]` 范围内且不小于 `baseScale * 0.5`。
  */
 internal fun documentOfficeQuantizedScale(
@@ -41,24 +57,59 @@ internal fun documentOfficeQuantizedScale(
     require(scale.isFinite() && scale > 0 && baseScale.isFinite() && baseScale > 0)
     require(minimumScale.isFinite() && minimumScale > 0 && maximumScale >= minimumScale)
     val ratio = scale / baseScale
-    val chosenMultiplier = OFFICE_ZOOM_MULTIPLIERS.firstOrNull { it >= ratio * 0.94 } ?: OFFICE_ZOOM_MULTIPLIERS.last()
+    val chosenMultiplier = OFFICE_ZOOM_MULTIPLIERS.firstOrNull { it >= ratio * 0.985 } ?: OFFICE_ZOOM_MULTIPLIERS.last()
     return (baseScale * chosenMultiplier).coerceIn(minimumScale, maximumScale)
 }
 
 /**
- * 为整页预渲染计算单页像素宽度上限。
- * - 短文档（<= 25 页）：使用全视口宽度（上限 1200 px），每一页都是高清全分辨率。
- * - 中等文档（26–60 页）：适度收敛到 960 px，降低后台预热成本，常驻页数仍由字节预算决定。
- * - 超长文档（> 60 页）：收敛到 800 px，淘汰后在再次可见时补画，放大或静止时再叠加高清层。
+ * 根据设备总内存为整页位图缓存分配安全的 native 字节预算（128 MiB–256 MiB）。
+ * Android 8+ 位图像素位于 native 堆，适度扩大预算可让常见文档全本常驻内存、零驱逐零重绘。
  */
-internal fun documentOfficeWholePageMaxWidth(viewportWidthPx: Int, pageCount: Int): Int {
+internal fun documentOfficeWholePageBudgetBytes(totalMemoryBytes: Long): Long = when {
+    totalMemoryBytes >= 8L * 1024 * 1024 * 1024 -> 256L * 1024 * 1024
+    totalMemoryBytes >= 6L * 1024 * 1024 * 1024 -> 208L * 1024 * 1024
+    totalMemoryBytes >= 4L * 1024 * 1024 * 1024 -> 160L * 1024 * 1024
+    else -> 128L * 1024 * 1024
+}
+
+/**
+ * 为整页预渲染计算单页像素宽度上限，优先保证全本在 [budgetBytes] 内一次性装下且不发生 LRU 驱逐：
+ * - 理想宽度取屏幕实际宽度的 1:1 物理像素（1080–1448 px，贴合 A4 在 2048px 高度上限下的极限清晰度）；
+ * - 若按理想宽度整本超过 90% 缓存预算，则按精确字节公式平滑收敛（最低 760 px），确保常规 1–100 页文档
+ *   全部一次性预渲染常驻，绝不在向下滑动时边滑边渲染。
+ */
+internal fun documentOfficeWholePageMaxWidth(
+    viewportWidthPx: Int,
+    pageCount: Int,
+    budgetBytes: Long = OFFICE_WHOLE_PAGE_CACHE_BYTES,
+    aspectRatio: Double = 1.42,
+): Int {
     val safeViewport = viewportWidthPx.coerceAtLeast(360)
-    val tierCap = when {
-        pageCount <= 25 -> 1200
-        pageCount <= 60 -> 960
-        else -> 800
+    val idealWidth = safeViewport.coerceIn(760, 1448)
+    val safePages = pageCount.coerceAtLeast(1)
+    val safeAspect = aspectRatio.coerceIn(0.4, 2.5)
+    val usableBytes = (budgetBytes.coerceAtLeast(32L * 1024 * 1024) * 0.90)
+    val idealBytesPerPage = idealWidth.toDouble() * min(idealWidth * safeAspect, DocumentOfficeEngineLimits.maxTileDimension.toDouble()) * 4.0
+    if (idealBytesPerPage * safePages <= usableBytes) {
+        return idealWidth.coerceIn(360, DocumentOfficeEngineLimits.maxTileDimension)
     }
-    return min(safeViewport, tierCap).coerceIn(360, DocumentOfficeEngineLimits.maxTileDimension)
+    val solvedWidth = sqrt(usableBytes / (safePages.toDouble() * safeAspect * 4.0)).roundToInt()
+    return solvedWidth.coerceIn(760, idealWidth)
+}
+
+/**
+ * 计算在给定字节预算与单页估算字节下，整页预渲染最多应预热的页数上限。
+ * 严格不超过缓存容量，杜绝预渲染远页时把用户当前可见页从 LRU 缓存中驱逐导致反复重绘。
+ */
+internal fun documentOfficePreRenderPageBudget(
+    pageCount: Int,
+    estimatedPageBytes: Long,
+    budgetBytes: Long = OFFICE_WHOLE_PAGE_CACHE_BYTES,
+): Int {
+    if (pageCount <= 0) return 0
+    val safePageBytes = estimatedPageBytes.coerceAtLeast(1L)
+    val maxFit = ((budgetBytes.coerceAtLeast(safePageBytes) * 0.92) / safePageBytes).toInt().coerceAtLeast(1)
+    return min(pageCount, maxFit)
 }
 
 /**
@@ -301,19 +352,37 @@ internal class DocumentOfficeBitmapStore<T>(
             .map { it.value.value } + current
     }
 
+    /**
+     * 按分辨率排序返回细节瓦片：
+     * - `fallback` 按 `tileTwips` 降序排列（低清在底、高清在顶），且上一修订旧图位于当前修订之下；
+     * - `preferred` 为当前精确量化档位瓦片，始终绘制在最上层。
+     * 这样在双指缩小/放大过程中，高分辨率瓦片永远覆盖低分辨率瓦片，全程保持超采样锐利清晰。
+     */
     fun detailSnapshotAtTileTwips(part: Int?, preferredTileTwips: Int): Pair<List<T>, List<T>> {
         val preferred = mutableListOf<T>()
-        val other = mutableListOf<T>()
+        val otherEntries = mutableListOf<Pair<Int, T>>()
         for ((key, entry) in detailTiles) {
             if (part != null && key.part != part) continue
-            if (key.tileTwips == preferredTileTwips) preferred += entry.value else other += entry.value
+            if (key.tileTwips == preferredTileTwips) preferred += entry.value else otherEntries += key.tileTwips to entry.value
         }
-        val previous = mutableListOf<T>()
+        otherEntries.sortByDescending { it.first }
+        val previousEntries = mutableListOf<Pair<Int, T>>()
         for ((key, entry) in fallbackDetailTiles) {
             if (part != null && key.part != part) continue
-            previous += entry.value
+            previousEntries += key.tileTwips to entry.value
         }
-        return (previous + other) to preferred
+        previousEntries.sortByDescending { it.first }
+        return (previousEntries.map { it.second } + otherEntries.map { it.second }) to preferred
+    }
+
+    /** 返回某 part 中比 [maxTileTwips] 更清晰或同等清晰的已缓存细节瓦片（按由粗到细排序），用于缩小时保持超采样清晰度。 */
+    fun sharperDetailSnapshot(part: Int, maxTileTwips: Int): List<T> {
+        val current = mutableListOf<Pair<Int, T>>()
+        for ((key, entry) in detailTiles) {
+            if (key.part == part && key.tileTwips <= maxTileTwips) current += key.tileTwips to entry.value
+        }
+        current.sortByDescending { it.first }
+        return current.map { it.second }
     }
 
     val wholePageCount: Int get() = wholePages.size

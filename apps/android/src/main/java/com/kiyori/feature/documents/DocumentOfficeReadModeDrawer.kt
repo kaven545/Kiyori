@@ -5,7 +5,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
 import androidx.compose.material.icons.outlined.CheckCircle
@@ -36,45 +38,55 @@ internal fun DocumentOfficeReadModeDrawer(
     onDismiss: () -> Unit,
 ) {
     val palette = rememberDocumentOfficePalette()
-    Column(
-        Modifier.fillMaxWidth().background(palette.panel).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.width(40.dp))
-            Text(
-                "阅读模式",
-                Modifier.weight(1f),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                color = palette.ink,
-                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            )
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭阅读模式", tint = palette.ink) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OfficeReadModeCard(
-                title = "可视化阅读",
-                subtitle = "结构卡片与导读",
-                badge = "Beta",
-                icon = Icons.Outlined.AutoStories,
-                selected = visual,
-                isVisualPreview = true,
-                palette = palette,
-                modifier = Modifier.weight(1f),
-                onClick = onVisual,
-            )
-            OfficeReadModeCard(
-                title = "沉浸式阅读",
-                subtitle = "手机全宽流畅重排",
-                badge = null,
-                icon = Icons.Outlined.FitScreen,
-                selected = immersive,
-                isVisualPreview = false,
-                palette = palette,
-                modifier = Modifier.weight(1f),
-                onClick = onImmersive,
-            )
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        DocumentOfficeDrawerHeader(
+            title = "阅读模式",
+            subtitle = "选择最适合当前屏幕的 Word 阅读体验",
+            icon = Icons.Outlined.AutoStories,
+            palette = palette,
+            onDismiss = onDismiss,
+        )
+        HorizontalDivider(color = palette.divider)
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(palette.panel)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OfficeReadModeCard(
+                    title = "可视化阅读",
+                    subtitle = "结构卡片与导读",
+                    badge = "Beta",
+                    icon = Icons.Outlined.AutoStories,
+                    selected = visual,
+                    isVisualPreview = true,
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    onClick = onVisual,
+                )
+                OfficeReadModeCard(
+                    title = "沉浸式阅读",
+                    subtitle = "手机全宽流畅重排",
+                    badge = null,
+                    icon = Icons.Outlined.FitScreen,
+                    selected = immersive,
+                    isVisualPreview = false,
+                    palette = palette,
+                    modifier = Modifier.weight(1f),
+                    onClick = onImmersive,
+                )
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = palette.card, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("模式说明", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.ink)
+                    Text("• 可视化阅读：自动提炼章节卡片、字数摘要与预估阅读时长，适合快速浏览长文档结构。", style = MaterialTheme.typography.bodySmall, color = palette.secondaryInk)
+                    Text("• 沉浸式阅读：按手机屏宽重排连续正文，支持独立纸色、字号与行距调节，不修改原文档排版。", style = MaterialTheme.typography.bodySmall, color = palette.secondaryInk)
+                }
+            }
         }
     }
 }

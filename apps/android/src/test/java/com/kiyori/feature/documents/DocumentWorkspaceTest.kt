@@ -718,6 +718,27 @@ class DocumentWorkspaceTest {
         assertEquals(3, backend.layoutCommands.size)
     }
 
+    @Test fun `mobile layout ignores height-only IME resize while still reflowing on width changes`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, nativeSource = true, officeFactory = { engine })
+        open(workspace); workspace.prepareDocumentInk(); scheduler.runCurrent()
+        val identity = workspace.document!!.id
+        val generation = engine.state.value.generation
+        workspace.updateOfficeCanvasViewport(identity, generation, 1080, 2160, 3f, 1f)
+        assertTrue(workspace.requestOfficeMobileLayout(true)); scheduler.advanceUntilIdle()
+        assertEquals(1, backend.layoutCommands.size)
+        // 仅软键盘弹起/收起改变高度、宽度不变时，绝不重复触发 BrowseView 导致整篇重排闪烁。
+        workspace.updateOfficeCanvasViewport(identity, generation, 1080, 1200, 3f, 1f)
+        scheduler.advanceUntilIdle()
+        assertEquals(1, backend.layoutCommands.size)
+        // 横竖屏/分屏导致宽度真正变化时，按新宽度触发重排。
+        workspace.updateOfficeCanvasViewport(identity, generation, 1440, 1200, 3f, 1f)
+        scheduler.advanceUntilIdle()
+        assertEquals(2, backend.layoutCommands.size)
+        assertEquals(DocumentOfficeMobileViewport(7200, 6000), workspace.officeMobileViewport)
+    }
+
     @Test fun `annotation history cannot restore old page coordinates into flow or edited content`() = runTest(dispatcher) {
         val backend = ExportBackend(DocumentOfficeFormat.DOCX)
         val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))

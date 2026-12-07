@@ -72,4 +72,19 @@ class DocumentOfficeInputTest {
         assertEquals(listOf(".uno:InsertLinebreak"), commands)
         assertEquals(listOf("\t"), text)
     }
+
+    @Test fun `composing callback tracks IME pre-edit text and clears on commit`() {
+        val composingHistory = mutableListOf<String>()
+        val committed = mutableListOf<String>()
+        val view = DocumentOfficeInputView(RuntimeEnvironment.getApplication())
+        view.onText = { committed.add(it) }
+        view.onComposingChanged = { composingHistory.add(it) }
+        val input = view.onCreateInputConnection(EditorInfo())
+        input.setComposingText("ni", 1)
+        input.setComposingText("nihao", 1)
+        input.deleteSurroundingText(1, 0)
+        input.commitText("你好", 1)
+        assertEquals(listOf("ni", "nihao", "niha", ""), composingHistory)
+        assertEquals(listOf("你好"), committed)
+    }
 }

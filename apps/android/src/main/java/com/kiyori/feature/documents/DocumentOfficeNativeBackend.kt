@@ -262,6 +262,7 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
     private suspend fun awaitCompletion(invocation: DocumentOfficeInvocation): DocumentOfficeCommandResult {
         return withTimeout(15_000) {
             var completed: DocumentOfficeCommandResult? = null
+            var attempt = 0
             while (completed == null) {
                 val results = native.takeCommandResultsNative()
                 require(results.size <= 64 && results.sumOf { it.size.toLong() } <= 262144) { "办公完成通知超出预算" }
@@ -271,7 +272,16 @@ internal class DocumentOfficeNativeBackend(private val native: DocumentOfficeNat
                     completed = result
                 }
                 syncRevision()
-                if (completed == null) delay(20)
+                if (completed == null) {
+                    // 自适应极速退避：击键与短命令 2ms 内即确认，长操作回退到 15ms 不占 CPU。
+                    val waitMs = when {
+                        attempt < 6 -> 2L
+                        attempt < 16 -> 5L
+                        else -> 15L
+                    }
+                    attempt++
+                    delay(waitMs)
+                }
             }
             // 超时只产生未知结果，由 Engine 停止后续写入；轮询时长从不作为成功依据。
             requireNotNull(completed)

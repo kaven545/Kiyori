@@ -4,6 +4,16 @@ status: verification_pending
 
 # 统一文档工作台
 
+## Word（DOCX）渲染清晰度、适应屏幕、工具抽屉与打字流畅度深度修复（2026-12-07，进行中）
+
+- 基线与范围：`main@8e4f5ca6b97273f383158aa2f0cfa299b77b561f`，针对实测暴露的四大根因（整页缓存仅 96 MiB 导致预渲染驱逐可见页并引发边滑边渲染/反复重绘、双指缩放中阻塞细节层且量化欠采样、`BrowseView` 适应屏幕纸宽越界/68px 糊图/切版式拉伸/键盘高度变化重排、底部抽屉硬编码 `480.dp`/`540.dp` 导致上拉全屏底部大面积留白、逐字编辑清光标/全本重绘/20ms 轮询阻塞）做全链路架构级修复；继续保留工作区既有 5 个 `anime` 修改，不改产品版本、JNI 导出表（17 符号）、依赖、子模块或根 README。
+- 渲染清晰度与一次性全量预渲染：在 `DocumentOfficeRenderPlan` 与 `DocumentOfficeReader` 中按设备总内存分配 128–256 MiB 整页缓存预算与 72 MiB 细节预算，按页数自适应求取无驱逐最高分辨率（常规文档 1080–1448px 满血常驻）并将预热上限严格约束在缓存容量内，杜绝 LRU 驱逐当前页引发的边滑边渲染与反复重绘；将量化防抖收紧至 0.985 杜绝欠采样发糊，缩放阈值降至 1.06 且捏合中实时刷新可见高清瓦片，缩小回退时保留按分辨率由粗到细排序的高清瓦片做 GPU 超采样降采样。
+- 修复「编辑-适应屏幕」：新增 `documentOfficeMobileFitScale` 贴合实际返回纸宽杜绝宽表格/宽图横向溢出；手机流式模式跳过 68px 糊图改由全宽高清细节瓦片 + 上下 1.5 屏 Overscan 承接且滑动不阻塞；切换原始分页与手机流式时清空跨版式过渡图杜绝拉伸错位；键盘弹收仅改变高度而宽度不变时不重复派发 `.uno:BrowseView`。
+- 统一全部底部抽屉样式：新增浏览器同款 `DocumentOfficeDrawerHeader`，将 `DocumentOfficeToolsDrawer`（六标签并接入 `HorizontalPager` 手势切页）、`DocumentFileActionsDrawer`、`DocumentToolsDrawer`、`DocumentOfficeOutlineDrawer`、`DocumentOfficeReadModeDrawer`、`DocumentOfficeImageDrawer` 与 `DocumentReadingLayoutDrawer` 统一升级为 `fillMaxSize()` + `surface` 顶栏 + `weight(1f)` 滚动区，彻底移除 `480.dp`/`540.dp` 上限并消除上拉全屏底部留白。
+- 极致打字流畅度与零滚动重组：命令回执轮询升级为 2ms 自适应退避；连续打字队尾合并 `refreshView`；保留 `lastValidInteraction` 与打字常亮光标避免逐字闪烁消失；编辑态优先原子翻转当前可见区热区并延迟后台整页重绘；新增输入法组合态光标处实时浮标预览、140ms 平滑光标滚入动画与持续保留的实时字数浮标；选区悬浮条支持横向滚动防窄屏裁切；解除滚动逐帧触发外层 `DocumentViewerScreen` 重组。
+- 主机验证（2026-12-07）：文档领域 JVM 回归 55 类、594 项通过（0 失败、0 错误、1 项缺少显式 APK 输入条件跳过），`:app:compileDebugAndroidTestKotlin` 通过；新增用例覆盖自适应 RAM 预算、无驱逐预热上限、紧致缩放档位、由粗到细超采样排序、`documentOfficeMobileFitScale` 宽表格防溢出、仅高度变化不重排 `BrowseView` 及输入法组合态回调。
+- Debug 交付核验（2026-12-07）：串行 `:app:assembleDebug --no-daemon --console=plain` 成功（2m 20s），标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 679,363,810 字节，SHA-256 `bd52ed4b82a20527b0cae6f332de650c68fc8f7f12e9abc976685aba07b75ee4`；`audit_apk.py` 核验 14 个办公库、186 项资源及固定源码 commit `8221e31b3ac356a1623c672912a3d2b492f7e3d1` 通过；显式 `KIYORI_OFFICE_TEST_APK` 运行 `DocumentOfficePackagedRuntimeTest` 1 项通过（0 失败/错误/跳过）。APK 仍包含受保护但未提交的 5 个 anime 修改；真实设备双指缩放清晰度、适应屏幕流式编辑、上拉抽屉视觉与连续打字手感保持 `verification_pending`。
+
 ## Word（DOCX）极致 UI 与功能深度完善（2026-12-07，进行中）
 
 - 基线与范围：`main@30f0e4804eb236f970319e2c7a56a4fc2f7634e3`，本轮仅聚焦 Word（DOCX）及共享办公工作台表面，对照本机 WPS 全部 20 张参考截图做全链路 UI 与功能深度完善；保留起点 5 个既有未提交的 `anime` 修改，不改产品版本、JNI 导出表（17 符号）、依赖、子模块或根 README。

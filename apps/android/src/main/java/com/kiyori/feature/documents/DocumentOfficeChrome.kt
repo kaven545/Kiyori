@@ -12,6 +12,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.launch
 
 internal val DocumentOfficeBlue = Color(0xFF2962FF)
 internal val DocumentOfficePanel = Color(0xFFF4F5F7)
@@ -345,7 +348,16 @@ internal fun DocumentOfficeEditBar(
                                     },
                             ) {
                                 CompositionLocalProvider(LocalOfficeBarTint provides if (mobileLayout) palette.accent else palette.ink) {
-                                    OfficeBarAction(if (layoutBusy) "切换版式" else "适应屏幕", Icons.Outlined.FitScreen, enabled && !layoutBusy, onFit)
+                                    OfficeBarAction(
+                                        label = when {
+                                            layoutBusy -> "切换中"
+                                            mobileLayout -> "原版页"
+                                            else -> "适应屏幕"
+                                        },
+                                        icon = if (mobileLayout) Icons.Outlined.Description else Icons.Outlined.FitScreen,
+                                        enabled = enabled && !layoutBusy,
+                                        onClick = onFit,
+                                    )
                                 }
                             }
                             EditBarSelectableSlot(active = formatOpen, palette = palette) {
@@ -483,8 +495,68 @@ internal enum class DocumentOfficeToolTab(val label: String) {
 }
 
 /**
- * WPS 风格六标签底部工具面板：
- * 论文工具 / 开始 / 插入 / 查看 / 审阅 / 画笔。
+ * 浏览器同款文档抽屉顶栏（统一对齐 WebSessionDrawerHeader 风格：
+ * surface 背景无缝衔接抽屉手柄 + 圆角图标徽章 + 标题/副标题 + 右侧操作按钮）。
+ */
+@Composable
+internal fun DocumentOfficeDrawerHeader(
+    title: String,
+    icon: ImageVector,
+    palette: DocumentOfficePalette,
+    subtitle: String? = null,
+    badgeColor: Color = palette.accentSoft,
+    badgeIconTint: Color = palette.accent,
+    actions: @Composable RowScope.() -> Unit = {},
+    onDismiss: () -> Unit,
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .heightIn(min = 52.dp)
+            .background(MaterialTheme.colorScheme.surface)
+            .padding(start = 18.dp, end = 8.dp, top = 2.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Box(
+            Modifier
+                .size(34.dp)
+                .clip(RoundedCornerShape(10.dp))
+                .background(badgeColor),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, Modifier.size(18.dp), tint = badgeIconTint)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!subtitle.isNullOrBlank()) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        actions()
+        IconButton(onClick = onDismiss) {
+            Icon(Icons.Outlined.Close, "关闭$title", tint = MaterialTheme.colorScheme.onSurface)
+        }
+    }
+}
+
+/**
+ * WPS 风格六标签底部工具面板（对齐浏览器历史/下载抽屉同款全高结构：
+ * 顶部 surface 固定标题与可滑标签栏 + 下方 HorizontalPager 占满剩余全部视口高度，
+ * 上拉至全屏时底部绝不留白，并支持左右手势切换六大工具页）。
  */
 @Composable
 internal fun DocumentOfficeToolsDrawer(
@@ -517,7 +589,13 @@ internal fun DocumentOfficeToolsDrawer(
     onDismiss: () -> Unit,
 ) {
     val palette = rememberDocumentOfficePalette()
-    var tab by remember(initialTab) { mutableStateOf(initialTab) }
+    val tabs = remember { DocumentOfficeToolTab.entries.toList() }
+    val pagerState = rememberPagerState(initialPage = tabs.indexOf(initialTab).coerceAtLeast(0), pageCount = { tabs.size })
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(initialTab) {
+        val target = tabs.indexOf(initialTab).coerceAtLeast(0)
+        if (pagerState.currentPage != target) pagerState.scrollToPage(target)
+    }
     var lastTextColor by remember { mutableIntStateOf(0x25272B) }
     var lastHighlightColor by remember { mutableIntStateOf(-1) }
     var fieldPending by remember(document.id) { mutableStateOf(false) }
@@ -539,50 +617,72 @@ internal fun DocumentOfficeToolsDrawer(
         if (!admitted) fieldPending = false
     }
 
-    Column(Modifier.fillMaxWidth().background(palette.panel).padding(top = 4.dp)) {
-        // 顶部 Tab 导航条 + 键盘 + 关闭按钮
-        Row(Modifier.fillMaxWidth().padding(end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()).padding(start = 4.dp)) {
-                DocumentOfficeToolTab.entries.forEach { item ->
-                    val selected = tab == item
-                    Column(
-                        Modifier.clip(RoundedCornerShape(10.dp)).clickable { tab = item }.padding(horizontal = 12.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            item.label,
-                            Modifier.padding(top = 10.dp, bottom = 8.dp),
-                            color = if (selected) palette.ink else palette.secondaryInk,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
-                            style = MaterialTheme.typography.labelLarge,
-                        )
-                        Box(
-                            Modifier
-                                .width(22.dp)
-                                .height(3.dp)
-                                .background(if (selected) palette.accent else Color.Transparent, RoundedCornerShape(2.dp)),
-                        )
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        DocumentOfficeDrawerHeader(
+            title = if (document.kind == DocumentKind.DOCX) "Word 工具" else "文档工具",
+            subtitle = if (navigation.facts.ready && navigation.facts.count > 0) {
+                "第 ${navigation.facts.index + 1} / ${navigation.facts.count} 页 · ${navigation.zoomPercent}%"
+            } else null,
+            icon = Icons.Outlined.GridView,
+            palette = palette,
+            actions = {
+                if (document.kind == DocumentKind.DOCX) {
+                    IconButton(onClick = { onDismiss(); onKeyboard() }, enabled = editable) {
+                        Icon(Icons.Outlined.Keyboard, "键盘", tint = if (editable) MaterialTheme.colorScheme.onSurface else palette.disabled)
                     }
                 }
-            }
-            IconButton(onClick = { onDismiss(); onKeyboard() }, enabled = editable) {
-                Icon(Icons.Outlined.Keyboard, "键盘", tint = if (editable) palette.ink else palette.disabled)
-            }
-            IconButton(onClick = onDismiss) {
-                Icon(Icons.Outlined.Close, "关闭工具", tint = palette.ink)
+            },
+            onDismiss = onDismiss,
+        )
+        // 顶部 6 标签横向切换条（与浏览器下载页同款贴顶吸盘结构）
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            tabs.forEachIndexed { idx, item ->
+                val selected = pagerState.currentPage == idx
+                Column(
+                    Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
+                        .padding(horizontal = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        item.label,
+                        Modifier.padding(top = 8.dp, bottom = 7.dp),
+                        color = if (selected) palette.accent else palette.secondaryInk,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Box(
+                        Modifier
+                            .width(24.dp)
+                            .height(3.dp)
+                            .background(if (selected) palette.accent else Color.Transparent, RoundedCornerShape(2.dp)),
+                    )
+                }
             }
         }
         HorizontalDivider(color = palette.divider)
 
-        // 主内容区
-        Column(
-            Modifier
-                .fillMaxWidth()
-                .heightIn(min = 280.dp, max = 480.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+        // 主内容区占满剩余全部抽屉视口，上拉到顶绝无底部空白区域，且支持左右滑切标签
+        HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.weight(1f).fillMaxWidth().background(palette.panel),
+        ) { pageIdx ->
+            val tab = tabs[pageIdx]
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(start = 14.dp, top = 12.dp, end = 14.dp, bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             if (document.kind == DocumentKind.DOCX && mode != DocumentViewerMode.EDIT &&
                 tab in setOf(DocumentOfficeToolTab.START, DocumentOfficeToolTab.INSERT, DocumentOfficeToolTab.REVIEW)
             ) {
@@ -1136,6 +1236,7 @@ internal fun DocumentOfficeToolsDrawer(
                         )
                     }
                 }
+            }
             }
         }
     }

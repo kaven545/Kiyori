@@ -8,7 +8,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -48,31 +50,52 @@ internal fun DocumentOfficeImageDrawer(workspace: DocumentWorkspace, onDismiss: 
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCamera() else onProblem("相机权限未授予，可从相册或本地文件插入图片")
     }
-    Column(
-        Modifier.fillMaxWidth().background(palette.panel).padding(horizontal = 16.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("添加图片", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ExpandMore, "关闭图片面板", tint = palette.ink) }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ImageSourceButton("拍照", Icons.Outlined.PhotoCamera, palette, Modifier.weight(1f)) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
-                else permission.launch(Manifest.permission.CAMERA)
-            }
-            ImageSourceButton("系统相册", Icons.Outlined.PhotoLibrary, palette, Modifier.weight(1f)) {
-                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-            }
-            ImageSourceButton("本地文件", Icons.Outlined.FolderOpen, palette, Modifier.weight(1f)) {
-                local.launch(arrayOf("image/png", "image/jpeg", "image/webp"))
-            }
-        }
-        Text(
-            "图片以原始内容嵌入当前光标位置；支持 PNG、JPEG、WebP，单张不超过 24 MiB / 2400 万像素。",
-            style = MaterialTheme.typography.bodySmall,
-            color = palette.secondaryInk,
+    Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+        DocumentOfficeDrawerHeader(
+            title = "添加图片",
+            subtitle = "以原始内容嵌入当前光标位置",
+            icon = Icons.Outlined.Image,
+            palette = palette,
+            onDismiss = onDismiss,
         )
+        HorizontalDivider(color = palette.divider)
+        Column(
+            Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .background(palette.panel)
+                .verticalScroll(rememberScrollState())
+                .padding(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                ImageSourceButton("拍照", Icons.Outlined.PhotoCamera, palette, Modifier.weight(1f)) {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
+                    else permission.launch(Manifest.permission.CAMERA)
+                }
+                ImageSourceButton("系统相册", Icons.Outlined.PhotoLibrary, palette, Modifier.weight(1f)) {
+                    gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                }
+                ImageSourceButton("本地文件", Icons.Outlined.FolderOpen, palette, Modifier.weight(1f)) {
+                    local.launch(arrayOf("image/png", "image/jpeg", "image/webp"))
+                }
+            }
+            Surface(shape = RoundedCornerShape(14.dp), color = palette.card, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("插入说明", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.ink)
+                    Text(
+                        "• 支持 PNG、JPEG、WebP 格式，单张不超过 24 MiB / 2400 万像素。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.secondaryInk,
+                    )
+                    Text(
+                        "• 图片将按原分辨率嵌入当前 Word 光标处，不压缩画质；如需恢复可使用撤销。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.secondaryInk,
+                    )
+                }
+            }
+        }
     }
 }
 

@@ -147,6 +147,17 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     var interaction by remember(document.id) { mutableStateOf(EditorInteractionState()) }
     var editor by remember { mutableStateOf<NativeCodeEditor?>(null) }
     var officeKeyboardRequest by remember(document.id) { mutableIntStateOf(0) }
+    var officeComposingText by remember(document.id, mode) { mutableStateOf("") }
+    var lastWordCount by remember(document.id) { mutableStateOf<Int?>(null) }
+    var lastWordTruncated by remember(document.id) { mutableStateOf(false) }
+    var liveWordDelta by remember(document.id) { mutableIntStateOf(0) }
+    LaunchedEffect(workspace.officeIndex) {
+        workspace.officeIndex?.let { index ->
+            lastWordCount = index.stats.nonSpaceCharacters
+            lastWordTruncated = index.truncated
+            liveWordDelta = 0
+        }
+    }
     val floatingOffice = document.kind.office || document.kind == DocumentKind.PDF
     LaunchedEffect(document.id) { if (floatingOffice) workspace.prepareDocumentInk() }
     val inkPdfPicker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri -> workspace.deliverInkPdf(uri) }
@@ -617,9 +628,12 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onTable = { officeTable = true },
                 onHyperlink = { officeHyperlink = true },
                 onStats = { info = true },
-                wordCountLabel = workspace.officeIndex?.let { index ->
+                wordCountLabel = (workspace.officeIndex?.let { index ->
                     "全文: ${index.stats.nonSpaceCharacters}${if (index.truncated) "+" else ""}"
-                },
+                } ?: lastWordCount?.let { base ->
+                    val approx = (base + liveWordDelta).coerceAtLeast(0)
+                    "全文: $approx${if (lastWordTruncated) "+" else ""}"
+                }),
                 keyboardVisible = officeImeVisible,
                 onTypedCommand = { name, args -> workspace.executeOfficeCommand(name, args) },
                 onAnnotation = { officeAnnotation = true },
@@ -655,8 +669,17 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         Box(Modifier.fillMaxSize().then(if (novel && paper != null) Modifier.background(Color(paper.background)) else Modifier)) {
             if (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) DocumentOfficeInput(
                 request = officeKeyboardRequest,
-                onText = { workspace.commitOfficeText(it) },
-                onCommand = { workspace.executeOfficeCommand(it) },
+                onText = { committed ->
+                    workspace.commitOfficeText(committed).also { admitted ->
+                        if (admitted) liveWordDelta += committed.count { !it.isWhitespace() }
+                    }
+                },
+                onCommand = { cmd ->
+                    workspace.executeOfficeCommand(cmd).also { admitted ->
+                        if (admitted && (cmd == ".uno:SwBackspace" || cmd == ".uno:Delete")) liveWordDelta--
+                    }
+                },
+                onComposingChanged = { officeComposingText = it },
             )
             val inset = Modifier.fillMaxSize().padding(padding)
             when {
@@ -727,6 +750,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     modifier = inset,
                     editMode = document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT,
                     onRequestKeyboard = { officeKeyboardRequest++ },
+                    composingText = if (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) officeComposingText else "",
                     onRequestPageJump = { if (navigation.snapshot.facts.count > 1) pageJump = true },
                     onSelectionCommand = { cmd, args -> workspace.executeOfficeCommand(cmd, args) },
                     onSelectionAnnotation = { officeAnnotation = true },
