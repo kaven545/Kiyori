@@ -59,4 +59,17 @@ class DocumentOfficeInputTest {
         input.finishComposingText()
         assertEquals(listOf("a", "中"), text)
     }
+
+    @Test fun `shift enter dispatches soft line break and tab commits tab text`() {
+        val text = mutableListOf<String>()
+        val commands = mutableListOf<String>()
+        val view = DocumentOfficeInputView(RuntimeEnvironment.getApplication())
+        view.onText = { text.add(it) }
+        view.onCommand = { commands.add(it) }
+        val input = view.onCreateInputConnection(EditorInfo())
+        assertTrue(input.sendKeyEvent(android.view.KeyEvent(0, 0, android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_ENTER, 0, android.view.KeyEvent.META_SHIFT_ON)))
+        assertTrue(input.sendKeyEvent(android.view.KeyEvent(android.view.KeyEvent.ACTION_DOWN, android.view.KeyEvent.KEYCODE_TAB)))
+        assertEquals(listOf(".uno:InsertLinebreak"), commands)
+        assertEquals(listOf("\t"), text)
+    }
 }

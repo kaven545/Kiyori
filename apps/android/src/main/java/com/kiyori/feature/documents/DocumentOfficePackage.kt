@@ -4,6 +4,8 @@ import java.io.File
 import java.io.StringReader
 import java.net.URI
 import java.nio.ByteBuffer
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import javax.xml.parsers.SAXParserFactory
 import org.xml.sax.Attributes
 import org.xml.sax.InputSource
@@ -112,3 +114,80 @@ private fun officePackageXml(bytes: ByteArray): OfficePackageElement {
 }
 
 private fun childElements(parent: OfficePackageElement): List<OfficePackageElement> = parent.children
+
+/** 生成最小合规的 A4 OOXML DOCX 包，供新建空白 Word 文档进入原生 Writer 会话。 */
+internal fun writeBlankDocxPackage(file: File, initialText: String = "") {
+    validateEditableText(initialText)
+    require(initialText.length <= 65536) { "初始文档内容超过长度限制" }
+    val paragraphs = if (initialText.isEmpty()) listOf("") else initialText.split('\n')
+    val bodyXml = buildString {
+        paragraphs.forEach { line ->
+            append("<w:p>")
+            if (line.isNotEmpty()) {
+                append("<w:r><w:t xml:space=\"preserve\">")
+                append(escapeDocxXmlText(line))
+                append("</w:t></w:r>")
+            }
+            append("</w:p>")
+        }
+        append("<w:sectPr>")
+        append("<w:pgSz w:w=\"11906\" w:h=\"16838\"/>")
+        append("<w:pgMar w:top=\"1440\" w:right=\"1440\" w:bottom=\"1440\" w:left=\"1440\" w:header=\"708\" w:footer=\"708\" w:gutter=\"0\"/>")
+        append("</w:sectPr>")
+    }
+    val contentTypes = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+<Default Extension="xml" ContentType="application/xml"/>
+<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>
+</Types>"""
+    val rootRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
+</Relationships>"""
+    val docRels = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>"""
+    val stylesXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+<w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:szCs w:val="22"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>
+<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>
+<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:rPr><w:b/><w:sz w:val="44"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:rPr><w:color w:val="595959"/><w:sz w:val="28"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:outlineLvl w:val="0"/></w:pPr><w:rPr><w:b/><w:sz w:val="36"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading2"><w:name w:val="heading 2"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="100"/><w:outlineLvl w:val="1"/></w:pPr><w:rPr><w:b/><w:sz w:val="30"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading3"><w:name w:val="heading 3"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="160" w:after="80"/><w:outlineLvl w:val="2"/></w:pPr><w:rPr><w:b/><w:sz w:val="26"/></w:rPr></w:style>
+<w:style w:type="paragraph" w:styleId="Heading4"><w:name w:val="heading 4"/><w:basedOn w:val="Normal"/><w:pPr><w:keepNext/><w:spacing w:before="140" w:after="60"/><w:outlineLvl w:val="3"/></w:pPr><w:rPr><w:b/><w:sz w:val="24"/></w:rPr></w:style>
+</w:styles>"""
+    val documentXml = """<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>$bodyXml</w:body></w:document>"""
+    file.parentFile?.mkdirs()
+    ZipOutputStream(file.outputStream().buffered()).use { zip ->
+        fun entry(path: String, xml: String) {
+            zip.putNextEntry(ZipEntry(path))
+            zip.write(xml.toByteArray(Charsets.UTF_8))
+            zip.closeEntry()
+        }
+        entry("[Content_Types].xml", contentTypes)
+        entry("_rels/.rels", rootRels)
+        entry("word/_rels/document.xml.rels", docRels)
+        entry("word/styles.xml", stylesXml)
+        entry("word/document.xml", documentXml)
+    }
+    validateDocumentOfficePackage(file, DocumentOfficeFormat.DOCX)
+}
+
+private fun escapeDocxXmlText(value: String): String = buildString(value.length) {
+    for (ch in value) {
+        when (ch) {
+            '&' -> append("&amp;")
+            '<' -> append("&lt;")
+            '>' -> append("&gt;")
+            '"' -> append("&quot;")
+            '\'' -> append("&apos;")
+            else -> if (ch == '\t' || ch.code >= 0x20) append(ch)
+        }
+    }
+}

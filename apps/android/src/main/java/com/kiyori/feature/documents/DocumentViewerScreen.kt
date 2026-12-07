@@ -22,6 +22,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Backspace
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -30,16 +31,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -112,8 +119,12 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     }
 
     var panel by remember(document.id) { mutableStateOf(DocumentViewerPanel.NONE) }
+    var toolsTab by remember(document.id) { mutableStateOf(DocumentOfficeToolTab.START) }
+    var officeOutlineTab by remember(document.id) { mutableIntStateOf(0) }
+    var officeVolumeTurn by rememberSaveable(document.id) { mutableStateOf(false) }
     var officeAnnotation by remember(document.id) { mutableStateOf(false) }
     var officeTable by remember(document.id) { mutableStateOf(false) }
+    var officeHyperlink by remember(document.id) { mutableStateOf(false) }
     var aiInstruction by remember(document.id) { mutableStateOf("") }
     var directoryTab by remember(document.id) { mutableIntStateOf(0) }
     var seekingChapter by remember(document.id) { mutableStateOf(false) }
@@ -163,10 +174,11 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     val officeImeVisible = WindowInsets.isImeVisible
     val protection = officeProtectionState(workspace)
 
-    // 按需构建办公文本索引（仅在查找、阅读/数据视图、大纲、AI 时触发，零打开耗时）。
+    // 按需构建办公文本索引（查找、阅读/数据视图、Word 编辑字数浮标、大纲、AI、文件菜单时触发，零打开耗时）。
     LaunchedEffect(document.id, find, mode, panel) {
         if (document.kind.office && (find || mode == DocumentViewerMode.READ ||
-                panel == DocumentViewerPanel.OUTLINE || panel == DocumentViewerPanel.AI)) {
+                (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) ||
+                panel in setOf(DocumentViewerPanel.OUTLINE, DocumentViewerPanel.AI, DocumentViewerPanel.FILE))) {
             workspace.prepareOfficeIndex()
         }
     }
@@ -433,8 +445,11 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 find = !find
                 if (find && document.kind.office) workspace.prepareOfficeIndex()
             }
-            DocumentViewerAction.TOOLS -> panel = DocumentViewerPanel.TOOLS
-            DocumentViewerAction.OUTLINE -> { syncNovelPosition(); directoryTab = 0; panel = DocumentViewerPanel.OUTLINE }
+            DocumentViewerAction.TOOLS -> {
+                toolsTab = if (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) DocumentOfficeToolTab.START else DocumentOfficeToolTab.VIEW
+                panel = DocumentViewerPanel.TOOLS
+            }
+            DocumentViewerAction.OUTLINE -> { syncNovelPosition(); directoryTab = 0; officeOutlineTab = 0; panel = DocumentViewerPanel.OUTLINE }
             DocumentViewerAction.NARRATE -> if (novel) {
                 syncNovelPosition()
                 if (!narration.state.active) narration.start(readingScroll.firstVisibleItemIndex, visibleNovelCharacter())
@@ -450,6 +465,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
 
     DocumentOfficeTextImportUi(workspace)
     if (officeTable) DocumentOfficeTableDialog(workspace) { officeTable = false }
+    if (officeHyperlink) DocumentOfficeHyperlinkDialog(workspace) { officeHyperlink = false }
     if (officeAnnotation) {
         var text by remember(document.id) { mutableStateOf("") }
         KiyoriAlertDialog(onDismissRequest = { officeAnnotation = false }, title = { Text("插入文档批注") }, text = {
@@ -518,7 +534,25 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     LaunchedEffect(notice) { if (notice != null) { kotlinx.coroutines.delay(4000); notice = null } }
 
     DocumentViewerScaffold(
-        chromeVisible, modifier = modifier, readingPaper = paper.takeIf { novel },
+        chromeVisible,
+        modifier = modifier.onPreviewKeyEvent { event ->
+            if (officeVolumeTurn && document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.PREVIEW &&
+                panel == DocumentViewerPanel.NONE && event.type == KeyEventType.KeyDown && navigation.snapshot.facts.ready
+            ) {
+                when (event.nativeKeyEvent.keyCode) {
+                    android.view.KeyEvent.KEYCODE_VOLUME_UP -> {
+                        navigation.snapshot.invoke(DocumentNavigationAction.PREVIOUS)
+                        true
+                    }
+                    android.view.KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                        navigation.snapshot.invoke(DocumentNavigationAction.NEXT)
+                        true
+                    }
+                    else -> false
+                }
+            } else false
+        },
+        readingPaper = paper.takeIf { novel },
         floatingOffice = floatingOffice,
         hideStatusBar = (novel && mode == DocumentViewerMode.READ && workspace.editorPreferences.novel.hideStatusBar) || (immersiveOffice && !chromeVisible),
         hideNavigationBar = novel && mode == DocumentViewerMode.READ && workspace.editorPreferences.novel.hideNavigationBar,
@@ -576,11 +610,16 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                 onFit = { workspace.requestOfficeMobileLayout(!workspace.officeFlowLayout) },
                 mobileLayout = workspace.officeFlowLayout,
                 layoutBusy = workspace.officeLayoutBusy,
-                onTools = { panel = DocumentViewerPanel.TOOLS },
+                onTools = { targetTab -> toolsTab = targetTab; panel = DocumentViewerPanel.TOOLS },
                 onKeyboard = { if (officeImeVisible) keyboard?.hide() else officeKeyboardRequest++ },
                 onAi = { onAction(DocumentViewerAction.AI) },
                 onImage = { panel = DocumentViewerPanel.IMAGE },
                 onTable = { officeTable = true },
+                onHyperlink = { officeHyperlink = true },
+                onStats = { info = true },
+                wordCountLabel = workspace.officeIndex?.let { index ->
+                    "全文: ${index.stats.nonSpaceCharacters}${if (index.truncated) "+" else ""}"
+                },
                 keyboardVisible = officeImeVisible,
                 onTypedCommand = { name, args -> workspace.executeOfficeCommand(name, args) },
                 onAnnotation = { officeAnnotation = true },
@@ -648,10 +687,16 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                             Text(workspace.officeIndexError ?: "当前文档没有可重排的正文内容", Modifier.padding(24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     } else if (!immersiveOffice) {
-                        DocumentOfficeVisualReader(sections, padding,
+                        DocumentOfficeVisualReader(
+                            documentName = document.name,
+                            sections = sections,
+                            stats = workspace.officeIndex?.stats,
+                            outlineCount = workspace.officeIndex?.outline?.size ?: 0,
+                            contentPadding = padding,
                             onRead = { workspace.selectSection(it); immersiveOffice = true },
                             onAi = { aiInstruction = "分析本文重点与章节关系，依据原文建立结构化提纲，不添加原文没有的信息。"; panel = DocumentViewerPanel.AI },
-                            modifier = Modifier.fillMaxSize())
+                            modifier = Modifier.fillMaxSize(),
+                        )
                     } else {
                         DocumentReadingCanvas(
                             workspace, document, sections, sectionIndex, readingScroll, search, find,
@@ -683,6 +728,8 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     editMode = document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT,
                     onRequestKeyboard = { officeKeyboardRequest++ },
                     onRequestPageJump = { if (navigation.snapshot.facts.count > 1) pageJump = true },
+                    onSelectionCommand = { cmd, args -> workspace.executeOfficeCommand(cmd, args) },
+                    onSelectionAnnotation = { officeAnnotation = true },
                 )
                 document.kind == DocumentKind.PDF -> DocumentPdfReader(
                     file = document.snapshot,
@@ -836,7 +883,10 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     onImage = { dismiss(); workspace.preparePageImage(navigation.snapshot.facts.index) { launchPageOutput(it, "png") } },
                     onOutputs = { dismiss(); pageOutputs = true },
                     onAi = { instruction -> onAction(DocumentViewerAction.AI); aiInstruction = instruction },
-                    onTools = { panel = DocumentViewerPanel.TOOLS },
+                    onTools = {
+                        toolsTab = if (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) DocumentOfficeToolTab.START else DocumentOfficeToolTab.VIEW
+                        panel = DocumentViewerPanel.TOOLS
+                    },
                     onAction = { action ->
                         dismiss()
                         when (action) {
@@ -867,18 +917,41 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     onBlocked = { notice = it },
                 )
                 DocumentViewerPanel.TOOLS -> if (floatingOffice) DocumentOfficeToolsDrawer(
-                    workspace, document, mode, navigation.snapshot,
+                    workspace = workspace,
+                    document = document,
+                    mode = mode,
+                    navigation = navigation.snapshot,
+                    initialTab = toolsTab,
+                    volumeTurn = officeVolumeTurn,
+                    onToggleVolumeTurn = { officeVolumeTurn = it },
                     onStats = { info = true },
-                    onOutline = { workspace.prepareOfficeIndex(); panel = DocumentViewerPanel.OUTLINE },
-                    onPageJump = { pageJump = true }, onPrint = ::startPrint, onExport = onSave,
+                    onOutline = { initialOutlineTab ->
+                        officeOutlineTab = initialOutlineTab
+                        workspace.prepareOfficeIndex()
+                        panel = DocumentViewerPanel.OUTLINE
+                    },
+                    onPageJump = { pageJump = true },
+                    onPrint = ::startPrint,
+                    onExport = onSave,
                     onEnterEdit = { onAction(DocumentViewerAction.MODE_EDIT) },
-                    onEnterRead = { onAction(DocumentViewerAction.MODE_READ) },
+                    onEnterRead = {
+                        workspace.prepareOfficeIndex()
+                        requested = DocumentViewerMode.READ
+                        immersiveOffice = false
+                    },
+                    onEnterImmersiveRead = {
+                        workspace.prepareOfficeIndex()
+                        requested = DocumentViewerMode.READ
+                        immersiveOffice = true
+                    },
                     onKeyboard = { officeKeyboardRequest++ },
                     onImage = { panel = DocumentViewerPanel.IMAGE },
                     onTable = { dismiss(); officeTable = true },
                     onExportInk = { workspace.prepareInkPdf { launchPageOutput(it, "pdf") } },
                     onAnnotation = { officeAnnotation = true },
-                    onSpeech = { label -> dismiss(); startOfficeSpeech(label) }, onOcr = { dismiss(); startOfficeScan() },
+                    onHyperlink = { dismiss(); officeHyperlink = true },
+                    onSpeech = { label -> dismiss(); startOfficeSpeech(label) },
+                    onOcr = { dismiss(); startOfficeScan() },
                     onAi = { instruction -> onAction(DocumentViewerAction.AI); aiInstruction = instruction },
                     onNarrate = { onAction(DocumentViewerAction.NARRATE) },
                     onFind = { onAction(DocumentViewerAction.FIND); dismiss() },
@@ -924,6 +997,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                         workspace = workspace,
                         document = document,
                         activeIndex = navigation.snapshot.facts.index,
+                        initialTab = officeOutlineTab,
                         onSelectOutline = { item ->
                             when (document.kind) {
                                 DocumentKind.XLSX -> navigation.snapshot.selectPart(item.partIndex)
@@ -940,6 +1014,14 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                                 }
                                 else -> Unit
                             }
+                        },
+                        onSelectBookmark = { bookmark ->
+                            if (document.kind == DocumentKind.DOCX && mode != DocumentViewerMode.READ) {
+                                workspace.prepareOfficeIndex()
+                                requested = DocumentViewerMode.READ
+                                immersiveOffice = true
+                            }
+                            workspace.jumpToBookmark(bookmark)
                         },
                         onDismiss = dismiss,
                     )
@@ -1127,7 +1209,14 @@ private fun DocumentOfficeFindBar(
             Modifier.fillMaxWidth(),
             singleLine = true,
             label = { Text("在文档中查找") },
-            trailingIcon = { DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose) },
+            trailingIcon = {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (search.query.isNotEmpty()) {
+                        DocumentIconButton("清空查找词", Icons.AutoMirrored.Outlined.Backspace, onClick = { onSearch(search.copy(query = "")) })
+                    }
+                    DocumentIconButton("关闭查找", Icons.Outlined.Close, onClick = onClose)
+                }
+            },
         )
         if (error != null) Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         else if (truncated) Text(DOCUMENT_OFFICE_TRUNCATION_NOTICE, style = MaterialTheme.typography.bodySmall,
@@ -1172,8 +1261,23 @@ private fun DocumentOfficeFindBar(
                                 fontWeight = FontWeight.SemiBold,
                                 color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
                             )
+                            val highlightBg = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.22f) else Color(0x55FFD54F)
+                            val highlightText = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
+                            val highlightedSnippet = remember(match.snippet, match.matchStartInSnippet, match.matchLength, selected) {
+                                buildAnnotatedString {
+                                    val start = match.matchStartInSnippet.coerceIn(0, match.snippet.length)
+                                    val end = (start + match.matchLength).coerceIn(start, match.snippet.length)
+                                    append(match.snippet.substring(0, start))
+                                    if (end > start) {
+                                        withStyle(SpanStyle(background = highlightBg, color = highlightText, fontWeight = FontWeight.Bold)) {
+                                            append(match.snippet.substring(start, end))
+                                        }
+                                    }
+                                    append(match.snippet.substring(end))
+                                }
+                            }
                             Text(
-                                match.snippet,
+                                highlightedSnippet,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodySmall,

@@ -6,6 +6,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -14,13 +15,16 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 
 @Composable
 internal fun DocumentOfficeImageDrawer(workspace: DocumentWorkspace, onDismiss: () -> Unit, onProblem: (String) -> Unit) {
+    val palette = rememberDocumentOfficePalette()
     val context = LocalContext.current
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
         if (uri != null) { workspace.insertOfficeImage(uri); onDismiss() }
@@ -32,29 +36,67 @@ internal fun DocumentOfficeImageDrawer(workspace: DocumentWorkspace, onDismiss: 
         workspace.finishOfficeCamera(success)
         if (success) onDismiss()
     }
-    fun launchCamera() { workspace.prepareOfficeCamera()?.let { uri ->
-        try { camera.launch(uri) }
-        catch (_: android.content.ActivityNotFoundException) { workspace.finishOfficeCamera(false); onProblem("此设备没有可处理拍照的相机应用") }
-    } }
+    fun launchCamera() {
+        workspace.prepareOfficeCamera()?.let { uri ->
+            try { camera.launch(uri) }
+            catch (_: android.content.ActivityNotFoundException) {
+                workspace.finishOfficeCamera(false)
+                onProblem("此设备没有可处理拍照的相机应用")
+            }
+        }
+    }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) launchCamera() else onProblem("相机权限未授予，可从相册或本地文件插入图片")
     }
-    Column(Modifier.fillMaxWidth().background(DocumentOfficePanel).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    Column(
+        Modifier.fillMaxWidth().background(palette.panel).padding(horizontal = 16.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text("添加图片", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ExpandMore, "关闭图片面板") }
+            Text("添加图片", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink)
+            IconButton(onClick = onDismiss) { Icon(Icons.Outlined.ExpandMore, "关闭图片面板", tint = palette.ink) }
         }
-        Surface(shape = RoundedCornerShape(14.dp), color = Color.White) {
-            Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-                OfficeBarAction("拍照", Icons.Outlined.PhotoCamera) {
-                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
-                    else permission.launch(Manifest.permission.CAMERA)
-                }
-                OfficeBarAction("相册", Icons.Outlined.PhotoLibrary) { gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
-                OfficeBarAction("本地图片", Icons.Outlined.FolderOpen) { local.launch(arrayOf("image/png", "image/jpeg", "image/webp")) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            ImageSourceButton("拍照", Icons.Outlined.PhotoCamera, palette, Modifier.weight(1f)) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) launchCamera()
+                else permission.launch(Manifest.permission.CAMERA)
+            }
+            ImageSourceButton("系统相册", Icons.Outlined.PhotoLibrary, palette, Modifier.weight(1f)) {
+                gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            }
+            ImageSourceButton("本地文件", Icons.Outlined.FolderOpen, palette, Modifier.weight(1f)) {
+                local.launch(arrayOf("image/png", "image/jpeg", "image/webp"))
             }
         }
-        Text("图片以原始内容嵌入文档；支持 PNG、JPEG、WebP，单张不超过 24 MiB / 2400 万像素。",
-            style = MaterialTheme.typography.bodySmall, color = Color(0xFF777B84))
+        Text(
+            "图片以原始内容嵌入当前光标位置；支持 PNG、JPEG、WebP，单张不超过 24 MiB / 2400 万像素。",
+            style = MaterialTheme.typography.bodySmall,
+            color = palette.secondaryInk,
+        )
+    }
+}
+
+@Composable
+private fun ImageSourceButton(
+    label: String,
+    icon: ImageVector,
+    palette: DocumentOfficePalette,
+    modifier: Modifier,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
+        shape = RoundedCornerShape(14.dp),
+        color = palette.card,
+    ) {
+        Row(
+            Modifier.padding(vertical = 14.dp, horizontal = 8.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, null, Modifier.size(20.dp), tint = palette.accent)
+            Spacer(Modifier.width(6.dp))
+            Text(label, style = MaterialTheme.typography.labelLarge, color = palette.ink, maxLines = 1)
+        }
     }
 }

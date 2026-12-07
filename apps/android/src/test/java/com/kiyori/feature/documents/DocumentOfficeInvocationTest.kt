@@ -153,4 +153,47 @@ class DocumentOfficeInvocationTest {
         assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(commands[2].copy(arguments = mapOf("FontHeight.Height" to DocumentOfficeArgument.DoubleNumber(12.25)))) }
         assertThrows(IllegalArgumentException::class.java) { DocumentOfficeInvocation(commands[4].copy(arguments = mapOf("Text" to DocumentOfficeArgument.Text("\uD800")))) }
     }
+
+    @Test fun `clear formatting breaks expanded styles and hyperlinks enforce strict validation`() {
+        listOf(".uno:ResetAttributes", ".uno:InsertLinebreak", ".uno:InsertColumnBreak").forEach { name ->
+            val command = DocumentOfficeCommand(1, name)
+            val request = DocumentOfficeInvocation(command)
+            val result = requireNotNull(request.accept(response(request.uri)))
+            assertTrue(result.changed)
+            assertTrue(result.viewChanged)
+            assertEquals("{}", command.toUnoArgumentsJson())
+            assertThrows(IllegalArgumentException::class.java) {
+                DocumentOfficeInvocation(command.copy(arguments = mapOf("Extra" to DocumentOfficeArgument.Flag(true))))
+            }
+        }
+        DocumentOfficeParagraphStyles.forEach { style ->
+            val command = DocumentOfficeCommand(1, ".uno:StyleApply", mapOf(
+                "Style" to DocumentOfficeArgument.Text(style),
+                "FamilyName" to DocumentOfficeArgument.Text("ParagraphStyles"),
+            ))
+            DocumentOfficeInvocation(command)
+            assertEquals(style, JSONObject(command.toUnoArgumentsJson()).getJSONObject("Style").getString("value"))
+        }
+        val hyperlink = DocumentOfficeCommand(1, ".uno:SetHyperlink", mapOf(
+            "Hyperlink.Text" to DocumentOfficeArgument.Text("Kiyori 文档"),
+            "Hyperlink.URL" to DocumentOfficeArgument.Text("https://example.com/path?a=1"),
+        ))
+        val hyperlinkInvocation = DocumentOfficeInvocation(hyperlink)
+        assertTrue(requireNotNull(hyperlinkInvocation.accept(response(hyperlinkInvocation.uri))).changed)
+        val json = JSONObject(hyperlink.toUnoArgumentsJson())
+        assertEquals("Kiyori 文档", json.getJSONObject("Hyperlink.Text").getString("value"))
+        assertEquals("https://example.com/path?a=1", json.getJSONObject("Hyperlink.URL").getString("value"))
+        for (bad in listOf(
+            mapOf("Hyperlink.Text" to DocumentOfficeArgument.Text(" "), "Hyperlink.URL" to DocumentOfficeArgument.Text("https://example.com")),
+            mapOf("Hyperlink.Text" to DocumentOfficeArgument.Text("a\nb"), "Hyperlink.URL" to DocumentOfficeArgument.Text("https://example.com")),
+            mapOf("Hyperlink.Text" to DocumentOfficeArgument.Text("ok"), "Hyperlink.URL" to DocumentOfficeArgument.Text("javascript:alert(1)")),
+            mapOf("Hyperlink.Text" to DocumentOfficeArgument.Text("ok"), "Hyperlink.URL" to DocumentOfficeArgument.Text("file:///etc/passwd")),
+            mapOf("Hyperlink.Text" to DocumentOfficeArgument.Text("ok"), "Hyperlink.URL" to DocumentOfficeArgument.Text("https://user:pass@example.com")),
+            mapOf("Hyperlink.Text" to DocumentOfficeArgument.Text("ok")),
+        )) {
+            assertThrows(IllegalArgumentException::class.java) {
+                DocumentOfficeInvocation(DocumentOfficeCommand(1, ".uno:SetHyperlink", bad))
+            }
+        }
+    }
 }

@@ -6,6 +6,9 @@ import java.util.UUID
 import org.json.JSONObject
 
 internal val DocumentOfficeFontFamilies = listOf("Liberation Sans", "Liberation Serif", "Liberation Mono", "Carlito", "Caladea")
+internal val DocumentOfficeParagraphStyles = setOf(
+    "Title", "Subtitle", "Heading 1", "Heading 2", "Heading 3", "Heading 4", "Quotations", "Text body", "Standard",
+)
 internal val DocumentOfficeLayoutCommands = setOf(".uno:BrowseView", ".uno:PrintLayout")
 internal val DocumentOfficePaginationFields = setOf(".uno:InsertPageNumberField", ".uno:InsertPageCountField")
 internal val DocumentOfficeInsertFields = setOf(".uno:InsertFootnote", ".uno:InsertEndnote",
@@ -33,12 +36,14 @@ internal class DocumentOfficeInvocation private constructor(private val name: St
             ".uno:LeftPara", ".uno:CenterPara", ".uno:RightPara", ".uno:JustifyPara",
             ".uno:DefaultBullet", ".uno:DefaultNumbering", ".uno:IncrementIndent", ".uno:DecrementIndent",
             ".uno:SpacePara1", ".uno:SpacePara15", ".uno:SpacePara2", ".uno:Grow", ".uno:Shrink",
-            ".uno:SwBackspace", ".uno:Delete", ".uno:InsertPagebreak", ".uno:InsertGraphic",
+            ".uno:SwBackspace", ".uno:Delete", ".uno:InsertPagebreak", ".uno:InsertLinebreak", ".uno:InsertColumnBreak",
+            ".uno:ResetAttributes", ".uno:InsertGraphic", ".uno:SetHyperlink",
             ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation",
             ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView", ".uno:PrintLayout",
             ".uno:InsertFootnote", ".uno:InsertEndnote", ".uno:InsertDateField", ".uno:InsertTimeField",
             ".uno:InsertPageNumberField", ".uno:InsertPageCountField")
-        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:Color", ".uno:CharBackColor", ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation", ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView")
+        val argumentCommands = setOf(".uno:InsertGraphic", ".uno:SetHyperlink", ".uno:Color", ".uno:CharBackColor",
+            ".uno:FontHeight", ".uno:StyleApply", ".uno:InsertAnnotation", ".uno:CharFontName", ".uno:InsertTable", ".uno:BrowseView")
         fun textCommit() = DocumentOfficeInvocation(".uno:Paste")
     }
     val uri = "$name?KiyoriInvocation:string=${UUID.randomUUID()}"
@@ -115,9 +120,22 @@ internal data class DocumentOfficeCommand(
             ".uno:StyleApply" -> {
                 require(arguments.keys == setOf("Style", "FamilyName"))
                 val style = (arguments["Style"] as? DocumentOfficeArgument.Text)?.value
-                require(style in setOf("Heading 1", "Heading 2", "Heading 3", "Text body", "Standard") &&
+                require(style in DocumentOfficeParagraphStyles &&
                     arguments["FamilyName"] == DocumentOfficeArgument.Text("ParagraphStyles"))
                 return "{\"Style\":{\"type\":\"string\",\"value\":\"$style\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}"
+            }
+            ".uno:SetHyperlink" -> {
+                require(arguments.keys == setOf("Hyperlink.Text", "Hyperlink.URL"))
+                val text = requireNotNull((arguments["Hyperlink.Text"] as? DocumentOfficeArgument.Text)?.value)
+                require(text.isNotBlank() && text.length <= 1024 && text.none { it == '\n' || it == '\r' }) { "超链接显示文字无效" }
+                documentOfficeCommitBytes(text)
+                val rawUrl = requireNotNull((arguments["Hyperlink.URL"] as? DocumentOfficeArgument.Text)?.value)
+                val safeUrl = documentWebLink(rawUrl)
+                require(safeUrl.length <= 4096 && '"' !in safeUrl && '\\' !in safeUrl && safeUrl.none(Char::isWhitespace)) {
+                    "超链接地址包含不支持的字符或超过 4096 字符"
+                }
+                return "{\"Hyperlink.Text\":{\"type\":\"string\",\"value\":${JSONObject.quote(text)}}," +
+                    "\"Hyperlink.URL\":{\"type\":\"string\",\"value\":\"$safeUrl\"}}"
             }
             ".uno:InsertAnnotation" -> {
                 require(arguments.keys == setOf("Text"))

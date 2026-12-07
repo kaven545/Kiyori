@@ -4,6 +4,14 @@ status: verification_pending
 
 # 统一文档工作台
 
+## Word（DOCX）极致 UI 与功能深度完善（2026-12-07，进行中）
+
+- 基线与范围：`main@30f0e4804eb236f970319e2c7a56a4fc2f7634e3`，本轮仅聚焦 Word（DOCX）及共享办公工作台表面，对照本机 WPS 全部 20 张参考截图做全链路 UI 与功能深度完善；保留起点 5 个既有未提交的 `anime` 修改，不改产品版本、JNI 导出表（17 符号）、依赖、子模块或根 README。
+- 原生命令与新建文档：逐一在固定 LibreOffice 26.2.6.3 源码核实零弹窗与 `rReq.Done()` 语义后，在 Kotlin/C++ 双端新增 `.uno:ResetAttributes`（清除格式）、`.uno:InsertLinebreak`（软换行）、`.uno:InsertColumnBreak`（分栏符）与 `.uno:SetHyperlink`（仅接受校验后的 HTTP/HTTPS 地址与有界单行文字），并将 `.uno:StyleApply` 扩展至 `Title`、`Subtitle`、`Heading 1`–`Heading 4`、`Quotations`、`Text body`、`Standard` 九种内置段落样式。新增 `writeBlankDocxPackage` 与 `DocumentWorkspace.newDocument("*.docx")`，支持从新建文档弹窗创建合规 A4 OOXML `.docx` 并直接进入原生 Writer 会话。
+- WPS 级 UI 与交互升级：新增浅/深色自适应 `DocumentOfficePalette` 覆盖全部办公浮条与抽屉；编辑底栏新增左下角实时字数浮标、主胶囊活跃高亮、带当前色条的动画二级工具条（格式/段落/插入/字色/高亮/样式）及按需直达对应标签页的 `···` 跳转；重构六标签工具面板（论文工具/开始/插入/查看/审阅/画笔），修复开始页段落图标重复问题并升级字号预设步进器、6×6 交互式可视化表格选格、超链接弹窗、阅读进度滑块、五色非破坏性护眼/背景滤镜、音量键翻页与三段画笔/四档笔宽选择；画布支持闪烁光标、光标自动滚动入视口、直接拖动水滴选区柄框选及选区悬浮快捷条（加粗/高亮/批注/清格式/删除/全选）；硬件键盘新增 `Shift+Enter`（软换行）与 `Tab` 输入；文件抽屉去重重复的分享行并自动加载字数；大纲抽屉升级为目录/书签双页签并支持长目录筛选；阅读模式选择抽屉升级矢量示意图；可视化阅读升级结构摘要仪表面板；查找结果卡片支持命中关键词高亮与一键清空。
+- 主机与原生验证（2026-12-07）：C++/JNI 桥接回归 `ci/test/test_office_native_bridge.py` 3 项通过（覆盖新增命令及非法链接/参数拒绝）；文档领域 JVM 回归 55 类、589 项通过（0 失败、0 错误、1 项缺少显式 APK 输入条件跳过），`:app:compileDebugAndroidTestKotlin` 通过；文档检查 617 文件、0 问题；正式开发准备 PASS。
+- Debug 交付核验（2026-12-07）：串行 `:app:assembleDebug --no-daemon --console=plain` 成功（2m 18s），标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 679,326,650 字节，SHA-256 `45251fd4843ecfd7f41910364bd7126d7e4a31b1f5b18bc8ccb30c97055fb9b9`；`audit_apk.py` 核验 14 个办公库、186 项资源及固定源码 commit `8221e31b3ac356a1623c672912a3d2b492f7e3d1` 通过，单一 Debug Launcher 与运行库打包校验通过；显式 `KIYORI_OFFICE_TEST_APK` 运行 `DocumentOfficePackagedRuntimeTest` 1 项通过（0 失败/错误/跳过）。APK 仍包含受保护但未提交的 5 个 anime 修改，不将其冒充干净候选树产物；真实设备交互、触控拖动选区、输入法、LOK 往返保真与像素级效果保持 `verification_pending`。
+
 ## WPS 办公界面与画布修复（2026-12-02，进行中）
 
 - 目标与基线：`main@9517f8f80b1ae125426d6f00c6b5bf12dab84135`，按本机 WPS 参考目录全部 20 张图片完善阅读、编辑与工具；首先修复连续修订闪白及混合横竖页偏窄左偏。

@@ -251,8 +251,9 @@ JVM 测试使用真实临时文件证明副本、记录与指纹流程；fake ba
 - 同格式 saveAs 不带 TakeOwnership，拒绝同工作路径；独立回读带 ReadOnly=true，完成或失败都释放
   回读文档并恢复活动 view。原生打开后验证失败仍保留句柄，直到明确 close，不能提前释放工作副本。
   JNI 原语返回不替代 DocumentOfficeFiles 的密封、格式校验和最终目录交付。
-- 已开放的 Writer 格式命令使用 Kotlin/C++ 一致的白名单，包括字符/段落格式、撤销/重做、选择、
-  文字批注和私有图片插入；带参数命令逐项限制键、类型与数值。每次 URI
+- 已开放的 Writer 格式命令使用 Kotlin/C++ 一致的白名单，包括字符/段落格式、清除格式（`.uno:ResetAttributes`）、
+  软换行/分栏符/分页符、撤销/重做、选择、文字批注、HTTP(S) 超链接（`.uno:SetHyperlink`）和私有图片插入；
+  带参数命令逐项限制键、类型与数值。每次 URI
   带随机 `KiyoriInvocation` 身份并等待完整 UNO_RESULT。`InsertText` 明确未开放：固定上游的
   `FN_INSERT_STRING` 不设置返回值，不能把失败回调解释成文字已经写入。
 - 已新增独立 `commitText` 原语：宿主先将已确认的 UTF-8 文本写入当前 LOK 私有 clipboard，再以带身份的

@@ -55,3 +55,52 @@ private fun interactionRectangle(value: String): DocumentOfficeInteractionRectan
     }
     return if (height == 0) null else DocumentOfficeInteractionRectangle(left, top, width, height)
 }
+
+/** 检测触控点是否命中起止选区手柄；两者重叠时优先选择距离更近的端点。 */
+internal fun documentOfficeHitSelectionHandle(
+    touchX: Float,
+    touchY: Float,
+    startCenter: Pair<Float, Float>?,
+    endCenter: Pair<Float, Float>?,
+    radiusPx: Float,
+): DocumentOfficeSelectionEdge? {
+    if (!touchX.isFinite() || !touchY.isFinite() || !radiusPx.isFinite() || radiusPx <= 0f) return null
+    val limitSq = radiusPx * radiusPx
+    fun distSq(center: Pair<Float, Float>?): Float? {
+        if (center == null) return null
+        val dx = touchX - center.first
+        val dy = touchY - center.second
+        val sq = dx * dx + dy * dy
+        return sq.takeIf { it <= limitSq }
+    }
+    val startDist = distSq(startCenter)
+    val endDist = distSq(endCenter)
+    return when {
+        startDist != null && endDist != null -> if (startDist <= endDist) DocumentOfficeSelectionEdge.START else DocumentOfficeSelectionEdge.END
+        startDist != null -> DocumentOfficeSelectionEdge.START
+        endDist != null -> DocumentOfficeSelectionEdge.END
+        else -> null
+    }
+}
+
+/** 计算使原生光标保持在可见安全区内的目标纵向偏移；若已在可视区则返回 null。 */
+internal fun documentOfficeCursorScrollTop(
+    currentTop: Double,
+    cursorTop: Double,
+    cursorBottom: Double,
+    viewportHeightTwips: Double,
+    marginTwips: Double,
+    maxTop: Double,
+): Double? {
+    if (!currentTop.isFinite() || !cursorTop.isFinite() || !cursorBottom.isFinite() ||
+        !viewportHeightTwips.isFinite() || viewportHeightTwips <= 0 || !maxTop.isFinite() || maxTop < 0) return null
+    val safeMargin = marginTwips.coerceIn(0.0, viewportHeightTwips * 0.35)
+    val visibleTop = currentTop + safeMargin
+    val visibleBottom = currentTop + viewportHeightTwips - safeMargin
+    val target = when {
+        cursorTop < visibleTop -> cursorTop - safeMargin
+        cursorBottom > visibleBottom -> cursorBottom + safeMargin - viewportHeightTwips
+        else -> return null
+    }.coerceIn(0.0, maxTop)
+    return target.takeIf { kotlin.math.abs(it - currentTop) >= 1.0 }
+}

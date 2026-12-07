@@ -2,6 +2,7 @@ package com.kiyori.feature.documents
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
@@ -151,26 +152,57 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
     onBlocked: (String) -> Unit, contextRow: (@Composable () -> Unit)? = null, floating: Boolean = false) {
     require(items.size == 5) { "底部必须包含五个动作" }
     if (floating) {
+        val palette = rememberDocumentOfficePalette()
         Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             contextRow?.invoke()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Surface(Modifier.weight(1f), color = Color.White, shape = RoundedCornerShape(30.dp), shadowElevation = 5.dp) {
-                    Row(Modifier.height(60.dp), verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    Modifier.weight(1f),
+                    color = palette.card,
+                    shape = RoundedCornerShape(30.dp),
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(0.5.dp, palette.border),
+                ) {
+                    Row(Modifier.height(60.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                         documentViewerFloatingCapsuleItems(items).forEach { item ->
-                            Column(Modifier.weight(1f).padding(horizontal = 2.dp, vertical = 4.dp)
-                                .background(if (item.selected) Color(0xFFF0F1F3) else Color.Transparent, RoundedCornerShape(22.dp))
-                                .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) }
-                                .padding(vertical = 6.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Icon(documentViewerIcon(item.action), item.blockedReason ?: item.label, Modifier.size(22.dp), tint = if (item.enabled) Color(0xFF25272B) else Color.Gray)
-                                Text(item.label, style = MaterialTheme.typography.labelSmall, color = Color(0xFF25272B))
+                            val tint = when {
+                                !item.enabled -> palette.disabled
+                                item.selected -> palette.accent
+                                else -> palette.ink
+                            }
+                            Column(
+                                Modifier
+                                    .weight(1f)
+                                    .padding(horizontal = 2.dp, vertical = 4.dp)
+                                    .background(if (item.selected) palette.selectedPill else Color.Transparent, RoundedCornerShape(22.dp))
+                                    .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) }
+                                    .padding(vertical = 6.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Icon(documentViewerIcon(item.action), item.blockedReason ?: item.label, Modifier.size(21.dp), tint = tint)
+                                Text(item.label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
                             }
                         }
                     }
                 }
                 val ai = items.first { it.action == DocumentViewerAction.AI }
-                Surface(modifier = Modifier.size(60.dp), shape = CircleShape, color = Color.White, shadowElevation = 5.dp,
-                    onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) }) {
-                    Box(contentAlignment = Alignment.Center) { Icon(Icons.Outlined.AutoAwesome, "AI 助手", tint = Color(0xFF6077EB)) }
+                Surface(
+                    modifier = Modifier.size(60.dp),
+                    shape = CircleShape,
+                    color = palette.card,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(0.5.dp, palette.border),
+                    onClick = { ai.blockedReason?.let(onBlocked) ?: onAction(ai.action) },
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Outlined.AutoAwesome,
+                            "AI 助手",
+                            Modifier.size(24.dp),
+                            tint = if (ai.enabled) palette.aiAccent else palette.disabled,
+                        )
+                    }
                 }
             }
         }
@@ -220,8 +252,8 @@ private fun DocumentViewerChromeButton(item: DocumentViewerBarItem, openedCount:
             if (item.action == DocumentViewerAction.OPENED_DOCUMENTS) WebSessionBrowserWindowCountIcon(openedCount,
                 if (compact) Modifier.size(KiyoriTopBarGeometry.icon.dp) else Modifier)
             else if (item.action == DocumentViewerAction.MODE_EDIT && item.selected) Box(
-                Modifier.size(34.dp).background(Color(0xFFEAF0FF), CircleShape), contentAlignment = Alignment.Center) {
-                Icon(Icons.Outlined.Check, null, Modifier.size(23.dp).alpha(if (item.enabled) 1f else .38f), tint = DocumentOfficeBlue)
+                Modifier.size(34.dp).background(rememberDocumentOfficePalette().accentSoft, CircleShape), contentAlignment = Alignment.Center) {
+                Icon(Icons.Outlined.Check, null, Modifier.size(22.dp).alpha(if (item.enabled) 1f else .38f), tint = rememberDocumentOfficePalette().accent)
             } else Icon(documentViewerIcon(item.action), null,
                 Modifier.size(if (compact) KiyoriTopBarGeometry.icon.dp else 24.dp).alpha(if (item.enabled) 1f else .38f), tint = tint)
         }

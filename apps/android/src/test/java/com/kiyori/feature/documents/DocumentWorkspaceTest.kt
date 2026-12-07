@@ -1601,4 +1601,20 @@ class DocumentWorkspaceTest {
         val restored = workspace(); restored.show(); scheduler.runCurrent(); restored.restoreDraft(); scheduler.runCurrent()
         assertEquals(text, restored.document!!.text)
     }
+
+    @Test fun `newDocument creates valid blank docx and opens native writer session`() = runTest(dispatcher) {
+        val backend = ExportBackend(DocumentOfficeFormat.DOCX)
+        val engine = DocumentOfficeEngine(backend, scope, dispatcher, DocumentOfficeFiles(File(root, "office")))
+        val workspace = workspace(DocumentKind.DOCX, officeFactory = { engine })
+        workspace.newDocument("项目方案.docx")
+        scheduler.runCurrent()
+        val created = requireNotNull(workspace.document)
+        assertEquals(DocumentKind.DOCX, created.kind)
+        assertEquals("项目方案.docx", created.name)
+        assertTrue(created.source.startsWith("draft:"))
+        assertTrue(created.snapshot.isFile)
+        validateDocumentOfficePackage(created.snapshot, DocumentOfficeFormat.DOCX)
+        assertEquals(DocumentOfficeEngineStatus.READY, workspace.officeEngine?.state?.value?.status)
+        assertNull(workspace.error)
+    }
 }

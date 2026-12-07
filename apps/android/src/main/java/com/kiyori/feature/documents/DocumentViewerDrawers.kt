@@ -76,9 +76,11 @@ internal fun DocumentFileActionsDrawer(
     onAi: (String) -> Unit,
     onTools: () -> Unit,
 ) {
+    val palette = rememberDocumentOfficePalette()
     val source = remember(document.source, document.environment) { documentSourceKind(document.source, document.environment) }
     val busy = workspace.busy || workspace.operationInProgress
     val accent = documentFormatAccentColor(document.kind, MaterialTheme.colorScheme.primary)
+    LaunchedEffect(document.id) { if (document.kind.office) workspace.prepareOfficeIndex() }
     val stateLabel = when {
         document.saveUnknown -> "保存结果待确认"
         document.dirty -> "未保存修改"
@@ -93,14 +95,14 @@ internal fun DocumentFileActionsDrawer(
     Column(
         Modifier
             .fillMaxWidth()
-            .background(DocumentOfficePanel)
+            .background(palette.panel)
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ── 文档身份摘要卡 ──
         Surface(
-            color = Color.White,
+            color = palette.card,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -130,19 +132,26 @@ internal fun DocumentFileActionsDrawer(
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        color = palette.ink,
                     )
+                    val wordText = when {
+                        workspace.officeIndex != null -> "${workspace.officeIndex!!.stats.nonSpaceCharacters}${if (workspace.officeIndex!!.truncated) "+" else ""}"
+                        document.kind.office && workspace.officeIndexLoading -> "统计中…"
+                        document.kind.office -> "待统计"
+                        else -> document.text.count { !it.isWhitespace() }.toString()
+                    }
                     Text(
-                        "字数：${workspace.officeIndex?.stats?.nonSpaceCharacters?.toString() ?: if (document.kind.office) "未统计" else document.text.count { !it.isWhitespace() }.toString()} | ${documentByteLabel(document.snapshot.length())}$pageSuffix",
+                        "字数：$wordText | ${documentByteLabel(document.snapshot.length())}$pageSuffix",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.secondaryInk,
                     )
                     Text(
                         "${source.label} · $stateLabel" + (usage?.let { " · 私有输出 ${it.count}/${it.countLimit}" } ?: ""),
                         style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = palette.secondaryInk,
                     )
                 }
-                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭文件菜单") }
+                IconButton(onClick = onDismiss) { Icon(Icons.Outlined.Close, "关闭文件菜单", tint = palette.ink) }
             }
         }
 
@@ -160,10 +169,12 @@ internal fun DocumentFileActionsDrawer(
             quickActions.forEach { action ->
                 val blocked = documentFileActionBlock(action, source, document.kind, busy)
                 DocumentDrawerGridTile(
-                    label = if (action == DocumentFileAction.SAVE_COPY && document.kind.office) "导出副本" else action.label,
+                    label = if (action == DocumentFileAction.SAVE_COPY && document.kind.office) "另存副本" else action.label,
                     icon = documentFileActionIcon(action),
-                    accent = if (action == DocumentFileAction.SAVE_COPY) accent else MaterialTheme.colorScheme.primary,
+                    accent = if (action == DocumentFileAction.SAVE_COPY) accent else palette.accent,
                     enabled = blocked == null,
+                    containerColor = palette.card,
+                    labelColor = palette.ink,
                     modifier = Modifier.weight(1f),
                 ) {
                     blocked?.let(onBlocked) ?: onAction(action)
@@ -171,9 +182,9 @@ internal fun DocumentFileActionsDrawer(
             }
         }
 
-        // ── 文件管理与定位分组卡片 ──
+        // ── 文件管理与收藏分组卡片 ──
         Surface(
-            color = Color.White,
+            color = palette.card,
             shape = RoundedCornerShape(16.dp),
             modifier = Modifier.fillMaxWidth(),
         ) {
@@ -184,51 +195,63 @@ internal fun DocumentFileActionsDrawer(
                     blocked = null,
                     onClick = onWindows,
                 )
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                 val secondaryActions = listOf(
                     DocumentFileAction.RENAME,
                     DocumentFileAction.MOVE,
                     DocumentFileAction.COPY,
-                    DocumentFileAction.SHARE,
                 )
                 secondaryActions.forEachIndexed { idx, action ->
                     val blocked = documentFileActionBlock(action, source, document.kind, busy)
                     DocumentDrawerAction(
-                        label = if (action == DocumentFileAction.INFO) "文件信息与统计" else action.label,
+                        label = action.label,
                         icon = documentFileActionIcon(action),
                         blocked = blocked,
                     ) {
                         blocked?.let(onBlocked) ?: onAction(action)
                     }
                     if (idx < secondaryActions.lastIndex) {
-                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                        HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                     }
                 }
                 val record = workspace.recent.firstOrNull { it.source == document.source && it.environment == document.environment }
-                if (record != null) DocumentDrawerAction(if (record.favorite) "取消收藏" else "添加到收藏", Icons.Outlined.StarOutline, null) { workspace.toggleFavorite(record) }
+                if (record != null) {
+                    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
+                    DocumentDrawerAction(
+                        if (record.favorite) "取消收藏" else "添加到收藏",
+                        if (record.favorite) Icons.Outlined.Star else Icons.Outlined.StarOutline,
+                        null,
+                    ) { workspace.toggleFavorite(record) }
+                }
             }
         }
 
-        if (document.kind.office || document.kind == DocumentKind.PDF) Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+        if (document.kind.office || document.kind == DocumentKind.PDF) Surface(color = palette.card, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth()) {
                 val pageBlock = if (document.kind == DocumentKind.XLSX) "连续表格网格没有固定纸张页" else if (busy) "当前文档正在操作" else null
                 DocumentDrawerAction("输出为 PDF（页面图像）", Icons.Outlined.PictureAsPdf, pageBlock) { pageBlock?.let(onBlocked) ?: onPdf() }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                 DocumentDrawerAction("输出当前页为 PNG", Icons.Outlined.Image, pageBlock) { pageBlock?.let(onBlocked) ?: onImage() }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                 DocumentDrawerAction("更多输出转换 / 私有副本", Icons.Outlined.FolderCopy, null, onOutputs)
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                 DocumentDrawerAction("AI 生成提纲 / 摘要 / 脑图", Icons.Outlined.AutoAwesome, null) { onAi("根据本文生成提纲与摘要，并给出可复制的 Mermaid 脑图。所有节点必须有原文依据。") }
             }
         }
-        Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+        Surface(color = palette.card, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth()) {
-                DocumentDrawerAction("文档校对", Icons.Outlined.Spellcheck, null) { onAi("校对本文错别字、语病与术语不一致，逐条引用短原文并给出修改建议，不直接改写全文。") }
-                DocumentDrawerAction("全部服务", Icons.Outlined.GridView, null, onTools)
+                DocumentDrawerAction("中文校对与润色建议", Icons.Outlined.Spellcheck, null) { onAi("校对本文错别字、语病与术语不一致，逐条引用短原文并给出修改建议，不直接改写全文。") }
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
+                DocumentDrawerAction("全部服务与工具", Icons.Outlined.GridView, null, onTools)
             }
         }
-        Surface(color = Color.White, shape = RoundedCornerShape(16.dp)) {
+        Surface(color = palette.card, shape = RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth()) {
-                for (action in listOf(DocumentFileAction.LOCATION, DocumentFileAction.INFO, DocumentFileAction.OPEN_WITH)) {
+                val tailActions = listOf(DocumentFileAction.LOCATION, DocumentFileAction.INFO, DocumentFileAction.OPEN_WITH)
+                tailActions.forEachIndexed { idx, action ->
                     val blocked = documentFileActionBlock(action, source, document.kind, busy)
                     DocumentDrawerAction(action.label, documentFileActionIcon(action), blocked) { blocked?.let(onBlocked) ?: onAction(action) }
+                    if (idx < tailActions.lastIndex) HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                 }
             }
         }
@@ -685,78 +708,173 @@ internal fun DocumentToolsDrawer(
     }
 }
 
-/** WPS 风格办公大纲 / 幻灯片目录 / 工作表列表抽屉。 */
+/** WPS 风格办公大纲 / 书签 / 幻灯片目录 / 工作表列表抽屉。 */
 @Composable
 internal fun DocumentOfficeOutlineDrawer(
     workspace: DocumentWorkspace,
     document: WorkspaceDocument,
     activeIndex: Int,
+    initialTab: Int = 0,
     onSelectOutline: (DocumentOfficeOutlineItem) -> Unit,
+    onSelectBookmark: (DocumentBookmark) -> Unit = { workspace.jumpToBookmark(it) },
     onDismiss: () -> Unit,
 ) {
     LaunchedEffect(document.id) { workspace.prepareOfficeIndex() }
+    val palette = rememberDocumentOfficePalette()
     val index = workspace.officeIndex
+    val supportsBookmarks = document.kind == DocumentKind.DOCX
+    var tab by remember(document.id, initialTab) { mutableIntStateOf(if (supportsBookmarks) initialTab.coerceIn(0, 1) else 0) }
+    var filter by remember(document.id) { mutableStateOf("") }
+    val docBookmarks = workspace.bookmarks.filter { it.source == document.source && it.environment == document.environment }
     val title = when (document.kind) {
-        DocumentKind.DOCX -> "文档大纲"
+        DocumentKind.DOCX -> "文档导航"
         DocumentKind.PPTX -> "幻灯片目录"
         DocumentKind.XLSX -> "工作表目录"
         else -> "目录"
     }
-    Column(Modifier.fillMaxWidth().heightIn(max = 520.dp).padding(bottom = 12.dp)) {
+    Column(Modifier.fillMaxWidth().heightIn(max = 540.dp).background(palette.panel).padding(bottom = 12.dp)) {
         Row(
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 4.dp),
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
-            index?.let {
-                Text("${it.outline.size} 项", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (supportsBookmarks) {
+                Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(18.dp), verticalAlignment = Alignment.CenterVertically) {
+                    listOf("目录 (${index?.outline?.size ?: 0})", "书签 (${docBookmarks.size})").forEachIndexed { idx, label ->
+                        val active = tab == idx
+                        Column(
+                            Modifier.clip(RoundedCornerShape(8.dp)).clickable { tab = idx }.padding(horizontal = 4.dp, vertical = 4.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                label,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
+                                color = if (active) palette.ink else palette.secondaryInk,
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Box(Modifier.width(24.dp).height(3.dp).background(if (active) palette.accent else Color.Transparent, RoundedCornerShape(2.dp)))
+                        }
+                    }
+                }
+                if (tab == 1) {
+                    TextButton(onClick = { workspace.addBookmark() }) {
+                        Icon(Icons.Outlined.BookmarkAdd, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("添加")
+                    }
+                }
+            } else {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, color = palette.ink, modifier = Modifier.weight(1f))
+                index?.let {
+                    Text("${it.outline.size} 项", style = MaterialTheme.typography.labelMedium, color = palette.secondaryInk)
+                }
             }
             DocumentIconButton("关闭目录", Icons.Outlined.Close, onClick = onDismiss)
         }
-        HorizontalDivider()
-        when {
-            workspace.officeIndexLoading && index == null -> Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator()
+        HorizontalDivider(color = palette.divider)
+        if (supportsBookmarks && tab == 1) {
+            if (docBookmarks.isEmpty()) {
+                Box(Modifier.fillMaxWidth().padding(28.dp), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Icon(Icons.Outlined.Bookmarks, null, Modifier.size(32.dp), tint = palette.secondaryInk)
+                        Text("暂无阅读书签，点击右上角「添加」即可保存当前位置。", style = MaterialTheme.typography.bodyMedium, color = palette.secondaryInk, textAlign = TextAlign.Center)
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    itemsIndexed(docBookmarks) { idx, bookmark ->
+                        Surface(
+                            color = palette.card,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                                onSelectBookmark(bookmark)
+                                onDismiss()
+                            },
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Icon(Icons.Outlined.Bookmark, null, Modifier.size(20.dp), tint = palette.accent)
+                                Spacer(Modifier.width(10.dp))
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(bookmark.title, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium, color = palette.ink)
+                                    Text("书签 #${idx + 1} · 分段 ${bookmark.section + 1}", style = MaterialTheme.typography.labelSmall, color = palette.secondaryInk)
+                                }
+                                IconButton(onClick = { workspace.removeBookmark(bookmark) }, modifier = Modifier.size(36.dp)) {
+                                    Icon(Icons.Outlined.DeleteOutline, "删除书签", Modifier.size(18.dp), tint = palette.secondaryInk)
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            index == null || index.outline.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                Text(
-                    workspace.officeIndexError ?: if (document.kind == DocumentKind.DOCX) "未检测到样式标题（Heading 1–3），可使用「跳页定位」或「查找」快速跳转。" else "暂无目录项。",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
+        } else {
+            val outline = index?.outline.orEmpty()
+            if (outline.size > 6) {
+                KiyoriOutlinedTextField(
+                    value = filter,
+                    onValueChange = { filter = it },
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                    singleLine = true,
+                    label = { Text("筛选目录标题") },
                 )
             }
-            else -> LazyColumn(Modifier.fillMaxWidth()) {
-                itemsIndexed(index.outline) { idx, item ->
-                    val isCurrent = (document.kind != DocumentKind.DOCX && item.partIndex == activeIndex)
-                    ListItem(
-                        headlineContent = {
-                            Text(
-                                item.title,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (isCurrent || item.depth == 0) FontWeight.SemiBold else FontWeight.Normal,
-                                color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            )
-                        },
-                        supportingContent = item.subtitle?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
-                        leadingContent = {
-                            Surface(
-                                color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                                shape = RoundedCornerShape(6.dp),
-                            ) {
-                                Text(
-                                    "${idx + 1}",
-                                    Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        },
-                        modifier = Modifier
-                            .padding(start = (item.depth * 14).dp)
-                            .clickable { onSelectOutline(item); onDismiss() },
+            val visibleOutline = remember(outline, filter) {
+                val needle = filter.trim()
+                if (needle.isEmpty()) outline else outline.filter { it.title.contains(needle, ignoreCase = true) }
+            }
+            when {
+                workspace.officeIndexLoading && index == null -> Box(Modifier.fillMaxWidth().height(180.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
+                }
+                index == null || outline.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text(
+                        workspace.officeIndexError ?: if (document.kind == DocumentKind.DOCX) "未检测到样式标题（Heading 1–4），可使用「跳页定位」或「查找」快速跳转。" else "暂无目录项。",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = palette.secondaryInk,
+                        textAlign = TextAlign.Center,
                     )
+                }
+                visibleOutline.isEmpty() -> Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                    Text("没有匹配「${filter.trim()}」的目录项。", style = MaterialTheme.typography.bodyMedium, color = palette.secondaryInk)
+                }
+                else -> LazyColumn(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    itemsIndexed(visibleOutline) { idx, item ->
+                        val isCurrent = (document.kind != DocumentKind.DOCX && item.partIndex == activeIndex)
+                        Surface(
+                            color = if (isCurrent) palette.accentSoft else palette.card,
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = (item.depth.coerceAtMost(3) * 14).dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectOutline(item); onDismiss() },
+                        ) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Surface(
+                                    color = if (isCurrent) palette.accent else palette.panel,
+                                    shape = RoundedCornerShape(6.dp),
+                                ) {
+                                    Text(
+                                        if (document.kind == DocumentKind.DOCX) "H${item.depth + 1}" else "${idx + 1}",
+                                        Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = if (isCurrent) Color.White else palette.secondaryInk,
+                                    )
+                                }
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        item.title,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isCurrent || item.depth == 0) FontWeight.SemiBold else FontWeight.Normal,
+                                        color = if (isCurrent) palette.accent else palette.ink,
+                                    )
+                                    item.subtitle?.let { Text(it, style = MaterialTheme.typography.labelSmall, color = palette.secondaryInk) }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -951,10 +1069,12 @@ private fun DocumentDrawerGridTile(
     accent: Color,
     enabled: Boolean,
     modifier: Modifier = Modifier,
+    containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    labelColor: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        color = containerColor,
         shape = RoundedCornerShape(14.dp),
         modifier = modifier
             .clip(RoundedCornerShape(14.dp))
@@ -980,6 +1100,7 @@ private fun DocumentDrawerGridTile(
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = FontWeight.Medium,
+                color = labelColor,
                 textAlign = TextAlign.Center,
             )
         }

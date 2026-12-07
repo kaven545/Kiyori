@@ -13,6 +13,7 @@ import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -58,6 +59,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -101,6 +103,8 @@ internal fun DocumentOfficeContent(
     editMode: Boolean = false,
     onRequestPageJump: () -> Unit = {},
     onRequestKeyboard: () -> Unit = {},
+    onSelectionCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit = { _, _ -> },
+    onSelectionAnnotation: () -> Unit = {},
 ) {
     val document = workspace.document ?: return
     val engine = workspace.officeEngine
@@ -147,6 +151,8 @@ internal fun DocumentOfficeContent(
                         onTap = onTap,
                         onRequestPageJump = onRequestPageJump,
                         onRequestKeyboard = onRequestKeyboard,
+                        onSelectionCommand = onSelectionCommand,
+                        onSelectionAnnotation = onSelectionAnnotation,
                         ink = workspace.inkState,
                         inkPreferences = workspace.inkPreferences,
                         onInkStroke = workspace::addInkStroke,
@@ -303,6 +309,8 @@ private fun DocumentOfficeCanvas(
     onTap: (Boolean) -> Unit,
     onRequestPageJump: () -> Unit,
     onRequestKeyboard: () -> Unit,
+    onSelectionCommand: (String, Map<String, DocumentOfficeArgument>) -> Unit,
+    onSelectionAnnotation: () -> Unit,
     ink: DocumentInkState,
     inkPreferences: DocumentInkPreferences,
     onInkStroke: (DocumentInkStroke) -> Unit,
@@ -330,9 +338,12 @@ private fun DocumentOfficeCanvas(
     }
     var selectionEdge by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var selecting by remember { mutableStateOf(false) }
+    var draggingHandle by remember { mutableStateOf<DocumentOfficeSelectionEdge?>(null) }
     var showHeaders by remember { mutableStateOf(true) }
-    var eyeCareFilter by remember { mutableStateOf(false) }
+    var canvasTint by remember { mutableStateOf(DocumentCanvasTint.NONE) }
+    val eyeCareFilter = canvasTint != DocumentCanvasTint.NONE
     var highlightedCell by remember { mutableStateOf<DocumentCellAddress?>(null) }
+    var cursorBlinkVisible by remember { mutableStateOf(true) }
     var hudVisible by remember { mutableStateOf(false) }
     var hudZoomVisible by remember { mutableStateOf(false) }
     var hudInteractionCounter by remember { mutableIntStateOf(0) }
@@ -414,6 +425,18 @@ private fun DocumentOfficeCanvas(
     }
 
     DisposableEffect(navigation) { onDispose { navigation.snapshot = DocumentCanvasNavigationSnapshot() } }
+
+    LaunchedEffect(editMode, state.interaction?.cursor, state.interaction?.cursorVisible, isGesturing) {
+        if (editMode && state.interaction?.cursor != null && state.interaction.cursorVisible && !isGesturing) {
+            cursorBlinkVisible = true
+            while (isActive) {
+                delay(530)
+                cursorBlinkVisible = !cursorBlinkVisible
+            }
+        } else {
+            cursorBlinkVisible = true
+        }
+    }
 
     // 浮动页码与缩放胶囊在停止滑动 1.6 秒后自动淡出。
     LaunchedEffect(hudInteractionCounter) {
@@ -573,7 +596,7 @@ private fun DocumentOfficeCanvas(
         }
     }
 
-    LaunchedEffect(navigation, view, position, facts, selectionEdge, showHeaders, eyeCareFilter, preRenderedPages) {
+    LaunchedEffect(navigation, view, position, facts, selectionEdge, showHeaders, canvasTint, preRenderedPages) {
         navigation.snapshot = DocumentCanvasNavigationSnapshot(
             facts = facts,
             partNames = if (writer || slides) emptyList() else geometry.partNames,
@@ -617,13 +640,34 @@ private fun DocumentOfficeCanvas(
             showHeaders = showHeaders,
             toggleHeaders = { showHeaders = !showHeaders },
             eyeCareFilter = eyeCareFilter,
-            toggleEyeCareFilter = { eyeCareFilter = !eyeCareFilter },
+            toggleEyeCareFilter = {
+                canvasTint = if (canvasTint == DocumentCanvasTint.NONE) DocumentCanvasTint.WARM else DocumentCanvasTint.NONE
+            },
+            canvasTint = canvasTint,
+            setCanvasTint = { canvasTint = it },
             preRenderedPages = preRenderedPages,
             totalPages = pageCount,
         )
     }
 
     LaunchedEffect(position.top) { onScroll(0f, position.top <= 0) }
+
+    // 编辑态光标移动或输入法弹出缩窄视口时，自动将光标保持在可见安全区内。
+    LaunchedEffect(editMode, writer, state.interaction?.cursor, contentHeight) {
+        val cursor = state.interaction?.cursor ?: return@LaunchedEffect
+        if (!editMode || !writer || isGesturing || draggingHandle != null || contentHeight <= 0) return@LaunchedEffect
+        val viewportHeightTwips = contentHeight / position.scale
+        val marginTwips = minOf(viewportHeightTwips * 0.22, 1440.0)
+        val targetTop = documentOfficeCursorScrollTop(
+            currentTop = position.top,
+            cursorTop = cursor.top.toDouble(),
+            cursorBottom = cursor.top.toDouble() + cursor.height.toDouble(),
+            viewportHeightTwips = viewportHeightTwips,
+            marginTwips = marginTwips,
+            maxTop = maximumTop,
+        )
+        if (targetTop != null) move(bounded(position.copy(top = targetTop)))
+    }
 
     val latestPosition by rememberUpdatedState(position)
     val latestView by rememberUpdatedState(view)
@@ -638,8 +682,23 @@ private fun DocumentOfficeCanvas(
     val latestEditMode by rememberUpdatedState(editMode)
     val latestSelectionEdge by rememberUpdatedState(selectionEdge)
     val latestEnabled by rememberUpdatedState(enabled)
+    val latestInteraction by rememberUpdatedState(state.interaction)
 
-    fun selectAt(edge: DocumentOfficeSelectionEdge, x: Float, y: Float) {
+    fun interactionDisplayLeft(rect: DocumentOfficeInteractionRectangle): Double {
+        if (!writer) return rect.left.toDouble()
+        val page = geometry.pages[documentOfficePageAt(rect.top.toDouble(), geometry.pages)]
+        return rect.left - page.left + documentOfficePageLeft(page, geometry.paperWidth)
+    }
+
+    fun handleScreenCenter(rect: DocumentOfficeInteractionRectangle?): Pair<Float, Float>? {
+        if (rect == null) return null
+        val pos = latestPosition
+        val x = headerLeftPx + ((interactionDisplayLeft(rect) - pos.left) * pos.scale).toFloat()
+        val y = headerTopPx + ((rect.top.toLong() + rect.height - pos.top) * pos.scale).toFloat() + 10f * density
+        return x to y
+    }
+
+    fun selectAt(edge: DocumentOfficeSelectionEdge, x: Float, y: Float, triggerKeyboard: Boolean = true) {
         val currentView = engine.state.value.view ?: return
         if (!latestEnabled || selecting) return
         val localX = (x - headerLeftPx).toDouble()
@@ -649,7 +708,7 @@ private fun DocumentOfficeCanvas(
         scope.launch {
             try {
                 val selected = engine.selectText(request)
-                if (selected != null && latestEditMode && edge == DocumentOfficeSelectionEdge.RESET) onRequestKeyboard()
+                if (selected != null && triggerKeyboard && latestEditMode && edge == DocumentOfficeSelectionEdge.RESET) onRequestKeyboard()
                 problem = null
             } catch (cancelled: CancellationException) {
                 throw cancelled
@@ -940,9 +999,22 @@ private fun DocumentOfficeCanvas(
                         val firstDown = awaitFirstDown(requireUnconsumed = false)
                         val hit = if (inkPreferences.enabled && (inkPreferences.finger || firstDown.type == androidx.compose.ui.input.pointer.PointerType.Stylus)) latestInkPoint(firstDown.position) else null
                         var drawing = hit != null
+                        val activeHandle = if (!drawing && writer && (latestEditMode || latestSelectionEdge != null)) {
+                            val currentInteraction = latestInteraction
+                            documentOfficeHitSelectionHandle(
+                                touchX = firstDown.position.x,
+                                touchY = firstDown.position.y,
+                                startCenter = handleScreenCenter(currentInteraction?.start),
+                                endCenter = handleScreenCenter(currentInteraction?.end),
+                                radiusPx = 28f * density,
+                            )
+                        } else null
+                        draggingHandle = activeHandle
+                        var lastHandleUpdateMs = 0L
+                        var lastHandlePos = firstDown.position
                         inkDraft = hit?.let { (page, point) -> DocumentInkStroke(page, inkPreferences.color, inkPreferences.width,
                             inkPreferences.tool == DocumentInkTool.HIGHLIGHTER, listOf(point)) }
-                        beginGesture()
+                        if (activeHandle == null) beginGesture()
                         val tracker = VelocityTracker()
                         tracker.addPosition(firstDown.uptimeMillis, firstDown.position)
                         var totalDrag = 0f
@@ -955,6 +1027,17 @@ private fun DocumentOfficeCanvas(
                             val event = awaitPointerEvent()
                             val activePointers = event.changes.count { it.pressed }
                             if (activePointers == 0) break
+
+                            if (activeHandle != null) {
+                                val change = event.changes.first()
+                                lastHandlePos = change.position
+                                if (change.uptimeMillis - lastHandleUpdateMs >= 70L) {
+                                    lastHandleUpdateMs = change.uptimeMillis
+                                    selectAt(activeHandle, change.position.x, (change.position.y - 14f * density).coerceAtLeast(0f), triggerKeyboard = false)
+                                }
+                                change.consume()
+                                continue
+                            }
 
                             if (activePointers >= 2) {
                                 drawing = false; inkDraft = null
@@ -990,7 +1073,11 @@ private fun DocumentOfficeCanvas(
                             }
                         }
                         isGesturing = false
-                        if (drawing) {
+                        if (activeHandle != null) {
+                            selectAt(activeHandle, lastHandlePos.x, (lastHandlePos.y - 14f * density).coerceAtLeast(0f), triggerKeyboard = false)
+                            draggingHandle = null
+                            rawGesture = null
+                        } else if (drawing) {
                             inkDraft?.let { if (inkPreferences.tool == DocumentInkTool.ERASER) onEraseInk(it.page, it.points) else onInkStroke(it) }
                             inkDraft = null; rawGesture = null
                         } else if (!moved && !wasMultiTouch) {
@@ -1284,15 +1371,10 @@ private fun DocumentOfficeCanvas(
                 drawLine(headerLineColor, Offset(0f, headerTopPx), Offset(headerLeftPx, headerTopPx), 1.5f)
             }
 
-            // ── Word 光标与文本选区高亮（编辑态与选区态均可见） ──
+            // ── Word 光标与文本选区高亮（编辑态与选区态均可见，支持闪烁光标与水滴选区柄） ──
             if (editMode || selectionEdge != null) state.interaction?.let { interaction ->
-                fun displayLeft(rect: DocumentOfficeInteractionRectangle): Double {
-                    if (!writer) return rect.left.toDouble()
-                    val page = geometry.pages[documentOfficePageAt(rect.top.toDouble(), geometry.pages)]
-                    return rect.left - page.left + documentOfficePageLeft(page, geometry.paperWidth)
-                }
                 fun rectangle(rect: DocumentOfficeInteractionRectangle, alpha: Float, cursor: Boolean = false) {
-                    val x = headerLeftPx + ((displayLeft(rect) - position.left) * position.scale).toFloat()
+                    val x = headerLeftPx + ((interactionDisplayLeft(rect) - position.left) * position.scale).toFloat()
                     val y = headerTopPx + ((rect.top - position.top) * position.scale).toFloat()
                     drawRect(
                         selectionColor.copy(alpha = alpha),
@@ -1303,23 +1385,85 @@ private fun DocumentOfficeCanvas(
                         ),
                     )
                 }
-                interaction.selection.forEach { rectangle(it, .24f) }
-                if (interaction.cursorVisible) interaction.cursor?.let { rectangle(it, 1f, true) }
-                listOfNotNull(interaction.start, interaction.end).forEach { rect ->
-                    drawCircle(
-                        selectionColor,
-                        5.dp.toPx(),
-                        Offset(
-                            headerLeftPx + ((displayLeft(rect) - position.left) * position.scale).toFloat(),
-                            headerTopPx + ((rect.top.toLong() + rect.height - position.top) * position.scale).toFloat(),
-                        ),
-                    )
+                interaction.selection.forEach { rectangle(it, .22f) }
+                if (interaction.cursorVisible && (!editMode || cursorBlinkVisible || interaction.selection.isNotEmpty())) {
+                    interaction.cursor?.let { rectangle(it, 1f, true) }
+                }
+                val handleRadius = 8.dp.toPx()
+                val handleStemOffset = 10.dp.toPx()
+                listOfNotNull(
+                    interaction.start?.let { DocumentOfficeSelectionEdge.START to it },
+                    interaction.end?.let { DocumentOfficeSelectionEdge.END to it },
+                ).forEach { (edge, rect) ->
+                    val anchorX = headerLeftPx + ((interactionDisplayLeft(rect) - position.left) * position.scale).toFloat()
+                    val anchorY = headerTopPx + ((rect.top.toLong() + rect.height - position.top) * position.scale).toFloat()
+                    val active = draggingHandle == edge
+                    val knobCenter = Offset(anchorX, anchorY + handleStemOffset)
+                    // 连接线 + 外环白边 + 蓝色水滴手柄
+                    drawLine(selectionColor, Offset(anchorX, anchorY), knobCenter, strokeWidth = 2.dp.toPx())
+                    drawCircle(Color.White, if (active) handleRadius + 3.dp.toPx() else handleRadius + 1.5.dp.toPx(), knobCenter)
+                    drawCircle(selectionColor, if (active) handleRadius + 1.dp.toPx() else handleRadius, knobCenter)
                 }
             }
 
-            // ── 非破坏性护眼柔和暖色滤镜 ──
-            if (eyeCareFilter) {
-                drawRect(Color(0x1DF2DFB4), Offset.Zero, this.size)
+            // ── 非破坏性护眼 / 背景柔和滤镜 ──
+            if (canvasTint != DocumentCanvasTint.NONE) {
+                drawRect(Color(canvasTint.overlayArgb), Offset.Zero, this.size)
+            }
+        }
+
+        // ── Word 编辑态选中文本悬浮情景工具条（加粗 / 高亮 / 批注 / 清除格式 / 删除 / 全选） ──
+        if (editMode && writer && !isGesturing && draggingHandle == null && size.width > 0 && size.height > 0) {
+            val selectionRects = state.interaction?.selection.orEmpty()
+            if (selectionRects.isNotEmpty()) {
+                val topMost = selectionRects.minBy { it.top }
+                val bottomMost = selectionRects.maxBy { it.top + it.height }
+                val barTopPx = headerTopPx + ((topMost.top - position.top) * position.scale).toFloat() - 52f * density
+                val barY = if (barTopPx >= 8f * density) barTopPx.roundToInt()
+                else (headerTopPx + ((bottomMost.top + bottomMost.height - position.top) * position.scale).toFloat() + 26f * density)
+                    .roundToInt()
+                    .coerceIn((8f * density).roundToInt(), (size.height - 56f * density).roundToInt().coerceAtLeast(8))
+                val palette = rememberDocumentOfficePalette()
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = palette.card,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(0.5.dp, palette.border),
+                    modifier = Modifier
+                        .align(Alignment.TopCenter)
+                        .offset { IntOffset(0, barY) }
+                        .padding(horizontal = 12.dp),
+                ) {
+                    Row(
+                        Modifier.height(42.dp).padding(horizontal = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        val quickItems = listOf(
+                            Triple("加粗", Icons.Outlined.FormatBold) { onSelectionCommand(".uno:Bold", emptyMap()) },
+                            Triple("高亮", Icons.Outlined.Highlight) {
+                                onSelectionCommand(".uno:CharBackColor", mapOf("CharBackColor" to DocumentOfficeArgument.IntegerNumber(0xFFF176)))
+                            },
+                            Triple("批注", Icons.Outlined.Comment) { onSelectionAnnotation() },
+                            Triple("清格式", Icons.Outlined.FormatClear) { onSelectionCommand(".uno:ResetAttributes", emptyMap()) },
+                            Triple("删除", Icons.Outlined.DeleteOutline) { onSelectionCommand(".uno:Delete", emptyMap()) },
+                            Triple("全选", Icons.Outlined.SelectAll) { onSelectionCommand(".uno:SelectAll", emptyMap()) },
+                        )
+                        quickItems.forEach { (label, icon, action) ->
+                            Row(
+                                Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = enabled, onClick = action)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            ) {
+                                Icon(icon, label, Modifier.size(16.dp), tint = if (enabled) palette.ink else palette.disabled)
+                                Text(label, style = MaterialTheme.typography.labelSmall, color = if (enabled) palette.ink else palette.disabled, maxLines = 1)
+                            }
+                        }
+                    }
+                }
             }
         }
 

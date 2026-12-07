@@ -504,28 +504,64 @@ internal class DocumentWorkspace internal constructor(
         if (operationInProgress || needsRecovery) return
         show(); busy = true; error = null; message = null
         scope.launch {
+            var snapshot: File? = null
+            var officeDocumentId: String? = null
             try {
                 initializationJob?.join()
                 check(settingsReady) { settingsError ?: "文档记录尚未读取完成" }
                 check(!recoveryAvailable) { "请先恢复并处理现有草稿" }
-                val kind = requireNotNull(DocumentKind.detect(name)); require(kind.editable)
+                val kind = requireNotNull(DocumentKind.detect(name)) { "请提供支持的文档扩展名" }
+                require(kind.editable || kind == DocumentKind.DOCX) { "新建文档仅支持 Word (.docx)、文本、Markdown 或代码" }
                 require(name.isNotBlank() && name.none { it == '/' || it == '\\' || it.code < 32 }) { "文件名无效" }
                 validateEditableText(initialText)
                 checkWindowCapacity()
                 checkOfficeCanPark()
                 cancelAi()
                 closeOffice()
-                val snapshot = withContext(ioDispatcher) { root.mkdirs(); File.createTempFile("source-", ".snapshot", root) }
+                val local = withContext(ioDispatcher) {
+                    root.mkdirs()
+                    File.createTempFile("source-", ".snapshot", root).also { target ->
+                        if (kind == DocumentKind.DOCX) writeBlankDocxPackage(target, initialText)
+                    }
+                }
+                snapshot = local
                 parkCurrent()
-                document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
-                    kind, snapshot, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN), ""), text = initialText)
-                presentationRequest = ++presentationSequence
-                officeOpenError = null
-                undo.clear(); redo.clear()
-                answer = null; proposal = null; message = "新文档使用导出副本选择保存位置"
-                if (initialText.isNotEmpty()) persistDraft(immediate = true)
-            } catch (failure: Exception) { if (failure is CancellationException) throw failure; error = failure.message ?: "无法新建文档" }
-            finally { busy = false }
+                if (kind == DocumentKind.DOCX) {
+                    val created = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
+                        kind, local, DocumentContent(emptyList()))
+                    officeDocumentId = created.id
+                    document = created
+                    clearOfficeIndex()
+                    presentationRequest = ++presentationSequence
+                    officeOpenError = null
+                    pendingOfficeExport = null; officeDeliveryUnknown = false
+                    undo.clear(); redo.clear()
+                    answer = null; proposal = null
+                    val engine = officeEngine ?: officeFactory().also { officeEngine = it }
+                    ensureActive()
+                    engine.open(DocumentOfficeSource(created.snapshot.absolutePath, created.kind, created.id, created.revision)).join()
+                    check(engine.state.value.status == DocumentOfficeEngineStatus.READY) {
+                        engine.state.value.error ?: "新建 Word 文档尚未就绪"
+                    }
+                    engine.refreshView(engine.state.value.generation)
+                    message = "新 Word 文档请使用「导出副本」保存到目标位置"
+                } else {
+                    document = WorkspaceDocument(UUID.randomUUID().toString(), name, "draft:${UUID.randomUUID()}", null,
+                        kind, local, DocumentContent(documentTextSections(initialText, kind == DocumentKind.MARKDOWN), ""), text = initialText)
+                    presentationRequest = ++presentationSequence
+                    officeOpenError = null
+                    undo.clear(); redo.clear()
+                    answer = null; proposal = null; message = "新文档使用导出副本选择保存位置"
+                    if (initialText.isNotEmpty()) persistDraft(immediate = true)
+                }
+            } catch (failure: Exception) {
+                if (failure is CancellationException) throw failure
+                error = failure.message ?: "无法新建文档"
+                if (officeDocumentId != null && document?.id == officeDocumentId) officeOpenError = error
+            } finally {
+                if (document?.snapshot != snapshot) withContext(NonCancellable + ioDispatcher) { snapshot?.delete() }
+                busy = false
+            }
         }
     }
 

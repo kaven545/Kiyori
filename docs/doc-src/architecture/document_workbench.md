@@ -8,7 +8,13 @@ Word 的字体族选择与空表格插入均走现有 Workspace → OfficeEngine
 不维护第二份正文或表格模型。字体只开放已捆绑的五个西文字体族；空表格限制 50 行、20 列，
 可选标题行并提示替换原生选区，使用 Writer 撤销栈。参数类型、范围与允许选项由 Kotlin/C++ 双端校验。
 带参数 Sfx 请求的完成语义由锁定的第三份源码补丁修复，仅已完成且没有显式返回项时补充成功项；
-宿主仍严格拒绝未知结果。设备上的对象编辑、保存往返及版式效果保持 `verification_pending`。
+宿主仍严格拒绝未知结果。已进一步开放经固定源码核实的 `.uno:ResetAttributes`（清除直接格式）、
+`.uno:InsertLinebreak`（软换行）、`.uno:InsertColumnBreak`（分栏符）与 `.uno:SetHyperlink`（仅接受校验后的 HTTP/HTTPS 地址与有界单行显示文字），
+并将 `.uno:StyleApply` 扩展至 `Title`、`Subtitle`、`Heading 1`–`Heading 4`、`Quotations`、`Text body`、`Standard` 九种内置段落样式。
+新建文档支持在私有快照目录生成合规 A4 OOXML `.docx` 并直接进入原生 Writer 会话，仍遵循「导出副本」与离开保护。
+Word 编辑画布新增闪烁光标、光标自动滚动入视口、直接拖动水滴选区柄、选区悬浮快捷条、左下角实时字数浮标、
+交互式可视化表格选格、五色非破坏性护眼/背景滤镜、音量键翻页、目录/书签双页签导航及查找命中高亮，
+且所有办公浮条与抽屉适配浅/深色主题。设备上的对象编辑、保存往返、触控与版式效果保持 `verification_pending`。
 
 DOCX 的「适应屏幕」复用当前 Writer 会话的原生浏览布局，正文、选区和撤销仍只有一个所有者。
 画布以实际像素、密度及系统字体倍率换算稳定的 twip 视口；`BrowseView` 的显式 Int32 宽高参数由

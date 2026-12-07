@@ -55,6 +55,7 @@ internal fun documentLineOffset(text: String, line: Int): Int {
 
 internal data class DocumentTemplate(val title: String, val name: String, val description: String, val text: String)
 internal val documentTemplates = listOf(
+    DocumentTemplate("Word 文档", "新建文档.docx", "标准 A4 排版，支持原生富文本编辑与导出", ""),
     DocumentTemplate("空白文本", "未命名.txt", "记录想法与纯文本", ""),
     DocumentTemplate("Markdown 笔记", "笔记.md", "标题、清单与结构化写作", "# 新笔记\n\n## 要点\n\n- \n"),
     DocumentTemplate("Python 脚本", "main.py", "创建代码文件，不自动运行", "def main():\n    pass\n\n\nif __name__ == \"__main__\":\n    main()\n"),

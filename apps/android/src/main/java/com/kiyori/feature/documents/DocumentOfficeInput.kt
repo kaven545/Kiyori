@@ -89,7 +89,8 @@ internal class DocumentOfficeInputView(context: Context) : View(context) {
                 return when (event.keyCode) {
                     KeyEvent.KEYCODE_DEL -> deleteSurroundingText(1, 0)
                     KeyEvent.KEYCODE_FORWARD_DEL -> deleteSurroundingText(0, 1)
-                    KeyEvent.KEYCODE_ENTER -> commitText("\n", 1)
+                    KeyEvent.KEYCODE_ENTER -> if (event.isShiftPressed) onCommand(".uno:InsertLinebreak") else commitText("\n", 1)
+                    KeyEvent.KEYCODE_TAB -> commitText("\t", 1)
                     else -> {
                         val code = event.unicodeChar
                         if (code and KeyCharacterMap.COMBINING_ACCENT != 0) { accent = code and KeyCharacterMap.COMBINING_ACCENT_MASK; return true }

@@ -125,11 +125,13 @@ internal fun DocumentCreateDialog(onDismiss: () -> Unit, onCreate: (String, Stri
     var templateIndex by rememberSaveable { mutableIntStateOf(0) }
     val template = documentTemplates[templateIndex]
     var name by rememberSaveable { mutableStateOf(template.name) }
-    val valid = name.isNotBlank() && DocumentKind.detect(name)?.editable == true && name.none { it == '/' || it == '\\' || it.code < 32 }
-    KiyoriAlertDialog(onDismissRequest = onDismiss, icon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) }, title = { Text("新建文本或代码") },
+    val detectedKind = DocumentKind.detect(name)
+    val valid = name.isNotBlank() && (detectedKind?.editable == true || detectedKind == DocumentKind.DOCX) &&
+        name.none { it == '/' || it == '\\' || it.code < 32 }
+    KiyoriAlertDialog(onDismissRequest = onDismiss, icon = { Icon(Icons.AutoMirrored.Outlined.NoteAdd, null) }, title = { Text("新建文档") },
         text = { Column(Modifier.verticalScroll(rememberScrollState())) {
             KiyoriOutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("文件名") }, singleLine = true, isError = !valid,
-                supportingText = { Text("包含扩展名，例如 笔记.md 或 main.py") })
+                supportingText = { Text("支持 .docx（Word）、.md、.txt 及常见代码扩展名") })
             documentTemplates.forEachIndexed { index, item ->
                 TextButton(onClick = { templateIndex = index; name = item.name }, modifier = Modifier.fillMaxWidth()) {
                     RadioButton(selected = template == item, onClick = null)

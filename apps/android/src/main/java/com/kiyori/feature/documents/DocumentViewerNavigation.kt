@@ -20,6 +20,15 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriScrollHandle
 
+/** 非破坏性办公画布护眼与背景滤镜；只作用于呈现叠加层，不修改原文档色彩。 */
+internal enum class DocumentCanvasTint(val label: String, val swatchArgb: Long, val overlayArgb: Long) {
+    NONE("原色", 0xFFFFFFFFL, 0x00000000L),
+    WARM("暖黄护眼", 0xFFF4E6C3L, 0x22F2DFB4L),
+    GREEN("豆沙护眼绿", 0xFFCDE2CEL, 0x229CC8A0L),
+    BLUE("柔和淡蓝", 0xFFD9E7F4L, 0x1E9AC0E8L),
+    NIGHT("夜读柔灰", 0xFF3A4458L, 0x4D1A1F2CL),
+}
+
 /** 只投影画布事实和命令，不持有另一个页码或视口。失效/离开画布时撤销投影。 */
 internal data class DocumentCellJumpResult(val success: Boolean, val message: String? = null)
 internal class DocumentCanvasNavigation {
@@ -43,6 +52,8 @@ internal data class DocumentCanvasNavigationSnapshot(
     val toggleHeaders: () -> Unit = {},
     val eyeCareFilter: Boolean = false,
     val toggleEyeCareFilter: () -> Unit = {},
+    val canvasTint: DocumentCanvasTint = DocumentCanvasTint.NONE,
+    val setCanvasTint: (DocumentCanvasTint) -> Unit = {},
     val preRenderedPages: Int = 0,
     val totalPages: Int = 0,
 )

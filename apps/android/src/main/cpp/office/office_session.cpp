@@ -270,7 +270,45 @@ void Session::postCommand(const std::string& command, const std::string& argumen
             arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
             "Office style arguments are invalid");
         const auto style = arguments.substr(prefix.size(), arguments.size() - prefix.size() - suffix.size());
-        require(style == "Heading 1" || style == "Heading 2" || style == "Heading 3" || style == "Text body" || style == "Standard", "Office paragraph style is not exposed");
+        require(style == "Title" || style == "Subtitle" || style == "Heading 1" || style == "Heading 2" ||
+            style == "Heading 3" || style == "Heading 4" || style == "Quotations" || style == "Text body" ||
+            style == "Standard", "Office paragraph style is not exposed");
+        dispatchCommand(command, name, arguments);
+        return;
+    }
+    if (name == ".uno:SetHyperlink") {
+        const std::string prefix = "{\"Hyperlink.Text\":{\"type\":\"string\",\"value\":\"";
+        const std::string middle = "\"},\"Hyperlink.URL\":{\"type\":\"string\",\"value\":\"";
+        const std::string suffix = "\"}}";
+        require(arguments.size() > prefix.size() + middle.size() + suffix.size() && arguments.size() <= 16384 &&
+            arguments.compare(0, prefix.size(), prefix) == 0 && arguments.compare(arguments.size() - suffix.size(), suffix.size(), suffix) == 0,
+            "Office hyperlink arguments are invalid");
+        const auto split = arguments.find(middle, prefix.size());
+        require(split != std::string::npos, "Office hyperlink URL is missing");
+        const auto text = arguments.substr(prefix.size(), split - prefix.size());
+        const auto url = arguments.substr(split + middle.size(), arguments.size() - suffix.size() - split - middle.size());
+        require(!text.empty() && text.size() <= 4096 && !url.empty() && url.size() <= 4096, "Office hyperlink field length is invalid");
+        const auto checkJsonString = [](const std::string& field) {
+            validateUtf8(field);
+            for (std::size_t i = 0; i < field.size(); ++i) {
+                const auto value = static_cast<unsigned char>(field[i]);
+                require(value >= 32 && value != '"', "Office hyperlink JSON is invalid");
+                if (value != '\\') continue;
+                require(++i < field.size(), "Office hyperlink escape is incomplete");
+                if (field[i] == 'u') {
+                    require(i + 4 < field.size(), "Office hyperlink Unicode escape is incomplete");
+                    const auto code = field.substr(i + 1, 4);
+                    require(code.find_first_not_of("0123456789abcdefABCDEF") == std::string::npos && code != "0000" &&
+                        code[0] != 'd' && code[0] != 'D', "Office hyperlink Unicode escape is invalid");
+                    i += 4;
+                } else require(std::string("\"\\/bfnrt").find(field[i]) != std::string::npos, "Office hyperlink escape is invalid");
+            }
+        };
+        checkJsonString(text);
+        checkJsonString(url);
+        require((url.compare(0, 8, "https://") == 0 || url.compare(0, 7, "http://") == 0) &&
+            url.find(' ') == std::string::npos && url.find('\\') == std::string::npos,
+            "Office hyperlink requires an HTTP(S) URL");
         dispatchCommand(command, name, arguments);
         return;
     }
@@ -332,7 +370,8 @@ void Session::postCommand(const std::string& command, const std::string& argumen
         name == ".uno:IncrementIndent" || name == ".uno:DecrementIndent" ||
         name == ".uno:SpacePara1" || name == ".uno:SpacePara15" || name == ".uno:SpacePara2" ||
         name == ".uno:Grow" || name == ".uno:Shrink" || name == ".uno:SwBackspace" ||
-        name == ".uno:Delete" || name == ".uno:InsertPagebreak" || name == ".uno:PrintLayout" ||
+        name == ".uno:Delete" || name == ".uno:InsertPagebreak" || name == ".uno:InsertLinebreak" ||
+        name == ".uno:InsertColumnBreak" || name == ".uno:ResetAttributes" || name == ".uno:PrintLayout" ||
         name == ".uno:InsertFootnote" || name == ".uno:InsertEndnote" || name == ".uno:InsertDateField" ||
         name == ".uno:InsertTimeField" || name == ".uno:InsertPageNumberField" || name == ".uno:InsertPageCountField";
     require(allowed, "Office command is not exposed for this document");

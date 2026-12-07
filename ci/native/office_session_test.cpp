@@ -196,7 +196,8 @@ int main() {
             expect(session.takeCommandResults().empty());
             for (const char* name : {"Strikeout", "SuperScript", "SubScript", "LeftPara", "CenterPara", "RightPara", "JustifyPara",
                     "DefaultBullet", "DefaultNumbering", "IncrementIndent", "DecrementIndent", "SpacePara1", "SpacePara15",
-                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak", "PrintLayout",
+                    "SpacePara2", "Grow", "Shrink", "SwBackspace", "Delete", "InsertPagebreak", "InsertLinebreak",
+                    "InsertColumnBreak", "ResetAttributes", "PrintLayout",
                     "InsertFootnote", "InsertEndnote", "InsertDateField", "InsertTimeField", "InsertPageNumberField", "InsertPageCountField"}) {
                 const auto command = std::string(".uno:") + name + "?KiyoriInvocation:string=abc-123";
                 session.postCommand(command, "{}");
@@ -225,6 +226,8 @@ int main() {
                     {"CharBackColor", "{\"CharBackColor\":{\"type\":\"long\",\"value\":-1}}"},
                     {"FontHeight", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":12.5}}}"},
                     {"StyleApply", "{\"Style\":{\"type\":\"string\",\"value\":\"Heading 1\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}"},
+                    {"StyleApply", "{\"Style\":{\"type\":\"string\",\"value\":\"Quotations\"},\"FamilyName\":{\"type\":\"string\",\"value\":\"ParagraphStyles\"}}"},
+                    {"SetHyperlink", "{\"Hyperlink.Text\":{\"type\":\"string\",\"value\":\"Kiyori 官网\"},\"Hyperlink.URL\":{\"type\":\"string\",\"value\":\"https://example.com/docs\"}}"},
                     {"InsertAnnotation", "{\"Text\":{\"type\":\"string\",\"value\":\"中文😀\\n\\\"批注\\\"\"}}"}}) {
                 session.postCommand(".uno:" + entry.first + "?KiyoriInvocation:string=abc", entry.second);
                 expect(state.lastArguments == entry.second && session.takeCommandResults().size() == 1);
@@ -235,6 +238,8 @@ int main() {
             rejected([&] { session.postCommand(".uno:FontHeight?KiyoriInvocation:string=abc", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":12.}}}"); });
             rejected([&] { session.postCommand(".uno:FontHeight?KiyoriInvocation:string=abc", "{\"FontHeight.Height\":{\"type\":\"any\",\"value\":{\"type\":\"double\",\"value\":999}}}"); });
             rejected([&] { session.postCommand(".uno:InsertAnnotation?KiyoriInvocation:string=abc", "{\"Text\":{\"type\":\"string\",\"value\":\"x\"},\"Extra\":true}"); });
+            rejected([&] { session.postCommand(".uno:SetHyperlink?KiyoriInvocation:string=abc", "{\"Hyperlink.Text\":{\"type\":\"string\",\"value\":\"x\"},\"Hyperlink.URL\":{\"type\":\"string\",\"value\":\"javascript:alert(1)\"}}"); });
+            rejected([&] { session.postCommand(".uno:SetHyperlink?KiyoriInvocation:string=abc", "{\"Hyperlink.Text\":{\"type\":\"string\",\"value\":\"\"},\"Hyperlink.URL\":{\"type\":\"string\",\"value\":\"https://example.com\"}}"); });
             rejected([&] { session.postCommand(".uno:Save?KiyoriInvocation:string=abc", "{}"); });
             for (const auto& width : {"0", "1919", "86401", "05400", "99999999999999999999", "1.0", "-1"}) {
                 rejected([&] { session.postCommand(".uno:BrowseView?KiyoriInvocation:string=abc",
