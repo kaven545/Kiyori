@@ -68,6 +68,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -106,6 +107,7 @@ internal fun DocumentOfficeContent(
     onScroll: (Float, Boolean) -> Unit,
     onTap: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    bottomInset: Dp = 0.dp,
     editMode: Boolean = false,
     onRequestPageJump: () -> Unit = {},
     onRequestKeyboard: () -> Unit = {},
@@ -143,6 +145,7 @@ internal fun DocumentOfficeContent(
             } else {
                 key(document.id) {
                     DocumentOfficeCanvas(
+                        bottomInset = bottomInset,
                         engine = engine,
                         state = state,
                         enabled = !workspace.busy,
@@ -296,6 +299,18 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
     )
 }
 
+/** 连续桌面与工具避让共用一个表面，避免 padding 外泄露宿主底色。 */
+@Composable
+internal fun DocumentOfficeCanvasFrame(
+    deskColor: Color,
+    bottomInset: Dp,
+    modifier: Modifier = Modifier,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    // 先绘制连续桌面，再为浮动控件保留视口；反过来会在胶囊下露出一整条宿主底色。
+    Box(modifier.fillMaxSize().background(deskColor).padding(bottom = bottomInset), content = content)
+}
+
 /**
  * 具有旧修订保帧的有界办公画布，真实闪烁和帧率仍需设备验证：
  * - Word / PPT：整页底图 + 后台按预算向外预热 + 放大后按 768px 量化档位叠加高清细节层。
@@ -304,6 +319,7 @@ internal fun DocumentOfficeExportsDialog(workspace: DocumentWorkspace, onDismiss
  */
 @Composable
 private fun DocumentOfficeCanvas(
+    bottomInset: Dp,
     engine: DocumentOfficeEngine,
     state: DocumentOfficeEngineState,
     enabled: Boolean,
@@ -1178,7 +1194,7 @@ private fun DocumentOfficeCanvas(
     val headerTextColor = if (darkTheme) android.graphics.Color.rgb(210, 215, 224) else android.graphics.Color.rgb(72, 80, 92)
     val excelAccent = Color(0xFF217346)
 
-    Box(modifier.fillMaxSize().background(deskColor)) {
+    DocumentOfficeCanvasFrame(deskColor, bottomInset, modifier) {
         Canvas(
             Modifier
                 .fillMaxSize()

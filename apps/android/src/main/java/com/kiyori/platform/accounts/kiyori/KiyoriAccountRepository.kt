@@ -39,6 +39,8 @@ internal data class AccountView(
     val configured: Boolean,
     val nickname: String? = null,
     val uid: String? = null,
+    val username: String? = null,
+    val email: String? = null,
     val deviceId: String? = null,
     val state: String = "signed_out",
     val offlineUntil: Long? = null,
@@ -46,6 +48,45 @@ internal data class AccountView(
     val plan: String? = null,
     val modules: Set<String> = emptySet(),
 )
+
+internal enum class RegistrationAvailability { OPEN, CLOSED, EMAIL_UNAVAILABLE, SERVER_UPGRADE_REQUIRED }
+
+internal data class AccountCapabilities(
+    val registration: RegistrationAvailability,
+    val emailBinding: Boolean = false,
+    val selfServiceBindings: Boolean = false,
+    val administratorMigration: Boolean = false,
+    val accountManagement: Boolean = false,
+    val emailRecovery: Boolean = false,
+) {
+    companion object {
+        fun fromRegistrationPolicy(flags: JSONObject): AccountCapabilities = AccountCapabilities(
+            registration = when {
+                flags.optBoolean("email_registration_enabled") -> RegistrationAvailability.OPEN
+                flags.optString("registration_status") == "closed" -> RegistrationAvailability.CLOSED
+                flags.has("email_registration_enabled") -> RegistrationAvailability.EMAIL_UNAVAILABLE
+                else -> RegistrationAvailability.SERVER_UPGRADE_REQUIRED
+            },
+            emailBinding = flags.optBoolean("email_binding_enabled"),
+            selfServiceBindings = flags.optBoolean("self_service_bindings"),
+            administratorMigration = !flags.has("self_service_bindings") && flags.has("registration_enabled"),
+            accountManagement = flags.optBoolean("account_management_enabled"),
+            emailRecovery = flags.optBoolean("email_recovery_enabled"),
+        )
+    }
+}
+
+internal data class AccountLicense(
+    val id: String,
+    val plan: String,
+    val state: String,
+    val revision: Long,
+    val deviceId: String?,
+    val expiresAt: Instant?,
+    val availableAt: Instant?,
+)
+
+private fun JSONObject.optionalText(field: String): String? = optString(field, "").takeIf(String::isNotBlank)
 
 internal class KiyoriAccountRepository private constructor(private val context: Context) {
     private val mutex = Mutex()
@@ -82,7 +123,7 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         render(error)
     }
 
-    suspend fun registrationEnabled(): Boolean = json("auth/registration").getBoolean("registration_enabled")
+    suspend fun capabilities(): AccountCapabilities = AccountCapabilities.fromRegistrationPolicy(json("auth/registration"))
 
     suspend fun login(login: String, password: String) = serialized {
         loadLocked()
@@ -109,22 +150,76 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         }
     }
 
-    suspend fun register(login: String, password: String, nickname: String, invitation: String) {
+    suspend fun sendRegistrationCode(email: String) {
+        post("auth/registration/code", JSONObject().put("email", email.trim()))
+    }
+
+    suspend fun register(login: String, email: String, code: String, password: String) {
         post("auth/register", JSONObject().put("login", login).put("password", password)
-            .put("nickname", nickname).put("invitation", invitation))
-        this.login(login, password)
+            .put("email", email.trim()).put("email_code", code))
+    }
+
+    suspend fun sendRecoveryCode(email: String) {
+        post("auth/recovery/code", JSONObject().put("email", email.trim()))
+    }
+
+    suspend fun recoverAccount(email: String, code: String, newPassword: String?): String {
+        val body = JSONObject().put("email", email.trim()).put("email_code", code)
+        if (newPassword != null) body.put("new_password", newPassword)
+        val response = post("auth/recovery", body)
+        check(response.getBoolean("password_reset") == (newPassword != null))
+        return response.getString("login")
+    }
+
+    suspend fun sendBindingCode(email: String) = serialized {
+        post("me/email/code", JSONObject().put("email", email.trim()), currentSessionLocked())
+        Unit
+    }
+
+    suspend fun bindEmail(email: String, code: String, password: String) = serialized {
+        val session = currentSessionLocked()
+        val body = JSONObject().put("email", email.trim()).put("email_code", code).put("password", password)
+        val profile = json("me/email", "PUT", body, session)
+        writeLocked(JSONObject(session.toString()).put("profile", profile))
+    }
+
+    suspend fun refreshProfile() = serialized {
+        val session = currentSessionLocked()
+        val profile = json("me", session = session)
+        writeLocked(JSONObject(session.toString()).put("profile", profile))
+    }
+
+    suspend fun changeUsername(username: String, currentPassword: String) = serialized {
+        val session = currentSessionLocked()
+        val body = JSONObject().put("login", username.trim()).put("current_password", currentPassword)
+        val profile = json("me/username", "PUT", body, session)
+        writeLocked(JSONObject(session.toString()).put("profile", profile))
+    }
+
+    suspend fun changePassword(currentPassword: String, newPassword: String) = serialized {
+        val session = currentSessionLocked()
+        val body = JSONObject().put("current_password", currentPassword).put("new_password", newPassword)
+        json("me/password", "PUT", body, session)
+        clearLocalSession()
     }
 
     suspend fun logout() = serialized {
         loadLocked()
         val session = cache
-        gate = null
-        store.clear()
-        cache = null
-        verified = null
-        render("signed_out")
+        clearLocalSession()
         if (session != null) {
             try { post("auth/logout", JSONObject(), session) } catch (_: IOException) { /* local logout remains authoritative */ }
+        }
+    }
+
+    private fun clearLocalSession() {
+        gate = null
+        cache = null
+        verified = null
+        try {
+            store.clear()
+        } finally {
+            render("signed_out")
         }
     }
 
@@ -151,12 +246,47 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         writeLocked(session)
         val key = keyFor(session)
         val proof = proof(key, session, "redeem", "$code\n$requestKey")
-        val response = post("licenses/redeem", JSONObject().put("code", code).put("request_key", requestKey).put("proof", proof), session)
-        acceptLocked(session, response, key, removePending = true)
+        val body = JSONObject().put("code", code).put("request_key", requestKey).put("proof", proof)
+        requestTicketLocked("licenses/redeem", body, session, key, removePending = true)
     }
 
     suspend fun devices(): JSONArray = serialized {
         JSONArray(call("devices", "GET", null, currentSessionLocked()))
+    }
+
+    suspend fun licenses(): List<AccountLicense> = serialized {
+        val items = JSONArray(call("licenses", "GET", null, currentSessionLocked()))
+        List(items.length()) { index ->
+            val license = items.getJSONObject(index)
+            AccountLicense(
+                id = license.getString("id"),
+                plan = license.getString("plan"),
+                state = license.getString("state"),
+                revision = license.getLong("revision"),
+                deviceId = license.optionalText("device_id"),
+                expiresAt = license.optionalText("expires_at")?.let(Instant::parse),
+                availableAt = license.optionalText("available_at")?.let(Instant::parse),
+            )
+        }
+    }
+
+    suspend fun changeBinding(license: AccountLicense, bind: Boolean) = serialized {
+        require(license.id.matches(uuidPattern))
+        val session = currentSessionLocked()
+        val subject = "${license.id}\n${license.revision}\n$bind"
+        val proof = proof(keyFor(session), session, "binding", subject)
+        val body = JSONObject().put("revision", license.revision).put("bind", bind).put("proof", proof)
+        json("licenses/${license.id}/binding", "PUT", body, session)
+        if (!bind && license.deviceId == session.getString("device_id")) {
+            val replacement = JSONObject(session.toString())
+            replacement.remove("ticket")
+            replacement.remove("plan")
+            replacement.remove("licenseExpiry")
+            gate = null
+            verified = null
+            writeLocked(replacement)
+            render("license_missing")
+        }
     }
 
     suspend fun requestMigration(source: String, reason: String) = serialized {
@@ -192,7 +322,7 @@ internal class KiyoriAccountRepository private constructor(private val context: 
             val session = currentSessionLocked()
             val key = keyFor(session)
             val proof = proof(key, session, "ticket", "")
-            acceptLocked(session, post("entitlements/refresh", JSONObject().put("proof", proof), session), key)
+            requestTicketLocked("entitlements/refresh", JSONObject().put("proof", proof), session, key)
         } catch (error: AccountRequestException) {
             if (error.code in absentEntitlement || error.code in setOf("account_blocked", "device_revoked", "device_key_missing", "invalid_ticket")) {
                 gate = null
@@ -239,15 +369,25 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         return key.proof(post("devices/challenge", input, session), purpose, digest)
     }
 
-    private fun acceptLocked(session: JSONObject, response: JSONObject, key: AccountDeviceKey, removePending: Boolean = false) {
+    private suspend fun requestTicketLocked(
+        path: String,
+        body: JSONObject,
+        session: JSONObject,
+        key: AccountDeviceKey,
+        removePending: Boolean = false,
+    ) {
+        val startedElapsed = SystemClock.elapsedRealtime()
+        val startedWall = System.currentTimeMillis()
+        val response = post(path, body, session)
         val candidate = JSONObject(session.toString())
         candidate.put("ticket", response.getString("ticket"))
         val license = response.getJSONObject("license")
         candidate.put("plan", license.getString("plan"))
         candidate.put("licenseExpiry", license.optString("expires_at", "").takeUnless { license.isNull("expires_at") })
-        candidate.put("serverTime", Instant.parse(response.getString("server_time")).epochSecond)
-        candidate.put("clockElapsed", SystemClock.elapsedRealtime())
-        candidate.put("clockWall", System.currentTimeMillis())
+        // Anchor to request start so network transit cannot extend offline access.
+        candidate.put("serverTime", Instant.parse(response.getString("server_time")).epochSecond + 1)
+        candidate.put("clockElapsed", startedElapsed)
+        candidate.put("clockWall", startedWall)
         candidate.put("bootCount", bootCount())
         val checked = try {
             verify(candidate, key)
@@ -324,6 +464,8 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         }
         mutableView.value = AccountView(
             configured = origin != null, nickname = profile?.optString("nickname"), uid = profile?.optString("uid"),
+            username = profile?.optionalText("login"),
+            email = profile?.optionalText("email"),
             deviceId = session?.optString("device_id"), state = status, offlineUntil = ticket?.validUntil,
             expiresAt = session?.optString("licenseExpiry")?.takeIf(String::isNotBlank),
             plan = session?.optString("plan")?.takeIf(String::isNotBlank), modules = ticket?.modules.orEmpty(),
@@ -381,7 +523,8 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         @Volatile private var instance: KiyoriAccountRepository? = null
         private val jsonMime = "application/json".toMediaType()
         private val codePattern = Regex("[A-Z][A-Z0-9]{1,11}(-[A-Z2-7]{5}){4}-[A-Z2-7]{6}")
-        private val absentEntitlement = setOf("license_missing", "license_expired", "license_unavailable")
+        private val uuidPattern = Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")
+        private val absentEntitlement = setOf("license_missing", "license_expired", "license_unavailable", "ticket_transfer_pending")
 
         fun getInstance(context: Context): KiyoriAccountRepository = instance ?: synchronized(this) {
             instance ?: KiyoriAccountRepository(context.applicationContext).also { instance = it }

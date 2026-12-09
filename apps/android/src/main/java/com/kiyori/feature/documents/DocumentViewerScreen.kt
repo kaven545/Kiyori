@@ -747,7 +747,9 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
                     showZipper = documentViewerHasZipper(document.kind, mode),
                     onScroll = onCanvasScroll,
                     onTap = onCanvasTap,
-                    modifier = inset,
+                    modifier = if (document.kind == DocumentKind.DOCX) Modifier.fillMaxSize()
+                        .padding(top = padding.calculateTopPadding()) else inset,
+                    bottomInset = if (document.kind == DocumentKind.DOCX) padding.calculateBottomPadding() else 0.dp,
                     editMode = document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT,
                     onRequestKeyboard = { officeKeyboardRequest++ },
                     composingText = if (document.kind == DocumentKind.DOCX && mode == DocumentViewerMode.EDIT) officeComposingText else "",

@@ -1,5 +1,14 @@
 # Kiyori 账号、卡密与模型授权
 
+## 2026-12-09 注册表单修复
+
+- 目标与范围：基线 `442f7a61703f101f96ca57197b1a78c0a15de8ea`，保留已有账号管理变更；移除正文重复 IME padding，修复注册填齐仍灰按钮的无反馈体验，不改服务端密码策略或生产服务。
+- 实现：窗口统一键盘避让，正文有界滚动；密码要求紧邻字段，填齐可点击并在提交时显示密码错误；发码倒计时不阻止注册，在途请求仍防重入。
+- 本机回归：`KiyoriAccountInputDialogTest` 4 项、`AccountCapabilitiesTest` 3 项、`KiyoriTicketVerifierTest` 3 项及文档相关 26 项，共 36 项通过，失败/错误/跳过均为 0。表单回归覆盖 11/12 个 Unicode 字符、UTF-8 上限、发码冷却、忙碌和 IME Insets 下正文不重复缩小。原生字段沿用现有测试的手动帧时钟，首轮 Espresso idle 超时已按测试宿主问题纠正。
+- 文档检查 620 文件 0 问题，正式开发准备 PASS；候选树本地化检查 `errors=0 warnings=0`，账号中英资源各 96 项且键名一致。HONOR 输入法实机和真实注册仍为 `verification_pending`。
+- 最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 52s）；标准 APK `build/android/app/outputs/apk/debug/app-debug.apk` 为 680,731,240 字节，SHA-256 `61968b652509d91d4307755fb2f773c1523eb2df7af7ceac02c4f03f3511306c`。实包审计通过：`com.kiyori / 0.1.0 / 1 / arm64-v8a / native`、独立证书锚点、V2 签名、80 个 native 库的 16 KB ELF/ZIP 对齐、C++ 闭合、运行时 JNI 与单一启动入口。审计报告位于忽略的 `work/account-document-fix-apk-audit.json`，`deviceVerified=false`。
+- 回滚边界：仅回退本轮精确差异，保留基线未提交账号实现，不变更账号数据与协议。
+
 状态为 `verification_pending`。本专项根据双专项开发任务书建立。应用使用仓库已存在的设置、网络与图片生成 owner。常规构建和测试不连接生产账号服务。
 
 ## 阶段与验收
@@ -18,5 +27,22 @@
 - 服务端私有仓库 `Kiyori-CN/Kiyori-Server` 的 `main` 为 `75cc622b7ed404a0fc702e27570260664b095e97`。GitHub Actions `48236234769` 的 PostgreSQL、竞态检测、`go vet` 和 Compose 配置校验通过。宿主依赖扫描未报告漏洞。
 - Android JVM 验证票据过期边界、设备公钥更换、旧修订、未知 key 和签名篡改。生成期测试核对画布、调试命令和 HTTP 入口均在执行前检查权益。工作台、账户详情及换绑的 Android 现场流程仍需设备复验。
 - 首次宿主联调使用服务端运维文档的独立 HTTPS 测试源、临时卡和测试签名公钥。后续按用户授权上线 `https://kiyori.newapi.com.cn`。公网 `/readyz` 返回 204，注册策略、模块与后台登录入口可达，Android 默认构建同时配对该源和公开校验密钥。现场还需复查离线期限、注销及撤销后的新任务准入、旧版本覆盖升级和各主题界面。
+
+## 邮箱认证与自助换绑
+
+- 本轮起点为 Android `442f7a61703f101f96ca57197b1a78c0a15de8ea` 和服务端 `75cc622b7ed404a0fc702e27570260664b095e97`。在本地服务端副本与 Android 实现，生产上线单独验收。
+- 先扩展 PostgreSQL 的已验证邮箱、验证码与票据期限记录，再接入 HTTP、邮件配送和 Android 的注册、登录、补绑、解绑、换绑。保留旧账号和已兑换授权。管理员密码与 TOTP 独立轮换，旧后台会话一并撤销。
+- 换绑立即切换当前绑定，新设备在旧票据安全失效后取得票据。旧库迁移按历史最长七天与传输余量保护已签发票据，默认新票据降为四小时。上线需重新授予运行账号权限、核对 SMTP 及 CA，按服务端运维说明准备停写窗口与备份。
+- 验收覆盖旧库升级、验证码用途和并发消费、双标识登录、旧账号补绑、权限隔离、修订冲突、换绑等待窗口、旧设备续签拒绝，以及 Android Debug 实包。真实发信和两设备现场联调保持 `verification_pending`。
+- 2026-12-09，本地隔离 PostgreSQL 18.3 上 `go test -count=1 -v ./...` 通过 8 项，包含 HTTPS 接口联调与本地 SMTP TLS 接收验证。`go vet ./...` 和两种 Compose 配置校验通过。运行角色具备新版就绪查询所需权限，旧邀请码写权限和管理员密钥更新权限均未开放。
+- 2026-12-09，Android `KiyoriTicketVerifierTest` 三项通过。最终 `:app:assembleDebug` 通过，APK 校验为 `com.kiyori`、`0.1.0 / 1` 并通过 v2 签名验证，SHA-256 为 `8645988e5507ee5ab733bcf2b85ceacfcdbfe79ef10e15a951ab73ea39dab47c`。两仓库交付为本地未提交变更。
+
+## 注册入口与账号恢复
+
+- 本轮起点的生产镜像 `75cc622b7ed404a0fc702e27570260664b095e97` 只返回旧注册开关，数据库迁移仅到 `001_initial.sql`。新版保留注册和找回入口，并按旧接口、运营关闭、缺少邮件配送与网络失败显示可执行的状态。
+- 先扩展验证码用途和运行角色授权，再接入用户名、密码与邮箱找回接口，最后接入 Android 表单。验证账号身份保持、原密码校验、用户名冲突、恢复用途隔离、并发消费、邮箱不存在响应和全会话撤销。新凭据管理依赖 `003_account_recovery.sql`。
+- 2026-12-09 已获授权创建线上管理员，并用真实站点验证登录、概览、退出。登记材料按本机受限文件交付，远端临时副本清理。管理员配置与服务版本上线分别验收。
+- 2026-12-09，生产备份在隔离库完成恢复演练，并先验证了新版运行账号权限、三项迁移和就绪接口，再停写取得回滚快照并上线 `afc2301b3c20b5caacfc4bc6ec0f25cfb72b4b40`。公网 `/readyz` 返回 204，后台引导可见，交付的二维码与密码在新版公网经过登录、概览与注销复验。SMTP 尚未配置，生产策略返回 `email_unavailable`。账号管理和自助换绑能力已开放。
+- 2026-12-09，隔离 PostgreSQL 与 HTTPS 回归通过 10 项，Android 账号用例通过 6 项。最终 Debug APK 的 SHA-256 为 `ea071e182544f3d0333d8f43414207a540b2cd89573f199271ae376fec3ac510`，通过 v2 签名检查与账号入口代码核验。真实 SMTP 发信和 Android 设备交互保持 `verification_pending`。
 
 职责和配置见 [账号与权益](../../doc-src/contracts/kiyori_account.md)。VPN 的运行与验收独立，见 [应用代理专项](../application_network_proxy/index.md)。
