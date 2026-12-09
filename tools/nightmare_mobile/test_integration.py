@@ -165,6 +165,11 @@ class IntegrationTest(unittest.TestCase):
             subject.write(src / "res/values/strings.xml", '<resources><string name="title">Same UI</string><string-array name="choices"><item>A</item></string-array></resources>')
             subject.write(src / "res/drawable/icon.xml", '<shape xmlns:android="http://schemas.android.com/apk/res/android"><solid android:color="@android:color/black" /></shape>')
             subject.write(src / "java/example/View.kt", 'val x = R.string.title\nval y = android.R.string.ok\nval z = com.abrah.nightmare.R.array.choices\n')
+            subject.write(src / "java/example/HarnessViewModel.kt",
+                          "            try {\n                block()\n            } catch (e: kotlinx.coroutines.CancellationException) {\n")
+            subject.write(src / "java/example/HarnessOps.kt",
+                          '    suspend fun run(op: String, arg: String? = null) {\n        say("intent op: $op")\n')
+            subject.write(src / "java/example/ApiCore.kt", "        if (!RunLock.tryAcquire(holder)) {\n")
             before = subject.entries(module / "upstream")
             cache.mkdir()
             apk = cache / "fixture.apk"
@@ -178,7 +183,8 @@ class IntegrationTest(unittest.TestCase):
                                "files": {"lib/arm64-v8a/libstable_diffusion_core.so": metadata}}}
             subject.write(module / "upstream.json", json.dumps(lock))
             output = Path(temp) / "build/main"
-            with patch.object(subject, "MODULE", module), patch.object(subject, "CACHE", cache):
+            with patch.object(subject, "MODULE", module), patch.object(subject, "CACHE", cache), \
+                    patch.object(subject, "adapt", side_effect=lambda _path, text: text):
                 subject.stage(output)
             text = (output / "java/example/View.kt").read_text(encoding="utf-8")
             self.assertIn("R.string.nightmare_title", text)
@@ -187,6 +193,12 @@ class IntegrationTest(unittest.TestCase):
             self.assertIn("Same UI", (output / "res/values/strings.xml").read_text(encoding="utf-8"))
             self.assertIn("@android:color/black", (output / "res/drawable/nightmare_icon.xml").read_text(encoding="utf-8"))
             self.assertEqual((output / "jniLibs/arm64-v8a/libnightmare_diffusion_core.so").read_bytes(), b"original-native")
+            canvas = (output / "java/example/HarnessViewModel.kt").read_text(encoding="utf-8")
+            harness = (output / "java/example/HarnessOps.kt").read_text(encoding="utf-8")
+            api = (output / "java/example/ApiCore.kt").read_text(encoding="utf-8")
+            self.assertLess(canvas.index("requiresModelAccess(label)"), canvas.index("block()"))
+            self.assertLess(harness.index("requiresHarnessAccess(op)"), harness.index('say("intent op: $op'))
+            self.assertLess(api.index("NightmareEntitlements.canRender(ctx)"), api.index("RunLock.tryAcquire(holder)"))
             for name, meta in before.items():
                 self.assertEqual(subject.entries(module / "upstream")[name], meta)
 

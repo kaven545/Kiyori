@@ -416,6 +416,9 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         navigationIcon = navigation.icon,
         modifier = modifier,
     ) {
+        item(key = "kiyori_account") {
+            KiyoriAccountSection()
+        }
         item(key = "github_account") {
             KiyoriGitHubAccountSection()
         }

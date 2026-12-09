@@ -522,6 +522,13 @@ android {
 
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"${githubOAuthConfiguration.clientId}\"")
         buildConfigField("String", "GITHUB_CLIENT_SECRET", "\"${githubOAuthConfiguration.clientSecret}\"")
+        val accountOrigin = providers.gradleProperty("kiyori.accountOrigin").orElse("").get()
+        val accountKeys = providers.gradleProperty("kiyori.accountTicketKeys").orElse("").get()
+        check(accountOrigin.isEmpty() == accountKeys.isEmpty()) { "Configure both Kiyori Account origin and ticket public keys." }
+        check(accountOrigin.matches(Regex("[A-Za-z0-9:/._\\[\\]-]*"))) { "Invalid Kiyori Account origin." }
+        check(accountKeys.matches(Regex("[A-Za-z0-9_.,=-]*"))) { "Invalid Kiyori Account ticket key set." }
+        buildConfigField("String", "KIYORI_ACCOUNT_ORIGIN", "\"$accountOrigin\"")
+        buildConfigField("String", "KIYORI_ACCOUNT_TICKET_KEYS", "\"$accountKeys\"")
     }
 
     buildTypes {

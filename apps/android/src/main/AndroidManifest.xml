@@ -473,6 +473,10 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <provider
+            android:name="com.kiyori.platform.accounts.kiyori.KiyoriEntitlementProvider"
+            android:authorities="${applicationId}.account.entitlement"
+            android:exported="false" />
 
         <service
             android:name=".core.player.MusicPlaybackService"

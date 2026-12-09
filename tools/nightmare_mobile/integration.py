@@ -202,6 +202,40 @@ def stage(output: Path) -> None:
             if p.name == "BackendProcess.kt":
                 t = replace_once(t, 'const val EXECUTABLE = "libstable_diffusion_core.so"',
                                  'const val EXECUTABLE = "libnightmare_diffusion_core.so"', "core-name")
+            if p.name == "HarnessViewModel.kt":
+                block = "            try {\n                block()\n            } catch (e: kotlinx.coroutines.CancellationException) {"
+                t = replace_once(t, block, "            try {\n" +
+                    '                if (com.abrah.nightmare.embedded.NightmareEntitlements.requiresModelAccess(label)) {\n'
+                    '                    val allowed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {\n'
+                    '                        com.abrah.nightmare.embedded.NightmareEntitlements.canRender(getApplication())\n'
+                    '                    }\n'
+                    '                    if (!allowed) {\n'
+                    '                        runError = text(R.string.kiyori_render_entitlement_required)\n'
+                    '                        say(runError.orEmpty(), bad = true)\n'
+                    '                        return@launch\n'
+                    '                    }\n'
+                    '                }\n'
+                    '                block()\n'
+                    '            } catch (e: kotlinx.coroutines.CancellationException) {', "host-entitlement-canvas")
+            if p.name == "HarnessOps.kt":
+                start = '    suspend fun run(op: String, arg: String? = null) {\n'
+                t = replace_once(t, start, start +
+                    '        if (com.abrah.nightmare.embedded.NightmareEntitlements.requiresHarnessAccess(op)) {\n'
+                    '            val allowed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {\n'
+                    '                com.abrah.nightmare.embedded.NightmareEntitlements.canRender(ctx)\n'
+                    '            }\n'
+                    '            if (!allowed) {\n'
+                    '                say(ctx.getString(R.string.kiyori_render_entitlement_required), bad = true)\n'
+                    '                return\n'
+                    '            }\n'
+                    '        }\n', "host-entitlement-harness")
+            if p.name == "ApiCore.kt":
+                start = "        if (!RunLock.tryAcquire(holder)) {"
+                t = replace_once(t, start,
+                    '        if (!com.abrah.nightmare.embedded.NightmareEntitlements.canRender(ctx)) {\n'
+                    '            File(uploadsDir, p.runId).deleteRecursively()\n'
+                    '            throw ApiError(403, "A valid Kiyori model entitlement is required for a new render")\n'
+                    '        }\n' + start, "host-entitlement-api")
             if p.name == "Share.kt":
                 t = replace_once(t, 'private const val AUTHORITY_SUFFIX = ".share"',
                                  'private const val AUTHORITY_SUFFIX = ".nightmare.share"', "share-authority")

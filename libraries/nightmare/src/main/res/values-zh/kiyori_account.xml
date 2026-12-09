@@ -1,0 +1,3 @@
+<resources>
+    <string name="kiyori_render_entitlement_required">开始新任务需要有效的模型授权。请在 Kiyori 的「我的账号」激活或刷新本机授权。</string>
+</resources>
