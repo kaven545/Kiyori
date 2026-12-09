@@ -4,6 +4,9 @@
 
 ## 最近整理
 
+2026-12-09 [系统 VPN](application_network_proxy/index.md#2026-12-09-系统-vpn-与工具箱入口)
+与 [Kiyori 账号、卡密和模型授权](kiyori_account_license/index.md) 的开发及验收。
+
 2026-11-27 [全项目深度优化与收口轮次](android_focus/index.md#2026-11-27-全项目深度优化与收口轮次)：
 完成跨 Rust/JNI 瘦身与安全加固、Android 运行时 P0/P1 缺陷与并发/泄漏修复、9 组未使用依赖与区域资源裁剪（Debug APK 净减 **28.37 MiB**）、Material 3 暗色对比度/无障碍/多语言修正、6 项 CI 合约修复及权威文档同步，并通过 Rust/JNI、552 项 CI Python、619 项定向 Android JVM 单测与三项实包审计；真机与覆盖升级验收保持 `verification_pending`。
 

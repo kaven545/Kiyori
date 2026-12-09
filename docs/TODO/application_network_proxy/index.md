@@ -20,6 +20,10 @@ date: 2026-08-23
 
 宿主复验命令和构建路径见 [Mihomo 构建说明](../../../tools/mihomo_runtime/README.md)。无一项宿主证据替代 Android 现场通过。暂未开放自启动、Always-on、lockdown 或 kill switch。
 
+恢复后复跑 `test_tun_handoff.py`，通过 FD 类型拒绝、IPv4/IPv6 TCP 与 UDP、TCP/UDP DNS 劫持及退出清理。代理及票据定向 Android JVM 回归共 95 项通过。代理 14 项 Python 源码契约通过，已接线至 Android Build。GitHub Actions 在 Android 仓库当前处于禁用状态。
+
+设备验收使用可控测试订阅，依次验证应用内模式、取消授权、允许并连接、其他应用 TCP/UDP/DNS、分流重建、第三方 VPN 取代和通知断开。记录权限、连接与网络切换结果，再补充后台运行和耗电数据。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>

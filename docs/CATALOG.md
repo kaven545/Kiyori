@@ -364,6 +364,12 @@
 | --- | --- |
 | [index.md](TODO/kazumi_anime/index.md) | Kazumi 番剧模块 |
 
+## docs/TODO/kiyori_account_license
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/kiyori_account_license/index.md) | Kiyori 账号、卡密与模型授权 |
+
 ## docs/TODO/kiyori_architecture_refactor
 
 | 文档 | 用途或标题 |
@@ -976,6 +982,7 @@
 | [github_account.md](doc-src/contracts/github_account.md) | GitHub 账号与 OAuth 登录契约 |
 | [image_processing.md](doc-src/contracts/image_processing.md) | 统一图片编辑器与图片处理 |
 | [kazumi_anime.md](doc-src/contracts/kazumi_anime.md) | Kazumi 番剧模块契约 |
+| [kiyori_account.md](doc-src/contracts/kiyori_account.md) | Kiyori 账号、设备与模型工具授权 |
 | [legado_md3_reading.md](doc-src/contracts/legado_md3_reading.md) | 内置 MD3 阅读运行时 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |
@@ -1083,6 +1090,7 @@
 | [getting_started.md](user-guide/getting_started.md) | 首次使用 |
 | [interface_gallery.md](user-guide/interface_gallery.md) | Kiyori 界面与实机截图导览 |
 | [kazumi_anime.md](user-guide/kazumi_anime.md) | 番剧使用指南 |
+| [kiyori_account.md](user-guide/kiyori_account.md) | 使用 Kiyori 账号与设备授权 |
 | [memory_knowledge.md](user-guide/memory_knowledge.md) | 管理记忆与知识 |
 | [music_player.md](user-guide/music_player.md) | 音乐播放器 |
 | [network_and_media.md](user-guide/network_and_media.md) | 网络、媒体与特权能力 |

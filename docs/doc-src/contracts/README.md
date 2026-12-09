@@ -9,6 +9,7 @@
 | Android Rust/JNI、流提交、工具协调与算法 | [Android Rust 边界](android_rust_runtime_boundary.md) | [Android 专注决策](../decisions/0009_android_focus_and_flutter_retirement.md) |
 | 首页、首启、抽屉、设置、Back、主题 | [应用壳与导航](product_shell.md) | [产品壳架构](../architecture/kiyori_product_shell_and_navigation.md) |
 | GitHub 登录、账号验证、切换、加密凭据与回调 | [GitHub 账号](github_account.md) | [设置专项](../../TODO/kiyori_settings_information_architecture/index.md) |
+| Kiyori 账号、设备和卡密、离线票据与模型工具授权 | [Kiyori 账号与权益](kiyori_account.md) | [账号授权专项](../../TODO/kiyori_account_license/index.md) |
 | 哔哩哔哩扫码、Cookie、浏览器账号导入 | [产品账号](bilibili_account.md) | [账号与工具包专项](../../TODO/bilibili_toolkit/index.md) |
 | 哔哩番剧、搜索、索引、选集播放 | [哔哩番剧](bilibili_bangumi.md) | [播放器架构](../dev-core/PLAYER_ARCHITECTURE.md) |
 | 哔哩哔哩五栏、账号列表、资源解析和下载 | [哔哩哔哩模块](bilibili_library.md) | [媒体与下载](media_downloads.md) |

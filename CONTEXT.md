@@ -49,7 +49,8 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 播放器 | 主进程 `PlayerSession`；非导出的 `:player` 进程持有 mpv，Surface 通过 lease 交接 | [播放器架构](docs/doc-src/dev-core/PLAYER_ARCHITECTURE.md) |
 | 视频小窗 | `PlayerFloatingService` 只拥有系统窗口、通知与几何；所有视频来源复用 `PlayerSession`，授权后可在后台显示 | [小窗设计与验收](docs/TODO/kiyori_browser_product_completion/23_video_floating_window.md) |
 | 音乐 | 工具箱入口；复用 `PlayerSession`，`MusicPlaybackService` 只负责系统媒体控制；视频占用后手动恢复音乐 | [音乐架构与阶段方案](docs/doc-src/architecture/music_player.md) |
-| 应用代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo；各请求按统一路由执行 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
+| 网络代理 | 主进程 `KiyoriNetworkProxyManager`、一个加密配置、一个 Mihomo。应用内与系统 VPN 共用规则和节点，系统 VPN 显式授权 | [网络路由](docs/doc-src/contracts/network_proxy.md) |
+| Kiyori 账号与权益 | 独立服务端决定设备绑定和模块权益，Android 主进程验证设备绑定票据，图片生成进程只查询本次准入结果 | [账号与权益](docs/doc-src/contracts/kiyori_account.md) |
 | 设置 | 产品设置与 AI 助手设置各有领域所有者，共用来源保持的设置会话 | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
 | 产品账号 | `GitHubAuthPreferences` 持有设置/市场共用的设备加密账号及 OAuth 代际，候选凭据验证成功后整体提交；`BilibiliAccountRepository` 持有哔哩哔哩账号与设备绑定加密凭据，AI 哔哩工具包默认复用此账号；`AnimeBangumiAccount` 投影 Bangumi 身份，凭据归原 `AnimeSyncCredentials`；设置与工具箱共用账号，浏览器由用户显式导入，凭据不进入备份或插件环境变量 | [GitHub 账号](docs/doc-src/contracts/github_account.md)、[哔哩哔哩账号](docs/doc-src/contracts/bilibili_account.md)、[番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 持有常用、用途分组、归属、顺序、折叠与稳定颜色；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
