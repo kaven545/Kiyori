@@ -205,6 +205,12 @@ data class KiyoriProxySubscription(
 )
 
 @Serializable
+enum class KiyoriVpnAppMode { ALL, INCLUDE, EXCLUDE }
+
+@Serializable
+enum class KiyoriNetworkProxyScope { APP_ONLY, SYSTEM_VPN }
+
+@Serializable
 data class KiyoriNetworkProxyConfig(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
     val enabled: Boolean = false,
@@ -218,9 +224,12 @@ data class KiyoriNetworkProxyConfig(
     /** Legacy schema field retained for encrypted settings compatibility; external routes now take over. */
     val allowConcurrentSystemVpn: Boolean = false,
     val testUrl: String = DEFAULT_TEST_URL,
+    val scope: KiyoriNetworkProxyScope = KiyoriNetworkProxyScope.APP_ONLY,
+    val vpnAppMode: KiyoriVpnAppMode = KiyoriVpnAppMode.ALL,
+    val vpnPackages: Set<String> = emptySet(),
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 5
+        const val CURRENT_SCHEMA_VERSION = 6
         const val DEFAULT_TEST_URL = "https://cp.cloudflare.com/generate_204"
         const val MAX_SUBSCRIPTIONS = 32
         const val MAX_SUBSCRIPTION_NAME_LENGTH = 80
@@ -399,6 +408,11 @@ object KiyoriNetworkProxyPolicy {
     fun validateSchema(config: KiyoriNetworkProxyConfig) {
         if (config.schemaVersion != KiyoriNetworkProxyConfig.CURRENT_SCHEMA_VERSION) {
             invalid("Unsupported network proxy schema: ${config.schemaVersion}")
+        }
+        if (config.vpnPackages.size > 512 || config.vpnPackages.any {
+                it.length !in 1..255 || it.any { c -> !(c in 'a'..'z' || c in 'A'..'Z' || c in '0'..'9' || c == '_' || c == '.') }
+            }) {
+            invalid("Invalid VPN app selection.")
         }
         if (config.subscriptions.size > KiyoriNetworkProxyConfig.MAX_SUBSCRIPTIONS) {
             invalid("The network proxy subscription limit was exceeded.")

@@ -72,7 +72,8 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("ROUTE_GROUP_NAME", sanitizer)
         self.assertIn("127.0.0.1", sanitizer)
         self.assertIn("allow-lan", sanitizer)
-        self.assertIn("CURRENT_SCHEMA_VERSION = 5", models)
+        self.assertIn("CURRENT_SCHEMA_VERSION = 6", models)
+        self.assertIn("val scope: KiyoriNetworkProxyScope = KiyoriNetworkProxyScope.APP_ONLY", models)
         self.assertNotIn("val moduleModes:", models)
         for rule_type in ("DOMAIN", "DOMAIN_SUFFIX", "DOMAIN_KEYWORD"):
             self.assertIn(rule_type, models)
@@ -179,7 +180,6 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
     def test_network_proxy_page_uses_compact_child_page_contract(self) -> None:
         page = self.read_operit("apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt")
         for label in (
-            "启用应用内代理",
             "代理模式",
             "节点选择",
             "订阅管理",
@@ -191,12 +191,10 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
             "重置网络代理",
             "添加订阅地址",
             "导入订阅文件",
-            "DropdownMenuItem(text = { Text(\"更新\") }",
-            "DropdownMenuItem(text = { Text(\"编辑\") }",
-            "DropdownMenuItem(text = { Text(\"复制\") }",
-            "DropdownMenuItem(text = { Text(\"删除\") }",
         ):
             self.assertIn(label, page)
+        for label, handler in (("更新订阅", "onUpdate"), ("编辑", "onEdit"), ("创建副本", "onCopy"), ("删除", "onDelete")):
+            self.assertRegex(page, rf'DropdownMenuItem\(\s*text = \{{ Text\("{label}"[^\n]+\n[^\n]+\n\s+onClick = {handler},')
         for redundant in ("当前项目", "刷新节点与分组", "节点布局", "单列", "双列", "多列", "测试地址"):
             self.assertNotIn(redundant, page)
         self.assertIn("NetworkProxyPageSection.CURRENT_NODE", page)
@@ -205,8 +203,10 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("ActivityResultContracts.CreateDocument", page)
         self.assertIn("copyPlainTextToClipboard", page)
         self.assertIn("清空代理日志？", page)
-        self.assertIn("private fun NetworkProxyNodeList", page)
-        self.assertIn("LazyColumn", page)
+        self.assertIn("stringResource(R.string.kiyori_network_proxy_enable)", page)
+        self.assertIn("private fun NetworkProxyNodeCard", page)
+        self.assertRegex(page, r"itemsIndexed\(\s*items = displayedNodes,\s*key = \{[^\n]+")
+        self.assertIn("KiyoriCollapsingSettingsPage(", page)
         self.assertIn("colors.accent.copy(alpha = 0.14f)", page)
         self.assertIn("this.selected = selected", page)
         self.assertIn("显示 ${visibleLogs.size}/${activeLogs.size} 条（最新在前）。顶部复制和导出始终包含全部 ${proxyLogs.size} 条保留记录（按发生正序，不受筛选影响）；凭据、订阅地址和私有路径已自动脱敏。", page)
@@ -246,7 +246,7 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("shouldAwaitStartupProxyBeforeBrowserNavigation", policy)
         self.assertIn('scheme == "http" || scheme == "https"', policy)
 
-    def test_runtime_is_loopback_only_and_does_not_take_over_android_vpn(self) -> None:
+    def test_runtime_keeps_loopback_listeners_and_accepts_only_the_owned_tun(self) -> None:
         runtime = self.read_kiyori("platform/network/KiyoriMihomoRuntime.kt")
         sanitizer = self.read_kiyori("platform/network/MihomoConfigSanitizer.kt")
         self.assertIn('"127.0.0.1"', sanitizer)
@@ -263,7 +263,17 @@ class ApplicationNetworkProxyContractTest(unittest.TestCase):
         self.assertIn("return emptyMap()", sanitizer)
         self.assertIn("PROBE_DIRECTORY_PREFIX", runtime)
         self.assertNotIn("VpnService", runtime)
-        self.assertNotIn("TUN", runtime)
+        self.assertIn("active.tunSession === tunSession", runtime)
+        self.assertIn("controllerTunIsReady(active)", runtime)
+        self.assertIn('systemVpn: Boolean = false', sanitizer)
+        self.assertIn('if (systemVpn) {', sanitizer)
+        self.assertIn('"allow-lan" to false', sanitizer)
+        service = self.read_kiyori("platform/network/KiyoriSystemVpnService.kt")
+        self.assertIn("builder.addDisallowedApplication(packageName)", service)
+        self.assertIn("channel.peerCredentials.uid", service)
+        self.assertIn("setFileDescriptorsForSend", service)
+        self.assertIn('entryId = "toolbox.network_proxy"', self.read_kiyori("app/ai/screens/ScreenRouteRegistry.kt"))
+        self.assertIn("KiyoriNetworkProxySettingsPage(onBack = onGoBack)", self.read_kiyori("app/ai/screens/AiScreens.kt"))
 
     def test_subscription_rules_and_site_proxy_disable_share_existing_owners(self) -> None:
         sanitizer = self.read_kiyori("platform/network/MihomoConfigSanitizer.kt")

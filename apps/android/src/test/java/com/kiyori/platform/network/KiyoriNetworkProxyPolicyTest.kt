@@ -14,6 +14,16 @@ import org.junit.Test
 
 class KiyoriNetworkProxyPolicyTest {
     @Test
+    fun `schema five migrates without opting in to a system VPN`() {
+        val old = KiyoriNetworkProxyConfig(schemaVersion = 5, enabled = true)
+        val migrated = migrateKiyoriNetworkProxyConfig(old)
+        assertEquals(KiyoriNetworkProxyConfig.CURRENT_SCHEMA_VERSION, migrated.schemaVersion)
+        assertEquals(KiyoriNetworkProxyScope.APP_ONLY, migrated.scope)
+        assertEquals(KiyoriVpnAppMode.ALL, migrated.vpnAppMode)
+        assertEquals(old.enabled, migrated.enabled)
+    }
+
+    @Test
     fun `system HTTP proxy detection accepts a valid endpoint or PAC URL`() {
         assertTrue(isConfiguredSystemHttpProxy("127.0.0.1", 7890, null))
         assertTrue(isConfiguredSystemHttpProxy(null, -1, "http://proxy.example/proxy.pac"))

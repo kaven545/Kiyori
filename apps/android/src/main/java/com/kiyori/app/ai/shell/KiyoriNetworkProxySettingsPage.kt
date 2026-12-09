@@ -94,6 +94,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -105,6 +106,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTopBarGeometry
@@ -693,11 +695,11 @@ private fun KiyoriNetworkProxySettingsPageContent(
         if (pageSection == NetworkProxyPageSection.OVERVIEW) {
             item(key = "network_proxy_overview_status") {
                 KiyoriSettingsGroupSection(
-                    title = "应用内代理",
-                    description = "只影响 Kiyori 进程内已接入模块；不会改变其他应用的网络。",
+                    title = stringResource(R.string.kiyori_network_proxy_title),
+                    description = stringResource(R.string.kiyori_network_proxy_summary),
                 ) {
                     KiyoriSettingsRow(
-                        title = "启用应用内代理",
+                        title = stringResource(R.string.kiyori_network_proxy_enable),
                         description = networkProxyRuntimeDescription(
                             config,
                             runtimeState.phase,
@@ -717,6 +719,7 @@ private fun KiyoriNetworkProxySettingsPageContent(
                             ) { manager.updateConfig { current -> current.copy(enabled = nextEnabled) } }
                         },
                     )
+                    config?.let { KiyoriSystemVpnSettings(manager, it, controlsEnabled) }
                     val currentNodeName = activeProxySelection?.selectedItemName?.takeIf(String::isNotBlank)
                     val currentNodeChain = activeProxySelection?.chain?.dropLast(1).orEmpty()
                     if (runtimeState.phase == KiyoriMihomoRuntimePhase.RUNNING || externalRouteState.isActiveForApp || (config?.enabled == true && currentNodeName != null)) {

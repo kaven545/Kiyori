@@ -48,7 +48,7 @@ internal fun migrateKiyoriNetworkProxyConfig(
                 schemaVersion = KiyoriNetworkProxyConfig.CURRENT_SCHEMA_VERSION,
                 customRules = config.customRules.map(::migrateKiyoriNetworkProxyCustomRule),
             )
-        4 -> config.copy(schemaVersion = KiyoriNetworkProxyConfig.CURRENT_SCHEMA_VERSION)
+        4, 5 -> config.copy(schemaVersion = KiyoriNetworkProxyConfig.CURRENT_SCHEMA_VERSION)
         else -> config
     }
 

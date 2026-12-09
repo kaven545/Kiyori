@@ -91,6 +91,7 @@ private val presentations = mapOf(
     "toolbox.html_packager" to ToolPresentation("网页打包", ToolboxCategory.DEVELOPMENT, "HTML 网页 Android Windows 应用 导出"),
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势"),
     "toolbox.token_config" to ToolPresentation("模型服务商", ToolboxCategory.AI, "API 密钥 获取密钥 模型配置 用量 充值 官网"),
+    "toolbox.network_proxy" to ToolPresentation("网络代理", ToolboxCategory.DEVICE, "网络 代理 VPN Mihomo Clash 订阅 分流"),
     "toolbox.auto_glm_one_click" to ToolPresentation("手机自动化设置", ToolboxCategory.AI, "手机操作模型 执行器"),
     "toolbox.auto_glm_tool" to ToolPresentation("手机自动化", ToolboxCategory.AI, "任务 模型配置 执行器 屏幕操作"),
     "toolbox.terminal" to ToolPresentation("命令终端", ToolboxCategory.DEVELOPMENT, "Linux Ubuntu"),

@@ -169,6 +169,22 @@ data class MihomoRuntimeSnapshot(
     val nodes: List<MihomoRuntimeNodeState>,
 )
 
+internal data class VpnConnection(
+    val id: String,
+    val transport: String,
+    val rule: String,
+    val outbound: String,
+    val upload: Long,
+    val download: Long,
+)
+
+internal data class VpnTrafficSnapshot(
+    val generation: Long,
+    val upload: Long,
+    val download: Long,
+    val connections: List<VpnConnection>,
+)
+
 data class KiyoriMihomoRuntimeState(
     val phase: KiyoriMihomoRuntimePhase = KiyoriMihomoRuntimePhase.STOPPED,
     val subscriptionId: String? = null,
@@ -259,6 +275,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         val runtimeGeneration: Long,
         val startedAtEpochMillis: Long,
         val outputCollector: ProcessOutputCollector,
+        val tunSession: MihomoTunSession?,
+        val tunDirect: Boolean,
         @Volatile var expectedStop: Boolean = false,
         @Volatile var stopReason: String? = null,
         @Volatile var controllerHealthy: Boolean = true,
@@ -402,12 +420,21 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         testUrl: String,
         routingMode: KiyoriNetworkConnectionMode = KiyoriNetworkConnectionMode.GLOBAL,
         customRules: List<KiyoriNetworkProxyRule> = emptyList(),
+    ): KiyoriProxyEndpoint = ensureReady(config, testUrl, routingMode, customRules, null, false)
+
+    internal suspend fun ensureReady(
+        config: KiyoriProxySubscription,
+        testUrl: String,
+        routingMode: KiyoriNetworkConnectionMode,
+        customRules: List<KiyoriNetworkProxyRule>,
+        tunSession: MihomoTunSession?,
+        tunDirect: Boolean,
     ): KiyoriProxyEndpoint {
         awaitStartupCleanup()
         return withContext(Dispatchers.IO) {
             mutex.withLock {
                 val active =
-                    startOrReuseLocked(config, testUrl, routingMode, customRules)
+                    startOrReuseLocked(config, testUrl, routingMode, customRules, tunSession, tunDirect)
                 if (active.appliedSelections != config.selectedGroupItems) {
                     applySelectionsLocked(active, config.selectedGroupItems)
                     active.appliedSelections = config.selectedGroupItems
@@ -456,6 +483,52 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
             mutex.withLock { refreshSnapshotLocked(requireActiveRuntimeLocked()) }
         }
     }
+
+    internal suspend fun systemVpnTraffic(session: MihomoTunSession): VpnTrafficSnapshot = withContext(Dispatchers.IO) {
+        // Only take the immutable core handle under the lock. A controller delay must not
+        // hold any application request or configuration change behind a statistics panel.
+        val active = mutex.withLock {
+            requireActiveRuntimeLocked().also { check(it.tunSession === session && session.available) }
+        }
+        val request = controllerRequest(active, controllerUrl(active, "connections")).get().build()
+        controllerHealthClient.newCall(request).execute().use { response ->
+            if (!response.isSuccessful || response.body.source().request(2_000_001)) {
+                throw java.io.IOException("The Mihomo connection snapshot is unavailable.")
+            }
+            val json = JSONObject(response.body.string())
+            val rows = json.optJSONArray("connections")
+            val connections = buildList {
+                if (rows != null) for (index in 0 until minOf(rows.length(), 300)) {
+                    val entry = rows.getJSONObject(index)
+                    val types = entry.getJSONObject("metadata")
+                    val chain = entry.optJSONArray("chains")
+                    val last = if (chain != null && chain.length() > 0) chain.optString(0) else ""
+                    add(VpnConnection(
+                        entry.getString("id"), types.optString("network"),
+                        KiyoriNetworkProxyLogStore.redact(entry.optString("rule")),
+                        KiyoriNetworkProxyLogStore.redact(last),
+                        entry.getLong("upload"), entry.getLong("download"),
+                    ))
+                }
+            }
+            check(session.available && state.value.runtimeGeneration == active.runtimeGeneration)
+            VpnTrafficSnapshot(active.runtimeGeneration, json.getLong("uploadTotal"), json.getLong("downloadTotal"), connections)
+        }
+    }
+
+    internal suspend fun closeSystemVpnConnection(session: MihomoTunSession, generation: Long, id: String) =
+        withContext(Dispatchers.IO) {
+            require(id == java.util.UUID.fromString(id).toString())
+            val active = mutex.withLock {
+                requireActiveRuntimeLocked().also {
+                    check(it.tunSession === session && session.available && it.runtimeGeneration == generation)
+                }
+            }
+            val request = controllerRequest(active, controllerUrl(active, "connections", id)).delete().build()
+            controllerHealthClient.newCall(request).execute().use {
+                if (!it.isSuccessful) throw java.io.IOException("The connection could not be closed.")
+            }
+        }
 
     suspend fun testActiveNodeDelay(
         nodeName: String,
@@ -616,6 +689,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         testUrl: String,
         routingMode: KiyoriNetworkConnectionMode,
         customRules: List<KiyoriNetworkProxyRule>,
+        tunSession: MihomoTunSession?,
+        tunDirect: Boolean,
     ): ActiveRuntime {
         if (config.sanitizedYaml.isBlank()) {
             throw KiyoriNetworkException(
@@ -633,7 +708,10 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                 customRules = customRules,
             )
         activeRuntime?.let { active ->
-            if (active.process.isAlive && active.fingerprint == fingerprint) {
+            if (active.process.isAlive && active.fingerprint == fingerprint &&
+                active.tunSession === tunSession && active.tunDirect == tunDirect &&
+                tunSession?.available != false
+            ) {
                 // 请求复用只检查进程与配置身份。健康看护是连续失败计数的唯一所有者；
                 // 每个请求另做短超时探测并立即 stop 会把一次控制面拥塞放大成所有 AI 流断开。
                 // 当前连接失败仍原样返回，既有看护继续负责故障发布及有界恢复。
@@ -655,6 +733,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                         directoryLabel = "runtime",
                         routingMode = routingMode,
                         customRules = customRules,
+                        tunSession = tunSession,
+                        tunDirect = tunDirect,
                     )
                 }
             activeRuntime = active
@@ -688,6 +768,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         directoryLabel: String,
         routingMode: KiyoriNetworkConnectionMode = KiyoriNetworkConnectionMode.GLOBAL,
         customRules: List<KiyoriNetworkProxyRule> = emptyList(),
+        tunSession: MihomoTunSession? = null,
+        tunDirect: Boolean = false,
     ): ActiveRuntime {
         val nativeDirectory = File(appContext.applicationInfo.nativeLibraryDir)
         val core = nativeDirectory.resolve(CORE_FILE_NAME)
@@ -718,6 +800,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
             mixedPort = mixedPort,
             controllerPort = controllerPort,
             secret = secret,
+            tunSession = tunSession,
+            tunDirect = tunDirect,
         )
     }
 
@@ -734,6 +818,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         mixedPort: Int,
         controllerPort: Int,
         secret: String,
+        tunSession: MihomoTunSession?,
+        tunDirect: Boolean,
     ): ActiveRuntime {
         val runtimeConfig =
             MihomoConfigSanitizer.buildRuntimeConfig(
@@ -744,6 +830,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                 testUrl = testUrl,
                 routingMode = routingMode,
                 customRules = customRules,
+                systemVpn = tunSession != null,
+                tunDirect = tunDirect,
             )
         val configFile = workDirectory.resolve(CONFIG_FILE_NAME)
         configFile.writeText(runtimeConfig.yaml, Charsets.UTF_8)
@@ -766,6 +854,7 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                 controllerPort = controllerPort,
                 secret = secret,
                 workDirectory = workDirectory,
+                tunSession = tunSession,
             )
         val outputCollector =
             collectProcessOutput(
@@ -788,12 +877,14 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
                 runtimeGeneration = generation,
                 startedAtEpochMillis = startedAtEpochMillis,
                 outputCollector = outputCollector,
+                tunSession = tunSession,
+                tunDirect = tunDirect,
             )
         try {
             val deadline = System.currentTimeMillis() + READINESS_TIMEOUT_MILLIS
             var controllerReady = false
             while (System.currentTimeMillis() < deadline && process.isAlive) {
-                if (controllerVersionIsReady(active)) {
+                if (controllerVersionIsReady(active) && (tunSession == null || controllerTunIsReady(active))) {
                     controllerReady = true
                     break
                 }
@@ -908,6 +999,7 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
         controllerPort: Int,
         secret: String,
         workDirectory: File,
+        tunSession: MihomoTunSession?,
     ): Process =
         processBuilder(
             launcher,
@@ -921,7 +1013,10 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
             "-secret",
             secret,
             workDirectory = workDirectory,
-        ).let { builder -> startMihomoParentBoundProcess(builder::start) }
+        ).let { builder ->
+            if (tunSession == null) startMihomoParentBoundProcess(builder::start)
+            else tunSession.startCore(builder, ::stopProcessBlocking)
+        }
 
     private fun processBuilder(
         launcher: File,
@@ -940,12 +1035,24 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
             .redirectErrorStream(true)
             .also { builder ->
                 builder.environment().keys
-                    .filter { key -> key.startsWith("CLASH_") }
+                    .filter { key -> key.startsWith("CLASH_") || key == KIYORI_TUN_SOCKET_ENV }
                     .forEach(builder.environment()::remove)
             }
 
     private fun controllerVersionIsReady(active: ActiveRuntime): Boolean =
         controllerHealth(active, controllerClient).first
+
+    private fun controllerTunIsReady(active: ActiveRuntime): Boolean {
+        val request = controllerRequest(active, controllerUrl(active, "configs")).get().build()
+        return runCatching {
+            controllerHealthClient.newCall(request).execute().use { response ->
+                response.isSuccessful &&
+                    JSONObject(response.body.string()).optJSONObject("tun")?.let {
+                        it.optBoolean("enable") && it.optInt("file-descriptor") == MIHOMO_TUN_FD
+                    } == true
+            }
+        }.getOrDefault(false)
+    }
 
     private fun controllerHealth(
         active: ActiveRuntime,
@@ -961,7 +1068,8 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
 
     private fun inspectRuntimeHealth(active: ActiveRuntime): RuntimeHealth {
         val startedAt = System.currentTimeMillis()
-        val (controllerReady, controllerStatus) = controllerHealth(active, controllerHealthClient)
+        val (controllerReachable, controllerStatus) = controllerHealth(active, controllerHealthClient)
+        val controllerReady = controllerReachable && (active.tunSession == null || controllerTunIsReady(active))
         val mixedPortListening =
             runCatching {
                 Socket().use { socket ->

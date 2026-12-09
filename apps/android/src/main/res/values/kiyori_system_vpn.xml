@@ -1,0 +1,32 @@
+<resources>
+    <string name="kiyori_network_proxy_title">网络代理</string>
+    <string name="kiyori_network_proxy_enable">启用网络代理</string>
+    <string name="kiyori_network_proxy_summary">管理应用内代理、订阅与系统 VPN</string>
+    <string name="kiyori_system_vpn_title">Kiyori 系统 VPN</string>
+    <string name="kiyori_system_vpn_switch">应用到系统 VPN</string>
+    <string name="kiyori_system_vpn_description">让选定应用使用当前代理规则。Kiyori 自身继续按模块设置路由。</string>
+    <string name="kiyori_system_vpn_direct">系统 VPN 保持连接，直连流量仍通过 TUN 进入代理核心。</string>
+    <string name="kiyori_system_vpn_confirm">Android 同时只允许一个系统 VPN。继续可能替换当前 VPN。连接后代理会在后台运行，流量按已选规则和节点处理。断开或核心故障后，Android 恢复系统路由。</string>
+    <string name="kiyori_system_vpn_connected">系统 VPN 已连接</string>
+    <string name="kiyori_system_vpn_starting">正在建立系统 VPN</string>
+    <string name="kiyori_system_vpn_stopping">正在断开系统 VPN</string>
+    <string name="kiyori_system_vpn_permission">请重新确认系统 VPN 授权</string>
+    <string name="kiyori_system_vpn_error">系统 VPN 连接失败，请检查网络代理日志或 Android VPN 设置。</string>
+    <string name="kiyori_system_vpn_disconnect">断开</string>
+    <string name="kiyori_system_vpn_apps">应用分流</string>
+    <string name="kiyori_system_vpn_apps_search">搜索名称或包名</string>
+    <string name="kiyori_system_vpn_apps_all">所有可代理应用</string>
+    <string name="kiyori_system_vpn_apps_include">仅代理选中应用</string>
+    <string name="kiyori_system_vpn_apps_exclude">不代理选中应用</string>
+    <string name="kiyori_system_vpn_apps_hint">仅显示 Android 允许查询的应用。已选 %1$d 个。保存时会重建活动 VPN。</string>
+    <string name="kiyori_system_vpn_apps_empty">没有可查询的应用</string>
+    <string name="kiyori_system_vpn_apps_no_matches">没有匹配的应用</string>
+    <string name="kiyori_system_vpn_android_settings">Android VPN 设置</string>
+    <string name="kiyori_system_vpn_traffic">运行流量与连接</string>
+    <string name="kiyori_system_vpn_traffic_counts">当前核心累计流量（含应用内代理）：上传 %1$s，下载 %2$s</string>
+    <string name="kiyori_system_vpn_traffic_query">按协议、规则或出站搜索</string>
+    <string name="kiyori_system_vpn_traffic_empty">没有匹配的连接</string>
+    <string name="kiyori_system_vpn_traffic_error">无法读取当前核心的连接状态。</string>
+    <string name="kiyori_system_vpn_close_connection">关闭此连接？</string>
+    <string name="kiyori_system_vpn_close_connection_detail">会中断该连接上的活动请求。</string>
+</resources>

@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,6 +157,9 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     val configState: StateFlow<KiyoriNetworkProxyStoreState> = configStore.state
     val runtimeState: StateFlow<KiyoriMihomoRuntimeState> = runtime.state
+    private val mutableSystemVpnPhase = MutableStateFlow(KiyoriSystemVpnPhase.IDLE)
+    val systemVpnPhase: StateFlow<KiyoriSystemVpnPhase> = mutableSystemVpnPhase
+    @Volatile private var systemVpnSession: MihomoTunSession? = null
     val probeState: StateFlow<KiyoriMihomoProbeState> = runtime.probeState
     val logEntries: StateFlow<List<KiyoriNetworkProxyLogEntry>> = proxyLog.entries
     val droppedEntryCount: StateFlow<Long> = proxyLog.droppedEntryCount
@@ -551,6 +555,9 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     private fun observeUnexpectedRuntimeExit() {
         runtimeRecoveryScope.launch {
             runtime.state.collect { state ->
+                if (mutableSystemVpnPhase.value == KiyoriSystemVpnPhase.CONNECTED) {
+                    systemVpnSession?.service?.updateNotification(connected = state.phase == KiyoriMihomoRuntimePhase.RUNNING)
+                }
                 val generation = state.runtimeGeneration ?: return@collect
                 if (!shouldAutoRecoverMihomoFailure(state, lastHandledUnexpectedRuntimeGeneration)) {
                     return@collect
@@ -565,6 +572,12 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                     invalidateReadinessForRuntimeFailure()
                 }
                 lastHandledUnexpectedRuntimeGeneration = generation
+                mutationMutex.withLock {
+                    if (systemVpnSession != null && runtimeState.value.runtimeGeneration == generation) {
+                        releaseSystemVpnLocked()
+                        mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.ERROR
+                    }
+                }
                 recoverMihomoRuntimeFailure(state)
             }
         }
@@ -816,6 +829,158 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         reconcileEnabledStateLocked(config ?: currentConfig())
     }
 
+    internal fun systemVpnPermissionRequired() {
+        mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.PERMISSION_REQUIRED
+    }
+
+    internal fun systemVpnStartRejected(error: Exception) {
+        mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.ERROR
+        proxyLog.error("VPN", "System VPN start failed: ${error::class.java.simpleName}")
+    }
+
+    internal fun systemVpnRevoked(service: KiyoriSystemVpnService) {
+        runtimeRecoveryScope.launch { stopSystemVpn(service, revoked = true) }
+    }
+
+    internal suspend fun systemVpnTraffic(): VpnTrafficSnapshot =
+        runtime.systemVpnTraffic(checkNotNull(systemVpnSession))
+
+    internal suspend fun closeSystemVpnConnection(generation: Long, id: String) =
+        runtime.closeSystemVpnConnection(checkNotNull(systemVpnSession), generation, id)
+
+    internal suspend fun startSystemVpn(service: KiyoriSystemVpnService) = mutationMutex.withLock {
+        if (systemVpnSession?.service === service) {
+            service.updateNotification(connected = true)
+            return@withLock
+        }
+        val previous = currentConfig()
+        mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.STARTING
+        try {
+            check(previous.enabled)
+            val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(previous)
+            runtime.validateConfiguration(subscription, previous.testUrl, previous.customRules)
+            if (refreshExternalNetworkRouteState().systemHttpProxyConfigured) {
+                throw IOException("The Android HTTP/PAC proxy is already handling the application route.")
+            }
+            // Keep this assignment in the caller's context. A cancellation at an IO handoff
+            // must not discard a newly created interface before the host can close it.
+            withContext(NonCancellable + Dispatchers.IO) {
+                systemVpnSession = service.establish(previous)
+            }
+            val wanted = previous.copy(scope = KiyoriNetworkProxyScope.SYSTEM_VPN)
+            reconcileEnabledStateLocked(wanted)
+            check(systemVpnSession?.service === service && systemVpnSession?.available == true)
+            persistConfig { wanted }
+            mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.CONNECTED
+            service.updateNotification(connected = true)
+        } catch (error: Exception) {
+            withContext(NonCancellable) {
+                releaseSystemVpnLocked(service)
+                service.finish()
+                if (error !is CancellationException) systemVpnStartRejected(error)
+                try {
+                    reconcileEnabledStateLocked(previous)
+                } catch (rollbackError: Exception) {
+                    proxyLog.error("VPN", "Application proxy restoration failed: ${rollbackError::class.java.simpleName}")
+                }
+            }
+            if (error is CancellationException) throw error
+        }
+    }
+
+    internal suspend fun stopSystemVpn(service: KiyoriSystemVpnService? = null, revoked: Boolean = false) {
+        withContext(NonCancellable) {
+            mutationMutex.withLock {
+                val session = systemVpnSession
+                if (service != null && session?.service !== service) return@withLock
+                mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.STOPPING
+                releaseSystemVpnLocked(service)
+                val config = if (revoked) currentConfig() else persistConfig {
+                    it.copy(scope = KiyoriNetworkProxyScope.APP_ONLY)
+                }
+                try {
+                    reconcileEnabledStateLocked(config)
+                    mutableSystemVpnPhase.value = if (revoked) KiyoriSystemVpnPhase.PERMISSION_REQUIRED else KiyoriSystemVpnPhase.IDLE
+                } catch (error: Exception) {
+                    systemVpnStartRejected(error)
+                }
+            }
+        }
+    }
+
+    internal suspend fun updateSystemVpnApps(mode: KiyoriVpnAppMode, packages: Set<String>) {
+        mutationMutex.withLock {
+            val previous = currentConfig()
+            val candidate = previous.copy(vpnAppMode = mode, vpnPackages = packages - appContext.packageName)
+            KiyoriNetworkProxyPolicy.validateSchema(candidate)
+            require(mode != KiyoriVpnAppMode.INCLUDE || candidate.vpnPackages.isNotEmpty())
+            val session = systemVpnSession
+            if (session == null) {
+                persistConfig { candidate }
+                return@withLock
+            }
+            mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.STARTING
+            try {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    systemVpnSession = session.service.establish(candidate)
+                }
+                try {
+                    reconcileEnabledStateLocked(candidate)
+                    check(systemVpnSession?.available == true)
+                    persistConfig { candidate }
+                    mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.CONNECTED
+                } finally {
+                    session.close()
+                }
+            } catch (error: Exception) {
+                if (systemVpnSession === session) {
+                    // Android refused the replacement, so the old TUN and core are still active.
+                    mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.CONNECTED
+                } else {
+                    releaseSystemVpnLocked()
+                    systemVpnStartRejected(error)
+                    withContext(NonCancellable) {
+                        try {
+                            reconcileEnabledStateLocked(previous)
+                        } catch (rollbackError: Exception) {
+                            error.addSuppressed(rollbackError)
+                        }
+                    }
+                }
+                throw error
+            }
+        }
+    }
+
+    private suspend fun releaseSystemVpnLocked(service: KiyoriSystemVpnService? = null) {
+        val session = systemVpnSession ?: return
+        if (service != null && session.service !== service) return
+        systemVpnSession = null
+        withContext(NonCancellable) {
+            try {
+                runtime.stop("system_vpn_closed")
+            } finally {
+                try {
+                    session.close()
+                } finally {
+                    session.service.finish()
+                }
+            }
+        }
+    }
+
+    private suspend fun ensureConfiguredRuntime(
+        config: KiyoriNetworkProxyConfig,
+        subscription: KiyoriProxySubscription,
+    ): KiyoriProxyEndpoint = runtime.ensureReady(
+        subscription,
+        config.testUrl,
+        KiyoriNetworkProxyPolicy.runtimeMode(config),
+        config.customRules,
+        systemVpnSession,
+        tunDirect = systemVpnSession != null && config.defaultMode == KiyoriNetworkConnectionMode.DIRECT,
+    )
+
     private suspend fun reconcileEnabledStateLocked(
         config: KiyoriNetworkProxyConfig,
     ) {
@@ -835,6 +1000,14 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         )
         if (!shouldRunEmbeddedProxy(config)) {
             try {
+                if (systemVpnSession != null) {
+                    releaseSystemVpnLocked()
+                    mutableSystemVpnPhase.value = if (config.enabled) {
+                        KiyoriSystemVpnPhase.PERMISSION_REQUIRED
+                    } else {
+                        KiyoriSystemVpnPhase.IDLE
+                    }
+                }
                 try {
                     clearWebViewProxy()
                 } finally {
@@ -861,12 +1034,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         }
         try {
             val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
-            val endpoint = runtime.ensureReady(
-                subscription,
-                config.testUrl,
-                KiyoriNetworkProxyPolicy.runtimeMode(config),
-                config.customRules,
-            )
+            val endpoint = ensureConfiguredRuntime(config, subscription)
             if (suspendForExternalRouteLocked()) {
                 completeReadinessSuccess(readinessGeneration)
                 return
@@ -896,13 +1064,22 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             )
             if (browserWebViewRuntimeReady) completeReadinessSuccess(readinessGeneration)
         } catch (error: CancellationException) {
+            releaseSystemVpnLocked()
             completeReadinessFailure(readinessGeneration, error)
             throw error
         } catch (error: KiyoriNetworkException) {
+            if (systemVpnSession != null) {
+                releaseSystemVpnLocked()
+                systemVpnStartRejected(error)
+            }
             proxyLog.error("运行协调", "协调失败 code=${error.code.name}")
             completeReadinessFailure(readinessGeneration, error)
             throw error
         } catch (error: Exception) {
+            if (systemVpnSession != null) {
+                releaseSystemVpnLocked()
+                systemVpnStartRejected(error)
+            }
             proxyLog.error(
                 "运行协调",
                 "协调失败 type=${error::class.java.simpleName} message=${error.message?.take(240) ?: "none"}",
@@ -915,6 +1092,10 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
     /** 调用者持有 mutationMutex；启动完成后再次核对实际系统路由，才允许发布内嵌端点。 */
     private suspend fun suspendForExternalRouteLocked(): Boolean {
         if (!refreshExternalNetworkRouteState().isActiveForApp) return false
+        if (systemVpnSession != null) {
+            releaseSystemVpnLocked()
+            mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.PERMISSION_REQUIRED
+        }
         try {
             clearWebViewProxy()
         } finally {
@@ -968,12 +1149,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                         )
                     } else {
                         val subscription = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
-                        val endpoint = runtime.ensureReady(
-                            subscription,
-                            config.testUrl,
-                            KiyoriNetworkProxyPolicy.runtimeMode(config),
-                            config.customRules,
-                        )
+                        val endpoint = ensureConfiguredRuntime(config, subscription)
                         if (KiyoriNetworkProxyPolicy.effectiveMode(config, KiyoriNetworkModule.BROWSER) != KiyoriNetworkConnectionMode.DIRECT) {
                             setWebViewProxy(endpoint, config.proxyPrivateNetworks)
                         } else {
@@ -1168,12 +1344,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                             KiyoriNetworkErrorCode.CONFIG_MISSING,
                             "No active Clash or Mihomo subscription has been selected.",
                         )
-                val endpoint = runtime.ensureReady(
-                    subscription,
-                    config.testUrl,
-                    KiyoriNetworkProxyPolicy.runtimeMode(config),
-                    config.customRules,
-                )
+                val endpoint = ensureConfiguredRuntime(config, subscription)
                 if (refreshExternalNetworkRouteState().isActiveForApp) {
                     reconcileEnabledStateLocked(config)
                     // 尚未发送请求；让调用方收到真实路由变化，不能发布已停机端点或自动重发。
@@ -1810,6 +1981,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
 
     suspend fun reset(): KiyoriNetworkProxyConfig =
         mutationMutex.withLock {
+            releaseSystemVpnLocked()
+            mutableSystemVpnPhase.value = KiyoriSystemVpnPhase.IDLE
             clearWebViewProxy()
             runtime.stop("settings_reset")
             withContext(Dispatchers.IO) { configStore.reset() }
@@ -1825,11 +1998,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         mutableExternalNetworkRouteState.value.isActiveForApp
 
     private fun shouldRunEmbeddedProxy(config: KiyoriNetworkProxyConfig): Boolean =
-        KiyoriNetworkProxyPolicy.shouldRunEmbeddedProxy(
-            config,
-            isSystemVpnActive = isSystemVpnActive(),
-            isSystemProxyActive = isSystemHttpProxyActive(),
-        )
+        !isExternalSystemRouteActive() && (KiyoriNetworkProxyPolicy.requiresEmbeddedProxy(config) ||
+            (config.enabled && config.scope == KiyoriNetworkProxyScope.SYSTEM_VPN && systemVpnSession?.available == true))
 
     @Synchronized
     private fun refreshExternalNetworkRouteState(): KiyoriExternalNetworkRouteState {
@@ -1900,12 +2070,7 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         }
         if (!shouldRunEmbeddedProxy(config)) return null
         val active = KiyoriNetworkProxyPolicy.validateEmbeddedStart(config)
-        return runtime.ensureReady(
-            active,
-            config.testUrl,
-            KiyoriNetworkProxyPolicy.runtimeMode(config),
-            config.customRules,
-        )
+        return ensureConfiguredRuntime(config, active)
     }
 
     private suspend fun fetchSubscription(

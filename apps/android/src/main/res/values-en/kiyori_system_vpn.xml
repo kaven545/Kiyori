@@ -1,0 +1,32 @@
+<resources>
+    <string name="kiyori_network_proxy_title">Network proxy</string>
+    <string name="kiyori_network_proxy_enable">Enable network proxy</string>
+    <string name="kiyori_network_proxy_summary">Manage the in-app proxy, subscriptions and system VPN</string>
+    <string name="kiyori_system_vpn_title">Kiyori system VPN</string>
+    <string name="kiyori_system_vpn_switch">Apply to system VPN</string>
+    <string name="kiyori_system_vpn_description">Apply the current proxy rules to selected apps. Kiyori continues to use its module routing settings.</string>
+    <string name="kiyori_system_vpn_direct">The VPN stays connected and direct traffic still passes through the TUN and the proxy core.</string>
+    <string name="kiyori_system_vpn_confirm">Android allows one active system VPN. Continuing may replace the current VPN. Once connected, the proxy runs in the background and routes traffic using your selected rules and nodes. Android restores its system routing if the VPN disconnects or the core fails.</string>
+    <string name="kiyori_system_vpn_connected">System VPN connected</string>
+    <string name="kiyori_system_vpn_starting">Connecting system VPN</string>
+    <string name="kiyori_system_vpn_stopping">Disconnecting system VPN</string>
+    <string name="kiyori_system_vpn_permission">Confirm system VPN permission again</string>
+    <string name="kiyori_system_vpn_error">System VPN connection failed. Check the network proxy log or Android VPN settings.</string>
+    <string name="kiyori_system_vpn_disconnect">Disconnect</string>
+    <string name="kiyori_system_vpn_apps">App routing</string>
+    <string name="kiyori_system_vpn_apps_search">Search by name or package</string>
+    <string name="kiyori_system_vpn_apps_all">All eligible apps</string>
+    <string name="kiyori_system_vpn_apps_include">Proxy selected apps only</string>
+    <string name="kiyori_system_vpn_apps_exclude">Exclude selected apps</string>
+    <string name="kiyori_system_vpn_apps_hint">Shows apps visible to Kiyori. Selected: %1$d. Saving recreates an active VPN.</string>
+    <string name="kiyori_system_vpn_apps_empty">No visible apps</string>
+    <string name="kiyori_system_vpn_apps_no_matches">No matching apps</string>
+    <string name="kiyori_system_vpn_android_settings">Android VPN settings</string>
+    <string name="kiyori_system_vpn_traffic">Traffic and connections</string>
+    <string name="kiyori_system_vpn_traffic_counts">Current core totals, including the in-app proxy: %1$s uploaded, %2$s downloaded</string>
+    <string name="kiyori_system_vpn_traffic_query">Filter by protocol, rule or outbound</string>
+    <string name="kiyori_system_vpn_traffic_empty">No matching connections</string>
+    <string name="kiyori_system_vpn_traffic_error">Could not read active connections from the core.</string>
+    <string name="kiyori_system_vpn_close_connection">Close this connection?</string>
+    <string name="kiyori_system_vpn_close_connection_detail">This interrupts any requests using that connection.</string>
+</resources>

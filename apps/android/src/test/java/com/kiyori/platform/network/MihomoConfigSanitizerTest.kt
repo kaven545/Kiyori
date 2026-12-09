@@ -8,6 +8,34 @@ import org.junit.Test
 
 class MihomoConfigSanitizerTest {
     @Test
+    fun `a VPN runtime accepts only its internal TUN profile`() {
+        val sanitized = MihomoConfigSanitizer.sanitize(
+            """
+            allow-lan: true
+            tun:
+              enable: true
+              file-descriptor: 88
+              auto-route: true
+            proxies:
+              - { name: test, type: socks5, server: proxy.example.com, port: 1080 }
+            """.trimIndent(),
+        )
+        val app = MihomoConfigSanitizer.buildRuntimeConfig(
+            sanitized.yaml, 31001, 31002, "test-only", KiyoriNetworkProxyConfig.DEFAULT_TEST_URL,
+        ).yaml
+        val vpn = MihomoConfigSanitizer.buildRuntimeConfig(
+            sanitized.yaml, 31001, 31002, "test-only", KiyoriNetworkProxyConfig.DEFAULT_TEST_URL,
+            systemVpn = true, tunDirect = true,
+        ).yaml
+        assertFalse(app.contains("file-descriptor"))
+        assertTrue(vpn.contains("file-descriptor: 198"))
+        assertFalse(vpn.contains("file-descriptor: 88"))
+        assertTrue(vpn.contains("allow-lan: false") && vpn.contains("auto-route: false"))
+        assertTrue(vpn.contains("tcp://any:53"))
+        assertTrue(vpn.indexOf("IN-TYPE,TUN,DIRECT") in 0 until vpn.indexOf("MATCH,KIYORI_APP_PROXY"))
+    }
+
+    @Test
     fun `sanitizer keeps outbound sources and removes inbound control planes`() {
         val sanitized =
             MihomoConfigSanitizer.sanitize(

@@ -9,6 +9,17 @@
 
 `source.properties` 固定 Mihomo `v1.19.30`、sing `v0.5.7`、两者 Go 模块校验和、原始
 三份被修改的上游源文件 SHA-256 和 Go `1.26.6`。此 Go 版本与原官方二进制的 build info 一致。
+
+## 系统 VPN 宿主验证
+
+使用固定版本 Mihomo 的 Linux gVisor 构建输出和同一 launcher 源码。Linux 需能建立用户及网络命名空间，并提供 `/dev/net/tun`、`ip`、C++ 编译器和 Python 3。
+
+```sh
+g++ -std=c++17 -Wall -Wextra -Werror -O2 tools/mihomo_parent_launcher/native-lib.cpp -o work/mihomo-launcher-linux
+unshare --user --map-root-user --net python3 tools/mihomo_runtime/test_tun_handoff.py work/mihomo-launcher-linux work/mihomo-linux
+```
+
+`work/mihomo-linux` 从 `source.properties` 固定的 Go module 构建，使用 Go `1.26.6`、`-mod=readonly -tags with_gvisor`。测试只使用命名空间内的合成请求，覆盖 IPv4、IPv6、TCP、UDP、DNS 接管及释放。Android 使用 APK 内单一 ARM64 构建和系统 VPN 权限，需另行复验。
 构建先验证模块缓存完整性，再复制到任务临时目录；依赖继续使用上游 `go.mod/go.sum`，
 `-mod=readonly` 禁止构建自动修改依赖图。只有本地 sing 替换和以下显式输入发生变化。
 

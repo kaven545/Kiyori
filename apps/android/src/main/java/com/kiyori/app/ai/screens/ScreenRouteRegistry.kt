@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.RecordVoiceOver
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.TableView
+import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Terminal
 import androidx.compose.material.icons.filled.Token
 import androidx.compose.material.icons.filled.VideoLibrary
@@ -335,6 +336,14 @@ object ScreenRouteRegistry {
                 descriptionResId = R.string.runtime_performance_description,
                 icon = Icons.Default.DataObject,
                 order = 125
+            ),
+            hostEntryDefinition(
+                entryId = "toolbox.network_proxy",
+                screen = Screen.NetworkProxy,
+                titleResId = R.string.kiyori_network_proxy_title,
+                descriptionResId = R.string.kiyori_network_proxy_summary,
+                icon = Icons.Default.VpnKey,
+                order = 126,
             ),
             hostEntryDefinition(
                 entryId = "toolbox.sql_viewer",

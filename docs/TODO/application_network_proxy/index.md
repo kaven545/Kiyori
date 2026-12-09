@@ -7,10 +7,24 @@ date: 2026-08-23
 
 # Kiyori 应用级网络代理与内嵌 Mihomo
 
+## 2026-12-09 系统 VPN 与工具箱入口
+
+本轮范围为一个核心的 Android 本机系统 VPN 与工具箱入口。旧历史记录中关于无系统 VPN 的内容对应原应用内模式。现行契约见 [网络路由](../../doc-src/contracts/network_proxy.md)。
+
+| 阶段 | 验收 |
+| --- | --- |
+| 基线 | `6243d2acb6ebbfaa0bdeb56eec303e1e3527fa43` 的单一配置和进程所有权保留。不改变订阅、数据、播放器桥及下载的公开身份 |
+| 技术验证 | WSL 独立网络命名空间，固定 Mihomo `v1.19.30`、Go `1.26.6`、gVisor，确认 FD 交接、双栈 TCP/UDP、UDP DNS 接管、退出清除接口、拒绝非 TUN FD |
+| Android 接入 | 现有协调器持有一次会话，VPN Service 负责权限、TUN、通知；工具箱和设置共用页面。实时状态取核心和服务实际报告 |
+| 现场待验收 | ADB 列表为空。权限取消、真实 Android FD、在其他应用中的双栈、网络切换、系统 Private DNS、分流重建、OEM 后台与能耗、界面截图和实际升级保留 `verification_pending` |
+
+宿主复验命令和构建路径见 [Mihomo 构建说明](../../../tools/mihomo_runtime/README.md)。无一项宿主证据替代 Android 现场通过。暂未开放自启动、Always-on、lockdown 或 kill switch。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-09 系统 VPN 与工具箱入口](#2026-12-09-系统-vpn-与工具箱入口)
 - [2026-09-24 路由交接与代理日志完善](#2026-09-24-路由交接与代理日志完善)
 - [2026-09-23 系统 VPN 自动接管](#2026-09-23-系统-vpn-自动接管)
 - [2026-09-15 系统 VPN 并存出站底座](#2026-09-15-系统-vpn-并存出站底座)

@@ -185,6 +185,8 @@ object MihomoConfigSanitizer {
         testUrl: String,
         routingMode: KiyoriNetworkConnectionMode = KiyoriNetworkConnectionMode.GLOBAL,
         customRules: List<KiyoriNetworkProxyRule> = emptyList(),
+        systemVpn: Boolean = false,
+        tunDirect: Boolean = false,
     ): MihomoRuntimeConfig {
         require(mixedPort in 1..65535) { "Invalid Mihomo mixed port" }
         require(controllerPort in 1..65535) { "Invalid Mihomo controller port" }
@@ -266,7 +268,22 @@ object MihomoConfigSanitizer {
                 }
         }
         if (subRules.isNotEmpty()) runtime["sub-rules"] = subRules.mapValues { it.value.accepted }
-        sanitizeDns(root["dns"])?.let { runtime["dns"] = it }
+        sanitizeDns(root["dns"])?.let { dns ->
+            runtime["dns"] = if (systemVpn) dns + mapOf("ipv6" to true, "enhanced-mode" to "redir-host") else dns
+        }
+        if (systemVpn) {
+            runtime["ipv6"] = true
+            runtime["tun"] = linkedMapOf(
+                "enable" to true,
+                "stack" to "gvisor",
+                "file-descriptor" to MIHOMO_TUN_FD,
+                "auto-route" to false,
+                "auto-detect-interface" to false,
+                "mtu" to KIYORI_TUN_MTU,
+                "inet6-address" to listOf("$KIYORI_TUN_IPV6/126"),
+                "dns-hijack" to listOf("any:53", "tcp://any:53"),
+            )
+        }
 
         val routeGroup =
             linkedMapOf<String, Any?>(
@@ -278,7 +295,7 @@ object MihomoConfigSanitizer {
             routeGroup["use"] = providers.map(NamedMapping::name)
         }
         runtime["proxy-groups"] = listOf(routeGroup) + groups.map(NamedGroup::mapping)
-        runtime["rules"] =
+        val runtimeRules =
             when (routingMode) {
                 KiyoriNetworkConnectionMode.RULE ->
                     buildList {
@@ -308,6 +325,8 @@ object MihomoConfigSanitizer {
                     if (rootCandidates.isEmpty()) providers.map(NamedMapping::name) else emptyList(),
                 manuallySelectable = true,
             )
+        // A script may still request the existing GLOBAL mixed-port route while system traffic uses DIRECT.
+        runtime["rules"] = if (systemVpn && tunDirect) listOf("IN-TYPE,TUN,DIRECT") + runtimeRules else runtimeRules
         return MihomoRuntimeConfig(
             yaml = dump(runtime),
             groupSummaries = listOf(rootSummary) + groups.map(NamedGroup::summary),

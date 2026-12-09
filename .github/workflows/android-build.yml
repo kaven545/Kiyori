@@ -63,6 +63,7 @@ on:
       - ci/test/test_android_audit.py
       - ci/test/test_android_export.py
       - ci/test/test_android_build_mode.py
+      - ci/test/test_application_network_proxy_contract.py
       - libraries/shower/**
       - libraries/terminal/**
       - libraries/terminal
@@ -71,6 +72,7 @@ on:
       - rust-toolchain.toml
       - crates/**
       - tools/mihomo_runtime/**
+      - tools/mihomo_parent_launcher/**
       - tools/mcp_bridge/**
       - tools/example_packages/packages_whitelist.txt
       - tools/example_packages/sync_example_packages.py
@@ -313,6 +315,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 -B -m unittest ci.test.test_android_audit ci.test.test_android_export ci.test.test_android_build_mode
+          python3 -B -m unittest ci.test.test_application_network_proxy_contract
           python3 -B -m unittest discover -s tools/anima -p 'test_quality_matrix.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_analyze_worker_timings.py'
           python3 -B -m unittest discover -s tools/anima -p 'test_sampling_overlap.py'

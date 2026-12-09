@@ -1601,6 +1601,21 @@ sealed class Screen(
         }
     }
 
+    data object NetworkProxy : Screen(titleRes = R.string.kiyori_network_proxy_title, usesEmbeddedSettingsTopBar = true) {
+        @Composable
+        override fun Content(
+            navController: NavController,
+            navigateTo: ScreenNavigationHandler,
+            onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean,
+            onLoading: (Boolean) -> Unit,
+            onError: (String) -> Unit,
+            onGestureConsumed: (Boolean) -> Unit,
+        ) {
+            com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage(onBack = onGoBack)
+        }
+    }
+
     data object RuntimePerformance : Screen(navItem = NavItem.Toolbox, titleRes = R.string.runtime_performance_title) {
         @Composable
         override fun Content(

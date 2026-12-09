@@ -4,7 +4,7 @@
 
 ## 单一配置与路由
 
-- 主进程 `KiyoriNetworkProxyManager` 持有加密 schema-5 配置与唯一 Mihomo。`AI_SERVICES / AI_TOOLS / BROWSER / DOWNLOADS / PLAYER / SCRIPTS / APP_SERVICES` 统一遵循 `RULE / GLOBAL / DIRECT`。
+- 主进程 `KiyoriNetworkProxyManager` 持有加密 schema-6 配置与唯一 Mihomo。`AI_SERVICES / AI_TOOLS / BROWSER / DOWNLOADS / PLAYER / SCRIPTS / APP_SERVICES` 统一遵循 `RULE / GLOBAL / DIRECT`。schema 2–5 迁移到默认 `APP_ONLY`。
 - `RULE` 在保留的订阅规则前应用自定义匹配；`GLOBAL` 使用 `KIYORI_APP_PROXY`；`DIRECT` 只绕过应用内代理，仍遵循 Android 系统 VPN 和 HTTP/PAC 代理。
 - Android 实际应用于 Kiyori 默认网络的系统 VPN，或 Android 默认 HTTP/PAC 代理接管时，所有原本需要内嵌代理的模块临时切到系统网络路径，停止唯一 Mihomo 并清除 WebView 覆盖；持久化的 `enabled` 与路由配置保持不变，外部路由关闭后自动恢复。按应用分流并排除 Kiyori 的 VPN 不触发暂停。
 - 仅传统 JsEngine 脚本可按已安装包设置 `INHERIT / DIRECT / PROXY`，包含停用但可执行的包；ToolPkg 属于 `AI_TOOLS`，不冒充传统脚本。
@@ -20,7 +20,7 @@
 - 导入边界明确分类单文档 UTF-8 Clash/Mihomo YAML mapping、逐行 URI 节点列表，以及标准或 URL-safe Base64 编码的 URI 列表。URI 当前转换 VLESS、Hysteria2/Hy2、Trojan 和无插件 Shadowsocks；未知协议或字段计入“不支持”，无效凭据、端口与编码计入“拒绝”，零可用节点不保存。摘要保存输入格式、可用、隔离、拒绝和不支持数量。
 - VLESS 仅保留可验证的 TCP、WebSocket、gRPC、TLS 与 Reality 字段；Hysteria2 保留 SNI、证书跳过、证书指纹、Salamander 混淆和端口跳跃。未知字段不静默丢弃。YAML 继续拒绝重复键、无有效出站和非法 provider。
 - 订阅 URL、清洗后的 YAML 和控制器密钥由 Android Keystore 加密，保存在 no-backup 私有目录。
-- 内嵌核心只监听随机 loopback mixed-port，不启用 TUN、LAN 入站或订阅 Controller。GeoIP/GeoSite 使用随 APK 固定的离线数据，保留相应订阅、自定义和逻辑规则；ASN 与远程 rule-provider 依赖仍明确计数排除。校验、probe、主运行目录在 `-t` 前复制并验证 SHA-256，`geodata-mode=true / geo-auto-update=false`，不在启动时下载数据库。
+- 内嵌核心的 mixed-port 和 Controller 只监听随机回环端口，Controller 使用独立高熵凭据。生产 TUN 只由系统 VPN profile 注入。订阅不能开启 TUN、LAN 入站或增加 Controller。GeoIP/GeoSite 使用随 APK 固定的离线数据，保留相应订阅、自定义和逻辑规则。ASN 与远程 rule-provider 依赖仍明确计数排除。校验、probe、主运行目录在 `-t` 前复制并验证 SHA-256，`geodata-mode=true / geo-auto-update=false`，不在启动时下载数据库。
 - 离线数据固定为 MetaCubeX/meta-rules-dat `4a2afc7ba1b88bff15c3f8f54a45fc6f9ed4bab3`；大小、摘要、来源与许可证随 `assets/network/geodata/NOTICE.txt` 分发。数据缺失、损坏或不存在的分类由校验明确拒绝，不改成默认代理/直连。升级前已丢弃的规则需显式更新订阅重新导入。
 - 订阅 DNS 的 CN/gfw fallback 判断、独立节点解析与可用 GeoSite nameserver-policy 保留；无 TUN 的应用 mixed-port 采用 `redir-host`，不保留 fake-IP 地址范围。`respect-rules=false` 保持解析不重新进入业务路由图。
 - RULE 中命中 DIRECT 仍由核心转发 CONNECT/TCP，核心退出会中断该连接；它不同于模块 DIRECT 绕过内置核心。
@@ -61,6 +61,14 @@
   流；先标记该连接不再接收新 exchange，再由 OkHttp 在已有流释放后关闭连接，避免旧连接
   持续被选中。`OkHttpConnectionRetirement` 隔离固定 OkHttp 5.5.1 的内部 ABI 调用：公共
   `evictAll` 只处理空闲连接，不能完成此操作。升级依赖必须通过真实 HTTP/2 并发流与新连接回归。
+
+## 系统 VPN
+
+- 设置与工具箱打开同一网络代理页面。总开关打开后可明确选择系统 VPN，确认说明后调用 Android 授权。磁贴可断开自身 VPN，断开状态的磁贴打开 Kiyori 代理页。进程重建不会自动重新建立 VPN。
+- 前台 `KiyoriSystemVpnService` 建立 IPv4、IPv6 默认路由，按全部、仅选中或排除选中应用三种模式配置 Android 包分流。仅选中列表为空时拒绝连接。Kiyori 自身 UID 排除，原有模块、站点和本机 HTTP/PAC 语义继续适用。独立 isolated UID 和不同 Android 厂商的默认网络更新仍需设备验证。
+- FD 由受控 Unix socket 用 `SCM_RIGHTS` 交给现有子进程 launcher。发送方核对同 UID，launcher 核对父进程 UID/PID、帧和 TUN 类型，复制到预留 FD 198。Android 持有原 FD，Mihomo 持有传入的副本，协调器串行停止核心并关闭 Android FD。更换应用分流重建 TUN，既有连接可能中断。
+- VPN 专用 profile 使用 gVisor、1500 MTU、IPv4/IPv6 与 redir-host DNS，接管进入 TUN 的 UDP/TCP 53。应用自带加密 DNS 遵循其传输和规则。系统 DIRECT 仍经过 TUN，脚本的显式代理继续走 mixed-port。应用内 profile 不注入 TUN。
+- VPN 显示已连接要求 Controller 报告该 FD 的 TUN 已启用且 mixed-port 就绪。系统撤销、第三方接管或核心中止时清除本轮连接。默认恢复系统路由，平台 Always-on 与 lockdown 未开放。
 
 ## 播放器传输与诊断
 
