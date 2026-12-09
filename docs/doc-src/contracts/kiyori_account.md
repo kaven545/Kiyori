@@ -6,7 +6,7 @@
 
 应用网络使用 `APP_SERVICES` 路由，账号请求无需任何模块授权。本机账号数据写入 Android Keystore 加密的 no-backup 存储。P-256 设备私钥留在 Android Keystore，按账号隔离。失去密钥后可以主动登录登记新设备并申请同账号迁移，旧卡不再可兑换。
 
-构建配置使用配对的 `kiyori.accountOrigin` 和 `kiyori.accountTicketKeys`。前者为独立可信的 HTTPS 源，后者为逗号分隔的 `kid=Base64url-SPKI` 信任集合。Debug 可以显式使用 loopback HTTP 或标准模拟器测试地址。服务端未配置时账号不可用，图片生成的已有数据入口仍可访问。
+默认构建连接 `https://kiyori.newapi.com.cn`，并随包分发票据签名的公开校验密钥。测试实例使用配对的 `kiyori.accountOrigin` 和 `kiyori.accountTicketKeys` 覆盖，后者为逗号分隔的 `kid=Base64url-SPKI` 信任集合。Debug 可以显式使用 loopback HTTP 或标准模拟器测试地址。构建可以把两项同时显式留空以停用账号接入，图片生成的已有数据入口仍可访问。
 
 ## 业务准入
 

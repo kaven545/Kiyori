@@ -522,8 +522,14 @@ android {
 
         buildConfigField("String", "GITHUB_CLIENT_ID", "\"${githubOAuthConfiguration.clientId}\"")
         buildConfigField("String", "GITHUB_CLIENT_SECRET", "\"${githubOAuthConfiguration.clientSecret}\"")
-        val accountOrigin = providers.gradleProperty("kiyori.accountOrigin").orElse("").get()
-        val accountKeys = providers.gradleProperty("kiyori.accountTicketKeys").orElse("").get()
+        val overrideAccountOrigin = providers.gradleProperty("kiyori.accountOrigin").orNull
+        val overrideAccountKeys = providers.gradleProperty("kiyori.accountTicketKeys").orNull
+        check((overrideAccountOrigin == null) == (overrideAccountKeys == null)) {
+            "Override both Kiyori Account origin and ticket public keys together."
+        }
+        val accountOrigin = overrideAccountOrigin ?: "https://kiyori.newapi.com.cn"
+        // Public SPKI exported by adminctl from the deployed account service.
+        val accountKeys = overrideAccountKeys ?: "v1=MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEaMDFmhw4wnnd4UMdykT9kh5bfP_yl08-WwULpB13lG4nPFX9Yndgf6vlw_YKWtq24jVYpvc7eKo2lNGnzkODmw"
         check(accountOrigin.isEmpty() == accountKeys.isEmpty()) { "Configure both Kiyori Account origin and ticket public keys." }
         check(accountOrigin.matches(Regex("[A-Za-z0-9:/._\\[\\]-]*"))) { "Invalid Kiyori Account origin." }
         check(accountKeys.matches(Regex("[A-Za-z0-9_.,=-]*"))) { "Invalid Kiyori Account ticket key set." }
