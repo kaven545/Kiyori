@@ -24,6 +24,8 @@ date: 2026-08-23
 
 设备验收使用可控测试订阅，依次验证应用内模式、取消授权、允许并连接、其他应用 TCP/UDP/DNS、分流重建、第三方 VPN 取代和通知断开。记录权限、连接与网络切换结果，再补充后台运行和耗电数据。
 
+Honor 的 13:39 日志显示订阅校验通过，`mixed-port` 和控制器先后就绪，随后 Android TUN 因 `build android rules: read packages list … permission denied` 启动失败。旧应用内代理在回滚后恢复。`v1.19.30-kiyori.3` 让受 `VpnService` 管理的 FD 跳过系统包数据库读取，包分流仍由 `VpnService.Builder` 保有。工具箱入口补上可见性注册，并增加目录与路由解析回归。待同一设备安装更新后重试开关和应用分流。
+
 <!-- doc-toc:start -->
 <details>
 <summary>本页导航</summary>

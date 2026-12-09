@@ -67,6 +67,7 @@
 - 设置与工具箱打开同一网络代理页面。总开关打开后可明确选择系统 VPN，确认说明后调用 Android 授权。磁贴可断开自身 VPN，断开状态的磁贴打开 Kiyori 代理页。进程重建不会自动重新建立 VPN。
 - 前台 `KiyoriSystemVpnService` 建立 IPv4、IPv6 默认路由，按全部、仅选中或排除选中应用三种模式配置 Android 包分流。仅选中列表为空时拒绝连接。Kiyori 自身 UID 排除，原有模块、站点和本机 HTTP/PAC 语义继续适用。独立 isolated UID 和不同 Android 厂商的默认网络更新仍需设备验证。
 - FD 由受控 Unix socket 用 `SCM_RIGHTS` 交给现有子进程 launcher。发送方核对同 UID，launcher 核对父进程 UID/PID、帧和 TUN 类型，复制到预留 FD 198。Android 持有原 FD，Mihomo 持有传入的副本，协调器串行停止核心并关闭 Android FD。更换应用分流重建 TUN，既有连接可能中断。
+- 使用传入的 FD 时，Android `VpnService.Builder` 已应用包分流。Mihomo 跳过默认的特权包数据库初始化，同时保留自行管理路由或包规则时的原路径。
 - VPN 专用 profile 使用 gVisor、1500 MTU、IPv4/IPv6 与 redir-host DNS，接管进入 TUN 的 UDP/TCP 53。应用自带加密 DNS 遵循其传输和规则。系统 DIRECT 仍经过 TUN，脚本的显式代理继续走 mixed-port。应用内 profile 不注入 TUN。
 - VPN 显示已连接要求 Controller 报告该 FD 的 TUN 已启用且 mixed-port 就绪。系统撤销、第三方接管或核心中止时清除本轮连接。默认恢复系统路由，平台 Always-on 与 lockdown 未开放。
 

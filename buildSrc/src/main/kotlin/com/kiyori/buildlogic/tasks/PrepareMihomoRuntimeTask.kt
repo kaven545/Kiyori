@@ -89,6 +89,9 @@ abstract class PrepareMihomoRuntimeTask @Inject constructor(
         val relay = mihomo.resolve("common/net/sing.go")
         check(calculateSha256(relay) == pin("mihomo.relay.sha256")) { "Unexpected upstream relay implementation" }
         Files.copy(input.resolve("relay.go").toPath(), relay.toPath(), StandardCopyOption.REPLACE_EXISTING)
+        val androidTun = mihomo.resolve("listener/sing_tun/server_android.go")
+        check(calculateSha256(androidTun) == pin("mihomo.tun.android.sha256")) { "Unexpected upstream Android TUN implementation" }
+        Files.copy(input.resolve("server_android.go").toPath(), androidTun.toPath(), StandardCopyOption.REPLACE_EXISTING)
         // Upstream release CI populates this otherwise empty embed. Preserve the existing release's trust roots.
         val certificates = input.resolve("ca-certificates.crt")
         check(calculateSha256(certificates) == pin("ca.sha256")) { "Embedded CA bundle checksum mismatch" }

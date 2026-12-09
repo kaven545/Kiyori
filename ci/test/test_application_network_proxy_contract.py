@@ -11,6 +11,19 @@ KIYORI_ROOT = JAVA_ROOT / "com" / "kiyori"
 
 
 class ApplicationNetworkProxyContractTest(unittest.TestCase):
+    def test_android_vpn_descriptor_does_not_require_privileged_package_database(self) -> None:
+        source = self.read_operit("tools/mihomo_runtime/server_android.go")
+        rules = source.split("func (l *Listener) buildAndroidRules", 1)[1].split("func findPackageName", 1)[0]
+        descriptor, privileged = rules.split("packageManager, err := getPackageManager()", 1)
+        self.assertIn("FileDescriptor > 0 && !tunOptions.AutoRoute", descriptor)
+        for option in ("IncludeAndroidUser", "IncludePackage", "ExcludePackage"):
+            self.assertIn(f"len(tunOptions.{option}) == 0", descriptor)
+        self.assertIn("return nil", descriptor)
+        self.assertIn("tunOptions.BuildAndroidRules(packageManager, l.handler)", privileged)
+        build = self.read_operit("buildSrc/src/main/kotlin/com/kiyori/buildlogic/tasks/PrepareMihomoRuntimeTask.kt")
+        self.assertIn('pin("mihomo.tun.android.sha256")', build)
+        self.assertIn('input.resolve("server_android.go")', build)
+
     def test_request_reuse_cannot_stop_all_streams_on_a_control_probe_timeout(self) -> None:
         runtime = self.read_kiyori("platform/network/KiyoriMihomoRuntime.kt")
         reuse = runtime.split("activeRuntime?.let { active ->", 1)[1].split("return active", 1)[0]

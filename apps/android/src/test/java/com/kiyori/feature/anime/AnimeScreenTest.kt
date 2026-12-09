@@ -538,6 +538,7 @@ class AnimeScreenTest {
         val manager = Mockito.mock(KiyoriNetworkProxyManager::class.java)
         Mockito.`when`(manager.configState).thenReturn(MutableStateFlow(KiyoriNetworkProxyStoreState.Ready(KiyoriNetworkProxyConfig())))
         Mockito.`when`(manager.runtimeState).thenReturn(MutableStateFlow(KiyoriMihomoRuntimeState()))
+        Mockito.`when`(manager.systemVpnPhase).thenReturn(MutableStateFlow(KiyoriSystemVpnPhase.IDLE))
         Mockito.`when`(manager.probeState).thenReturn(MutableStateFlow(KiyoriMihomoProbeState()))
         Mockito.`when`(manager.logEntries).thenReturn(MutableStateFlow(emptyList()))
         Mockito.`when`(manager.droppedEntryCount).thenReturn(MutableStateFlow(0L))

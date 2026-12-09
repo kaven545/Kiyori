@@ -25,7 +25,7 @@ class ToolboxRouteRegistryTest {
         val context = mock<Context>()
         whenever(context.getString(any())).thenReturn("工具")
         val ids = ScreenRouteRegistry.toolboxEntries(context).map { it.entryId }
-        assertEquals(17, ids.size)
+        assertEquals(19, ids.size)
         assertTrue(ids.contains("toolbox.image_editor"))
         assertTrue(ids.contains("toolbox.auto_glm_tool"))
         listOf(
@@ -46,5 +46,13 @@ class ToolboxRouteRegistryTest {
         )) {
             assertEquals(screen, ScreenRouteRegistry.buildScreen(ScreenRouteRegistry.routeIdOf(screen), emptyMap()))
         }
+    }
+
+    @Test fun networkProxyIsVisibleInTheDirectoryAndResolvesToTheSharedSettingsPage() {
+        val context = mock<Context>()
+        whenever(context.getString(any())).thenReturn("工具")
+        val entry = ScreenRouteRegistry.toolboxEntries(context).single { it.entryId == "toolbox.network_proxy" }
+        assertEquals("native.network_proxy", entry.routeId)
+        assertEquals(Screen.NetworkProxy, ScreenRouteRegistry.buildScreen(entry.routeId, emptyMap()))
     }
 }

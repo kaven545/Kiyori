@@ -1601,7 +1601,11 @@ sealed class Screen(
         }
     }
 
-    data object NetworkProxy : Screen(titleRes = R.string.kiyori_network_proxy_title, usesEmbeddedSettingsTopBar = true) {
+    data object NetworkProxy : Screen(
+        navItem = NavItem.Toolbox,
+        titleRes = R.string.kiyori_network_proxy_title,
+        usesEmbeddedSettingsTopBar = true,
+    ) {
         @Composable
         override fun Content(
             navController: NavController,

@@ -340,6 +340,7 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "toolbox.network_proxy",
                 screen = Screen.NetworkProxy,
+                surface = NavigationSurface.TOOLBOX,
                 titleResId = R.string.kiyori_network_proxy_title,
                 descriptionResId = R.string.kiyori_network_proxy_summary,
                 icon = Icons.Default.VpnKey,

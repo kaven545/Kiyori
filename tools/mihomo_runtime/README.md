@@ -8,7 +8,7 @@
 ## 来源与修复
 
 `source.properties` 固定 Mihomo `v1.19.30`、sing `v0.5.7`、两者 Go 模块校验和、原始
-三份被修改的上游源文件 SHA-256 和 Go `1.26.6`。此 Go 版本与原官方二进制的 build info 一致。
+四份被修改的上游源文件 SHA-256 和 Go `1.26.6`。此 Go 版本与原官方二进制的 build info 一致。
 
 ## 系统 VPN 宿主验证
 
@@ -37,6 +37,9 @@ unshare --user --map-root-user --net python3 tools/mihomo_runtime/test_tun_hando
   [common/net/sing.go](https://github.com/MetaCubeX/mihomo/blob/v1.19.30/common/net/sing.go)，
   保持双向复制与半关闭行为，每个方向结束时仅记录本机客户端端口及受控原因分类。
   `copy_complete` 只表示复制函数正常返回，不能证明 SSE 已语义完成；不打印目标、正文或异常消息。
+- [`server_android.go`](server_android.go) 对应 Mihomo 的 Android TUN listener。接收 `VpnService` 提供的
+  FD 且由 Android 管理路由与包分流时，跳过需要系统权限的包数据库初始化。Mihomo 的其他 Android 路由
+  及包查询路径继续使用上游实现。
 - [`ca-certificates.crt`](ca-certificates.crt) 保留原官方 Android 运行库中的同一份 121 个根证书，
   避免源码中的空 embed 改变 TLS 信任集合。原运行库 SHA-256 为
   `94344144936968f25e7089bbeac2d87f3caf67574ba433511424724ad7435dad`；证书连续 PEM
@@ -46,7 +49,7 @@ unshare --user --map-root-user --net python3 tools/mihomo_runtime/test_tun_hando
 上游构建行为可查
 [Mihomo 发布工作流](https://github.com/MetaCubeX/mihomo/blob/v1.19.30/.github/workflows/build.yml)。
 Kiyori 保留 `with_gvisor`、CGO、Android API 34、ARM64 与嵌入 CA，使用项目已有 NDK，
-固定版本字符串 `v1.19.30-kiyori.2`、构建时间字符串和空 build ID。
+固定版本字符串 `v1.19.30-kiyori.3`、构建时间字符串和空 build ID。
 Mihomo 核心的本地 ELF SHA-256 由任务报告，APK 校验要求逐字节等于该次已验证的产物。
 同一检查对 parent-death launcher 使用 Gradle 中固定的 SHA-256。变更 launcher 后，以项目锁定的
 NDK 强制重编并核对 APK 中的 ARM64 ELF，再更新该固定摘要。
