@@ -683,6 +683,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         val state = runtimeState.value
         val external = externalNetworkRouteState.value
         return linkedMapOf(
+            "snapshotScope" to "ROUTING_AND_CORE_HEALTH",
+            "targetReachability" to "NOT_PROBED",
             "configReadable" to (config != null).toString(),
             "applicationProxyEnabled" to (config?.enabled?.toString() ?: "unknown"),
             "configuredBrowserMode" to (config?.let {
@@ -2449,14 +2451,17 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
             } catch (error: KiyoriNetworkException) {
                 throw error
             } catch (error: IOException) {
+                val callCancelled = chain.call().isCanceled()
                 logConnectionFailure(
                     module = module,
                     route = routeLabel(route),
                     request = chain.request(),
                     startedAtEpochMillis = startedAt,
                     error = error,
-                    callCancelled = chain.call().isCanceled(),
+                    callCancelled = callCancelled,
                 )
+                // 取消属于调用者生命周期，必须保留原 IOException；不能被包装成代理故障。
+                if (isCancelledNetworkRequest(callCancelled, error)) throw error
                 val proxyRoute = route is KiyoriNetworkRoute.EmbeddedProxy
                 throw KiyoriNetworkException(
                     if (proxyRoute) {
@@ -2518,9 +2523,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
         failureStage: String = "REQUEST_OR_HEADERS",
     ) {
         val state = runtimeState.value
-        proxyLog.error(
-            "网络请求",
-            "连接失败 module=${module.name} route=$route method=${request.method} " +
+        val message =
+            "${if (isCancelledNetworkRequest(callCancelled, error)) "请求已取消" else "连接失败"} module=${module.name} route=$route method=${request.method} " +
                 "url=${request.url} type=${error::class.java.simpleName} " +
                 "callCancelled=$callCancelled runtimePhase=${state.phase} " +
                 "failureStage=$failureStage " +
@@ -2529,8 +2533,8 @@ class KiyoriNetworkProxyManager private constructor(context: Context) {
                 "controllerHealthy=${state.controllerHealthy ?: "unknown"} " +
                 "mixedPortListening=${state.mixedPortListening ?: "unknown"} " +
                 "elapsedMs=${elapsedSince(startedAtEpochMillis)} " +
-                "message=${error.message.orEmpty()}",
-        )
+                "message=${error.message.orEmpty()}"
+        proxyLog.requestFailure(callCancelled, error, message)
     }
 
     private fun currentDiagnosticRoute(module: KiyoriNetworkModule): String {

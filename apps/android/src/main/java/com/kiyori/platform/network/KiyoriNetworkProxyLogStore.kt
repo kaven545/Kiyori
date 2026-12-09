@@ -1,6 +1,8 @@
 package com.kiyori.platform.network
 
 import java.net.URI
+import java.io.IOException
+import java.io.InterruptedIOException
 import java.security.MessageDigest
 import java.time.Instant
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +14,10 @@ enum class KiyoriNetworkProxyLogLevel {
     WARNING,
     ERROR,
 }
+
+internal fun isCancelledNetworkRequest(callCancelled: Boolean, error: IOException): Boolean =
+    callCancelled && generateSequence<Throwable>(error) { it.cause }.take(8)
+        .none { it is InterruptedIOException }
 
 data class KiyoriNetworkProxyLogEntry(
     val id: Long,
@@ -138,6 +144,15 @@ object KiyoriNetworkProxyLogStore {
 
     fun error(source: String, message: String) {
         append(KiyoriNetworkProxyLogLevel.ERROR, source, message)
+    }
+
+    internal fun requestFailure(callCancelled: Boolean, error: IOException, message: String) {
+        append(
+            // OkHttp 的 call timeout 也会取消 Call；超时仍是网络失败，不能一并降为取消。
+            if (isCancelledNetworkRequest(callCancelled, error)) KiyoriNetworkProxyLogLevel.INFO else KiyoriNetworkProxyLogLevel.ERROR,
+            "网络请求",
+            message,
+        )
     }
 
     internal fun core(source: String, message: String): String? =

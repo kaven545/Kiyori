@@ -2289,10 +2289,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         return true
     }
 
-    /**
-     * Parses a JavaScript package file into a ToolPackage object Uses the metadata in the file
-     * header and extracts function definitions using JsEngine
-     */
+    /** 解析包头元数据并保留完整源码；函数导出与可调用性由实际执行器检查。 */
     private fun parseJsPackage(
         jsContent: String,
         onError: (key: String, error: String) -> Unit = { _, _ -> }
@@ -2344,11 +2341,8 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             // 更新所有工具，使用相同的完整脚本内容，但记录每个工具的函数名
             val tools =
                 packageMetadata.tools.map { tool ->
-                    // 检查函数是否存在于脚本中
-                    if (!tool.advice) {
-                        validateToolFunctionExists(jsContent, tool.name)
-                    }
-
+                    // 函数是否可调用由执行器检查实际 CommonJS exports。静态正则无法
+                    // 识别压缩 getter 或动态注册，既误报又按工具数重复扫描完整脚本。
                     // 使用整个脚本，并记录函数名，而不是提取单个函数
                     tool.copy(script = jsContent)
                 }
@@ -2357,9 +2351,6 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                 packageMetadata.states.map { state ->
                     val stateTools =
                         state.tools.map { tool ->
-                            if (!tool.advice) {
-                                validateToolFunctionExists(jsContent, tool.name)
-                            }
                             tool.copy(script = jsContent)
                         }
                     state.copy(tools = stateTools)
@@ -2488,28 +2479,6 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         }
         loadAvailablePackages(refreshExternalOnly = true)
         return true
-    }
-
-    /** 验证JavaScript文件中是否存在指定的函数 这确保了我们可以在运行时调用该函数 */
-    private fun validateToolFunctionExists(jsContent: String, toolName: String): Boolean {
-        // 各种函数声明模式
-        val patterns =
-            listOf(
-                """async\s+function\s+$toolName\s*\(""",
-                """function\s+$toolName\s*\(""",
-                """exports\.$toolName\s*=\s*(?:async\s+)?function""",
-                """(?:const|let|var)\s+$toolName\s*=\s*(?:async\s+)?\(""",
-                """exports\.$toolName\s*=\s*(?:async\s+)?\(?"""
-            )
-
-        for (pattern in patterns) {
-            if (pattern.toRegex().find(jsContent) != null) {
-                return true
-            }
-        }
-
-        AppLogger.w(TAG, "Could not find function '$toolName' in JavaScript file")
-        return false
     }
 
     /** Extracts the metadata from JS comments at the top of the file */

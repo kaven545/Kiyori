@@ -833,6 +833,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 }
                 extensionRuntime.pageStarted(session.id)
                 session.finishedBrowserDocumentToken = null
+                session.failedBrowserDocumentToken = null
                 session.finishedBrowserDocumentUrl = ""
                 val pendingDocumentToken = session.pendingBrowserDocumentStartToken
                 if (pendingDocumentToken != null) {
@@ -912,7 +913,11 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 recordBrowserDiagnostic(
                     level = BrowserDiagnosticLevel.INFO,
                     category = BrowserDiagnosticCategory.NAVIGATION,
-                    event = "NAVIGATION_COMMITTED",
+                    event = if (session.failedBrowserDocumentToken == session.credentialDocumentToken) {
+                        "NAVIGATION_ERROR_PAGE_COMMITTED"
+                    } else {
+                        "NAVIGATION_COMMITTED"
+                    },
                     session = session,
                     details = mapOf("url" to url),
                 )
@@ -950,9 +955,23 @@ internal fun StandardBrowserSessionTools.configureWebView(
                     )
                     return
                 }
-                session.finishedBrowserDocumentToken = session.credentialDocumentToken
-                session.finishedBrowserDocumentUrl = url
-                session.currentUrl = url
+                val loadedSuccessfully = completeBrowserDocumentLoad(session, url)
+                // Chromium 也会为网络错误页派发 finished/commit。它们只说明错误页完成，
+                // 不能把失败改成成功、保存成功历史或向错误页注入凭据等页面助手。
+                if (!loadedSuccessfully) {
+                    recordBrowserDiagnostic(
+                        level = BrowserDiagnosticLevel.INFO,
+                        category = BrowserDiagnosticCategory.NAVIGATION,
+                        event = "NAVIGATION_FAILED_FINISHED",
+                        session = session,
+                        details = mapOf("url" to url),
+                    )
+                    completeBrowserHomeNavigationOnMain(view, session, url)
+                    restoreReturnWithoutReloadOnMain(session)
+                    notifySessionStateChanged(session)
+                    refreshNavigationStateFromWebView(view, session)
+                    return
+                }
                 if (session.searchRecoveryPending) {
                     session.lastSearchRecovery =
                         session.lastSearchRecovery?.copy(resolvedResultUrl = url)
@@ -962,9 +981,6 @@ internal fun StandardBrowserSessionTools.configureWebView(
                 restoreReturnWithoutReloadOnMain(session)
                 userscriptManager.onPageChanged(session.id, url)
                 session.pageTitle = view.title ?: ""
-                session.pageLoaded = true
-                session.isLoading = false
-                session.loadProgress = 100
                 recordBrowserDiagnostic(
                     level = BrowserDiagnosticLevel.INFO,
                     category = BrowserDiagnosticCategory.NAVIGATION,
@@ -1173,8 +1189,7 @@ internal fun StandardBrowserSessionTools.configureWebView(
                         details = mapOf("url" to request.url.toString(), "errorCode" to error.errorCode.toString()),
                     )
                     restoreReturnWithoutReloadOnMain(session)
-                    session.isLoading = false
-                    session.loadProgress = 100
+                    failBrowserDocumentLoad(session)
                     if (error.errorCode == WebViewClient.ERROR_FAILED_SSL_HANDSHAKE) {
                         session.pageLoaded = false
                         session.hasSslError = true
@@ -1907,6 +1922,7 @@ internal fun StandardBrowserSessionTools.createBrowserHostCallbacks(
                         ?.takeIf(String::isNotBlank)
                         ?: session.currentUrl
                 session.pageTitle = session.webView.title.orEmpty()
+                session.failedBrowserDocumentToken = null
                 session.pageLoaded = true
                 session.isLoading = false
                 session.lastSnapshot = null
@@ -2569,6 +2585,13 @@ internal fun StandardBrowserSessionTools.navigateSessionOnMain(
     session.hasSslError = false
     session.lastSnapshot = null
     beginBrowserDocumentNavigation(session)
+    recordBrowserDiagnostic(
+        level = BrowserDiagnosticLevel.INFO,
+        category = BrowserDiagnosticCategory.NAVIGATION,
+        event = "NAVIGATION_REQUESTED",
+        session = session,
+        details = mapOf("url" to targetUrl),
+    )
     updateNavigationState(session)
     refreshSessionUiOnMain(session.id)
     if (headers.isNotEmpty()) {
@@ -2818,12 +2841,33 @@ private fun StandardBrowserSessionTools.beginBrowserDocumentNavigation(
     // window where automatic playback could select media from the page being left.
     session.credentialDocumentToken = UUID.randomUUID().toString()
     session.pendingBrowserDocumentStartToken = session.credentialDocumentToken
+    session.failedBrowserDocumentToken = null
     session.browserDocumentStartedUrl = ""
     session.automaticFloatingConsumedDocumentToken = null
     session.pageLoaded = false
     session.isLoading = true
     clearMediaCandidates(session)
     refreshSessionUiOnMain(session.id)
+}
+
+internal fun failBrowserDocumentLoad(session: BrowserToolSession) {
+    session.failedBrowserDocumentToken = session.credentialDocumentToken
+    session.pageLoaded = false
+    session.isLoading = false
+    session.loadProgress = 100
+}
+
+internal fun hasBrowserDocumentLoadFailed(session: BrowserToolSession): Boolean =
+    session.failedBrowserDocumentToken == session.credentialDocumentToken
+
+internal fun completeBrowserDocumentLoad(session: BrowserToolSession, url: String): Boolean {
+    session.finishedBrowserDocumentToken = session.credentialDocumentToken
+    session.finishedBrowserDocumentUrl = url
+    session.currentUrl = url
+    session.pageLoaded = !hasBrowserDocumentLoadFailed(session)
+    session.isLoading = false
+    session.loadProgress = 100
+    return session.pageLoaded
 }
 
 internal fun isCurrentBrowserDocumentCompletion(

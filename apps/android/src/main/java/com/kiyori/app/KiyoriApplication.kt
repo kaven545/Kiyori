@@ -217,6 +217,11 @@ class KiyoriApplication :
                 encodeDefaults = true
             }
         )
+        if (isMainProcess) {
+            // Activity 的 super.onCreate 会派发 created 回调，不能等首屏 prerequisites
+            // 才注册，否则第一个 Activity 只收到 destroyed，计数和末页资源清理都会失真。
+            ActivityLifecycleManager.initialize(this)
+        }
     }
 
     /** Initializes only state that the first Compose frame can access synchronously. */
@@ -276,9 +281,6 @@ class KiyoriApplication :
         initializeAppLanguage()
         KiyoriLogger.d(TAG, "【启动计时】语言设置初始化完成 - ${System.currentTimeMillis() - startTime}ms")
 
-        // Initialize ActivityLifecycleManager to track the current activity
-        ActivityLifecycleManager.initialize(this)
-        KiyoriLogger.d(TAG, "【启动计时】ActivityLifecycleManager初始化完成 - ${System.currentTimeMillis() - startTime}ms")
 
         // Initialize AIMessageManager
         AIMessageManager.initialize(this)

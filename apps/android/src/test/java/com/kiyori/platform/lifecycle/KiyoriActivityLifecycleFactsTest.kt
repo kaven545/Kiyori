@@ -3,6 +3,7 @@ package com.kiyori.platform.lifecycle
 import android.app.Activity
 import android.app.Application
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -17,8 +18,8 @@ class KiyoriActivityLifecycleFactsTest {
         val first = mock<Activity>()
         val second = mock<Activity>()
 
-        facts.onActivityCreated()
-        facts.onActivityCreated()
+        facts.onActivityCreated(first)
+        facts.onActivityCreated(second)
         facts.onActivityResumed(first)
         assertSame(first, facts.getCurrentActivity())
 
@@ -39,17 +40,21 @@ class KiyoriActivityLifecycleFactsTest {
     @Test
     fun foregroundTransitionsOnlyAtZeroOneBoundaries() {
         val facts = KiyoriActivityLifecycleFacts()
+        val first = mock<Activity>()
+        val second = mock<Activity>()
 
         assertFalse(facts.isAppInForeground())
-        assertTrue(facts.onActivityStarted())
+        assertTrue(facts.onActivityStarted(first))
         assertTrue(facts.isAppInForeground())
-        assertFalse(facts.onActivityStarted())
-        assertFalse(facts.onActivityStopped())
+        assertFalse(facts.onActivityStarted(first))
+        assertFalse(facts.onActivityStarted(second))
+        assertFalse(facts.onActivityStopped(first))
+        assertFalse(facts.onActivityStopped(first))
         assertTrue(facts.isAppInForeground())
-        assertTrue(facts.onActivityStopped())
+        assertTrue(facts.onActivityStopped(second))
         assertFalse(facts.isAppInForeground())
-        assertFalse(facts.onActivityStopped())
-        assertTrue(facts.onActivityStarted())
+        assertFalse(facts.onActivityStopped(second))
+        assertTrue(facts.onActivityStarted(first))
         assertTrue(facts.isAppInForeground())
     }
 
@@ -59,11 +64,15 @@ class KiyoriActivityLifecycleFactsTest {
         val first = mock<Activity>()
         val second = mock<Activity>()
 
-        assertTrue(facts.onActivityCreated() > 0)
-        assertTrue(facts.onActivityCreated() > 0)
-        assertTrue(facts.onActivityDestroyed(first) > 0)
-        assertTrue(facts.onActivityDestroyed(second) == 0)
-        assertTrue(facts.onActivityDestroyed(second) < 0)
+        assertEquals(1, facts.onActivityCreated(first))
+        assertEquals(1, facts.onActivityCreated(first))
+        assertEquals(2, facts.onActivityCreated(second))
+        assertEquals(2, facts.onActivityDestroyed(mock<Activity>()))
+        assertEquals(1, facts.onActivityDestroyed(first))
+        assertEquals(1, facts.onActivityDestroyed(first))
+        assertEquals(0, facts.onActivityDestroyed(second))
+        assertEquals(0, facts.onActivityDestroyed(second))
+        assertEquals(1, facts.onActivityCreated(first))
     }
 
     @Test
@@ -96,6 +105,7 @@ class KiyoriActivityLifecycleFactsTest {
                 ) = Unit
             }
 
+        KiyoriActivityLifecycle.initialize(application, observer)
         KiyoriActivityLifecycle.initialize(application, observer)
 
         verify(application).registerActivityLifecycleCallbacks(KiyoriActivityLifecycle)

@@ -45,6 +45,7 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.URI
 import java.nio.charset.StandardCharsets
+import java.nio.file.Files
 import java.util.ArrayDeque
 import java.util.LinkedHashMap
 import java.util.Locale
@@ -1184,14 +1185,17 @@ internal class BrowserDownloadManager private constructor(
 
     private fun deleteInstalledPackageTask(task: BrowserDownloadTaskRecord) {
         runCatching {
-            deleteTaskLocation(task)
+            // 安装器、系统或用户可能已移除 APK。仅自动清理接受“已不存在”，
+            // 权限/存储错误仍失败并保留任务；人工移动和删除维持严格语义。
+            deleteTaskLocation(task, allowMissing = true)
         }.onSuccess {
             deleteTaskArtifacts(task.id, deleteFile = false)
         }.onFailure { error ->
-            AppLogger.e(
-                DOWNLOAD_SUPPORT_TAG,
-                "Failed to clean installed browser download APK",
-                error,
+            logBrowserDownloadOperationFailure(
+                operation = "Failed to clean installed browser download APK",
+                error = error,
+                task = task,
+                sensitiveValues = listOfNotNull(task.destinationPath, task.destinationUri),
             )
         }
     }
@@ -1626,17 +1630,14 @@ internal class BrowserDownloadManager private constructor(
         return File(task.destinationPath).takeIf { it.exists() }?.inputStream()
     }
 
-    private fun deleteTaskLocation(task: BrowserDownloadTaskRecord) {
+    private fun deleteTaskLocation(task: BrowserDownloadTaskRecord, allowMissing: Boolean = false) {
         task.destinationUri?.takeIf { it.isNotBlank() }?.let { uriString ->
             val uri = uriString.toUri()
             when (uri.scheme?.lowercase(Locale.ROOT)) {
                 "content" -> {
-                    val deleted = appContext.contentResolver.delete(uri, null, null)
-                    require(browserDownloadContentDeleteSucceeded(deleted)) {
-                        "无法删除当前 SAF 文件"
-                    }
+                    deleteBrowserDownloadContentFile(appContext, uri, allowMissing)
                 }
-                "file" -> require(File(uri.path.orEmpty()).delete()) { "无法删除当前文件" }
+                "file" -> deleteBrowserDownloadLocalFile(File(requireNotNull(uri.path)), allowMissing)
                 else -> throw IOException("Unsupported browser download URI: $uriString")
             }
             return
@@ -1645,7 +1646,7 @@ internal class BrowserDownloadManager private constructor(
         if (task.isM3u8Package) {
             deleteBrowserM3u8PackageDirectory(browserM3u8PackageDirectoryFor(file))
         }
-        require(file.exists() && file.delete()) { "无法删除当前文件" }
+        deleteBrowserDownloadLocalFile(file, allowMissing)
     }
 
     private fun copyTaskToDocumentTree(
@@ -3216,6 +3217,39 @@ internal fun StandardBrowserSessionTools.initializeBrowserDownloadSupport() {
 }
 
 internal fun browserDownloadContentDeleteSucceeded(deletedRows: Int): Boolean = deletedRows > 0
+
+internal fun deleteBrowserDownloadLocalFile(file: File, allowMissing: Boolean) {
+    // NIO 能区分 NoSuchFile 与 AccessDenied 等真实 I/O 错误；exists()/delete() 的
+    // Boolean 会把它们混为一谈，并使已被安装器移除的 APK 永远重试清理。
+    val path = file.toPath()
+    if (Files.isDirectory(path, java.nio.file.LinkOption.NOFOLLOW_LINKS)) {
+        throw IOException("下载文件位置已被目录占用")
+    }
+    val deleted = Files.deleteIfExists(path)
+    if (!deleted && !allowMissing) throw FileNotFoundException("当前下载文件不存在")
+}
+
+internal fun deleteBrowserDownloadContentFile(context: Context, uri: Uri, allowMissing: Boolean) {
+    val deleted = try {
+        context.contentResolver.delete(uri, null, null)
+    } catch (error: FileNotFoundException) {
+        if (!allowMissing) throw error
+        0
+    }
+    if (!browserDownloadContentDeleteSucceeded(deleted)) {
+        // 删除零行并不等于文件缺失；查询失败/授权丢失时不能移除记录。
+        require(allowMissing && browserDownloadDocumentMissing(context, uri)) { "无法删除当前 SAF 文件" }
+    }
+}
+
+private fun browserDownloadDocumentMissing(context: Context, uri: Uri): Boolean =
+    try {
+        context.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { cursor -> !cursor.moveToFirst() }
+            ?: throw IOException("无法确认当前下载文档是否存在")
+    } catch (_: FileNotFoundException) {
+        true
+    }
 
 internal fun StandardBrowserSessionTools.startBrowserManagedDownload(
     session: StandardBrowserSessionTools.WebSession,

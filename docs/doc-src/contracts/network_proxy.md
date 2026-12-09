@@ -42,6 +42,9 @@
 
 ## 启动与恢复
 
+- 调用者取消的 I/O 记录为 INFO 并保留原异常；OkHttp call timeout 同样可能取消 Call，含 `InterruptedIOException` 的错误仍按真实失败记录与分类。核心控制面健康快照不证明目标站点出站可达。
+- 订阅 `dns.fallback-filter.geosite` 在已有非空 fallback 解析器时按 [Mihomo DNS 语义](https://wiki.metacubex.one/config/dns/#geosite) 迁至 `nameserver-policy`；已有显式 geosite 策略优先，保留其他过滤器及解析器。不添加新解析器或静默改变代理节点。
+
 - manager 持有单一 readiness state 与 generation，不能永久缓存第一次成功或失败。
 - 每次请求复用只核对主核心进程存活和配置身份；不执行短超时 Controller/端口探测，
   不因某个请求的一次控制面超时停止所有连接。启动就绪检查与既有后台连续健康检查继续生效，

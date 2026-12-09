@@ -7,6 +7,13 @@ ANR 看门狗报告中的计数表示延迟采样及疑似 ANR 采样，不等�
 业务栈分析同时保留 `com.kiyori` 与仍使用的 `com.ai.assistance.operit` 代码命名空间；
 没有业务帧的系统空闲栈不据此推断业务根因，报告时间必须与失败事件对照。
 
+## 生命周期与延迟诊断
+
+主进程在 Application 创建结束前注册唯一 `KiyoriActivityLifecycle`，不能延后到首个 Activity
+的 `super.onCreate` 之后。创建/启动集合按 Activity 身份统计，重复或未匹配回调不抵扣其他实例，
+计数不得为负。500–1000ms 延迟采样由看门狗线程读取当场主线程栈，最多 16 帧/4000 字符，
+五秒最多一次；诊断不证明具体启动性能已经优化或设备验收通过。
+
 ## 路径与备份
 
 - 拍照会话原件仍位于 `filesDir/Kiyori/photo-conversations/<chatId>`。`chatId` 必须为单个

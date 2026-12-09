@@ -54,6 +54,7 @@ class AnrMonitor(
 
     // 捕获节流：持续ANR时每100ms的采样只允许按冷却窗口触发一次完整转储
     private val captureThrottle = AnrCaptureThrottle(AnrCaptureBudget.CAPTURE_COOLDOWN_MS)
+    private val warningCaptureThrottle = AnrCaptureThrottle(AnrCaptureBudget.CAPTURE_COOLDOWN_MS)
     
     // 后备方案：如果协程有问题，使用ScheduledExecutorService
     private var scheduledExecutor: ScheduledExecutorService? = null
@@ -239,6 +240,22 @@ class AnrMonitor(
             } else {
                 // 超过警告阈值但未到ANR阈值
                 AppLogger.w(tag, "$message - 警告 $contextText")
+                if (warningCaptureThrottle.tryAcquire(SystemClock.elapsedRealtime())) {
+                    // 在看门狗线程读取当下的阻塞栈，不能 post 给已阻塞的主线程，
+                    // 否则采到的是恢复后的回调自身，无法定位 500–1000ms 的启动卡顿。
+                    try {
+                        val frames = mainThread?.stackTrace
+                        if (frames != null) {
+                            AppLogger.w(tag, "延迟采样主线程栈:\n" + AnrCaptureBudget.formatFrames(
+                                frames, maxDepth = 16, maxChars = 4_000,
+                            ))
+                        }
+                    } catch (_: OutOfMemoryError) {
+                        // 诊断分配失败不得影响应用或看门狗本身。
+                    } catch (error: Exception) {
+                        AppLogger.w(tag, "延迟采样主线程栈不可用: ${error.javaClass.simpleName}")
+                    }
+                }
             }
         }
     }

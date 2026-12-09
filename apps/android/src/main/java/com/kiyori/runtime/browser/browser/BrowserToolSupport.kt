@@ -425,7 +425,7 @@ internal fun StandardBrowserSessionTools.recordBrowserDiagnostic(
 ) {
     // 网页 console/source/frame 自己提供的 URL 与顶层 URL 分别保存，SPA 路由才能追溯。
     val contextualDetails = linkedMapOf("pageUrl" to pageUrl).apply {
-        if (level == BrowserDiagnosticLevel.ERROR || event in setOf("NAVIGATION_STARTED", "SESSION_CREATED", "NETWORK_CONTEXT")) {
+        if (level == BrowserDiagnosticLevel.ERROR || event in setOf("NAVIGATION_REQUESTED", "NAVIGATION_STARTED", "SESSION_CREATED", "NETWORK_CONTEXT")) {
             val targetHost = browserNetworkHost(details["url"] ?: details["resourceUrl"] ?: pageUrl)
             // 子资源失败必须带上该目标的代理策略，不能只记录主文档失败或猜测节点出口。
             put("networkContext", KiyoriNetworkProxyManager.getInstance(context)
@@ -613,6 +613,8 @@ internal fun StandardBrowserSessionTools.captureActionMarkers(
     )
 
 internal fun StandardBrowserSessionTools.isDocumentReady(session: BrowserToolSession): Boolean {
+    // 错误页的 DOM 同样可能 readyState=complete，不能据此向 AI 宣告目标页成功。
+    if (hasBrowserDocumentLoadFailed(session)) return false
     if (session.pageLoaded && !session.isLoading) {
         return true
     }
@@ -636,6 +638,7 @@ internal fun StandardBrowserSessionTools.waitForDocumentReady(
     val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(250L)
     var observedVersion = session.stateVersion
     while (System.currentTimeMillis() < deadline) {
+        if (hasBrowserDocumentLoadFailed(session)) return false
         if (isDocumentReady(session)) {
             return true
         }

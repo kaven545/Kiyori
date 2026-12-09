@@ -8,6 +8,38 @@ import org.junit.Test
 
 class MihomoConfigSanitizerTest {
     @Test
+    fun `deprecated geosite fallback migrates without overriding explicit policy or other filters`() {
+        val sanitized = MihomoConfigSanitizer.sanitize(
+            """
+            proxies:
+              - { name: node-a, type: socks5, server: proxy.example.com, port: 1080 }
+            dns:
+              nameserver: [https://dns.example.com/dns-query]
+              fallback: [tls://1.1.1.1, tls://8.8.8.8]
+              fallback-filter:
+                geosite: [gfw, cn]
+                geoip: true
+                domain: [+.force.example]
+              nameserver-policy:
+                geosite:cn,private: [https://explicit.example/dns-query]
+                +.specific.example: [system]
+            """.trimIndent(),
+        )
+        val dns = org.snakeyaml.engine.v2.api.Load(org.snakeyaml.engine.v2.api.LoadSettings.builder().build())
+            .loadFromString(sanitized.yaml).let { it as Map<*, *> }["dns"] as Map<*, *>
+        val filter = dns["fallback-filter"] as Map<*, *>
+        val policy = dns["nameserver-policy"] as Map<*, *>
+        assertFalse(filter.containsKey("geosite"))
+        assertEquals(true, filter["geoip"])
+        assertEquals(listOf("+.force.example"), filter["domain"])
+        assertEquals(listOf("tls://1.1.1.1", "tls://8.8.8.8"), policy["geosite:gfw"])
+        assertEquals(listOf("https://explicit.example/dns-query"), policy["geosite:cn,private"])
+        assertFalse(policy.containsKey("geosite:cn"))
+        assertEquals(listOf("system"), policy["+.specific.example"])
+        assertEquals(sanitized.yaml, MihomoConfigSanitizer.sanitize(sanitized.yaml).yaml)
+    }
+
+    @Test
     fun `a VPN runtime accepts only its internal TUN profile`() {
         val sanitized = MihomoConfigSanitizer.sanitize(
             """

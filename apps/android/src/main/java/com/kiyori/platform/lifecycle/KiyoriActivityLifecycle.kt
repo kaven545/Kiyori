@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Application
 import android.os.Bundle
 import java.lang.ref.WeakReference
+import java.util.Collections
+import java.util.IdentityHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -34,8 +36,8 @@ internal interface KiyoriActivityLifecycleObserver {
  */
 internal class KiyoriActivityLifecycleFacts {
     private var currentActivity: WeakReference<Activity>? = null
-    private var activityCount = 0
-    private var startedActivityCount = 0
+    private val createdActivities = Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())
+    private val startedActivities = Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())
     @Volatile
     private var isAppInForeground = false
 
@@ -43,14 +45,14 @@ internal class KiyoriActivityLifecycleFacts {
 
     fun isAppInForeground(): Boolean = isAppInForeground
 
-    fun onActivityCreated(): Int {
-        activityCount += 1
-        return activityCount
+    fun onActivityCreated(activity: Activity): Int {
+        createdActivities.add(activity)
+        return createdActivities.size
     }
 
-    fun onActivityStarted(): Boolean {
-        startedActivityCount += 1
-        if (!isAppInForeground && startedActivityCount > 0) {
+    fun onActivityStarted(activity: Activity): Boolean {
+        startedActivities.add(activity)
+        if (!isAppInForeground && startedActivities.isNotEmpty()) {
             isAppInForeground = true
             return true
         }
@@ -67,9 +69,9 @@ internal class KiyoriActivityLifecycleFacts {
         }
     }
 
-    fun onActivityStopped(): Boolean {
-        startedActivityCount = (startedActivityCount - 1).coerceAtLeast(0)
-        if (isAppInForeground && startedActivityCount == 0) {
+    fun onActivityStopped(activity: Activity): Boolean {
+        startedActivities.remove(activity)
+        if (isAppInForeground && startedActivities.isEmpty()) {
             isAppInForeground = false
             return true
         }
@@ -80,8 +82,8 @@ internal class KiyoriActivityLifecycleFacts {
         if (currentActivity?.get() == activity) {
             currentActivity?.clear()
         }
-        activityCount -= 1
-        return activityCount
+        createdActivities.remove(activity)
+        return createdActivities.size
     }
 }
 
@@ -94,13 +96,19 @@ object KiyoriActivityLifecycle : Application.ActivityLifecycleCallbacks {
     private val facts = KiyoriActivityLifecycleFacts()
     private val activityStoppedListeners = CopyOnWriteArrayList<(Activity) -> Unit>()
     private lateinit var observer: KiyoriActivityLifecycleObserver
+    private var registeredApplication: Application? = null
 
     internal fun initialize(
         application: Application,
         observer: KiyoriActivityLifecycleObserver,
     ) {
+        check(registeredApplication == null || registeredApplication === application) {
+            "Activity lifecycle is already registered to another Application."
+        }
         this.observer = observer
+        if (registeredApplication === application) return
         application.registerActivityLifecycleCallbacks(this)
+        registeredApplication = application
     }
 
     fun getCurrentActivity(): Activity? = facts.getCurrentActivity()
@@ -123,11 +131,11 @@ object KiyoriActivityLifecycle : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {
-        observer.onActivityCreated(activity, facts.onActivityCreated())
+        observer.onActivityCreated(activity, facts.onActivityCreated(activity))
     }
 
     override fun onActivityStarted(activity: Activity) {
-        observer.onActivityStarted(activity, facts.onActivityStarted())
+        observer.onActivityStarted(activity, facts.onActivityStarted(activity))
     }
 
     override fun onActivityResumed(activity: Activity) {
@@ -141,7 +149,7 @@ object KiyoriActivityLifecycle : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityStopped(activity: Activity) {
-        observer.onActivityStopped(activity, facts.onActivityStopped())
+        observer.onActivityStopped(activity, facts.onActivityStopped(activity))
         activityStoppedListeners.forEach { listener ->
             listener(activity)
         }

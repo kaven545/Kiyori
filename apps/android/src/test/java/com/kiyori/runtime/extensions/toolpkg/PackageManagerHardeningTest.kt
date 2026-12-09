@@ -16,6 +16,22 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class PackageManagerHardeningTest {
+    @Test fun bundledMinifiedGetterExportsPreserveEveryToolAndFullScript() = runBlocking {
+        val root = generateSequence(java.io.File(requireNotNull(System.getProperty("user.dir")))) { it.parentFile }
+            .first { it.resolve("extensions/bilibili_toolkit/dist/packages/bilibili.js").isFile }
+        val script = root.resolve("extensions/bilibili_toolkit/dist/packages/bilibili.js").readText()
+        val manager = manager()
+        try {
+            val parse = PackageManager::class.java.declaredMethods.single { it.name == "parseJsPackage" }
+                .apply { isAccessible = true }
+            val result = parse.invoke(manager, script, { _: String, error: String -> fail(error) })
+                as com.ai.assistance.operit.core.tools.ToolPackage
+            assertEquals(16, result.tools.size)
+            assertTrue(result.tools.any { it.name == "bilibili_doctor" })
+            assertTrue(result.tools.all { it.script == script })
+        } finally { stopScope(manager) }
+    }
+
     @Test fun cancelledInitializationFutureIsNotWrappedAsBusinessFailure() = runBlocking {
         val manager = manager()
         setFuture(manager, CompletableFuture<Unit>().apply { completeExceptionally(CancellationException("init-cancel")) })

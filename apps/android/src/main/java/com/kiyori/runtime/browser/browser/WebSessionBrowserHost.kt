@@ -639,10 +639,12 @@ internal class WebSessionBrowserHost(
                 requestedTargetAlreadyOwnsActiveWebView =
                     presentationTargetIsAssignedToActiveWebView(target),
             )
-        AppLogger.d(
-            "WebSessionBrowserHost",
-            "Browser presentation transfer current=$attachedPresentationTarget requested=$target plan=$plan",
-        )
+        if (plan != BrowserPresentationTransferPlan.NO_OP) {
+            AppLogger.d(
+                "WebSessionBrowserHost",
+                "Browser presentation transfer current=$attachedPresentationTarget requested=$target plan=$plan",
+            )
+        }
         when (plan) {
             BrowserPresentationTransferPlan.NO_OP -> Unit
             BrowserPresentationTransferPlan.DETACH_ONLY -> {

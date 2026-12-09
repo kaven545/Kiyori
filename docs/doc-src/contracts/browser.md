@@ -4,6 +4,12 @@
 
 ## 会话、窗口与导航
 
+主文档网络错误绑定当前 document token；Chromium 错误页的 `onPageFinished` 与
+`onPageCommitVisible` 不把 `pageLoaded` 改为成功，不执行成功页的凭据等助手注入。
+诊断分别记录 `NAVIGATION_REQUESTED`、WebView started 回调及错误页 finished/commit；
+started 到 error 的间隔不代表整个出站请求耗时，目标可达性需与代理日志对照。
+AI 文档就绪判断同样拒绝当前错误页，不因其 `document.readyState=complete` 返回成功。
+
 浏览历史查询通过可取消后台投影生成排序、分类计数与选择键；新范围就绪前不暴露旧范围的操作目标。
 线程与验收边界见[运行性能契约](../architecture/runtime_performance.md#浏览器历史)。
 

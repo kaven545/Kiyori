@@ -8,6 +8,27 @@ import org.junit.Before
 import org.junit.Test
 
 class KiyoriNetworkProxyLogStoreTest {
+    @Test
+    fun `caller cancellation remains observable without reporting a network outage`() {
+        KiyoriNetworkProxyLogStore.requestFailure(true, java.io.IOException("Canceled"), "请求已取消 url=https://example.com/private?token=secret")
+        KiyoriNetworkProxyLogStore.requestFailure(false, java.io.IOException("deadline"), "连接失败 message=context deadline exceeded")
+        val entries = KiyoriNetworkProxyLogStore.entries.value
+        assertEquals(KiyoriNetworkProxyLogLevel.INFO, entries[0].level)
+        assertFalse(entries[0].message.contains("secret"))
+        assertEquals(KiyoriNetworkProxyLogLevel.ERROR, entries[1].level)
+        assertTrue(entries[1].message.contains("context deadline exceeded"))
+    }
+
+    @Test
+    fun `call timeout cancellation stays an error including wrapped timeout causes`() {
+        val timeout = java.io.InterruptedIOException("timeout")
+        assertFalse(isCancelledNetworkRequest(true, timeout))
+        assertFalse(isCancelledNetworkRequest(true, java.io.IOException("wrapped", timeout)))
+        assertFalse(isCancelledNetworkRequest(false, java.io.IOException("Canceled")))
+        KiyoriNetworkProxyLogStore.requestFailure(true, timeout, "连接失败 message=timeout")
+        assertEquals(KiyoriNetworkProxyLogLevel.ERROR, KiyoriNetworkProxyLogStore.entries.value.single().level)
+    }
+
     @Before
     fun setUp() {
         KiyoriNetworkProxyLogStore.clear()

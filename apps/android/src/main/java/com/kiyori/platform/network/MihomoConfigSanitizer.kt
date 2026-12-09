@@ -853,7 +853,28 @@ object MihomoConfigSanitizer {
         sanitizeDnsNameserverPolicy(dns.remove("nameserver-policy"))?.let { sanitized ->
             dns["nameserver-policy"] = sanitized
         }
+        migrateDeprecatedDnsGeositeFilter(dns)
         return dns.takeIf(Map<String, Any?>::isNotEmpty)
+    }
+
+    private fun migrateDeprecatedDnsGeositeFilter(dns: MutableMap<String, Any?>) {
+        val filter = (dns["fallback-filter"] as? Map<*, *>) ?: return
+        val geosites = stringList(filter["geosite"], "dns fallback-filter geosite")
+        if (geosites.isEmpty()) return
+        val fallback = dns["fallback"] ?: return
+        // 仅迁移有真实解析器的旧选择器，不引入解析器或改变缺省 DNS 行为。
+        if (fallback !is List<*> || fallback.isEmpty()) return
+        val policy = dns["nameserver-policy"]?.let { stringKeyMap(it, "dns nameserver-policy") }
+            ?.toMutableMap() ?: linkedMapOf()
+        val explicitGeosites = policy.keys.filter { it.startsWith("geosite:", ignoreCase = true) }
+            .flatMap { it.substringAfter(':').split(',') }.map { it.trim().lowercase() }.toSet()
+        // nameserver-policy 原本优先于 fallback-filter，已有选择器保持优先级和原值。
+        geosites.filterNot { it.lowercase() in explicitGeosites }.forEach { geosite ->
+            policy["geosite:$geosite"] = deepCopyValue(fallback, 1)
+        }
+        dns["nameserver-policy"] = policy
+        val remaining = filter.entries.filter { it.key != "geosite" }.associate { it.key.toString() to it.value }
+        if (remaining.isEmpty()) dns.remove("fallback-filter") else dns["fallback-filter"] = remaining
     }
 
     private fun sanitizeDnsFallbackFilter(raw: Any?): Map<String, Any?>? {

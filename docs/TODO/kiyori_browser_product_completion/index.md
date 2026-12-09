@@ -10,6 +10,20 @@ hikerview_reference: 5de8809049e4710471f9f42642e54550ecf5dbe3
 
 # 浏览器产品能力连续完善
 
+## 2026-12-10 HONOR 日志根因修复
+
+- 基线：`main@95e460d6bb8093d1ee0f581fcc3d7dd1de373ebf`，起点工作区干净。用户授权分析应用、网络代理与浏览器日志，修复、验证并提交推送。原始日志只在本机分析，不进入仓库。
+- 目标与范围：修复首个 Activity 创建遗漏及计数漂移、安装后 APK 清理失败、压缩脚本导出误报、错误页被标为加载成功，以及代理取消误报与诊断缺口。保持唯一 owner、版本、用户节点、分流规则与持久化协议。
+- 阶段与验收：日志时间线及调用链核实 → 状态与错误路径修复 → 生命周期、下载、浏览器、DNS 和脚本定向回归 → 串行 Debug APK 与实包审计 → 精确候选树、新鲜克隆及远端 ref 核对。
+- 设计与风险：生命周期注册前移至主进程 Application，按 Activity 身份管理创建/启动集合。自动 APK 清理仅接受已证实缺失，权限、未知 provider 和存储失败保留记录。浏览器错误绑定文档 token，错误页 finished/commit 不成为成功页面；新增显式导航请求事件，避免把 WebView 回调时差误读为请求耗时。
+- 网络与性能：普通取消保留原异常并按 INFO 记录，超时（含嵌套 `InterruptedIOException`）仍为真实失败；沿用脱敏边界。订阅旧 `fallback-filter.geosite` 在已有 fallback 解析器时迁至 `nameserver-policy`，已有显式策略优先，保留其余过滤器；不添加解析器、不改节点、不自动直连或重发。移除静态正则导出扫描和 presentation `NO_OP` 日志；短卡顿增加有界、限频的现场主线程栈采样。
+- 日志事实：目标站点三次 WebView `ERR_CONNECTION_CLOSED` 与此前六次 Mihomo 出站 `context deadline exceeded` 对齐；核心运行健康不证明目标站点可达。13 条请求错误均标记 Call 已取消，原日志没有超时堆栈，不能认定为服务或核心故障。两次 529/559ms 延迟未达该监控器 1000ms 疑似 ANR 阈值，且缺少现场业务栈。
+- 回滚与非目标：按本轮精确提交回滚，无数据迁移；不操作真机、生产服务、发布附件、依赖或终端子模块。站点当前可达性、启动性能、真实 SAF provider 与 HONOR 交互保持 `verification_pending`。
+- 定向验证（2026-12-10）：九组 JVM/Robolectric 共 **81 项通过，0 失败/错误/跳过**（`work/honor-log-tests-20261210-final.log`，2m30s）；代理合同、真实网页诊断脚本与浏览器唯一运行时 Python 回归共 **21 项通过**。Node 在无联网/工具桥的沙箱中核对实际压缩包，16 个元数据工具均导出为函数；元数据解析仍保留每个工具的完整源码。正式准备 PASS，文档 620 文件零问题，差异检查通过。
+- 最终串行构建：`:app:assembleDebug --no-daemon --console=plain` 成功（6m36s / 332 tasks），唯一 launcher、脚本代理与播放器打包合同通过。实际包为 `com.kiyori / 0.1.0 / 1 / arm64-v8a / native`，683717142 字节，SHA-256 `be5c23b56d3f80728cfa230ce40d01a98d7bf39b12cd2cb8fde08ddaf36238a4`。
+- 实包审计：`tools/android/audit_android.py` 通过，V2 签名、ZIP/ELF 16 KB、JNI/动态依赖和内置能力合同通过，`deviceVerified=false`，报告 `work/honor-log-apk-audit-20261210.json`。初次使用通用 Debug keystore 锚点时明确失败；核对现有 Gradle Debug 配置实际沿用 Kiyori 签名后，从独立 signingReport 取得 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`，再完成审计，未修改签名配置。
+- 交付状态：本地实现与上述检查完成；设备、目标站点出站及性能保持 `verification_pending`。按本轮 24 个文件的精确清单提交，不包含原始日志、APK、密钥、日记、工作检查点或子模块修改。候选提交形成后执行新鲜克隆与远端 ref 核对，后置 SHA 和结果由 Git 历史及本轮任务日记记录。
+
 ## 2026-12-09 外部 Intent 保存状态与崩溃报告页
 
 从 `main@e37e993a2` 开始，修复以浏览器方式打开带 Custom Tabs 配色参数的链接后，停止
@@ -243,6 +257,7 @@ Activity 时 AndroidX 尝试序列化外部 `SparseArray` 的崩溃。同一入�
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-10 HONOR 日志根因修复](#2026-12-10-honor-日志根因修复)
 - [2026-12-09 外部 Intent 保存状态与崩溃报告页](#2026-12-09-外部-intent-保存状态与崩溃报告页)
 - [2026-11-11 底部菜单、抽屉与子页完善](#2026-11-11-底部菜单抽屉与子页完善)
 - [2026-11-09 网页控制台](#2026-11-09-网页控制台)
