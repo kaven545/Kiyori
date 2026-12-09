@@ -264,9 +264,7 @@ internal fun AnimeWatchContent(
                         }
                     }
                     item {
-                        AnimeFilterStrip(roads.map { it.name }, selected?.name.orEmpty()) { name ->
-                            onRoad(roads.indexOfFirst { it.name == name })
-                        }
+                        AnimeRoadStrip(roads, roadIndex, onRoad)
                     }
                     if (selected != null) {
                         item {

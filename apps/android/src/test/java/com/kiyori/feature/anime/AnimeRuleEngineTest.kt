@@ -234,6 +234,30 @@ class AnimeRuleEngineTest {
         val roads = engine.parseChapters(rule,raw.toString(),"12")
         assertEquals(2,roads.size); assertEquals("https://cdn.example.org/a.mp4?q=\$value",roads[0].episodes[0].url)
     }
+    @Test fun networkDiagnosticsDistinguishProxyCompatibleTlsClosureFromCertificateAndTimeoutFailures() {
+        val closure = javax.net.ssl.SSLHandshakeException("connection closed").apply { initCause(java.io.EOFException("connection closed")) }
+        assertTrue(animeNetworkFailureReason(closure).contains("代理出站"))
+        val certificate = javax.net.ssl.SSLHandshakeException("certificate").apply { initCause(java.security.cert.CertificateException("untrusted")) }
+        assertEquals("TLS 证书校验失败", animeNetworkFailureReason(certificate))
+        assertEquals("连接超时", animeNetworkFailureReason(java.io.IOException("wrapped", java.net.SocketTimeoutException())))
+        assertEquals("域名无法解析", animeNetworkFailureReason(java.net.UnknownHostException()))
+        assertEquals("无法建立连接", animeNetworkFailureReason(java.net.ConnectException()))
+    }
+
+    @Test fun bundledGiriRulePreservesDuplicateNamesAndAllEpisodeGroups() {
+        val file = sequenceOf(java.io.File("src/main/assets"), java.io.File("apps/android/src/main/assets"))
+            .map { java.io.File(it, "anime/kazumi-rules/giriGiriLove.json") }.first { it.isFile }
+        val rule = AnimeRule.parse(JSONObject(file.readText()))
+        val raw = JSONObject().put("info", JSONObject().put("vod_play_from", "chs\$\$\$chs\$\$\$cht")
+            .put("vod_play_url", "第一集\$https://media.example.org/one.m3u8#第二集\$https://media.example.org/two.m3u8" +
+                "\$\$\$另一第一集\$https://media.example.org/other.m3u8\$\$\$繁体第一集\$https://media.example.org/traditional.m3u8"))
+        val roads = engine.parseChapters(rule, raw.toString(), "7")
+        assertEquals(listOf("chs", "chs", "cht"), roads.map { it.name })
+        assertEquals(listOf(2, 1, 1), roads.map { it.episodes.size })
+        assertEquals("https://media.example.org/other.m3u8",
+            okhttp3.HttpUrl.Companion.run { roads[1].episodes.single().url.toHttpUrl() }.queryParameter("url"))
+    }
+
     @Test fun apiTemplatePreservesJsonValueTypesAndEncodesUrlOnce() {
         val rule = AnimeRule.parse(apiRule())
         val request = engine.searchRequest(rule,"空 格&")

@@ -34,6 +34,20 @@ internal data class AnimeBatchUpdateResult(
     val failures: List<String>,
 )
 
+internal fun animeNetworkFailureReason(error: IOException): String {
+    val causes = generateSequence<Throwable>(error) { it.cause }.take(8).toList()
+    return when {
+        causes.any { it is java.security.cert.CertificateException || it is javax.net.ssl.SSLPeerUnverifiedException } -> "TLS 证书校验失败"
+        causes.any { it is java.net.SocketTimeoutException || it is java.io.InterruptedIOException } -> "连接超时"
+        causes.any { it is java.net.UnknownHostException } -> "域名无法解析"
+        error is javax.net.ssl.SSLHandshakeException && causes.any { it is java.io.EOFException } ->
+            "TLS 握手连接被关闭，也可能由代理出站失败导致"
+        error is javax.net.ssl.SSLException -> "TLS/SSL 握手失败"
+        error is java.net.ConnectException -> "无法建立连接"
+        else -> "网络连接失败"
+    }
+}
+
 internal class AnimeNetwork(
     private val client: OkHttpClient = defaultServiceClient,
     private val bangumiAccess: () -> AnimeBangumiAccess = { AnimeBangumiAccess.DIRECT },
@@ -106,14 +120,8 @@ internal class AnimeNetwork(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                val reason = when (e) {
-                    is java.net.SocketTimeoutException -> "连接超时"
-                    is java.net.UnknownHostException -> "域名无法解析"
-                    is javax.net.ssl.SSLException -> "TLS/SSL 握手失败"
-                    is java.net.ConnectException -> "无法建立连接"
-                    else -> "网络连接失败"
-                }
-                if(continuation.isActive) continuation.resumeWithException(IOException("番剧网络请求失败（$reason），可切换代理规则或在浏览器打开官网", e))
+                val reason = animeNetworkFailureReason(e)
+                if(continuation.isActive) continuation.resumeWithException(IOException("番剧网络请求失败（$reason），请检查网络代理的命中策略组与节点，或在浏览器打开官网", e))
             }
             override fun onResponse(call: Call, response: Response) {
                 val result = runCatching { response.use {

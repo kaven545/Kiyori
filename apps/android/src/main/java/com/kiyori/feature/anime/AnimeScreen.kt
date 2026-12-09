@@ -475,7 +475,7 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
                         }
                     }
                     else AnimeDetail(subject,episodes,related,detailError,library,orderedSourceRules,selectedRule,{ cancelOperation(); selectedRule = it; sourceItems = null; roads = null },
-                        sourceKeyword,{ sourceKeyword = it },sourceItems,roads,roadIndex,{ roadIndex = it },
+                        sourceKeyword,{ sourceKeyword = it },sourceItems,roads,roadIndex,{ cancelOperation(); roadIndex = it },
                         onCollect = { status -> run("保存追番") { repo.collect(subject,status) } },
                         onSearch = { searchSources() },
                         onSource = { item -> val rule = library.rules.firstOrNull { it.key == item.ruleKey } ?: selected
@@ -700,6 +700,17 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
 @Composable internal fun AnimeFilterStrip(values: List<String>,selected: String,onSelect: (String) -> Unit) {
     LazyRow(contentPadding = PaddingValues(horizontal = 12.dp,vertical = 4.dp),horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         items(values,key = { it }) { value -> com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip(selected == value,value) { onSelect(value) } }
+    }
+}
+/** 线路名是站点提供的展示值；重复的 chs 等名称仍代表独立线路，身份沿用历史/播放的原始索引。 */
+@Composable internal fun AnimeRoadStrip(roads: List<AnimeRoad>, selectedIndex: Int, onSelect: (Int) -> Unit) {
+    val counts = remember(roads) { roads.groupingBy { it.name }.eachCount() }
+    LazyRow(contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        items(roads.size, key = { it }) { index ->
+            val name = roads[index].name
+            val label = if (counts.getValue(name) > 1) "$name · 线路${index + 1}" else name
+            com.kiyori.feature.bilibili.bangumi.BangumiChoiceChip(selectedIndex == index, label) { onSelect(index) }
+        }
     }
 }
 @Composable internal fun AnimeChoiceMenu(value: String,values: List<String>,onSelect: (String) -> Unit) {

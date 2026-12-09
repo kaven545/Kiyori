@@ -364,6 +364,63 @@ class AnimeScreenTest {
             }
         }
     }
+    @Test fun duplicateRoadNamesRemainIndependentlySelectableInSourcePage() {
+        val server = okhttp3.mockwebserver.MockWebServer(); server.start()
+        try {
+            val base = server.url("/").toString()
+            val rule = AnimeRule.parse(org.json.JSONObject("""{"name":"giriGiriLove","api":"9","baseURL":"$base",
+                "searchMode":"api","chapterMode":"api",
+                "searchApiConfig":{"request":{"url":"${base}search"},"listPath":"$.items[*]","namePath":"$.name","sourcePath":"$.id"},
+                "chapterApiConfig":{"request":{"url":"${base}detail/@source"},"format":"delimited","roadNamesPath":"$.names","roadEpisodesPath":"$.urls"}}"""))
+            server.enqueue(okhttp3.mockwebserver.MockResponse().setBody(org.json.JSONObject()
+                .put("names", "chs\$\$\$chs")
+                .put("urls", "第一组\$/one\$\$\$第二组\$/two").toString()))
+            var opened = ""
+            host().use { ui ->
+                ui.view.setContent { CompositionLocalProvider(LocalResources provides ui.resources, LocalContext provides ui.resourceContext) {
+                    KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
+                        AnimeSourcePage(rule, AnimeLibraryState(rules = listOf(rule), loading = false),
+                            AnimeRepository.getInstance(ui.activity), AnimeNetwork(okhttp3.OkHttpClient()),
+                            initialItem = AnimeSourceItem("测试番剧", "7", rule.key),
+                            onOpenWeb = { _, url -> opened = url }) {}
+                    }
+                } }
+                ui.awaitText("第一组")
+                ui.click("chs · 线路2"); ui.awaitText("第二组")
+                assertTrue(ui.selected("chs · 线路2")); assertFalse(ui.selected("chs · 线路1"))
+                ui.click("打开第二组网页"); assertEquals("${base}two", opened)
+                ui.click("chs · 线路1"); ui.awaitText("第一组")
+                assertEquals(1, server.requestCount)
+            }
+        } finally { server.shutdown() }
+    }
+
+    @Test fun duplicateRoadNamesRemainIndependentlySelectableInWatchDrawer() {
+        val roads = listOf(
+            AnimeRoad("chs", listOf(AnimeEpisode("第一组", "https://example.org/one"))),
+            AnimeRoad("chs", listOf(AnimeEpisode("第二组", "https://example.org/two"))),
+        )
+        var selected by mutableStateOf(0)
+        var played: Pair<Int, Int>? = null
+        host(width = 320, font = 2f).use { ui ->
+            ui.view.setContent { CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                KiyoriTheme(colorScheme = resolveKiyoriColorScheme(false)) {
+                    AnimeWatchContent(AnimeSubject(1, "测试番剧"), AnimeLibraryState(loading = false),
+                        emptyList(), "giriGiriLove", {}, "", {}, null, roads, selected, { selected = it },
+                        {}, {}, { played = selected to it }, {}, {}, {}, {}, {}, "fixture")
+                }
+            } }
+            ui.settle()
+            ui.click("chs · 线路2")
+            assertEquals(1, selected)
+            assertTrue(ui.selected("chs · 线路2")); assertFalse(ui.selected("chs · 线路1"))
+            ui.click("播放第二组"); assertEquals(1 to 0, played)
+            ui.click("chs · 线路1")
+            ui.click("播放第一组"); assertEquals(0 to 0, played)
+            ui.assertNoVerticalTextOverflow()
+        }
+    }
+
     @Test fun detailsRenderActualRoadsAndDispatchSelectedEpisodeActions() {
         val subject = AnimeSubject(1,"测试番剧 · 很长的标题",summary = "这是完整简介，验证详情布局和选集操作。",score = 8.6,episodes = 12)
         val rule = AnimeRule.parse(org.json.JSONObject("""{"name":"测试来源","api":"8","baseURL":"https://example.org","searchURL":"https://example.org?q=@keyword","searchList":"//li","searchName":"//a","searchResult":"//a","chapterRoads":"//ul","chapterResult":"//a"}"""))

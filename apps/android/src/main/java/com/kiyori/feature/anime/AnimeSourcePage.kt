@@ -300,8 +300,8 @@ internal fun AnimeSourcePage(
                     }
                     roads?.let { available ->
                         item {
-                            AnimeFilterStrip(available.map { it.name }, available[roadIndex].name) { name ->
-                                roadIndex = available.indexOfFirst { it.name == name }; rangePage = 0
+                            AnimeRoadStrip(available, roadIndex) { index ->
+                                cancel(); roadIndex = index; rangePage = 0
                             }
                         }
                         val road = available[roadIndex]

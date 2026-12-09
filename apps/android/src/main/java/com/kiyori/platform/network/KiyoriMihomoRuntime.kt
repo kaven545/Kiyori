@@ -156,6 +156,17 @@ data class MihomoRuntimeGroupState(
     val allItems: List<String>,
 )
 
+/** 控制器就绪仅证明本地核心存活；默认策略组也要记录实际选中链，才能定位兜底组的出站超时。 */
+internal fun mihomoGroupSelectionChain(name: String, groups: List<MihomoRuntimeGroupState>): List<String> {
+    val byName = groups.associateBy { it.name }
+    val visited = linkedSetOf<String>()
+    var current: String? = name
+    while (!current.isNullOrBlank() && visited.add(current)) {
+        current = byName[current]?.currentItem
+    }
+    return visited.toList()
+}
+
 data class MihomoRuntimeNodeState(
     val name: String,
     val type: String,
@@ -900,6 +911,7 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
             val snapshot = fetchSnapshot(active)
             active.groups = snapshot.groups
             active.nodes = snapshot.nodes
+            logGroupSelections(active)
             val root = active.groups.firstOrNull { it.name == MihomoConfigSanitizer.ROUTE_GROUP_NAME }
             if (root == null || root.allItems.isEmpty()) {
                 throw KiyoriNetworkException(
@@ -1162,10 +1174,20 @@ class KiyoriMihomoRuntime private constructor(context: Context) {
 
     private fun refreshSnapshotLocked(active: ActiveRuntime): MihomoRuntimeSnapshot {
         val snapshot = fetchSnapshot(active)
+        val selectionChanged = active.groups != snapshot.groups
         active.groups = snapshot.groups
         active.nodes = snapshot.nodes
+        if (selectionChanged) logGroupSelections(active)
         if (activeRuntime?.process === active.process) publishRunningState(active)
         return snapshot
+    }
+
+    private fun logGroupSelections(active: ActiveRuntime) {
+        // 只使用控制器实际返回的快照；PUT 完成前的缓存不能证明新选择已经生效。
+        active.groups.forEach { group ->
+            proxyLog.info("策略组状态", "runtimeGeneration=${active.runtimeGeneration} group=${group.name} " +
+                "selectionChain=${mihomoGroupSelectionChain(group.name, active.groups).joinToString(" -> ")}")
+        }
     }
 
     private fun publishRunningState(active: ActiveRuntime) {

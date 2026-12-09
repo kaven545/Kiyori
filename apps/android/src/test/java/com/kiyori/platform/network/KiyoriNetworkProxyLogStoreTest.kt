@@ -9,6 +9,30 @@ import org.junit.Test
 
 class KiyoriNetworkProxyLogStoreTest {
     @Test
+    fun `default match group can resolve a different chain from the explicit root selection`() {
+        val groups = listOf(
+            MihomoRuntimeGroupState("ROOT", "Selector", "node-a", listOf("node-a", "node-b")),
+            MihomoRuntimeGroupState("MATCH", "Selector", "automatic", listOf("automatic", "ROOT")),
+            MihomoRuntimeGroupState("automatic", "URLTest", "node-b", listOf("node-a", "node-b")),
+        )
+        assertEquals(listOf("ROOT", "node-a"), mihomoGroupSelectionChain("ROOT", groups))
+        assertEquals(listOf("MATCH", "automatic", "node-b"), mihomoGroupSelectionChain("MATCH", groups))
+        assertEquals(listOf("missing"), mihomoGroupSelectionChain("missing", groups))
+        assertEquals(listOf("unknown"), mihomoGroupSelectionChain("unknown",
+            listOf(MihomoRuntimeGroupState("unknown", "Selector", null, emptyList()))))
+    }
+
+    @Test
+    fun `selection diagnostic terminates on a malformed cycle without changing selections`() {
+        val groups = listOf(
+            MihomoRuntimeGroupState("one", "Selector", "two", listOf("two")),
+            MihomoRuntimeGroupState("two", "Selector", "one", listOf("one")),
+        )
+        assertEquals(listOf("one", "two"), mihomoGroupSelectionChain("one", groups))
+        assertEquals("two", groups.first().currentItem)
+    }
+
+    @Test
     fun `caller cancellation remains observable without reporting a network outage`() {
         KiyoriNetworkProxyLogStore.requestFailure(true, java.io.IOException("Canceled"), "请求已取消 url=https://example.com/private?token=secret")
         KiyoriNetworkProxyLogStore.requestFailure(false, java.io.IOException("deadline"), "连接失败 message=context deadline exceeded")
