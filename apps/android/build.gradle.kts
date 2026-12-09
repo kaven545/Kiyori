@@ -138,7 +138,7 @@ val playerRequiredLibcxxSymbols =
     )
 val playerNativeZipAlignment = 16 * 1024L
 val scriptProxyLauncherSha256 =
-    "9fa0461cea1b28d0e8492b98489e90993caf91e8f62197efa328c7e80f4a7f8c"
+    "98392cbfe1143d71ec94af7ff9d2dfbe2a3853ee4796ca99795c928551594773"
 
 private fun File.sha256Hex(): String {
     val digest = MessageDigest.getInstance("SHA-256")

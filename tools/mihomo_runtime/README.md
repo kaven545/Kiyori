@@ -47,8 +47,9 @@ unshare --user --map-root-user --net python3 tools/mihomo_runtime/test_tun_hando
 [Mihomo 发布工作流](https://github.com/MetaCubeX/mihomo/blob/v1.19.30/.github/workflows/build.yml)。
 Kiyori 保留 `with_gvisor`、CGO、Android API 34、ARM64 与嵌入 CA，使用项目已有 NDK，
 固定版本字符串 `v1.19.30-kiyori.2`、构建时间字符串和空 build ID。
-源构建的本地 ELF SHA-256 由任务报告，APK 校验要求逐字节等于该次已验证的产物；
-不同宿主/NDK 的 ELF 哈希不被冒充为固定跨平台哈希。
+Mihomo 核心的本地 ELF SHA-256 由任务报告，APK 校验要求逐字节等于该次已验证的产物。
+同一检查对 parent-death launcher 使用 Gradle 中固定的 SHA-256。变更 launcher 后，以项目锁定的
+NDK 强制重编并核对 APK 中的 ARM64 ELF，再更新该固定摘要。
 
 ## 构建与回归
 
