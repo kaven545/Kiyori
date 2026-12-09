@@ -4,9 +4,12 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import org.jsoup.Jsoup
-import org.jsoup.helper.W3CDom
+import org.w3c.dom.Document
+import org.w3c.dom.Element
 import org.w3c.dom.Node
 import org.w3c.dom.NodeList
+import javax.xml.parsers.DocumentBuilder
+import javax.xml.parsers.DocumentBuilderFactory
 import javax.xml.xpath.XPathConstants
 import javax.xml.xpath.XPathFactory
 import java.net.URLEncoder
@@ -356,18 +359,155 @@ internal class AnimeRuleEngine(private val fetch: suspend (AnimeRuleRequest) -> 
             if (eps.isEmpty()) null else AnimeRoad((if(namePath.isBlank()) "" else pathText(road,namePath)).ifBlank { "播放线路${ri+1}" },eps)
         }
     }
-    private fun html(raw: String): Node = W3CDom().namespaceAware(false).fromJsoup(Jsoup.parse(raw))
+    private fun html(raw: String): Node = jsoupToW3CDocument(Jsoup.parse(raw))
     private fun xpath(node: Node, expression: String, queries: MutableMap<String, javax.xml.xpath.XPathExpression>): List<Node> {
         // xpath_selector 3.0.2 的空表达式与裸 // 没有 selector step，返回当前节点。
         // 官方 XY 的 searchResult 为空，取 searchList 当前 a；aafun 用 // 表示单线路。
         // 不改写原 JSON，也不能扩成全部后代而造成串线或重复剧集。
-        if(expression.isBlank() || expression.trim() == "//") return listOf(if(node is org.w3c.dom.Document) node.documentElement else node)
-        // Dart xpath_selector 的 // 是相对于当前节点；JAXP 中要显式加 .，否则会越过线路边界。
+        if(expression.isBlank() || expression.trim() == "//") return listOf(if(node is Document) node.documentElement else node)
+        // Dart xpath_selector 的 // 与 /（含联合表达式 | 后的每个分支，如 ezdmw 的 /self::*）均相对当前节点；
+        // JAXP 中要显式加 .，否则会越过线路边界或从文档根求值。
         val normalized = animeXPath(expression)
-        val query = if (node !is org.w3c.dom.Document && normalized.startsWith("//")) ".$normalized" else normalized
+        val query = normalizeRelativeXPath(normalized, node is Document)
         // 同一个列表不为每个结果反复建立工厂和编译表达式；缓存只属于本次解析，线程间不共享 JAXP 对象。
         val compiled = queries.getOrPut(query) { XPathFactory.newInstance().newXPath().compile(query) }
         val nodes = compiled.evaluate(node, XPathConstants.NODESET) as NodeList
         return (0 until nodes.length).map(nodes::item)
+    }
+}
+
+private val threadLocalDomBuilder = ThreadLocal.withInitial<DocumentBuilder> {
+    DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = false
+    }.newDocumentBuilder()
+}
+
+/**
+ * 将 Jsoup HTML 文档直接转换为 W3C DOM，避免调用 Jsoup `W3CDom.fromJsoup`：
+ * Android 系统的 Apache Harmony `DocumentImpl.setUserData()` 会因 `NodeImpl.document == null`
+ * 抛出 NullPointerException，导致全部 XPath 番剧源在真机崩溃。
+ */
+internal fun jsoupToW3CDocument(
+    jsoupDoc: org.jsoup.nodes.Document,
+    documentFactory: () -> Document = { requireNotNull(threadLocalDomBuilder.get()).newDocument() },
+): Document {
+    val doc = documentFactory()
+    val rootEl = jsoupDoc.children().firstOrNull() ?: return doc
+    appendJsoupElement(doc, doc, rootEl)
+    return doc
+}
+
+private fun appendJsoupElement(doc: Document, parent: Node, source: org.jsoup.nodes.Element) {
+    val tag = sanitizeXmlName(source.tagName()) ?: return
+    val element: Element = try {
+        doc.createElement(tag)
+    } catch (_: Exception) {
+        return
+    }
+    for (attr in source.attributes()) {
+        val key = sanitizeXmlName(attr.key) ?: continue
+        try {
+            element.setAttribute(key, stripInvalidXmlChars(attr.value))
+        } catch (_: Exception) {
+            // 忽略畸形网页中的非法 XML 属性名（如 Vue/Alpine 的 @click、:class 等）
+        }
+    }
+    parent.appendChild(element)
+    for (child in source.childNodes()) {
+        when (child) {
+            is org.jsoup.nodes.Element -> appendJsoupElement(doc, element, child)
+            is org.jsoup.nodes.TextNode -> {
+                val text = stripInvalidXmlChars(child.wholeText)
+                if (text.isNotEmpty()) element.appendChild(doc.createTextNode(text))
+            }
+            is org.jsoup.nodes.DataNode -> {
+                val text = stripInvalidXmlChars(child.wholeData)
+                if (text.isNotEmpty()) element.appendChild(doc.createTextNode(text))
+            }
+        }
+    }
+}
+
+private fun isXmlNameStartChar(c: Char): Boolean =
+    c in 'A'..'Z' || c in 'a'..'z' || c == '_' || c.code >= 0xC0
+
+private fun isXmlNameChar(c: Char): Boolean =
+    isXmlNameStartChar(c) || c in '0'..'9' || c == '-' || c == '.'
+
+private fun sanitizeXmlName(raw: String): String? {
+    if (raw.isEmpty()) return null
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty() || !isXmlNameStartChar(trimmed[0])) return null
+    var allValid = true
+    for (i in 1 until trimmed.length) {
+        if (!isXmlNameChar(trimmed[i])) {
+            allValid = false
+            break
+        }
+    }
+    if (allValid) return trimmed
+    val sb = StringBuilder(trimmed.length)
+    sb.append(trimmed[0])
+    for (i in 1 until trimmed.length) {
+        val c = trimmed[i]
+        if (isXmlNameChar(c)) sb.append(c)
+    }
+    return sb.toString().takeIf { it.isNotEmpty() }
+}
+
+private fun stripInvalidXmlChars(raw: String): String {
+    var clean = true
+    for (c in raw) {
+        val code = c.code
+        if ((code < 0x20 && code != 0x09 && code != 0x0A && code != 0x0D) || code == 0xFFFE || code == 0xFFFF) {
+            clean = false
+            break
+        }
+    }
+    if (clean) return raw
+    val sb = StringBuilder(raw.length)
+    for (c in raw) {
+        val code = c.code
+        if ((code >= 0x20 || code == 0x09 || code == 0x0A || code == 0x0D) && code != 0xFFFE && code != 0xFFFF) {
+            sb.append(c)
+        }
+    }
+    return sb.toString()
+}
+
+/** 对非 Document 上下文节点，将顶层联合表达式 `|` 各分支的前导 `/`、`//` 规范为相对路径 `./`、`.//`。 */
+internal fun normalizeRelativeXPath(expression: String, isDocument: Boolean): String {
+    if (isDocument) return expression
+    val parts = mutableListOf<String>()
+    var start = 0
+    var quote: Char? = null
+    var bracketDepth = 0
+    var parenDepth = 0
+    for (i in expression.indices) {
+        val c = expression[i]
+        if (quote != null) {
+            if (c == quote) quote = null
+            continue
+        }
+        when (c) {
+            '\'', '"' -> quote = c
+            '[' -> bracketDepth++
+            ']' -> if (bracketDepth > 0) bracketDepth--
+            '(' -> parenDepth++
+            ')' -> if (parenDepth > 0) parenDepth--
+            '|' -> if (bracketDepth == 0 && parenDepth == 0) {
+                parts += expression.substring(start, i)
+                start = i + 1
+            }
+        }
+    }
+    parts += expression.substring(start)
+    return parts.joinToString(" | ") { branch ->
+        val trimmed = branch.trim()
+        when {
+            trimmed.startsWith("//") -> ".$trimmed"
+            trimmed.startsWith("/") -> ".$trimmed"
+            else -> trimmed
+        }
     }
 }

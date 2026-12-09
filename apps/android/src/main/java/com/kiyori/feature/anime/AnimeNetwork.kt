@@ -106,7 +106,14 @@ internal class AnimeNetwork(
         continuation.invokeOnCancellation { call.cancel() }
         call.enqueue(object : Callback {
             override fun onFailure(call: Call, e: IOException) {
-                if(continuation.isActive) continuation.resumeWithException(IOException("番剧网络请求失败，请检查网络或应用代理", e))
+                val reason = when (e) {
+                    is java.net.SocketTimeoutException -> "连接超时"
+                    is java.net.UnknownHostException -> "域名无法解析"
+                    is javax.net.ssl.SSLException -> "TLS/SSL 握手失败"
+                    is java.net.ConnectException -> "无法建立连接"
+                    else -> "网络连接失败"
+                }
+                if(continuation.isActive) continuation.resumeWithException(IOException("番剧网络请求失败（$reason），可切换代理规则或在浏览器打开官网", e))
             }
             override fun onResponse(call: Call, response: Response) {
                 val result = runCatching { response.use {

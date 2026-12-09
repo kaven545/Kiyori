@@ -152,7 +152,7 @@ UI 仅持有筛选、页面、结果与当前操作，不复制持久资料。
 点分版本按整数段比较，远端名称必须匹配，请求测试与正式执行使用相同 Cookie 规则。
 未来 API（> 9）、无效 URL、缺少 `@source` 的 `sourceTemplate`、无效 XPath/JSONPath 在导入阶段报告；部分失败逐条呈现，成功条目可保存。
 
-XPath 使用容错 HTML DOM 与标准 XPath；节点内 `//` 采用相对语义，避免搜索条目或线路串线。
+XPath 使用容错 HTML DOM 与标准 XPath：通过自建 `jsoupToW3CDocument` 将 Jsoup 解析结果直接转为 W3C DOM（清洗非法 XML 名称与控制字符，且不调用 `Document.setUserData`，避免 Android 系统 Apache Harmony `DocumentImpl.getUserDataMap` 空指针崩溃）。节点内相对 XPath 对顶层联合分支（`|`）中前导 `/` 与 `//` 统一规范化为相对当前节点，避免搜索条目或线路串线。
 空 XPath 与裸 `//` 按 Kazumi 锁定的 `xpath_selector` 无步骤执行语义返回当前节点，
 同时兼容 `xpath_selector` 的 CSS 风格属性谓词（`*=`、`^=`、`$=`、`~=`，如 TvTFun 的 `//ol[@class*='tvt-watch-episodes']`），导入不改写原始选择器。
 传统 POST 搜索将 `searchURL` 查询参数移入 form body。API 模式支持 GET/POST、headers/query、

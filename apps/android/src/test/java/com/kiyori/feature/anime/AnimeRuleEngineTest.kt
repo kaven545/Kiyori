@@ -180,6 +180,39 @@ class AnimeRuleEngineTest {
         assertEquals(AnimeHostProxyRouting.SUBSCRIPTION_RULE, resolveAnimeHostProxyRouting("ani.girigirilove.com", snapshot))
         assertEquals(AnimeHostProxyRouting.SYSTEM_ROUTE, resolveAnimeHostProxyRouting("www.tvtfun.net", snapshot.copy(externalActive = true)))
     }
+    @Test fun jsoupToW3CDocumentAvoidsAndroidHarmonySetUserDataCrashAndHandlesMalformedHtml() {
+        val raw = """<!DOCTYPE html><html lang="zh"><head><title>t</title></head><body><!-- comment --><div class="search" @click="go()" :data-x="1" 123="bad"><ul class="list"><li><a href="/show/1">葬送的芙莉莲&#x0001;</a></li></ul></div></body></html>"""
+        val realDoc = javax.xml.parsers.DocumentBuilderFactory.newInstance().apply { isNamespaceAware = false }.newDocumentBuilder().newDocument()
+        // 模拟 Android Apache Harmony DocumentImpl.setUserData() 在 Document 节点上触发 NPE
+        val harmonyGuard = java.lang.reflect.Proxy.newProxyInstance(
+            org.w3c.dom.Document::class.java.classLoader,
+            arrayOf(org.w3c.dom.Document::class.java),
+        ) { _, method, args ->
+            if (method.name == "setUserData") throw NullPointerException("DocumentImpl.getUserDataMap on null")
+            method.invoke(realDoc, *(args ?: emptyArray()))
+        } as org.w3c.dom.Document
+        val converted = jsoupToW3CDocument(org.jsoup.Jsoup.parse(raw)) { harmonyGuard }
+        assertNotNull(converted.documentElement)
+        val rule = AnimeRule.parse(xpathRule("mxdm-like").put("searchList", "//div[contains(@class, 'search')]/ul/li"))
+        val items = engine.parseSearch(rule, raw)
+        assertEquals(listOf(AnimeSourceItem("葬送的芙莉莲", "/show/1")), items)
+    }
+    @Test fun relativeXPathNormalizesUnionLeadingSlashForEzdmwStyleRules() {
+        val expr = "/self::*[@class='line_button_ban']/following-sibling::a[@class='circuit_switch_ban'] | /self::*[@class='line_button1']/following-sibling::a[@class='circuit_switch1']"
+        assertEquals(
+            "./self::*[@class='line_button_ban']/following-sibling::a[@class='circuit_switch_ban'] | ./self::*[@class='line_button1']/following-sibling::a[@class='circuit_switch1']",
+            normalizeRelativeXPath(expr, isDocument = false),
+        )
+        val ezRule = AnimeRule.parse(
+            xpathRule("ezdmw-like")
+                .put("chapterRoads", "//section[@class='anthology'][1]/div[contains(@class,'line_button')]")
+                .put("chapterResult", expr),
+        )
+        val html = """<section class="anthology"><div class="line_button1">线路1</div><a class="circuit_switch1" href="/play/1">第1集</a><a class="circuit_switch1" href="/play/2">第2集</a></section>"""
+        val roads = engine.parseChapters(ezRule, html, "/detail/1")
+        assertEquals(1, roads.size)
+        assertEquals(listOf("第1集", "第2集"), roads.single().episodes.map { it.name })
+    }
     @Test fun malformedHtmlAndRelativeXPathKeepRoadBoundaries() {
         val rule = AnimeRule.parse(xpathRule())
         val search = engine.parseSearch(rule,"<ul id=search><li><a href='/a'>第一部</a><li><a href='/b'>第二部</a></ul>")

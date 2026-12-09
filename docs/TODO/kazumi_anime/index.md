@@ -6,6 +6,28 @@ status: partial
 
 ## 当前范围
 
+### 2026-12-02 真机番剧源修复（Android Harmony DOM 崩溃与联合相对 XPath）
+
+问题与根因：
+
+- 真机检索实测发现全部 XPath 番剧源（`7sefun`、`AGE`、`DM84`、`MXdm`、`akianime`、`baimao`、`mutefun` 及各 API 源的 XPath 选集页）报错 `DocumentImpl.getUserDataMap(NodeImpl) on a null object reference`。根因为 Jsoup `W3CDom.fromJsoup` 在根 `Document` 上调用 `setUserData`，在 Android Apache Harmony `DocumentImpl` 中触发空指针（桌面 JVM Xerces 不会复现）。
+- `ezdmw` 等规则的相对联合 XPath（`/self::*[...] | /self::*[...]`）在标准 JAXP 下会从文档根求值而非当前节点。
+- 网络 `IOException` 报错过于笼统，难以区分超时、DNS、TLS 握手或代理问题。
+
+修复改动：
+
+- 在 `AnimeRuleEngine.kt` 移除 `W3CDom` 依赖，改为 `jsoupToW3CDocument` 直接构建无 `setUserData` 调用的 W3C DOM，并清洗 Vue/Alpine 等非 XML 1.0 属性名与非法控制字符；同时新增 `normalizeRelativeXPath` 对非文档节点下的顶层联合分支前导 `/` 与 `//` 统一补全 `.`。
+- 在 `AnimeNetwork.kt` 细化网络异常中文诊断文案（区分超时、DNS、TLS/SSL 握手、连接被拒等）并提示切换代理分流或用自带浏览器打开官网。
+- 在 `AnimeRuleEngineTest.kt` 新增模拟 Android Harmony `DocumentImpl.setUserData` 抛 NPE 的动态代理回归与 `ezdmw` 联合相对 XPath 回归。
+
+外部站点实况（非客户端故障，2026-12-02 实网探测观察）：`LMM`（`www.lmm22.com`）`/index.php/ajax/suggest` 上游返回 HTTP 404 JS 加载页、`ezdmw` 上游提示“网站维护中”、`xfdmneo` 上游返回 HTTP 500、`dalvdm` 触发 Cloudflare 403、`aafun`/`mgnacg`/`moonci` 依赖网络/代理线路（直连环境下可能 TLS 中断）。
+
+本地验证（2026-12-02）：
+
+- 定向 JVM 回归（`AnimeRuleEngineTest` 34、`AnimeBundledRulesTest` 3、`AnimeSourcePlaybackTest` 6）：共 43 项通过，0 失败，0 跳过，零编译警告。
+- 串行 `./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 28s），`verifySingleDebugLauncher`、`verifyDebugScriptProxyRuntimePackaging`、`verifyDebugPlayerRuntimePackaging` 全部通过；实际产物 `build/android/app/outputs/apk/debug/app-debug.apk`（692,771,293 字节，SHA-256 `258898d088d4b673db63ee84212cbef52a406ae856d64e66ef8ec490ad8d321b`）。
+- 真实 Android 设备重新安装实测保持 `verification_pending`。
+
 ### 2026-12-02 Kazumi API 9、活跃番剧源、官网直达与代理规则模式全链路重构
 
 本轮目标：深度重构工具箱“番剧”体验与规则兼容性，全面对齐上游 Kazumi v2.4.7（`66caffa212ef`）与 KazumiRules（`64ea35976c38`），彻底解决大量番剧源失效及更新失败问题，增加直达内置浏览器访问番剧源官网入口，并打通“番剧 ↔ 内置浏览器 ↔ 视频播放器 ↔ 内置网络代理（规则模式）”四方联动全链路。
