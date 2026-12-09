@@ -86,7 +86,27 @@ internal data class AccountLicense(
     val availableAt: Instant?,
 )
 
-private fun JSONObject.optionalText(field: String): String? = optString(field, "").takeIf(String::isNotBlank)
+// Android JSONObject 可把显式 JSON null 转成字符串 "null"。可选时间和绑定 ID 必须保持空值。
+private fun JSONObject.optionalText(field: String): String? =
+    if (isNull(field)) null else getString(field).takeIf(String::isNotBlank)
+
+internal data class AccountDevice(
+    val id: String,
+    val label: String,
+    val bound: Boolean,
+    val revoked: Boolean,
+    val lastSeenAt: Instant?,
+) {
+    companion object {
+        fun fromJson(device: JSONObject) = AccountDevice(
+            id = device.getString("id"),
+            label = device.getString("label"),
+            bound = device.optionalText("license_id") != null,
+            revoked = device.optionalText("revoked_at") != null,
+            lastSeenAt = device.optionalText("last_seen_at")?.let(Instant::parse),
+        )
+    }
+}
 
 internal class KiyoriAccountRepository private constructor(private val context: Context) {
     private val mutex = Mutex()
@@ -250,8 +270,9 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         requestTicketLocked("licenses/redeem", body, session, key, removePending = true)
     }
 
-    suspend fun devices(): JSONArray = serialized {
-        JSONArray(call("devices", "GET", null, currentSessionLocked()))
+    suspend fun devices(): List<AccountDevice> = serialized {
+        val items = JSONArray(call("devices", "GET", null, currentSessionLocked()))
+        List(items.length()) { AccountDevice.fromJson(items.getJSONObject(it)) }
     }
 
     suspend fun licenses(): List<AccountLicense> = serialized {

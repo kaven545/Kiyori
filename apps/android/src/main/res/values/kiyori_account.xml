@@ -95,4 +95,11 @@
     <string name="kiyori_account_read_only">查看现有内容与模型</string>
     <string name="kiyori_account_show_password">显示密码</string>
     <string name="kiyori_account_hide_password">隐藏密码</string>
+    <string name="kiyori_account_access_group">设备与授权</string>
+    <string name="kiyori_account_security_group">资料与安全</string>
+    <string name="kiyori_account_reload_devices">刷新设备列表</string>
+    <string name="kiyori_account_refreshed">本机授权已刷新。</string>
+    <string name="kiyori_account_device_revoked">设备已撤销</string>
+    <string name="kiyori_account_device_unbound">未绑定授权</string>
+    <string name="kiyori_account_last_seen">上次活动：%1$s</string>
 </resources>

@@ -2,9 +2,17 @@ package com.kiyori.app.ai.shell
 
 import android.os.SystemClock
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.Button
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
@@ -23,6 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -37,6 +47,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.kiyori.platform.accounts.kiyori.AccountRequestException
 import com.kiyori.platform.accounts.kiyori.AccountCapabilities
+import com.kiyori.platform.accounts.kiyori.AccountDevice
 import com.kiyori.platform.accounts.kiyori.AccountLicense
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.accounts.kiyori.MODEL_TOOL_ENTITLEMENT
@@ -54,7 +65,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import org.json.JSONObject
 
 internal enum class AccountSheet {
     LOGIN, REGISTER, RECOVER, BIND_EMAIL, CHANGE_USERNAME, CHANGE_PASSWORD, REDEEM, DEVICES, MIGRATE, DETAILS, NICKNAME
@@ -81,7 +91,7 @@ internal fun KiyoriAccountSection() {
     var capabilities by remember { mutableStateOf<AccountCapabilities?>(null) }
     var busy by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
-    var devices by remember { mutableStateOf<List<JSONObject>?>(null) }
+    var devices by remember { mutableStateOf<List<AccountDevice>?>(null) }
     var licenses by remember { mutableStateOf<List<AccountLicense>?>(null) }
     var source by remember { mutableStateOf("") }
     var loginPrefill by remember { mutableStateOf("") }
@@ -158,64 +168,87 @@ internal fun KiyoriAccountSection() {
         }
     }
 
-    val title = stringResource(R.string.kiyori_account_title)
-    val summary = when {
-        !view.configured -> stringResource(R.string.kiyori_account_unconfigured)
-        view.uid != null -> stringResource(R.string.kiyori_account_uid, view.uid.orEmpty())
-        else -> stringResource(R.string.kiyori_account_summary)
+    fun loadDevices() = perform {
+        devices = owner.devices()
     }
-    KiyoriSettingsGroupSection(title, summary) {
-        if (view.configured && view.uid == null) {
-            AccountRow(R.string.kiyori_account_login, enabled = !busy) {
-                loginPrefill = ""; result = null; sheet = AccountSheet.LOGIN
-            }
-            AccountRow(R.string.kiyori_account_register, enabled = !busy) { openAccountForm(AccountSheet.REGISTER) }
-            AccountRow(R.string.kiyori_account_recover, enabled = !busy) { openAccountForm(AccountSheet.RECOVER) }
-        }
-        if (view.uid != null) {
-            KiyoriSettingsRow(
-                title = view.nickname.orEmpty(),
-                description = stringResource(accountStatus(view.state)),
-                kind = KiyoriSettingsRowKind.NAVIGATION,
-                enabled = !busy,
-                onClick = { result = null; sheet = AccountSheet.NICKNAME },
-            )
-            KiyoriSettingsDivider()
-            KiyoriSettingsRow(
-                title = stringResource(R.string.kiyori_account_change_username),
-                description = view.username.orEmpty(),
-                kind = KiyoriSettingsRowKind.NAVIGATION,
-                enabled = !busy,
-                onClick = { openAccountForm(AccountSheet.CHANGE_USERNAME) },
-            )
-            AccountRow(R.string.kiyori_account_change_password, enabled = !busy) { openAccountForm(AccountSheet.CHANGE_PASSWORD) }
-            val email = view.email
-            if (email != null) {
-                Text(stringResource(R.string.kiyori_account_verified_email, email))
-            } else if (capabilities?.emailBinding == true) {
-                AccountRow(R.string.kiyori_account_bind_email, enabled = !busy) { result = null; sheet = AccountSheet.BIND_EMAIL }
-            }
-            if (view.plan == null && view.state != "ticket_transfer_pending") {
-                AccountRow(R.string.kiyori_account_redeem, enabled = !busy) { result = null; sheet = AccountSheet.REDEEM }
-            }
-            AccountRow(R.string.kiyori_account_details, enabled = !busy) {
-                result = null
-                licenses = null
-                sheet = AccountSheet.DETAILS
-                if (capabilities?.selfServiceBindings == true) perform { licenses = owner.licenses() }
-            }
-            AccountRow(R.string.kiyori_account_refresh, enabled = !busy) { perform { owner.refreshEntitlement() } }
-            AccountRow(R.string.kiyori_account_devices, enabled = !busy) {
-                devices = null
-                sheet = AccountSheet.DEVICES
-                perform {
-                    val array = owner.devices()
-                    devices = (0 until array.length()).map(array::getJSONObject)
+
+    val signedIn = view.uid != null
+    Column(Modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.secondaryContainer,
+            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+        ) {
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (signedIn) Text(stringResource(R.string.kiyori_account_title), style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = view.nickname?.takeIf { it.isNotBlank() } ?: view.username ?: stringResource(R.string.kiyori_account_title),
+                    style = MaterialTheme.typography.headlineSmall,
+                )
+                if (signedIn) {
+                    SelectionContainer { Text(stringResource(R.string.kiyori_account_uid, view.uid.orEmpty())) }
+                    Text(listOfNotNull(view.plan, stringResource(accountStatus(view.state))).joinToString(" · "))
+                } else {
+                    Text(stringResource(if (view.configured) R.string.kiyori_account_summary else R.string.kiyori_account_unconfigured))
+                    if (view.configured) {
+                        Button(enabled = !busy, onClick = { loginPrefill = ""; result = null; sheet = AccountSheet.LOGIN }) {
+                            Text(stringResource(R.string.kiyori_account_login))
+                        }
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            TextButton(enabled = !busy, onClick = { openAccountForm(AccountSheet.REGISTER) }) {
+                                Text(stringResource(R.string.kiyori_account_register))
+                            }
+                            TextButton(enabled = !busy, onClick = { openAccountForm(AccountSheet.RECOVER) }) {
+                                Text(stringResource(R.string.kiyori_account_recover))
+                            }
+                        }
+                    }
+                }
+                if (sheet == null) {
+                    if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
+                    result?.let {
+                        Text(stringResource(accountStatus(it)), Modifier.semantics { liveRegion = LiveRegionMode.Polite })
+                    }
                 }
             }
-            AccountRow(R.string.kiyori_account_logout, enabled = !busy) { confirmLogout = true }
         }
-        if (sheet == null) result?.let { Text(stringResource(accountStatus(it))) }
+        if (signedIn) {
+            KiyoriSettingsGroupSection(stringResource(R.string.kiyori_account_access_group), "") {
+                if (view.plan == null && view.state != "ticket_transfer_pending") {
+                    AccountRow(R.string.kiyori_account_redeem, enabled = !busy) { result = null; sheet = AccountSheet.REDEEM }
+                }
+                AccountRow(R.string.kiyori_account_details, enabled = !busy) {
+                    result = null
+                    licenses = null
+                    sheet = AccountSheet.DETAILS
+                    if (capabilities?.selfServiceBindings == true) perform { licenses = owner.licenses() }
+                }
+                AccountRow(R.string.kiyori_account_devices, enabled = !busy) {
+                    devices = null
+                    sheet = AccountSheet.DEVICES
+                    loadDevices()
+                }
+                AccountRow(R.string.kiyori_account_refresh, enabled = !busy) {
+                    perform("entitlement_refreshed") { owner.refreshEntitlement() }
+                }
+            }
+            KiyoriSettingsGroupSection(stringResource(R.string.kiyori_account_security_group), "") {
+                AccountRow(R.string.kiyori_account_nickname, !busy, view.nickname.orEmpty()) { result = null; sheet = AccountSheet.NICKNAME }
+                AccountRow(R.string.kiyori_account_change_username, !busy, view.username.orEmpty()) { openAccountForm(AccountSheet.CHANGE_USERNAME) }
+                AccountRow(R.string.kiyori_account_change_password, !busy) { openAccountForm(AccountSheet.CHANGE_PASSWORD) }
+                val email = view.email
+                if (email != null) {
+                    SelectionContainer {
+                        Text(stringResource(R.string.kiyori_account_verified_email, email), Modifier.padding(horizontal = 16.dp, vertical = 12.dp))
+                    }
+                } else if (capabilities?.emailBinding == true) {
+                    AccountRow(R.string.kiyori_account_bind_email, !busy) { result = null; sheet = AccountSheet.BIND_EMAIL }
+                }
+                KiyoriSettingsDivider()
+                AccountRow(R.string.kiyori_account_logout, enabled = !busy) { confirmLogout = true }
+            }
+        }
     }
     if (confirmLogout) KiyoriConfirmDialog(
         title = stringResource(R.string.kiyori_account_logout),
@@ -315,22 +348,27 @@ internal fun KiyoriAccountSection() {
                             CircularProgressIndicator()
                         } else if (devices?.isEmpty() == true) {
                             Text(stringResource(R.string.kiyori_account_no_devices))
-                        } else devices.orEmpty().forEach { device ->
-                            val id = device.getString("id")
-                            val local = id == view.deviceId
-                            val bound = !device.isNull("license_id")
+                        } else devices.orEmpty().sortedByDescending { it.id == view.deviceId }.forEach { device ->
+                            val local = device.id == view.deviceId
                             val detail = listOfNotNull(
                                 if (local) stringResource(R.string.kiyori_account_current) else null,
-                                if (bound) stringResource(R.string.kiyori_account_bound) else null,
-                                device.optString("last_seen_at").takeIf(String::isNotBlank)?.let { formatAccountTime(Instant.parse(it)) },
+                                if (device.revoked) stringResource(R.string.kiyori_account_device_revoked) else null,
+                                stringResource(if (device.bound) R.string.kiyori_account_bound else R.string.kiyori_account_device_unbound),
                             ).joinToString(" · ")
-                            Text(device.getString("label"))
+                            KiyoriSettingsDivider()
+                            Text(device.label, style = MaterialTheme.typography.titleMedium)
                             Text(detail)
-                            if (capabilities?.administratorMigration == true && !local && bound && MODEL_TOOL_ENTITLEMENT !in view.modules) {
-                                TextButton(onClick = { source = id; sheet = AccountSheet.MIGRATE; result = null }) {
+                            device.lastSeenAt?.let {
+                                Text(stringResource(R.string.kiyori_account_last_seen, formatAccountTime(it)), style = MaterialTheme.typography.bodySmall)
+                            }
+                            if (capabilities?.administratorMigration == true && !local && device.bound && MODEL_TOOL_ENTITLEMENT !in view.modules) {
+                                TextButton(onClick = { source = device.id; sheet = AccountSheet.MIGRATE; result = null }) {
                                     Text(stringResource(R.string.kiyori_account_migrate))
                                 }
                             }
+                        }
+                        if (visible == AccountSheet.DEVICES && !busy) {
+                            TextButton(onClick = ::loadDevices) { Text(stringResource(R.string.kiyori_account_reload_devices)) }
                         }
                     }
                 },
@@ -473,9 +511,9 @@ private fun AccountLicenseEntry(
 }
 
 @Composable
-private fun AccountRow(title: Int, enabled: Boolean, onClick: () -> Unit) {
+private fun AccountRow(title: Int, enabled: Boolean, description: String = "", onClick: () -> Unit) {
     KiyoriSettingsRow(
-        title = stringResource(title), description = "", kind = KiyoriSettingsRowKind.NAVIGATION,
+        title = stringResource(title), description = description, kind = KiyoriSettingsRowKind.NAVIGATION,
         enabled = enabled, onClick = onClick,
     )
 }
@@ -695,6 +733,7 @@ private fun accountStatus(code: String): Int = when (code) {
     "password_recovered" -> R.string.kiyori_account_password_recovered
     "invalid_request" -> R.string.kiyori_account_invalid_fields
     "ticket_transfer_pending" -> R.string.kiyori_account_transfer_pending
+    "entitlement_refreshed" -> R.string.kiyori_account_refreshed
     "binding_saved" -> R.string.kiyori_account_binding_saved
     "state_conflict" -> R.string.kiyori_account_state_conflict
     else -> R.string.kiyori_account_network_error

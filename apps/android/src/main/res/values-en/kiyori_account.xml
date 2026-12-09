@@ -95,4 +95,11 @@
     <string name="kiyori_account_read_only">Browse existing content and models</string>
     <string name="kiyori_account_show_password">Show password</string>
     <string name="kiyori_account_hide_password">Hide password</string>
+    <string name="kiyori_account_access_group">Devices and access</string>
+    <string name="kiyori_account_security_group">Profile and security</string>
+    <string name="kiyori_account_reload_devices">Refresh devices</string>
+    <string name="kiyori_account_refreshed">Access on this device is up to date.</string>
+    <string name="kiyori_account_device_revoked">Device revoked</string>
+    <string name="kiyori_account_device_unbound">No license bound</string>
+    <string name="kiyori_account_last_seen">Last active: %1$s</string>
 </resources>
