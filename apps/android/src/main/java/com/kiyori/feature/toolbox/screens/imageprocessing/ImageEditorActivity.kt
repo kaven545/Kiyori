@@ -9,7 +9,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.MediaStore
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -20,6 +19,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.CreationExtras
+import com.kiyori.app.startup.KiyoriExternalIntentActivity
 import com.kiyori.app.theme.KiyoriTheme
 import java.io.File
 import java.nio.file.Files
@@ -32,7 +32,7 @@ import java.util.UUID
  * - 完整沿用宿主 `com.kiyori.app.theme.KiyoriTheme`（手动明暗、自定义字体/字号与系统栏 owner，F41）；
  * - 通过 SavedStateHandle 与 onSaveInstanceState 保留轻量恢复身份与外部请求元信息（F19）。
  */
-open class ImageEditorActivity : ComponentActivity() {
+open class ImageEditorActivity : KiyoriExternalIntentActivity() {
     protected open val allowTrustedInternalSource: Boolean = false
     private var incomingRequest by mutableStateOf<ExternalEditorRequest?>(null)
 

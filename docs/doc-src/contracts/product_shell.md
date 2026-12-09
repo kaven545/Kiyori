@@ -21,6 +21,10 @@ GitHub 资料、重新验证、切换、本地移除与浏览器/内嵌 OAuth �
 
 MainActivity 保持稳定 Manifest 启动入口、公开 action/extra、Android 生命周期与运行时副作用边界。迁移完成情况由 [架构专项](../../TODO/kiyori_architecture_refactor/index.md) 和机器清单声明，不能从旧里程碑文字推断当前路径。
 
+外部链接、文件与分享参数由 `MainActivity` 的 Intent 路由显式解析。容器保留原 Intent、
+ClipData 和 URI 授权，ViewModel 的默认恢复参数使用空 Bundle。状态保存仍由 AndroidX 接管，
+只持久化 ViewModel 已写入的状态。系统图片编辑入口采用同一边界并通过自己的请求模型保存恢复所需字段。
+
 ## 首页与 Back
 
 - 负一屏“我的数据”和“快捷工具”使用相同的 `bodyLarge`、半粗字重和主文字色；快捷工具复用共享轮廓动作与主题徽章，未自定义时八项顺序和导航意图保持。

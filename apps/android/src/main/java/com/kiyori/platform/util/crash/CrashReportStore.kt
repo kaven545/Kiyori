@@ -146,8 +146,9 @@ internal object CrashReportStore {
         return withStoreLock(context) { directory ->
             val file = reportFile(directory, reportId)
             if (!file.exists() && !backupFile(file).exists()) return@withStoreLock null
-            val updated = updateCrashReportStatus(readFile(file), status)
-            writeLocked(directory, updated)
+            val current = readFile(file)
+            val updated = updateCrashReportStatus(current, status)
+            if (updated !== current) writeLocked(directory, updated)
             updated
         }
     }

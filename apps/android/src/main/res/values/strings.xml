@@ -948,23 +948,58 @@
     <string name="disabled">已关闭</string>
 
     <!-- Termux 相关 -->
-    <string name="title_activity_crash_report">Application Error</string>
+    <string name="title_activity_crash_report">崩溃报告</string>
     <string name="title_activity_data_recovery">数据救援</string>
 
     <!-- Crash Report Screen -->
-    <string name="crash_report_header">应用遇到了一个无法恢复的错误，需要重启。</string>
-    <string name="crash_report_player_header">视频播放器运行时已停止，Kiyori 仍在运行。</string>
+    <string name="crash_report_header">重启 Kiyori 后可以继续使用。</string>
+    <string name="crash_report_player_header">播放器运行时意外停止，Kiyori 仍在运行。</string>
     <string name="crash_report_return_button">返回 Kiyori</string>
     <string name="crash_report_restart_player_button">重新启动播放器</string>
-    <string name="crash_report_missing">无法读取结构化崩溃报告。</string>
-    <string name="crash_report_restart_button">重启应用</string>
-    <string name="crash_report_details_title">错误详情</string>
-    <string name="crash_report_copy_button">复制</string>
-    <string name="crash_report_export_button">导出</string>
+    <string name="crash_report_missing">本次崩溃的报告不可用。你仍可导出应用日志。</string>
+    <string name="crash_report_restart_button">重启 Kiyori</string>
+    <string name="crash_report_details_title">诊断详情</string>
+    <string name="crash_report_copy_button">复制报告</string>
+    <string name="crash_report_export_button">保存报告</string>
     <string name="crash_report_export_logs_button">导出应用日志</string>
     <string name="crash_report_copy_success">已复制到剪贴板</string>
-    <string name="crash_report_export_success">错误报告已导出到\n%1$s</string>
-    <string name="crash_report_export_failed">导出失败: %1$s</string>
+    <string name="crash_report_app_title">Kiyori 已停止</string>
+    <string name="crash_report_player_title">播放器已停止</string>
+    <string name="crash_report_diagnostics">诊断操作</string>
+    <string name="crash_report_share">分享报告</string>
+    <string name="crash_report_copy_error">无法复制报告。</string>
+    <string name="crash_report_share_error">无法打开系统分享。</string>
+    <string name="crash_report_save_error">无法保存报告。请检查所选位置后重试。</string>
+    <string name="crash_report_saved">报告已保存到所选位置。</string>
+    <string name="crash_report_logs_error">无法导出应用日志。</string>
+    <string name="crash_report_recovery_error">恢复操作未完成，请重试。</string>
+    <string name="crash_report_choosing">正在等待选择保存位置…</string>
+    <string name="crash_report_saving">正在保存报告…</string>
+    <string name="crash_report_exporting_logs">正在导出应用日志…</string>
+    <string name="crash_report_recovering">正在恢复…</string>
+    <string name="crash_report_dismiss">关闭提示</string>
+    <string name="crash_report_loading">正在读取报告…</string>
+    <string name="crash_report_read_error">读取报告失败。你可以重试，也可以单独导出应用日志。</string>
+    <string name="crash_report_retry">重试</string>
+    <string name="crash_report_time">发生时间</string>
+    <string name="crash_report_process">进程</string>
+    <string name="crash_report_status">报告状态</string>
+    <string name="crash_report_id">报告 ID</string>
+    <string name="crash_report_thread">线程</string>
+    <string name="crash_report_generation">运行时代际</string>
+    <string name="crash_report_pending">待查看</string>
+    <string name="crash_report_displayed">已打开</string>
+    <string name="crash_report_resolved">已处理</string>
+    <string name="crash_report_stack">异常堆栈</string>
+    <string name="crash_report_exit">进程退出信息</string>
+    <string name="crash_report_exit_reason">退出原因代码：%1$d</string>
+    <string name="crash_report_exit_status">退出状态：%1$d</string>
+    <string name="crash_report_importance">进程重要性：%1$d</string>
+    <string name="crash_report_journal">播放器日志</string>
+    <string name="crash_report_attachments">附件名称</string>
+    <string name="crash_report_expanded">已展开</string>
+    <string name="crash_report_collapsed">已折叠</string>
+    <string name="crash_report_player_unavailable">原播放会话已不可恢复，请重新打开媒体。</string>
 
     <!-- 模型提示词设置屏幕 -->
     <string name="create">创建</string>

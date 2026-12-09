@@ -1017,23 +1017,58 @@
 
     <!-- Termux Related -->
 
-    <string name="title_activity_crash_report">Application Error</string>
+    <string name="title_activity_crash_report">Crash report</string>
     <string name="title_activity_data_recovery">Data Recovery</string>
 
     <!-- Crash Report Screen -->
-    <string name="crash_report_header">The application has encountered an unrecoverable error and needs to restart.</string>
-    <string name="crash_report_player_header">The video player runtime has stopped. Kiyori is still running.</string>
+    <string name="crash_report_header">Restart Kiyori to continue.</string>
+    <string name="crash_report_player_header">The player runtime stopped unexpectedly. Kiyori is still running.</string>
     <string name="crash_report_return_button">Return to Kiyori</string>
     <string name="crash_report_restart_player_button">Restart video player</string>
-    <string name="crash_report_missing">The structured crash report could not be read.</string>
-    <string name="crash_report_restart_button">Restart Application</string>
-    <string name="crash_report_details_title">Error Details</string>
-    <string name="crash_report_copy_button">Copy</string>
-    <string name="crash_report_export_button">Export</string>
+    <string name="crash_report_missing">This crash report is unavailable. You can still export app logs.</string>
+    <string name="crash_report_restart_button">Restart Kiyori</string>
+    <string name="crash_report_details_title">Diagnostic details</string>
+    <string name="crash_report_copy_button">Copy report</string>
+    <string name="crash_report_export_button">Save report</string>
     <string name="crash_report_export_logs_button">Export App Logs</string>
     <string name="crash_report_copy_success">Copied to clipboard</string>
-    <string name="crash_report_export_success">Error report exported to\n%1$s</string>
-    <string name="crash_report_export_failed">Export failed: %1$s</string>
+    <string name="crash_report_app_title">Kiyori has stopped</string>
+    <string name="crash_report_player_title">The player has stopped</string>
+    <string name="crash_report_diagnostics">Diagnostics</string>
+    <string name="crash_report_share">Share report</string>
+    <string name="crash_report_copy_error">Could not copy the report.</string>
+    <string name="crash_report_share_error">Could not open the system share sheet.</string>
+    <string name="crash_report_save_error">Could not save the report. Check the destination and try again.</string>
+    <string name="crash_report_saved">Report saved to the selected location.</string>
+    <string name="crash_report_logs_error">Could not export app logs.</string>
+    <string name="crash_report_recovery_error">Recovery did not complete. Try again.</string>
+    <string name="crash_report_choosing">Waiting for a save location…</string>
+    <string name="crash_report_saving">Saving report…</string>
+    <string name="crash_report_exporting_logs">Exporting app logs…</string>
+    <string name="crash_report_recovering">Recovering…</string>
+    <string name="crash_report_dismiss">Dismiss message</string>
+    <string name="crash_report_loading">Reading report…</string>
+    <string name="crash_report_read_error">Could not read the report. Try again or export the app logs separately.</string>
+    <string name="crash_report_retry">Try again</string>
+    <string name="crash_report_time">Time of crash</string>
+    <string name="crash_report_process">Process</string>
+    <string name="crash_report_status">Report status</string>
+    <string name="crash_report_id">Report ID</string>
+    <string name="crash_report_thread">Thread</string>
+    <string name="crash_report_generation">Runtime generation</string>
+    <string name="crash_report_pending">Pending review</string>
+    <string name="crash_report_displayed">Opened</string>
+    <string name="crash_report_resolved">Resolved</string>
+    <string name="crash_report_stack">Exception stack trace</string>
+    <string name="crash_report_exit">Process exit details</string>
+    <string name="crash_report_exit_reason">Exit reason code: %1$d</string>
+    <string name="crash_report_exit_status">Exit status: %1$d</string>
+    <string name="crash_report_importance">Process importance: %1$d</string>
+    <string name="crash_report_journal">Player log</string>
+    <string name="crash_report_attachments">Attachment names</string>
+    <string name="crash_report_expanded">Expanded</string>
+    <string name="crash_report_collapsed">Collapsed</string>
+    <string name="crash_report_player_unavailable">The previous playback session can no longer be restored. Open the media again.</string>
 
     <!-- Model Prompts Settings Screen -->
     <string name="create">Create</string>

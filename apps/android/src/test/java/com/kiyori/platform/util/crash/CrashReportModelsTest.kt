@@ -2,11 +2,10 @@ package com.kiyori.platform.util.crash
 
 import com.ai.assistance.operit.util.crash.CrashReportCodec
 import com.ai.assistance.operit.util.crash.CrashReportFormatter
-import com.ai.assistance.operit.util.crash.CrashReportPrimaryAction
+import com.ai.assistance.operit.ui.error.CrashReportDetails
 import com.ai.assistance.operit.util.crash.CrashReportRecord
 import com.ai.assistance.operit.util.crash.CrashReportStatus
 import com.ai.assistance.operit.util.crash.CrashReportType
-import com.ai.assistance.operit.util.crash.selectCrashReportPrimaryAction
 import com.ai.assistance.operit.util.crash.selectRetainedCrashReports
 import com.ai.assistance.operit.util.crash.updateCrashReportStatus
 import org.junit.Assert.assertEquals
@@ -62,19 +61,23 @@ class CrashReportModelsTest {
     }
 
     @Test
-    fun primaryAction_returnsToKiyoriOnlyForPlayerRuntimeFatal() {
-        assertEquals(
-            CrashReportPrimaryAction.RESTART_PLAYER,
-            selectCrashReportPrimaryAction(CrashReportType.PLAYER_RUNTIME_FATAL),
+    fun diagnosticsRedactVisibleAndExportedEvidenceWithoutChangingStoredRecord() {
+        val source = report(
+            reportId = "00000000-0000-0000-0000-000000000005",
+            throwableText = "IllegalStateException: access_token=example-secret",
+            playerJournal = "Authorization: Bearer example-secret",
+            processStateSummary = "https://example.test/?token=example-secret",
         )
-        assertEquals(
-            CrashReportPrimaryAction.RESTART_APP,
-            selectCrashReportPrimaryAction(CrashReportType.APP_FATAL),
-        )
-        assertEquals(
-            CrashReportPrimaryAction.RESTART_APP,
-            selectCrashReportPrimaryAction(null),
-        )
+        val details = CrashReportDetails(source)
+
+        assertTrue(details.exportText.contains(source.reportId))
+        assertTrue(details.exportText.contains("IllegalStateException"))
+        assertTrue(details.exportText.contains("[redacted]"))
+        assertFalse(details.exportText.contains("example-secret"))
+        assertFalse(details.exception.contains("example-secret"))
+        assertFalse(details.playerJournal.contains("example-secret"))
+        assertFalse(details.processState.orEmpty().contains("example-secret"))
+        assertTrue(source.throwableText.contains("example-secret"))
     }
 
     @Test

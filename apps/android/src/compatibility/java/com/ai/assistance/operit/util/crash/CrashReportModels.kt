@@ -19,11 +19,6 @@ internal enum class CrashReportStatus {
     RESOLVED,
 }
 
-internal enum class CrashReportPrimaryAction {
-    RESTART_APP,
-    RESTART_PLAYER,
-}
-
 @Serializable
 internal data class CrashReportRecord(
     val schemaVersion: Int = CURRENT_SCHEMA_VERSION,
@@ -160,15 +155,6 @@ internal fun updateCrashReportStatus(
         }
     return if (nextStatus == record.status) record else record.copy(status = nextStatus)
 }
-
-internal fun selectCrashReportPrimaryAction(
-    reportType: CrashReportType?,
-): CrashReportPrimaryAction =
-    if (reportType == CrashReportType.PLAYER_RUNTIME_FATAL) {
-        CrashReportPrimaryAction.RESTART_PLAYER
-    } else {
-        CrashReportPrimaryAction.RESTART_APP
-    }
 
 internal fun selectRetainedCrashReports(
     reports: List<CrashReportRecord>,

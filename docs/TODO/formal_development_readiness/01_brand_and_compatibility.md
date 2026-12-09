@@ -42,3 +42,6 @@ ToolPkg API 支持集独立校验，目前为 `1.0.0/1.0.1/1.1.0/1.2.0`；新增
 新增用户可见文案或链接时，必须同时更新本文件、`CONTEXT.md` 和对应语言资源，并说明是否为兼容标识。内部标识迁移不得混入品牌文案变更。
 
 默认角色直接引用现有 Kiyori drawable，WebChat favicon 复用仓库 Kiyori logo。旧 Operit 角色图片在零引用后删除，不保留并行品牌资产。Terminal 的 Ubuntu rootfs、发行版文件、`installed-rootfs/ubuntu`、内部挂载路径和互操作命名不属于产品品牌路径，继续保持稳定。活动安装标记使用 `.kiyori_installed_ok`；`.operit_installed_ok` 只作为未发布版本迁移时的一次性历史输入，验证新标记后删除，不再新写入。
+
+崩溃报告页的标题、恢复动作及诊断操作使用七种本地语言资源，产品名称为 Kiyori。
+报告 JSON 字段、类型与进程标识保留既有兼容形式。

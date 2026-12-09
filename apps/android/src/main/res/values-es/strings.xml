@@ -372,22 +372,57 @@
     <!-- Network Related -->
     
     <!-- Additional Text-to-Speech and Speech Recognition -->
-    <string name="title_activity_crash_report">Error de Aplicación</string>
+    <string name="title_activity_crash_report">Informe de fallo</string>
     
     <!-- Crash Report Screen -->
-    <string name="crash_report_header">La aplicación ha encontrado un error irrecuperable y necesita reiniciarse.</string>
-    <string name="crash_report_player_header">El entorno del reproductor de vídeo se ha detenido. Kiyori sigue funcionando.</string>
+    <string name="crash_report_header">Reinicia Kiyori para continuar.</string>
+    <string name="crash_report_player_header">El reproductor se detuvo inesperadamente. Kiyori sigue en ejecución.</string>
     <string name="crash_report_return_button">Volver a Kiyori</string>
     <string name="crash_report_restart_player_button">Reiniciar el reproductor</string>
-    <string name="crash_report_missing">No se pudo leer el informe de error estructurado.</string>
-    <string name="crash_report_restart_button">Reiniciar Aplicación</string>
-    <string name="crash_report_details_title">Detalles del Error</string>
-    <string name="crash_report_copy_button">Copiar</string>
-    <string name="crash_report_export_button">Exportar</string>
+    <string name="crash_report_missing">Este informe no está disponible. Puedes exportar los registros de la aplicación.</string>
+    <string name="crash_report_restart_button">Reiniciar Kiyori</string>
+    <string name="crash_report_details_title">Detalles de diagnóstico</string>
+    <string name="crash_report_copy_button">Copiar informe</string>
+    <string name="crash_report_export_button">Guardar informe</string>
     <string name="crash_report_export_logs_button">Exportar registros de la app</string>
     <string name="crash_report_copy_success">Copiado al portapapeles</string>
-    <string name="crash_report_export_success">Reporte de error exportado a\n%1$s</string>
-    <string name="crash_report_export_failed">Error al exportar: %1$s</string>
+    <string name="crash_report_app_title">Kiyori se ha detenido</string>
+    <string name="crash_report_player_title">El reproductor se ha detenido</string>
+    <string name="crash_report_diagnostics">Diagnóstico</string>
+    <string name="crash_report_share">Compartir informe</string>
+    <string name="crash_report_copy_error">No se pudo copiar el informe.</string>
+    <string name="crash_report_share_error">No se pudo abrir el menú para compartir.</string>
+    <string name="crash_report_save_error">No se pudo guardar el informe. Comprueba la ubicación e inténtalo de nuevo.</string>
+    <string name="crash_report_saved">Informe guardado en la ubicación seleccionada.</string>
+    <string name="crash_report_logs_error">No se pudieron exportar los registros de la aplicación.</string>
+    <string name="crash_report_recovery_error">La recuperación no se completó. Inténtalo de nuevo.</string>
+    <string name="crash_report_choosing">Esperando una ubicación para guardar…</string>
+    <string name="crash_report_saving">Guardando informe…</string>
+    <string name="crash_report_exporting_logs">Exportando registros…</string>
+    <string name="crash_report_recovering">Recuperando…</string>
+    <string name="crash_report_dismiss">Cerrar aviso</string>
+    <string name="crash_report_loading">Leyendo informe…</string>
+    <string name="crash_report_read_error">No se pudo leer el informe. Inténtalo de nuevo o exporta los registros por separado.</string>
+    <string name="crash_report_retry">Reintentar</string>
+    <string name="crash_report_time">Hora del fallo</string>
+    <string name="crash_report_process">Proceso</string>
+    <string name="crash_report_status">Estado del informe</string>
+    <string name="crash_report_id">ID del informe</string>
+    <string name="crash_report_thread">Hilo</string>
+    <string name="crash_report_generation">Generación de ejecución</string>
+    <string name="crash_report_pending">Pendiente de revisión</string>
+    <string name="crash_report_displayed">Abierto</string>
+    <string name="crash_report_resolved">Resuelto</string>
+    <string name="crash_report_stack">Traza de la excepción</string>
+    <string name="crash_report_exit">Detalles de salida del proceso</string>
+    <string name="crash_report_exit_reason">Código de salida: %1$d</string>
+    <string name="crash_report_exit_status">Estado de salida: %1$d</string>
+    <string name="crash_report_importance">Importancia del proceso: %1$d</string>
+    <string name="crash_report_journal">Registro del reproductor</string>
+    <string name="crash_report_attachments">Nombres de los adjuntos</string>
+    <string name="crash_report_expanded">Expandido</string>
+    <string name="crash_report_collapsed">Contraído</string>
+    <string name="crash_report_player_unavailable">Ya no se puede restaurar la sesión anterior. Abre el contenido de nuevo.</string>
     
     <!-- Toolbox Permission Manager -->
     <string name="toolbox_permissions_system_apps">Aplicaciones del sistema</string>

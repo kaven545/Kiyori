@@ -58,7 +58,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
 | 手机操作 | 同 APK 主进程 `KiyoriAccessibilityService` 由系统管理，`UIHierarchyManager` 投影连接；节点/视觉动作、事件与 PhoneAgent 完成证据共用该执行入口，旧支持 APK 仅做停用迁移提示 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |
-| 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
+| 平台 | `KiyoriPaths`、`KiyoriExportPreferences`、`KiyoriLogger`、权限目录及终端分别持有布局、主动导出根、日志、权限事实和会话；`CrashReportStore` 持有结构化报告，独立 `:crash` 进程提供诊断和恢复入口 | [平台与存储](docs/doc-src/contracts/platform_storage.md) |
 | AI 产物 | `KiyoriArtifactStoragePolicy` 持有默认保存偏好；`ArtifactStorageAccess` 只投影已有对话工作区，工具不复制路径状态 | [产物存储](docs/doc-src/contracts/artifact_storage.md) |
 | 文档工作台 | `DocumentWorkspace` 持有活动正文、后台窗口快照、修订、阅读进度与草稿；Shell 挂载一次模态 Host 并提供文件管理原索引；单个 Office 引擎只服务活动文档 | [文档工作台](docs/doc-src/architecture/document_workbench.md) |
 | 内置阅读 | `kiyori.reading` 打开同 APK 的 Legado MD3 `:reader` 进程；界面采用 Kiyori 纯设计 token，书架、章节进度、书源与正文样式归阅读 owner，文档 TXT/EPUB 以只读 URI 交接，草稿仍归工作台 | [MD3 阅读](docs/doc-src/contracts/legado_md3_reading.md) |

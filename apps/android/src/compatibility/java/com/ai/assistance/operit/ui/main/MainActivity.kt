@@ -8,7 +8,6 @@ import android.os.Bundle
 import android.os.LocaleList
 import android.view.Choreographer
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Box
@@ -25,6 +24,7 @@ import com.ai.assistance.operit.core.application.ActivityLifecycleManager
 import com.ai.assistance.operit.ui.features.player.PlayerActivity
 import com.kiyori.app.ai.shouldCreateKiyoriStartupChat
 import com.kiyori.app.shell.KiyoriShellExternalDestination
+import com.kiyori.app.startup.KiyoriExternalIntentActivity
 import com.kiyori.app.startup.KiyoriMainContentHost
 import com.kiyori.app.startup.KiyoriMainDisplayCoordinator
 import com.kiyori.app.startup.KiyoriMainIntentCommand
@@ -67,7 +67,7 @@ private data class KiyoriMainIntentHandlingResult(
     val processPendingSharedContent: Boolean,
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : KiyoriExternalIntentActivity() {
     companion object {
         const val ACTION_OPEN_KIYORI_MUSIC = KiyoriMainIntentContract.ACTION_OPEN_KIYORI_MUSIC
         const val ACTION_OPEN_SETTINGS_SHORTCUT =
@@ -247,6 +247,9 @@ class MainActivity : ComponentActivity() {
                     intent?.action = null
                     if (presentation == PlayerPresentation.FULLSCREEN_PLAYER) {
                         startActivity(PlayerActivity.createReuseSessionIntent(this))
+                    }
+                    if (presentation == null) {
+                        Toast.makeText(this, R.string.crash_report_player_unavailable, Toast.LENGTH_LONG).show()
                     }
                     presentation != null
                 }

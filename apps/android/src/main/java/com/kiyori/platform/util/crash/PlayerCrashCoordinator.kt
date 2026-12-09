@@ -2,6 +2,7 @@ package com.kiyori.platform.util.crash
 
 import android.app.Activity
 import android.content.Context
+import android.util.Log
 import com.ai.assistance.operit.core.application.ActivityLifecycleManager
 import com.ai.assistance.operit.ui.error.CrashReportActivity
 import com.ai.assistance.operit.util.crash.CrashReportDraft
@@ -9,6 +10,7 @@ import com.ai.assistance.operit.util.crash.CrashReportStatus
 import com.ai.assistance.operit.util.crash.CrashReportType
 import com.ai.assistance.operit.util.crash.PlayerCrashJournal
 import java.util.concurrent.atomic.AtomicLong
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -17,7 +19,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal object PlayerCrashCoordinator {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            // A failed diagnostic operation must never turn an isolated player death into an app crash.
+            Log.e("PlayerCrashCoordinator", "Unable to prepare or open player crash report", error)
+        },
+    )
     private val handledRuntimeGeneration = AtomicLong(0L)
     @Volatile private var launchingReportId: String? = null
 
@@ -95,7 +102,7 @@ internal object PlayerCrashCoordinator {
         scope.launch {
             launchingReportId?.let { reportId ->
                 val activeReport = CrashReportStore.readReport(appContext, reportId)
-                if (activeReport?.status != CrashReportStatus.RESOLVED) {
+                if (activeReport != null && activeReport.status != CrashReportStatus.RESOLVED) {
                     return@launch
                 }
                 launchingReportId = null
@@ -115,15 +122,20 @@ internal object PlayerCrashCoordinator {
     }
 
     private fun launchReport(activity: Activity, reportId: String) {
-        if (launchingReportId == reportId) return
-        launchingReportId = reportId
+        if (
+            launchingReportId == reportId ||
+            ActivityLifecycleManager.getCurrentActivity() !== activity ||
+            activity.isFinishing ||
+            activity.isDestroyed
+        ) return
         activity.startActivity(
             CrashReportActivity.createIntent(
                 context = activity,
                 reportId = reportId,
-                clearTask = false,
+                type = CrashReportType.PLAYER_RUNTIME_FATAL,
             ),
         )
+        launchingReportId = reportId
     }
 
     private const val EXIT_INFO_SETTLE_MS = 300L

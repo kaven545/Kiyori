@@ -4,10 +4,12 @@ import android.content.Context
 import android.util.Log
 import com.ai.assistance.operit.ui.error.CrashReportActivity
 import com.ai.assistance.operit.util.crash.CrashReportType
+import com.kiyori.platform.util.crash.CrashProcessIdentity
 import com.kiyori.platform.util.crash.CrashReportStore
 import kotlin.system.exitProcess
 
 class GlobalExceptionHandler(private val context: Context) : Thread.UncaughtExceptionHandler {
+    private val processType = CrashProcessIdentity.reportTypeForCurrentProcess(context)
 
     override fun uncaughtException(thread: Thread, ex: Throwable) {
         val report =
@@ -17,13 +19,13 @@ class GlobalExceptionHandler(private val context: Context) : Thread.UncaughtExce
                 }
                 .getOrNull()
 
-        if (report?.type != CrashReportType.PLAYER_RUNTIME_FATAL) {
+        if (processType == CrashReportType.APP_FATAL) {
             runCatching {
                 context.startActivity(
                     CrashReportActivity.createIntent(
                         context = context,
                         reportId = report?.reportId,
-                        clearTask = true,
+                        type = processType,
                     ),
                 )
             }.onFailure { error ->
