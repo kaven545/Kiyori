@@ -1,9 +1,24 @@
 ---
 status: partial
-updated: 2026-10-11
+updated: 2026-12-10
 ---
 
 # 文档体系整理与开发入口优化
+
+## 2026-12-10 全项目架构整理、模块化权益与文档优化
+
+- 目标与范围：完成全项目模块盘点、双端激活码模块化权益底座（`Kiyori-Server` `/admin/plans` 模块目录可视化配置 + `GET /api/v1/catalog/modules`，Android `com.kiyori.capability.entitlement` + 通用跨进程 `KiyoriEntitlementProvider` + 共用 `KiyoriActivationCodeField` / `KiyoriEntitlementGateSheet`）、清理 9 个已退役空包目录、修复 `KiyoriDialogAndFieldContractTest` 误报、建立 `KiyoriMotion` 统一动效令牌并收口题库/语音 41 处手写圆角、补齐 5 个小语种 129×5=645 项缺失翻译、同步正式架构文档与双语 README。
+- 基线：`main / 36cbcc1fa051f37cd6dc2e21e65948d1989244dd`；`Kiyori-Server` 同步升级并部署至 `768b4c8cb6eb960c2c5ce3e1949b007122452961`。
+- 非目标：不改变 `versionName = "0.1.0"` / `versionCode = 1`、稳定包名、JNI/AIDL、`libraries/terminal` gitlink 或既有数据库/偏好兼容边界；当前客户端仍仅对 `toolbox.model` 强制准入。
+
+### README 变更说明
+
+- 目标读者：首次了解 Kiyori 当前完整能力、内置创作/学习工具箱模块以及 Kiyori 账号与激活码使用路径的用户与贡献者。
+- 变更理由：用户明确要求开展全项目文档与文案优化；此前双语 README 的能力概览尚未涵盖已落地的内置阅读、统一图片编辑/图片生成、多轨音视频剪辑、本地题库及 Kiyori 账号与激活码中心入口，需与当前权威契约及用户指南对齐。
+- 权威来源：[CONTEXT](../../../CONTEXT.md)、[ToolboxCatalog.kt](../../../apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxCatalog.kt)、[账号与权益契约](../../doc-src/contracts/kiyori_account.md)、[账号使用指南](../../user-guide/kiyori_account.md)、[图片处理契约](../../doc-src/contracts/image_processing.md)、[工具工作台契约](../../doc-src/contracts/toolbox_workbench.md) 与 [MD3 阅读契约](../../doc-src/contracts/legado_md3_reading.md)。
+- 排版验证：以基线 SHA `36cbcc1fa051f37cd6dc2e21e65948d1989244dd` 运行 `check_documentation.py --write-catalogs` 与 `check_documentation.py --base`，621 个受跟踪文档文件（含双语 README 与新生成 `docs/CATALOG.md`）结构、链接与锚点 0 问题（仅未跟踪 `.agents/rules/agy-project-memory.md` 不进入提交）；`check_formal_readiness.py --repository . --require-main` PASS；7 语种本地化跨文件 0 重复，5 个小语种补齐 112×5=560 项缺失字符串。
+- 双语核对：中英文同步补齐工具箱高频模块（内置阅读、图片生成与编辑、多轨剪辑、本地题库）、系统 VPN 权限边界修正与 Kiyori 账号/激活码入口说明，保持既有目录顺序、全部标题锚点、内测边界与安装限制完全一致。
+- 本轮验收（2026-12-10）：新增与定向 Android JVM 单元测试（`KiyoriEntitlementCatalogTest`、`KiyoriMotionTest`、`KiyoriDialogAndFieldContractTest`、`AccountCapabilitiesTest`、`AccountDeviceTest`、`KiyoriTicketVerifierTest`、`KiyoriAccountInputDialogTest`、`ToolboxCatalogTest`、`KiyoriSettingsSearchTest`）全部通过（`BUILD SUCCESSFUL`，2m 51s）；新增文件 0 架构边界违例；最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（2m 17s），单入口及脚本代理/播放器打包验证通过，产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 688,522,728 字节，SHA-256 为 `fa575eb85ca5dc7e2fb8619296f5b0610a7e5c03950db7db468cd06bd3495d02`。Android 真机视觉、高刷动效流畅度、无障碍减速现场与真实 SMTP 收信保持 `verification_pending`。
 
 ## 2026-10-17 实机截图与文档阅读路径深化
 

@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
@@ -148,7 +147,7 @@ internal fun QuestionBankLibraryTab(
             actions = {
                 val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
                 if (state.catalogStats.totalQuestions > 0) {
-                    val mockShape = RoundedCornerShape(9.dp)
+                    val mockShape = KiyoriUiShapes.small
                     Surface(
                         shape = mockShape,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
@@ -180,7 +179,7 @@ internal fun QuestionBankLibraryTab(
                 }
                 // 精致紧凑的 目录 / 分类 分段切换器（无 48dp 外扩）
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = KiyoriUiShapes.control,
                     color = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFEEEFF3),
                     modifier = Modifier.padding(end = 6.dp),
                 ) {
@@ -314,7 +313,7 @@ private fun BrowseStyleToggleChip(
     onClick: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val chipShape = RoundedCornerShape(8.dp)
+    val chipShape = KiyoriUiShapes.small
     Surface(
         shape = chipShape,
         color = if (selected) (if (isDark) MaterialTheme.colorScheme.surface else Color.White) else Color.Transparent,
@@ -368,7 +367,7 @@ private fun TodaySummaryAndQuickEntriesCard(
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         // 卡片一：今日统计 + 五核心指标 + 双进度条 + 近 7 日
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = KiyoriUiShapes.card,
             color = cardBg,
             border = BorderStroke(0.6.dp, cardBorder),
         ) {
@@ -390,7 +389,7 @@ private fun TodaySummaryAndQuickEntriesCard(
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
+                            .clip(KiyoriUiShapes.small)
                             .clickable(onClick = onEditGoals)
                             .padding(horizontal = 6.dp, vertical = 3.dp),
                     )
@@ -493,7 +492,7 @@ private fun TodaySummaryAndQuickEntriesCard(
                                             modifier = Modifier
                                                 .width(12.dp)
                                                 .height(if (frac > 0f) (3f + 11f * frac).dp else 2.dp)
-                                                .clip(RoundedCornerShape(2.dp))
+                                                .clip(KiyoriUiShapes.extraSmall)
                                                 .background(
                                                     if (frac > 0f) MaterialTheme.colorScheme.primary.copy(alpha = if (isToday) 0.92f else 0.55f)
                                                     else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
@@ -516,7 +515,7 @@ private fun TodaySummaryAndQuickEntriesCard(
 
         // 卡片二：独立五学习入口白卡（列间极细竖分割线，与设计稿一致）
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = KiyoriUiShapes.card,
             color = cardBg,
             border = BorderStroke(0.6.dp, cardBorder),
         ) {
@@ -628,7 +627,7 @@ private fun QuickEntryTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
-    val tileShape = RoundedCornerShape(10.dp)
+    val tileShape = KiyoriUiShapes.control
     Column(
         modifier = modifier
             .clip(tileShape)
@@ -638,7 +637,7 @@ private fun QuickEntryTile(
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Box(
-            modifier = Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(iconBg),
+            modifier = Modifier.size(34.dp).clip(KiyoriUiShapes.control).background(iconBg),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(18.dp))
@@ -779,7 +778,7 @@ private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
     val progressFrac = if (entry.questionCount > 0) {
         (entry.answeredCount.toFloat() / entry.questionCount.toFloat()).coerceIn(0f, 1f)
     } else 0f
-    val rowShape = RoundedCornerShape(14.dp)
+    val rowShape = KiyoriUiShapes.card
 
     Surface(
         shape = rowShape,
@@ -800,7 +799,7 @@ private fun LibraryEntryRow(entry: LibraryEntry, onClick: () -> Unit) {
                 Box(
                     modifier = Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(KiyoriUiShapes.control)
                         .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.5f else 0.65f)),
                     contentAlignment = Alignment.Center,
                 ) {
@@ -853,7 +852,7 @@ private fun CategoryNavigatorSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
         Surface(
-            shape = RoundedCornerShape(14.dp),
+            shape = KiyoriUiShapes.card,
             color = cardBg,
             border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f)),
         ) {
@@ -925,7 +924,7 @@ private fun CategoryNavigatorSection(
                 val expanded = subject.path in state.expandedSubjectNodes
                 val children = state.expandedSubjectNodes[subject.path].orEmpty()
                 Surface(
-                    shape = RoundedCornerShape(13.dp),
+                    shape = KiyoriUiShapes.card,
                     color = cardBg,
                     border = BorderStroke(
                         if (expanded) 0.9.dp else 0.65.dp,
@@ -945,7 +944,7 @@ private fun CategoryNavigatorSection(
                             Box(
                                 modifier = Modifier
                                     .size(24.dp)
-                                    .clip(RoundedCornerShape(7.dp))
+                                    .clip(KiyoriUiShapes.small)
                                     .background(
                                         if (expanded) accentColor.copy(alpha = if (isDark) 0.25f else 0.12f)
                                         else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1037,7 +1036,7 @@ private fun EqualWidthTagGroup(
         ) {
             Text(title, fontSize = 12.5.sp, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (items.size > maxCollapsed) {
-                val toggleShape = RoundedCornerShape(7.dp)
+                val toggleShape = KiyoriUiShapes.small
                 Row(
                     modifier = Modifier
                         .clip(toggleShape)
@@ -1088,7 +1087,7 @@ private fun CategoryLeafOptionCard(
     onClick: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val shape = RoundedCornerShape(10.dp)
+    val shape = KiyoriUiShapes.control
     Surface(
         shape = shape,
         color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color.White,
@@ -1147,7 +1146,7 @@ private fun RenderTreeNodes(
         if (node.isFolder) {
             val isFolderExpanded = node.path in expandedNestedFolders
             Surface(
-                shape = RoundedCornerShape(11.dp),
+                shape = KiyoriUiShapes.control,
                 color = if (isDark) MaterialTheme.colorScheme.surfaceContainerLowest else Color(0xFFFAFBFD),
                 border = BorderStroke(
                     0.7.dp,
@@ -1168,7 +1167,7 @@ private fun RenderTreeNodes(
                         Box(
                             modifier = Modifier
                                 .size(22.dp)
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(KiyoriUiShapes.small)
                                 .background(
                                     if (isFolderExpanded) accentColor.copy(alpha = if (isDark) 0.24f else 0.12f)
                                     else MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1309,7 +1308,7 @@ internal fun CollectionOutlineView(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.padding(top = 2.dp),
                     ) {
-                        val resetShape = RoundedCornerShape(12.dp)
+                        val resetShape = KiyoriUiShapes.control
                         Surface(
                             shape = resetShape,
                             color = cardBg,
@@ -1332,7 +1331,7 @@ internal fun CollectionOutlineView(
                                 )
                             }
                         }
-                        val startShape = RoundedCornerShape(12.dp)
+                        val startShape = KiyoriUiShapes.control
                         val startEnabled = orderedSlots.isNotEmpty()
                         Surface(
                             shape = startShape,
@@ -1361,7 +1360,7 @@ internal fun CollectionOutlineView(
 
             if (!outline.activeSessionId.isNullOrBlank()) {
                 item(key = "outline-resume-banner") {
-                    val resumeShape = RoundedCornerShape(12.dp)
+                    val resumeShape = KiyoriUiShapes.control
                     Surface(
                         shape = resumeShape,
                         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDark) 0.45f else 0.62f),
@@ -1397,7 +1396,7 @@ internal fun CollectionOutlineView(
             // 像素级还原设计稿 1.jpg 主白卡：44dp 扎实双分段栏 + 简洁单行统计 + 近正方形 6 列等宽题号网格
             item(key = "outline-toolbar-card") {
                 Surface(
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     color = cardBg,
                     border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
                 ) {
@@ -1407,7 +1406,7 @@ internal fun CollectionOutlineView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(KiyoriUiShapes.control)
                                 .background(trackBg)
                                 .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1429,7 +1428,7 @@ internal fun CollectionOutlineView(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(KiyoriUiShapes.control)
                                 .background(trackBg)
                                 .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -1617,7 +1616,7 @@ private fun OutlineSegmentedCell(
     onClick: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val cellShape = RoundedCornerShape(9.dp)
+    val cellShape = KiyoriUiShapes.small
     Surface(
         modifier = modifier.fillMaxSize(),
         shape = cellShape,
@@ -1650,7 +1649,7 @@ private fun OutlineSlotGroupSection(
     onSelectSlot: (OutlineQuestionSlot) -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val cellShape = RoundedCornerShape(12.dp)
+    val cellShape = KiyoriUiShapes.control
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
             Box(Modifier.size(8.dp).clip(CircleShape).background(dotColor))

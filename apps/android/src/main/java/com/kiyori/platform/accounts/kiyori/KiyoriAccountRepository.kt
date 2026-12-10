@@ -5,6 +5,9 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import com.ai.assistance.operit.BuildConfig
+import com.kiyori.capability.entitlement.KiyoriActivationCodeFormatter
+import com.kiyori.capability.entitlement.KiyoriEntitlementAccess
+import com.kiyori.capability.entitlement.KiyoriModuleId
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import java.io.IOException
@@ -32,7 +35,7 @@ import okhttp3.Response
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal const val MODEL_TOOL_ENTITLEMENT = "toolbox.model"
+internal const val MODEL_TOOL_ENTITLEMENT = KiyoriModuleId.TOOLBOX_MODEL
 internal class AccountRequestException(val code: String) : IOException(code)
 
 internal data class AccountView(
@@ -62,6 +65,7 @@ internal data class AccountCapabilities(
     val deviceManagement: Boolean = false,
     val sessionManagement: Boolean = false,
     val activityLog: Boolean = false,
+    val moduleCatalog: Boolean = false,
 ) {
     companion object {
         fun fromRegistrationPolicy(flags: JSONObject): AccountCapabilities = AccountCapabilities(
@@ -80,6 +84,21 @@ internal data class AccountCapabilities(
             deviceManagement = flags.optBoolean("device_management_enabled"),
             sessionManagement = flags.optBoolean("session_management_enabled"),
             activityLog = flags.optBoolean("activity_log_enabled"),
+            moduleCatalog = flags.optBoolean("module_catalog_enabled"),
+        )
+    }
+}
+
+internal data class RemoteModuleDescriptor(
+    val key: String,
+    val name: String,
+    val enabled: Boolean,
+) {
+    companion object {
+        fun fromJson(item: JSONObject) = RemoteModuleDescriptor(
+            key = item.getString("key"),
+            name = item.getString("name"),
+            enabled = item.optBoolean("enabled", true),
         )
     }
 }
@@ -178,6 +197,8 @@ internal class KiyoriAccountRepository private constructor(private val context: 
     }
     private val mutableView = MutableStateFlow(AccountView(origin != null))
     val view: StateFlow<AccountView> = mutableView
+    private val mutableModuleCatalogNames = MutableStateFlow<Map<String, String>>(emptyMap())
+    val moduleCatalogNames: StateFlow<Map<String, String>> = mutableModuleCatalogNames
     @Volatile private var loaded = false
     @Volatile private var gate: Pair<JSONObject, VerifiedEntitlement>? = null
     private var cache: JSONObject? = null
@@ -185,6 +206,34 @@ internal class KiyoriAccountRepository private constructor(private val context: 
 
     val originUrl: String?
         get() = origin?.toString()?.trimEnd('/')
+
+    /** 基于当前已验证快照评估指定模块的实时准入状态，供任意 UI 响应式消费。 */
+    fun evaluateEntitlement(moduleKey: String): KiyoriEntitlementAccess {
+        val current = mutableView.value
+        val key = moduleKey.trim()
+        if (!current.configured) return KiyoriEntitlementAccess.Unconfigured(key)
+        if (key in current.modules) {
+            return when (current.state) {
+                "active_online" -> KiyoriEntitlementAccess.GrantedOnline(key, current.plan, current.offlineUntil)
+                "active_offline" -> KiyoriEntitlementAccess.GrantedOffline(key, current.plan, current.offlineUntil)
+                else -> KiyoriEntitlementAccess.Locked(key, current.state)
+            }
+        }
+        return when (current.state) {
+            "ticket_transfer_pending" -> KiyoriEntitlementAccess.TransferPending(key, null)
+            else -> KiyoriEntitlementAccess.Locked(key, current.state)
+        }
+    }
+
+    /** 动态同步服务端启用的模块目录展示名称；旧服务端或离线时静默保持本地内置映射。 */
+    suspend fun fetchModuleCatalog(): List<RemoteModuleDescriptor> {
+        val payload = json("catalog/modules")
+        val array = payload.optJSONArray("modules") ?: return emptyList()
+        val items = List(array.length()) { RemoteModuleDescriptor.fromJson(array.getJSONObject(it)) }
+        mutableModuleCatalogNames.value =
+            items.filter(RemoteModuleDescriptor::enabled).associate { it.key to it.name }
+        return items
+    }
 
     suspend fun initialize() = serialized { loadLocked() }
 
@@ -308,9 +357,8 @@ internal class KiyoriAccountRepository private constructor(private val context: 
     }
 
     suspend fun redeem(raw: String) = serialized {
-        if (raw.trim().any { it.code > 127 }) throw AccountRequestException("code_unavailable")
-        val code = raw.trim().uppercase(java.util.Locale.ROOT)
-        if (!code.matches(codePattern)) throw AccountRequestException("code_unavailable")
+        val code = KiyoriActivationCodeFormatter.normalize(raw)
+        if (code.any { it.code > 127 } || !code.matches(codePattern)) throw AccountRequestException("code_unavailable")
         var session = currentSessionLocked()
         val fingerprint = accountDigest(code)
         val pending = session.optJSONObject("pending")

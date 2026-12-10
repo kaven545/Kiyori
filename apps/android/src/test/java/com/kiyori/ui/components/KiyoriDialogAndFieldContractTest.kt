@@ -63,7 +63,8 @@ class KiyoriDialogAndFieldContractTest {
     }
 
     private companion object {
-        val DIRECT_ALERT_DIALOG = Regex("(?<![\\w.])(androidx\\.compose\\.material3\\.)?AlertDialog\\(")
+        // 排除声明自身（如适配层 `override fun AlertDialog(` 内部委托 `KiyoriAlertDialog(`），仅拦截直接调用。
+        val DIRECT_ALERT_DIALOG = Regex("(?<!fun\\s)(?<![\\w.])(androidx\\.compose\\.material3\\.)?AlertDialog\\(")
         val DIRECT_OUTLINED_FIELD = Regex("(?<![\\w.])OutlinedTextField\\(")
 
         /**

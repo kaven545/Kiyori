@@ -1,29 +1,35 @@
 package com.kiyori.feature.toolbox
 
-import androidx.compose.foundation.combinedClickable
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import com.ai.assistance.operit.R
-import com.kiyori.data.preferences.ToolboxViewMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
+import com.kiyori.data.preferences.ToolboxViewMode
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 /** 两种布局只改变呈现，共用原目录、分组顺序、颜色与动作。 */
 @Composable
@@ -31,9 +37,16 @@ internal fun ToolboxToolCollection(
     tools: List<ToolboxItem>, palette: Map<String, String>, mode: ToolboxViewMode,
     onOpen: (ToolboxItem) -> Unit, onMenu: (ToolboxItem) -> Unit,
 ) {
-    when (mode) {
-        ToolboxViewMode.LIST -> ToolboxToolList(tools, palette, onOpen, onMenu)
-        ToolboxViewMode.CAPSULES -> ToolboxCapsules(tools, palette, onOpen, onMenu)
+    val reducedMotion = rememberKiyoriReducedMotion()
+    AnimatedContent(
+        targetState = mode,
+        transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
+        label = "toolboxCollectionMode",
+    ) { activeMode ->
+        when (activeMode) {
+            ToolboxViewMode.LIST -> ToolboxToolList(tools, palette, onOpen, onMenu)
+            ToolboxViewMode.CAPSULES -> ToolboxCapsules(tools, palette, onOpen, onMenu)
+        }
     }
 }
 
@@ -50,9 +63,18 @@ internal fun ToolboxCapsules(
             val colors = toolboxColors(tool, palette)
             val openLabel = stringResource(R.string.toolbox_open_tool, tool.title)
             val moreLabel = stringResource(R.string.toolbox_more_for_tool, tool.title)
+            val interactionSource = remember { MutableInteractionSource() }
             Box(Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).clip(CircleShape)
-                .combinedClickable(role = Role.Button, onClickLabel = openLabel, onClick = { onOpen(tool) },
-                    onLongClickLabel = moreLabel, onLongClick = { onMenu(tool) }),
+                .kiyoriPressScale(interactionSource)
+                .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(bounded = true),
+                    role = Role.Button,
+                    onClickLabel = openLabel,
+                    onClick = { onOpen(tool) },
+                    onLongClickLabel = moreLabel,
+                    onLongClick = { onMenu(tool) },
+                ),
                 contentAlignment = Alignment.Center) {
                 Surface(shape = CircleShape, color = colors.container,
                     border = BorderStroke(0.5.dp, colors.icon.copy(alpha = 0.16f))) {

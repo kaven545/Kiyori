@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.main.MainActivity
+import com.kiyori.capability.entitlement.KiyoriActivationCodeFormatter
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
@@ -98,6 +99,7 @@ import com.kiyori.platform.accounts.kiyori.AccountRequestException
 import com.kiyori.platform.accounts.kiyori.AccountSession
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.accounts.kiyori.RegistrationAvailability
+import com.kiyori.ui.components.KiyoriActivationCodeField
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDialogConfirmButton
@@ -135,6 +137,7 @@ internal fun KiyoriAccountSection() {
     val context = LocalContext.current
     val owner = remember(context) { KiyoriAccountRepository.getInstance(context) }
     val view by owner.view.collectAsStateWithLifecycle()
+    val moduleCatalogNames by owner.moduleCatalogNames.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val coroutineScope = rememberCoroutineScope()
     val colors = LocalKiyoriSettingsColors.current
@@ -200,6 +203,15 @@ internal fun KiyoriAccountSection() {
                 throw error
             } catch (_: Exception) {
                 capabilities = null
+            }
+            if (capabilities?.moduleCatalog == true) {
+                try {
+                    owner.fetchModuleCatalog()
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (_: Exception) {
+                    // Built-in catalog descriptors remain available offline.
+                }
             }
             if (owner.view.value.uid != null) {
                 try {
@@ -815,12 +827,87 @@ internal fun KiyoriAccountSection() {
                     view = view,
                     capabilities = capabilities,
                     licenses = licenses,
+                    moduleNames = moduleCatalogNames,
                     busy = busy,
                     status = result,
-                    onRefresh = { perform { licenses = owner.licenses() } },
+                    onRefresh = {
+                        perform {
+                            if (capabilities?.moduleCatalog == true) {
+                                runCatching { owner.fetchModuleCatalog() }
+                            }
+                            licenses = owner.licenses()
+                        }
+                    },
                     onBind = { confirmBinding = BindingConfirmation(it, true) },
                     onUnbind = { confirmBinding = BindingConfirmation(it, false) },
                     onDismiss = dismiss,
+                )
+            }
+
+            AccountSheet.REDEEM -> {
+                var codeDraft by remember { mutableStateOf("") }
+                var pasteFeedback by remember { mutableStateOf<String?>(null) }
+                KiyoriAlertDialog(
+                    onDismissRequest = dismiss,
+                    title = { Text(stringResource(R.string.kiyori_account_redeem)) },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                text = stringResource(R.string.kiyori_account_redeem_summary),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = colors.secondaryText,
+                            )
+                            KiyoriActivationCodeField(
+                                value = codeDraft,
+                                onValueChange = {
+                                    codeDraft = it
+                                    pasteFeedback = null
+                                },
+                                label = stringResource(R.string.kiyori_account_code),
+                                placeholder = "KIYORI-XXXXX-XXXXX-XXXXX-XXXXX-XXXXXX",
+                                pasteContentDescription = stringResource(R.string.kiyori_account_redeem_smart_paste),
+                                enabled = !busy,
+                                supportingText = pasteFeedback ?: stringResource(R.string.kiyori_account_redeem_paste_hint),
+                                onDone = {
+                                    if (!busy && KiyoriActivationCodeFormatter.isValidFormat(codeDraft)) {
+                                        perform("entitlement_refreshed") {
+                                            owner.redeem(codeDraft)
+                                            sheet = null
+                                        }
+                                    }
+                                },
+                                onPasteResult = { found ->
+                                    pasteFeedback =
+                                        context.getString(
+                                            if (found) R.string.kiyori_account_redeem_paste_detected
+                                            else R.string.kiyori_account_redeem_paste_unrecognized,
+                                        )
+                                },
+                            )
+                            result?.let { code ->
+                                Text(
+                                    text = stringResource(accountStatus(code)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = scheme.error,
+                                )
+                            }
+                        }
+                    },
+                    dismissButton = { KiyoriDialogDismissButton(stringResource(R.string.cancel), dismiss, enabled = !busy) },
+                    confirmButton = {
+                        KiyoriDialogConfirmButton(
+                            text = stringResource(R.string.kiyori_account_redeem),
+                            enabled = !busy && codeDraft.isNotBlank(),
+                            busy = busy,
+                            onClick = {
+                                perform("entitlement_refreshed") {
+                                    owner.redeem(codeDraft)
+                                    sheet = null
+                                }
+                            },
+                        )
+                    },
+                    properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
                 )
             }
 

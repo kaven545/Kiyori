@@ -32,7 +32,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -252,7 +251,7 @@ internal fun QuestionBankPracticeScreen(
                 if (session.status == "active") {
                     Surface(
                         onClick = { showFinishConfirm = true },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = KiyoriUiShapes.control,
                         color = QbSemanticPalette.wrongRedBg,
                         modifier = Modifier.padding(end = 2.dp),
                     ) {
@@ -267,7 +266,7 @@ internal fun QuestionBankPracticeScreen(
                 } else {
                     Surface(
                         onClick = { workspace.setShowReviewScreen(true) },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = KiyoriUiShapes.control,
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         modifier = Modifier.padding(end = 2.dp),
                     ) {
@@ -609,7 +608,7 @@ private fun PracticeQuestionPage(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = if (isDarkPage) 0.55f else 0.72f),
                 ) {
                     Text(
@@ -623,7 +622,7 @@ private fun PracticeQuestionPage(
                 }
                 if (q.sourceCode.isNotBlank()) {
                     Surface(
-                        shape = RoundedCornerShape(8.dp),
+                        shape = KiyoriUiShapes.small,
                         color = if (isDarkPage) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF0F2F5),
                     ) {
                         Text(
@@ -984,7 +983,7 @@ private fun PracticeBottomActionBar(
                     onClick = onPrev,
                     enabled = hasPrev,
                     modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
                     Text("上一题", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
@@ -993,7 +992,7 @@ private fun PracticeBottomActionBar(
                 OutlinedButton(
                     onClick = onOpenJump,
                     modifier = Modifier.weight(1f).height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
                     Text("题号", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
@@ -1004,7 +1003,7 @@ private fun PracticeBottomActionBar(
                         onClick = { onSubmitCurrent(draftAnswer) },
                         enabled = !busy,
                         modifier = Modifier.weight(1.1f).height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
                         Text(
@@ -1018,7 +1017,7 @@ private fun PracticeBottomActionBar(
                     OutlinedButton(
                         onClick = onToggleFavorite,
                         modifier = Modifier.weight(1f).height(44.dp),
-                        shape = RoundedCornerShape(12.dp),
+                        shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
                         if (item.isFavorite) {
@@ -1049,7 +1048,7 @@ private fun PracticeBottomActionBar(
                     onClick = onNext,
                     enabled = hasNext,
                     modifier = Modifier.weight(1.05f).height(44.dp),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
                     Text("下一题", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)

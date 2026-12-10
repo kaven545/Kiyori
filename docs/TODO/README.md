@@ -4,6 +4,10 @@
 
 ## 最近整理
 
+2026-12-10 [全项目架构整理、模块化权益底座、动效与文档优化](documentation_system_refinement/index.md#2026-12-10-全项目架构整理模块化权益与文档优化)
+与 [Kiyori 账号、卡密和模型授权](kiyori_account_license/index.md)：
+打通双端动态模块目录与 `/admin/plans` 可视化模块配置，建立 Android `capability/entitlement` 模块化权益与智能激活码组件，新增 `KiyoriMotion` 统一动效与减弱动效体系，清理 9 个已退役空包目录、修复弹窗合同测试、收口题库/语音 41 处手写圆角、补齐 7 语种全部缺失翻译（0 告警）并同步权威文档与双语 README。
+
 2026-12-09 [系统 VPN](application_network_proxy/index.md#2026-12-09-系统-vpn-与工具箱入口)
 与 [Kiyori 账号、卡密和模型授权](kiyori_account_license/index.md) 的开发及验收。
 

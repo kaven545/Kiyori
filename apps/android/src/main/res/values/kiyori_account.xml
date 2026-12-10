@@ -163,4 +163,8 @@
     <string name="kiyori_account_security_email_verified">安全邮箱已验证</string>
     <string name="kiyori_account_remaining_hours_mins">剩余约 %1$d 小时 %2$d 分钟</string>
     <string name="kiyori_account_remaining_mins">剩余约 %1$d 分钟</string>
+    <string name="kiyori_account_redeem_smart_paste">智能粘贴激活码</string>
+    <string name="kiyori_account_redeem_paste_hint">支持粘贴包含卡密的完整聊天或邮件文本，将自动提取标准激活码</string>
+    <string name="kiyori_account_redeem_paste_detected">已自动识别并填入标准激活码</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">已规范化粘贴内容，请核对是否为完整标准激活码</string>
 </resources>

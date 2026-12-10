@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -317,7 +316,7 @@ internal fun QbSolutionSectionCard(
 ) {
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.card,
         color = bodyColor,
         border = BorderStroke(1.dp, borderColor),
     ) {
@@ -490,7 +489,7 @@ internal fun QbFilterChipBox(
         selected -> if (isDark) accentColor.copy(alpha = 0.95f) else accentColor
         else -> MaterialTheme.colorScheme.onSurface
     }
-    val chipShape = RoundedCornerShape(10.dp)
+    val chipShape = KiyoriUiShapes.control
     Surface(
         modifier = modifier,
         shape = chipShape,
@@ -508,7 +507,7 @@ internal fun QbFilterChipBox(
         ) {
             Surface(
                 modifier = Modifier.size(16.dp),
-                shape = RoundedCornerShape(4.dp),
+                shape = KiyoriUiShapes.extraSmall,
                 color = if (selected && enabled) accentColor else Color.Transparent,
                 border = BorderStroke(
                     width = 1.15.dp,
@@ -812,7 +811,7 @@ internal fun QbOptionRow(
         )
     }
 
-    val optionShape = RoundedCornerShape(if (spacious) 14.dp else 10.dp)
+    val optionShape = if (spacious) KiyoriUiShapes.card else KiyoriUiShapes.control
     val minHeight = if (spacious) 56.dp else 44.dp
     val startPad = if (spacious) 13.dp else 10.dp
     val endPad = if (spacious) 12.dp else 10.dp

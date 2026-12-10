@@ -2,6 +2,12 @@
 
 本页由 `ci/script/check_documentation.py --write-catalogs` 生成。按主题查阅请先进入 [文档中心](README.md)。只收录父仓库维护的文档；子模块文档由各自仓库维护。
 
+## .agents/rules
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [agy-project-memory.md](../.agents/rules/agy-project-memory.md) | Project memory |
+
 ## .github
 
 | 文档 | 用途或标题 |
@@ -951,6 +957,7 @@
 | [kiyori_file_manager.md](doc-src/architecture/kiyori_file_manager.md) | Kiyori 内置文件管理器设计 |
 | [kiyori_iconography.md](doc-src/architecture/kiyori_iconography.md) | Kiyori 图标用途与配色规范 |
 | [kiyori_material_surfaces.md](doc-src/architecture/kiyori_material_surfaces.md) | Kiyori Material 3 材质与表面规范 |
+| [kiyori_motion_system.md](doc-src/architecture/kiyori_motion_system.md) | Kiyori 视觉动效与微交互规范 |
 | [kiyori_product_shell_and_navigation.md](doc-src/architecture/kiyori_product_shell_and_navigation.md) | Kiyori 产品壳与导航架构 |
 | [material_design_system.md](doc-src/architecture/material_design_system.md) | Kiyori Material 设计系统 |
 | [memory_candidate_scoring_formula.md](doc-src/architecture/memory_candidate_scoring_formula.md) | 记忆候选检索与整理 |

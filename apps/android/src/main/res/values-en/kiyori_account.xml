@@ -163,4 +163,8 @@
     <string name="kiyori_account_security_email_verified">Verified email</string>
     <string name="kiyori_account_remaining_hours_mins">~%1$dh %2$dm remaining</string>
     <string name="kiyori_account_remaining_mins">~%1$dm remaining</string>
+    <string name="kiyori_account_redeem_smart_paste">Smart paste activation code</string>
+    <string name="kiyori_account_redeem_paste_hint">Paste a chat or email message containing your code to extract it automatically</string>
+    <string name="kiyori_account_redeem_paste_detected">Standard activation code detected and filled</string>
+    <string name="kiyori_account_redeem_paste_unrecognized">Pasted text normalized; verify that the full activation code is complete</string>
 </resources>

@@ -566,6 +566,21 @@ forbidden_import_roots = [
 forbid_inherited_runtime = true
 
 [[ownership]]
+id = "kiyori-capability-entitlement"
+path = "apps/android/src/main/java/com/kiyori/capability/entitlement/**"
+owner = "kiyori-entitlement-contracts"
+sync_zone = "C"
+phase = "entitlement-foundation"
+allowed_import_roots = [
+  "com.kiyori.capability.entitlement",
+]
+forbidden_import_roots = [
+  "android",
+  "androidx",
+]
+forbid_inherited_runtime = true
+
+[[ownership]]
 id = "kiyori-capability-extensions"
 path = "apps/android/src/main/java/com/kiyori/capability/extensions/**"
 owner = "kiyori-extension-contracts"

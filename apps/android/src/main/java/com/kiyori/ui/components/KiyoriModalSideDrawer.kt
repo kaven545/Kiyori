@@ -5,7 +5,6 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -35,9 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.window.layout.FoldingFeature
 import androidx.window.layout.WindowInfoTracker
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlinx.coroutines.flow.collect
-
-private const val AI_DRAWER_ANIMATION_MILLIS = 280
 
 /** AI 与图片生成共用同一个侧抽屉容器，宽度、折叠屏、遮罩和 Back 行为一致。 */
 @Composable
@@ -48,12 +47,13 @@ internal fun KiyoriModalSideDrawer(
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val drawerTopInset = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val separatingFoldLeftPx = rememberSeparatingVerticalFoldLeftPx()
     val visibilityFraction by
         animateFloatAsState(
             targetValue = if (isOpen) 1f else 0f,
-            animationSpec = tween(durationMillis = AI_DRAWER_ANIMATION_MILLIS),
+            animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
             label = "kiyoriAiDrawerVisibility",
         )
     val isVisible = isOpen || visibilityFraction > 0.001f

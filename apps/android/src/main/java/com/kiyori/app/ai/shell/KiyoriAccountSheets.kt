@@ -1,6 +1,8 @@
 package com.kiyori.app.ai.shell
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -91,10 +93,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.capability.entitlement.KiyoriEntitlementCatalog
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.accounts.kiyori.AccountActivityEvent
 import com.kiyori.platform.accounts.kiyori.AccountCapabilities
 import com.kiyori.platform.accounts.kiyori.AccountDevice
@@ -429,13 +434,24 @@ internal fun KiyoriAccountAuthFlowDialog(
                                     AccountSheet.RECOVER to R.string.kiyori_account_recover,
                                 ).forEach { (tab, titleRes) ->
                                     val selected = tab == mode
+                                    val reducedMotion = rememberKiyoriReducedMotion()
+                                    val tabBg by animateColorAsState(
+                                        targetValue = if (selected) scheme.surface else Color.Transparent,
+                                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                                        label = "authTabBg",
+                                    )
+                                    val tabTextColor by animateColorAsState(
+                                        targetValue = if (selected) colors.accent else colors.secondaryText,
+                                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                                        label = "authTabText",
+                                    )
                                     Surface(
                                         modifier = Modifier
                                             .weight(1f)
                                             .clip(KiyoriUiShapes.small)
                                             .clickable(enabled = !busy && !selected) { onSwitchMode(tab) },
                                         shape = KiyoriUiShapes.small,
-                                        color = if (selected) scheme.surface else Color.Transparent,
+                                        color = tabBg,
                                         shadowElevation = if (selected) 1.dp else 0.dp,
                                     ) {
                                         Box(
@@ -446,7 +462,7 @@ internal fun KiyoriAccountAuthFlowDialog(
                                                 text = stringResource(titleRes),
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                color = if (selected) colors.accent else colors.secondaryText,
+                                                color = tabTextColor,
                                             )
                                         }
                                     }
@@ -455,20 +471,27 @@ internal fun KiyoriAccountAuthFlowDialog(
                         }
 
                         // Inline feedback banner
-                        status?.let { codeKey ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = KiyoriUiShapes.control,
-                                color = if (isSuccessStatus) scheme.primaryContainer else scheme.errorContainer,
-                                contentColor = if (isSuccessStatus) scheme.onPrimaryContainer else scheme.onErrorContainer,
-                            ) {
-                                Text(
-                                    text = stringResource(accountStatus(codeKey)),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier
-                                        .padding(horizontal = 14.dp, vertical = 12.dp)
-                                        .semantics { liveRegion = LiveRegionMode.Polite },
-                                )
+                        val bannerReducedMotion = rememberKiyoriReducedMotion()
+                        AnimatedVisibility(
+                            visible = status != null,
+                            enter = KiyoriMotion.panelEnter(bannerReducedMotion),
+                            exit = KiyoriMotion.panelExit(bannerReducedMotion),
+                        ) {
+                            status?.let { codeKey ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = KiyoriUiShapes.control,
+                                    color = if (isSuccessStatus) scheme.primaryContainer else scheme.errorContainer,
+                                    contentColor = if (isSuccessStatus) scheme.onPrimaryContainer else scheme.onErrorContainer,
+                                ) {
+                                    Text(
+                                        text = stringResource(accountStatus(codeKey)),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier
+                                            .padding(horizontal = 14.dp, vertical = 12.dp)
+                                            .semantics { liveRegion = LiveRegionMode.Polite },
+                                    )
+                                }
                             }
                         }
 
@@ -855,6 +878,7 @@ internal fun AccountEntitlementsDrawer(
     view: AccountView,
     capabilities: AccountCapabilities?,
     licenses: List<AccountLicense>?,
+    moduleNames: Map<String, String> = emptyMap(),
     busy: Boolean,
     status: String?,
     onRefresh: () -> Unit,
@@ -951,9 +975,13 @@ internal fun AccountEntitlementsDrawer(
                                         color = colors.secondaryText,
                                     )
                                 }
-                                if (MODEL_TOOL_ENTITLEMENT in view.modules) {
+                                if (view.modules.isNotEmpty()) {
+                                    val activeModuleLabels =
+                                        view.modules.sorted().joinToString(" · ") { key ->
+                                            KiyoriEntitlementCatalog.resolveDisplayName(key, moduleNames)
+                                        }
                                     Text(
-                                        text = stringResource(R.string.kiyori_account_modules_label, stringResource(R.string.kiyori_account_model)),
+                                        text = stringResource(R.string.kiyori_account_modules_label, activeModuleLabels),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.accent,
                                         fontWeight = FontWeight.Medium,
@@ -1032,8 +1060,9 @@ internal fun AccountEntitlementsDrawer(
                                             color = colors.secondaryText,
                                         )
                                         if (license.modules.isNotEmpty()) {
-                                            val displayModules = license.modules.joinToString(" · ") {
-                                                if (it == MODEL_TOOL_ENTITLEMENT) "图片生成 ($it)" else it
+                                            val displayModules = license.modules.joinToString(" · ") { key ->
+                                                val displayName = KiyoriEntitlementCatalog.resolveDisplayName(key, moduleNames)
+                                                if (displayName == key) key else "$displayName ($key)"
                                             }
                                             Text(
                                                 text = stringResource(R.string.kiyori_account_modules_label, displayModules),

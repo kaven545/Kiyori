@@ -2,7 +2,6 @@ package com.kiyori.ui.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 /** 文件和音乐共用的模态侧栏；退出动画期间仍屏蔽背景点击与无障碍焦点。 */
 @Composable
@@ -25,7 +26,12 @@ internal fun KiyoriModalNavigationDrawer(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
-    val fraction by animateFloatAsState(if (isOpen) 1f else 0f, tween(240), label = "kiyoriNavigationDrawer")
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val fraction by animateFloatAsState(
+        targetValue = if (isOpen) 1f else 0f,
+        animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
+        label = "kiyoriNavigationDrawer",
+    )
     val visible = isOpen || fraction > 0f
     Box(modifier.fillMaxSize()) {
         Box(if (visible) Modifier.clearAndSetSemantics {} else Modifier) { content() }

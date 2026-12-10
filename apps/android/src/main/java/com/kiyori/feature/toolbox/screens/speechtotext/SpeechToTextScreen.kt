@@ -44,7 +44,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AudioFile
@@ -437,7 +436,7 @@ internal fun SpeechToTextScreen(
                                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = KiyoriUiShapes.control,
                                             color = MaterialTheme.colorScheme.primaryContainer,
                                             modifier = Modifier.size(38.dp)
                                         ) {
@@ -629,7 +628,7 @@ internal fun SpeechToTextScreen(
                             fontWeight = FontWeight.SemiBold
                         )
                         Surface(
-                            shape = RoundedCornerShape(8.dp),
+                            shape = KiyoriUiShapes.small,
                             color = MaterialTheme.colorScheme.surfaceContainerHighest
                         ) {
                             Text(

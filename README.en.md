@@ -130,7 +130,7 @@ Android storage and the Ubuntu filesystem have different paths and permissions. 
 - **[Terminal and code](#terminal-code-execution-and-remote-development):** Ubuntu/PRoot, visible sessions, multiple languages, and SSH. Use Toolbox, the code runner, and relevant extensions.
 - **[Files and workspaces](#file-management-and-project-workspaces):** Directories, tabs and panes, search, authorized file tools, workspace binding, and project rules. Open Files or a conversation workspace.
 - **[Media and downloads](#player-downloads-and-media-processing):** Discovery, downloads, mpv, subtitles, queues, Anime4K, floating playback, and FFmpeg tools. Browser, Downloads, and the player connect these entry points.
-- **[Music, documents, and Bilibili](#music-documents-and-bilibili):** Music search and lyrics, text/code editing and ebook reading, and video, anime and film browsing. Open them in Toolbox; they reuse the existing player, accounts and downloads.
+- **[Music, documents, and Bilibili](#music-documents-and-bilibili):** Music search and lyrics, text/code editing and ebook reading, video/anime/film browsing, plus built-in image editing/generation, multi-track video editing, and a local question bank. Open them in Toolbox; they reuse the existing player, accounts and downloads.
 - **[Memory and automation](#extensions-tools-and-workflows):** Memory spaces, documents and graphs, retrieval, visual workflows, and background scheduling. Open Memory or Workflows in the AI menu.
 - **[Extensions](#extensions-tools-and-workflows):** JavaScript/TypeScript, ToolPkg, Skill, MCP, marketplaces, environment variables, and tool authorization. Manage them through Extensions and Toolbox.
 - **[Device and connections](#android-capabilities-and-cross-device-connections):** Central permissions, Android automation, Shizuku/Root, app proxy, HTTP, and remote extensions. Use Settings and the relevant enabled tools.
@@ -219,6 +219,7 @@ Toolbox includes these integrated entry points. Their guides describe specific c
 - **[Document workbench](docs/user-guide/document_workbench.md)**: Text/code editing, TXT/EPUB reading, PDF and Office viewing, drafts and AI revisions. Viewing and editing vary by format; advanced office processing requires its runtime.
 - **[Bilibili](docs/user-guide/bilibili_library.md)**: Recommendations, trending, anime, films, personal content, comments, media and subtitle downloads. It shares the settings account, player and download manager; membership, region and DRM restrictions come from the platform.
 - **[Standalone anime](docs/user-guide/kazumi_anime.md)**: Index, schedule, collections, rule-source search and episodes, viewing history and downloads. It reuses the shared browser, player and download manager. Source availability, challenges and media access depend on the site; backup and sync require separate configuration.
+- **Creation, reading, and study workbenches**: Toolbox also integrates **[Legado MD3 Reading](docs/doc-src/contracts/legado_md3_reading.md)**, **[Unified Image Editor](docs/doc-src/contracts/image_processing.md)**, **[Local Image Generation](docs/doc-src/architecture/nightmare_mobile.md)**, **[Multi-Track Media Studio](docs/doc-src/contracts/toolbox_workbench.md#剪辑)**, and a **[Universal & Medical Question Bank](docs/doc-src/contracts/toolbox_workbench.md)** (linked specifications are in Chinese), sharing the document workspace, player, and AI assistant.
 
 ### Extensions, tools, and workflows
 
@@ -248,10 +249,11 @@ Workflow scheduling uses Android background execution mechanisms. Battery optimi
 
 - Use central permission management to inspect access needed for files, notifications, the microphone, overlays, accessibility, and other functions.
 - Access device capabilities through enabled automation and system tools. Shizuku, Root, and virtual-display capabilities have separate environment requirements.
-- Configure application-level routing for Kiyori's AI, browsing, downloads, player, and tool requests, with Rule, Global, and Direct modes.
+- Configure application-level routing and optional system VPN for Kiyori's AI, browsing, downloads, player, and tool requests, with Rule, Global, and Direct modes.
+- Manage account security, hardware-key device bindings, active sessions, and activation-code module entitlements via **[Kiyori Account & Device Licensing](docs/user-guide/kiyori_account.md)** (Settings → My Account or the web account portal); see the [account & entitlement contract](docs/doc-src/contracts/kiyori_account.md) (in Chinese).
 - Connect other interfaces or devices through WebChat, external HTTP chat, and remote extensions, managing access tokens and network reachability through their respective settings.
 
-These entry points require explicit configuration and permissions. The app proxy changes Kiyori's request paths; it is not a system VPN and does not configure proxy routing for other apps.
+These entry points require explicit configuration and permissions. The app-level proxy affects only Kiyori's own traffic by default; system VPN requires explicit Android VPN consent before enabling, as detailed in the [network proxy contract](docs/doc-src/contracts/network_proxy.md) (in Chinese).
 
 ## Current status
 

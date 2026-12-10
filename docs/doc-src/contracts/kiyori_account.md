@@ -26,6 +26,12 @@
 - `:nightmare` 通过非导出同 UID ContentProvider 调用实际准入。登录或激活后，从发起流程进入原工作台。长任务在准入时校验，退出账号、撤销或过期作用于新的任务。
 - 新签票据的服务端默认上限为四小时，运维可按换机时效配置；客户端接受的协议上限仍为七天。票据期限不能超过授权到期。每次执行前检查以请求发起时间为锚点的单调时钟、票据到期和当前公钥，避免响应传输延长本机有效期。重启、更改设备密钥、回拨时间或未知信任 key 时需要联网刷新。本地门禁属于产品授权控制，其强度受 APK 与设备执行环境约束。
 
+## 模块化权益与激活码扩展基础
+
+- **跨领域能力契约**：`com.kiyori.capability.entitlement` 定义稳定模块标识规则（`KiyoriModuleId`，正则与服务端 `modules.key` 约束一致）、权威内置目录投影（`KiyoriEntitlementCatalog`）、只读准入状态机（`KiyoriEntitlementAccess`）及激活码规范化/剪贴板提取/脱敏工具（`KiyoriActivationCodeFormatter`）。业务模块只消费该能力契约，不接触凭据或 HTTP 实现。
+- **动态模块目录同步**：服务端提供只读 `GET /api/v1/catalog/modules`（并在 `GET /api/v1/auth/registration` 声明 `module_catalog_enabled`），`owner` 管理员可在 `/admin/plans` 凭 TOTP 在线注册新模块标识、调整展示名与启停状态并打包至新套餐版本；Android 客户端在线同步展示名，离线时回退本地内置映射。当前客户端仅对 `toolbox.model` 强制准入。
+- **通用跨进程准入与复用 UI**：`KiyoriEntitlementProvider` 面向同 UID 子进程支持任意合法模块标识查询（保持 `allowed` 布尔返回与 `:nightmare` 完全兼容）；`com.kiyori.ui.components` 提供共用 `KiyoriActivationCodeField`（自动大写、连字符规范化与聊天/邮件文本智能粘贴提取）、`KiyoriEntitlementStatusPill` 与 `KiyoriEntitlementGateSheet`，供未来任意授权模块一键接入激活引导。
+
 ## 运行与验收
 
 参见 [账号使用说明](../../user-guide/kiyori_account.md) 和 [专项记录](../../TODO/kiyori_account_license/index.md)。服务端接口以独立仓库的 OpenAPI 为准。生产源和签名公钥由部署者提供，已有第三方账号数据不会被迁移到新服务。
