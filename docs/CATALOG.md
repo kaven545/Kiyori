@@ -2,6 +2,13 @@
 
 本页由 `ci/script/check_documentation.py --write-catalogs` 生成。按主题查阅请先进入 [文档中心](README.md)。只收录父仓库维护的文档；子模块文档由各自仓库维护。
 
+## .agents/project-memory
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [2026-12-10-ai-chat-extensions-market-redesign.md](../.agents/project-memory/2026-12-10-ai-chat-extensions-market-redesign.md) | AI 对话、扩展中心、Operit Market v2 / API 2.0 兼容与设置重构记录 |
+| [2026-12-10-tool-reliability-and-search-fixes.md](../.agents/project-memory/2026-12-10-tool-reliability-and-search-fixes.md) | QuickJS 扩展运行时与文件/搜索工具约束 |
+
 ## .agents/rules
 
 | 文档 | 用途或标题 |
