@@ -90,6 +90,8 @@ android.sourceSets.getByName("main").kotlin.directories += listOf(
     layout.buildDirectory.dir("generated/shellStrings").get().asFile.absolutePath,
 )
 '''
+    shell = shell.replace('        "**/WebToAppApplication.kt",', '        "**/WebToAppApplication.kt",\n        "**/core/kernel/BrowserIdentity.kt",')
+    shell += '\nandroid.sourceSets.getByName("main").kotlin.directories += "../src/main/java/com/webtoapp/core/kernel"\n'
     write(MODULE / 'shell/build.gradle.kts', shell)
     # Host dependencies are retained from the upstream, using the APK-wide ABI owners.
     dependency_block = re.search(r'^dependencies \{[\s\S]*?^}', app, re.M).group()

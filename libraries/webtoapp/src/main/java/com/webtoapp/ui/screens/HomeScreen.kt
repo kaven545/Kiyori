@@ -70,6 +70,10 @@ import com.webtoapp.data.home.AppListSort
 import com.webtoapp.data.model.AppCategory
 import com.webtoapp.data.model.AppType
 import com.webtoapp.data.model.WebApp
+import android.text.format.Formatter
+import com.webtoapp.embedded.AppStudioArtifacts
+import com.webtoapp.embedded.AppStudioOperations
+import com.webtoapp.embedded.BuildSessionPhase
 import com.webtoapp.embedded.BuildSessionSnapshot
 import com.webtoapp.embedded.LocalWebToAppReducedMotion
 import com.webtoapp.embedded.WebToAppBuildSessionManager
@@ -167,9 +171,11 @@ fun HomeScreen(
     val categories by viewModel.categories.collectAsStateWithLifecycle()
     val selectedCategoryId by viewModel.selectedCategoryId.collectAsStateWithLifecycle()
     val buildSessions by WebToAppBuildSessionManager.sessions.collectAsStateWithLifecycle()
-    val activeBuildSession = remember(buildSessions) {
-        buildSessions.values.firstOrNull { it.isActive }
+    val activeBuildSessions = remember(buildSessions) {
+        buildSessions.values.filter { it.isActive }
     }
+    val activeBuildSession = activeBuildSessions.firstOrNull()
+    val publicExportDir = remember(context) { WebToAppDesign.publicExportDirPath(context) }
 
     val themeManager = remember(context) { ThemeManager.getInstance(context) }
     val hostPrefs = remember(context) { HostRuntimePrefs.getInstance(context) }
@@ -188,6 +194,7 @@ fun HomeScreen(
     var showSortDrawer by remember { mutableStateOf(false) }
     var actionTargetApp by remember { mutableStateOf<WebAppSummary?>(null) }
     var deleteTargetApp by remember { mutableStateOf<WebAppSummary?>(null) }
+    var deleteAlsoInternalBuilds by remember { mutableStateOf(false) }
     var clearCacheTargetApp by remember { mutableStateOf<WebAppSummary?>(null) }
     var moveCategoryTargetApp by remember { mutableStateOf<WebAppSummary?>(null) }
     var showCategoryEditor by remember { mutableStateOf(false) }
@@ -500,8 +507,11 @@ fun HomeScreen(
                         onMoveCategory = viewModel::moveCategory,
                         onOpenSort = { showSortDrawer = true },
                         homeViewMode = homeViewMode,
+                        buildSessions = buildSessions,
                         activeBuildSession = activeBuildSession,
+                        activeBuildCount = activeBuildSessions.size,
                         onOpenActiveBuild = { session -> onBuildApk(session.appId) },
+                        onCancelActiveBuild = { session -> WebToAppBuildSessionManager.cancelBuild(session.appId) },
                         onPreviewApp = onPreviewApp,
                         onBuildApk = onBuildApk,
                         onMoreActions = { actionTargetApp = it },
@@ -524,9 +534,11 @@ fun HomeScreen(
                         onOpenWindowsExport = { WebToAppDesign.openWindowsExport(context = context) },
                         onOpenPlayStore = onOpenPlayStore,
                         onOpenHostFiles = {
-                            val builtDir = WebToAppBuildSessionManager.resolveBuiltApksDir(context)
-                            WebToAppDesign.openFileManager(context, builtDir.absolutePath)
+                            val targetDir = publicExportDir?.takeIf { it.isNotBlank() }
+                                ?: WebToAppBuildSessionManager.resolveBuiltApksDir(context).absolutePath
+                            WebToAppDesign.openFileManager(context, targetDir)
                         },
+                        publicExportDir = publicExportDir,
                         onOpenInternalFiles = onOpenFileManager,
                         onOpenBackup = { showDataBackupDialog = true },
                         onOpenPlugins = onOpenPlugins,
@@ -729,9 +741,22 @@ fun HomeScreen(
                     dismiss()
                     scope.launch {
                         val full = viewModel.getWebApp(summary.id) ?: return@launch
+                        if (WebToAppBuildSessionManager.isBuilding(full.id)) {
+                            snackbarHostState.showSnackbar("「${full.name}」正在构建中，已为你打开构建进度")
+                            onBuildApk(full.id)
+                            return@launch
+                        }
                         snackbarHostState.showSnackbar(Strings.shareApkBuilding)
-                        val result = withContext(Dispatchers.IO) {
-                            ApkBuilder(context).buildApk(full) { _, _ -> }
+                        val result = runCatching {
+                            WebToAppBuildSessionManager.buildAndAwait(
+                                context = context,
+                                webApp = full,
+                                forceFullRebuild = false,
+                                onProgress = { _, _ -> },
+                            )
+                        }.getOrElse { err ->
+                            if (err is kotlinx.coroutines.CancellationException) return@launch
+                            BuildResult.Error(err.message ?: Strings.unknownError)
                         }
                         when (result) {
                             is BuildResult.Success -> {
@@ -776,6 +801,7 @@ fun HomeScreen(
                 },
                 onDelete = {
                     dismiss()
+                    deleteAlsoInternalBuilds = false
                     deleteTargetApp = summary
                 },
             )
@@ -816,23 +842,85 @@ fun HomeScreen(
     }
 
     deleteTargetApp?.let { target ->
+        val targetBuilding = buildSessions[target.id]?.isActive == true
         WtaAlertDialog(
             onDismissRequest = { deleteTargetApp = null },
             icon = Icons.Outlined.DeleteOutline,
             iconTint = MaterialTheme.colorScheme.error,
             title = Strings.deleteConfirmTitle,
-            text = "确定删除项目「${target.name}」吗？其本地资源与脚本配置也将被移除。",
+            content = {
+                Text(
+                    text = if (targetBuilding) {
+                        "项目「${target.name}」正在后台构建中，请等待完成或先取消构建后再删除。"
+                    } else {
+                        "确定删除项目「${target.name}」吗？其本地源码资源与脚本配置将被移除；已导出到公开目录的 APK 不会受影响。"
+                    },
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (!targetBuilding) {
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(WtaRadius.Control))
+                            .clickable { deleteAlsoInternalBuilds = !deleteAlsoInternalBuilds }
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(
+                            checked = deleteAlsoInternalBuilds,
+                            onCheckedChange = { deleteAlsoInternalBuilds = it },
+                        )
+                        Text(
+                            text = "同时清理该项目的内部历史 APK",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
             dismissButton = {
                 TextButton(onClick = { deleteTargetApp = null }) { Text(Strings.btnCancel) }
             },
             confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteAppById(target.id)
-                        deleteTargetApp = null
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(Strings.btnDelete) }
+                if (targetBuilding) {
+                    TextButton(
+                        onClick = {
+                            deleteTargetApp = null
+                            onBuildApk(target.id)
+                        },
+                    ) { Text("查看构建") }
+                } else {
+                    TextButton(
+                        onClick = {
+                            val cleanBuilds = deleteAlsoInternalBuilds
+                            deleteTargetApp = null
+                            scope.launch {
+                                val full = viewModel.getWebApp(target.id)
+                                val resolvedPkg = full?.let { ApkBuilder.resolvePackageName(it) }
+                                viewModel.deleteAppById(target.id)
+                                if (cleanBuilds && resolvedPkg != null) {
+                                    val result = withContext(Dispatchers.IO) {
+                                        runCatching {
+                                            AppStudioArtifacts.deleteProjectBuilds(
+                                                context = context,
+                                                packageName = resolvedPkg,
+                                                appName = full.name,
+                                                keepCount = 0,
+                                            )
+                                        }.getOrNull()
+                                    }
+                                    if (result != null && result.removedCount > 0) {
+                                        val freed = Formatter.formatFileSize(context, result.freedBytes)
+                                        snackbarHostState.showSnackbar("已删除项目并清理 ${result.removedCount} 份内部构建（释放 $freed）")
+                                    }
+                                }
+                            }
+                        },
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(Strings.btnDelete) }
+                }
             },
         )
     }
@@ -886,8 +974,11 @@ private fun ProjectsTabContent(
     onMoveCategory: (AppCategory, Int) -> Unit,
     onOpenSort: () -> Unit,
     homeViewMode: ThemeManager.HomeViewMode,
+    buildSessions: Map<Long, BuildSessionSnapshot>,
     activeBuildSession: BuildSessionSnapshot?,
+    activeBuildCount: Int,
     onOpenActiveBuild: (BuildSessionSnapshot) -> Unit,
+    onCancelActiveBuild: (BuildSessionSnapshot) -> Unit,
     onPreviewApp: (WebAppSummary) -> Unit,
     onBuildApk: (Long) -> Unit,
     onMoreActions: (WebAppSummary) -> Unit,
@@ -936,8 +1027,12 @@ private fun ProjectsTabContent(
                             color = MaterialTheme.colorScheme.onPrimaryContainer,
                         )
                         Column(Modifier.weight(1f)) {
+                            val titleText = buildString {
+                                append(if (session.phase == BuildSessionPhase.CANCELLING) "正在取消「${session.appName}」" else "正在打包「${session.appName}」 · ${session.progress}%")
+                                if (activeBuildCount > 1) append("（共 $activeBuildCount 项）")
+                            }
                             Text(
-                                text = "正在打包「${session.appName}」 · ${session.progress}%",
+                                text = titleText,
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
@@ -950,6 +1045,18 @@ private fun ProjectsTabContent(
                                     color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f),
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        if (session.phase != BuildSessionPhase.CANCELLING) {
+                            IconButton(
+                                onClick = { onCancelActiveBuild(session) },
+                                modifier = Modifier.size(32.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Close,
+                                    contentDescription = "取消构建",
+                                    modifier = Modifier.size(16.dp),
                                 )
                             }
                         }
@@ -1003,6 +1110,7 @@ private fun ProjectsTabContent(
                 gridItems(apps, key = { it.id }) { summary ->
                     ProjectGridCard(
                         summary = summary,
+                        buildSession = buildSessions[summary.id],
                         onPreview = { onPreviewApp(summary) },
                         onBuild = { onBuildApk(summary.id) },
                         onMore = { onMoreActions(summary) },
@@ -1018,6 +1126,7 @@ private fun ProjectsTabContent(
                 items(apps, key = { it.id }) { summary ->
                     ProjectListCard(
                         summary = summary,
+                        buildSession = buildSessions[summary.id],
                         onPreview = { onPreviewApp(summary) },
                         onBuild = { onBuildApk(summary.id) },
                         onMore = { onMoreActions(summary) },
@@ -1032,12 +1141,17 @@ private fun ProjectsTabContent(
 @Composable
 private fun ProjectListCard(
     summary: WebAppSummary,
+    buildSession: BuildSessionSnapshot?,
     onPreview: () -> Unit,
     onBuild: () -> Unit,
     onMore: () -> Unit,
 ) {
-    val subtitle = summary.url.takeIf { it.isNotBlank() }
-        ?: summary.appType.kiyoriLabel()
+    val activeSession = buildSession?.takeIf { it.isActive }
+    val subtitle = if (activeSession != null && activeSession.statusText.isNotBlank()) {
+        activeSession.statusText
+    } else {
+        summary.url.takeIf { it.isNotBlank() } ?: summary.appType.kiyoriLabel()
+    }
 
     Surface(
         modifier = Modifier
@@ -1089,13 +1203,26 @@ private fun ProjectListCard(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 modifier = Modifier.heightIn(min = 36.dp),
             ) {
-                Icon(
-                    imageVector = Icons.Outlined.Build,
-                    contentDescription = null,
-                    modifier = Modifier.size(15.dp),
-                )
-                Spacer(Modifier.width(4.dp))
-                Text("打包", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                if (activeSession != null) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(14.dp),
+                        strokeWidth = 2.dp,
+                    )
+                    Spacer(Modifier.width(5.dp))
+                    Text(
+                        text = if (activeSession.phase == BuildSessionPhase.CANCELLING) "取消中" else "${activeSession.progress}%",
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Outlined.Build,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp),
+                    )
+                    Spacer(Modifier.width(4.dp))
+                    Text("打包", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                }
             }
             IconButton(onClick = onMore, modifier = Modifier.size(44.dp)) {
                 Icon(
@@ -1113,10 +1240,12 @@ private fun ProjectListCard(
 @Composable
 private fun ProjectGridCard(
     summary: WebAppSummary,
+    buildSession: BuildSessionSnapshot?,
     onPreview: () -> Unit,
     onBuild: () -> Unit,
     onMore: () -> Unit,
 ) {
+    val activeSession = buildSession?.takeIf { it.isActive }
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -1165,9 +1294,22 @@ private fun ProjectGridCard(
                     shape = RoundedCornerShape(WtaRadius.Control),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                 ) {
-                    Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text("打包", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    if (activeSession != null) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            strokeWidth = 2.dp,
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = if (activeSession.phase == BuildSessionPhase.CANCELLING) "取消中" else "构建 ${activeSession.progress}%",
+                            style = MaterialTheme.typography.labelMedium,
+                            maxLines = 1,
+                        )
+                    } else {
+                        Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("打包", style = MaterialTheme.typography.labelMedium, maxLines = 1)
+                    }
                 }
             }
         }
@@ -1366,6 +1508,7 @@ private fun ToolsTabContent(
     onOpenWindowsExport: () -> Unit,
     onOpenPlayStore: () -> Unit,
     onOpenHostFiles: () -> Unit,
+    publicExportDir: String?,
     onOpenInternalFiles: () -> Unit,
     onOpenBackup: () -> Unit,
     onOpenPlugins: () -> Unit,
@@ -1413,8 +1556,9 @@ private fun ToolsTabContent(
             WebToAppDesign.SettingsGroupCard {
                 KiyoriToolRow(
                     icon = Icons.Outlined.FolderOpen,
-                    title = "在 Kiyori 文件管理中浏览产物",
-                    subtitle = "查看已构建的 APK、导出文件与工作区目录",
+                    title = "在 Kiyori 文件管理中浏览导出产物",
+                    subtitle = publicExportDir?.takeIf { it.isNotBlank() }?.let { "公开导出目录：$it" }
+                        ?: "查看已构建的 APK、导出文件与工作区目录",
                     onClick = onOpenHostFiles,
                 )
                 GroupRowDivider()

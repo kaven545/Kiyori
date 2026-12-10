@@ -9,7 +9,7 @@
     },
     "description": {
         "zh": "与 Kiyori 工具箱「应用工坊」共用唯一项目库、独立签名器与 APK/Windows 构建引擎，全程后台无打扰运行（无需先打开界面）：支持一步到位 pack_apk、相对工作区路径（如 workspace/my-app）、创建与管理网址/多网页/本地或内联 HTML 应用、预检、签名 APK 构建与公开导出、Windows 应用导出及直达工坊界面。",
-        "en": "Collaborate with Kiyori App Studio completely in the background: one-shot pack_apk from URLs or local/inline HTML (supports relative workspace paths like workspace/my-app), list/inspect/create/update/delete projects, preflight checks, signed Android APK builds exported to Download/Kiyori/WebApps/, Windows desktop exports, service diagnostics, and opening the studio UI."
+        "en": "Collaborate with Kiyori App Studio completely in the background: one-shot pack_apk from URLs or local/inline HTML (supports relative workspace paths like workspace/my-app), list/inspect/create/update/delete projects, preflight checks, signed Android APK builds exported to configured export directory/WebApps/, Windows desktop exports, service diagnostics, and opening the studio UI."
     },
     "enabledByDefault": true,
     "category": "Development",
@@ -26,7 +26,7 @@
         },
         {
             "name": "pack_apk",
-            "description": { "zh": "一步到位创建或更新项目并直接构建已签名 Android APK，自动导出至 Download/Kiyori/WebApps/。支持传入 source_dir（可填相对路径如 workspace/my-game）、html_file、内联 html_content、url 或已有 project_id。", "en": "One-shot create/update project, run preflight, build signed Android APK, and export to Download/Kiyori/WebApps/. Accepts source_dir (supports relative workspace paths), html_file, inline html_content, url, or project_id." },
+            "description": { "zh": "一步到位创建或更新项目并直接构建已签名 Android APK，自动导出至当前导出目录/WebApps/。支持传入 source_dir（可填相对路径如 workspace/my-game）、html_file、内联 html_content、url 或已有 project_id。", "en": "One-shot create/update project, run preflight, build signed Android APK, and export to configured export directory/WebApps/. Accepts source_dir (supports relative workspace paths), html_file, inline html_content, url, or project_id." },
             "parameters": [
                 { "name": "name", "description": { "zh": "应用名称（未提供 project_id 时必填）", "en": "App display name (required unless project_id is provided)" }, "type": "string", "required": false },
                 { "name": "project_id", "description": { "zh": "可选已有项目 ID；传入则更新并直接重新打包", "en": "Optional existing project ID to update and rebuild" }, "type": "number", "required": false },
@@ -45,7 +45,18 @@
                 { "name": "version_name", "description": { "zh": "版本号字符串，默认 1.0.0", "en": "Version name, default 1.0.0" }, "type": "string", "required": false },
                 { "name": "version_code", "description": { "zh": "版本整数编码，默认 1", "en": "Version code, default 1" }, "type": "number", "required": false },
                 { "name": "reuse_existing", "description": { "zh": "存在同名同类型项目时是否直接复用更新（默认 true）", "en": "Reuse existing project with same name/type (default true)" }, "type": "boolean", "required": false },
-                { "name": "export_to_public", "description": { "zh": "是否自动导出到 Download/Kiyori/WebApps/（默认 true）", "en": "Export signed APK to public downloads (default true)" }, "type": "boolean", "required": false }
+                { "name": "export_to_public", "description": { "zh": "是否自动导出到当前导出目录/WebApps/（默认 true）", "en": "Export signed APK to public downloads (default true)" }, "type": "boolean", "required": false },
+                {"name": "browser_toolbar_enabled", "description": {"zh": "是否显示浏览器工具栏，与全屏独立", "en": "Show browser toolbar independently of fullscreen"}, "type": "boolean", "required": false},
+                {"name": "enable_javascript", "description": {"zh": "是否启用 JavaScript", "en": "Enable JavaScript"}, "type": "boolean", "required": false},
+                {"name": "enable_local_storage", "description": {"zh": "是否启用本地存储", "en": "Enable local storage"}, "type": "boolean", "required": false},
+                {"name": "user_agent", "description": {"zh": "自定义 User-Agent，空字符串恢复默认", "en": "Custom User-Agent; empty resets to default"}, "type": "string", "required": false},
+                {"name": "ad_block_enabled", "description": {"zh": "启用基础广告规则，可另外提供规则或订阅", "en": "Enable basic ad rules with optional custom rules"}, "type": "boolean", "required": false},
+                {"name": "ad_block_rules", "description": {"zh": "自定义广告规则数组", "en": "Custom ad rules"}, "type": "array", "required": false},
+                {"name": "ad_block_subscriptions", "description": {"zh": "规则订阅 URL 数组", "en": "Rule subscription URLs"}, "type": "array", "required": false},
+                {"name": "auto_version_bump", "description": {"zh": "是否显式采用设备已安装版本升级建议；AI 构建默认不自动改号", "en": "Explicit installed-version bump; AI builds default to exact versions"}, "type": "boolean", "required": false},
+                {"name": "sites", "description": {"zh": "多网页站点数组 [{name,url}]", "en": "Multi-web sites [{name,url}]"}, "type": "array", "required": false},
+                {"name": "display_mode", "description": {"zh": "TABS / CARDS / DRAWER", "en": "TABS / CARDS / DRAWER"}, "type": "string", "required": false},
+                {"name": "operation_id", "description": {"zh": "可选幂等操作 ID（1–128 无空白字符），服务断连后避免重复执行副作用", "en": "Optional idempotency key (1-128 non-whitespace chars) to avoid replaying side effects"}, "type": "string", "required": false}
             ]
         },
         {
@@ -81,7 +92,13 @@
                 { "name": "ad_block_enabled", "description": { "zh": "是否开启广告拦截（默认 false）", "en": "Enable ad blocker" }, "type": "boolean", "required": false },
                 { "name": "user_agent", "description": { "zh": "可选自定义 User-Agent", "en": "Optional custom User-Agent" }, "type": "string", "required": false },
                 { "name": "version_name", "description": { "zh": "版本号字符串，默认 1.0.0", "en": "Version name, default 1.0.0" }, "type": "string", "required": false },
-                { "name": "version_code", "description": { "zh": "版本整数编码，默认 1", "en": "Version code, default 1" }, "type": "number", "required": false }
+                { "name": "version_code", "description": { "zh": "版本整数编码，默认 1", "en": "Version code, default 1" }, "type": "number", "required": false },
+                {"name": "browser_toolbar_enabled", "description": {"zh": "是否显示浏览器工具栏，与全屏独立", "en": "Show browser toolbar independently of fullscreen"}, "type": "boolean", "required": false},
+                {"name": "enable_javascript", "description": {"zh": "是否启用 JavaScript", "en": "Enable JavaScript"}, "type": "boolean", "required": false},
+                {"name": "enable_local_storage", "description": {"zh": "是否启用本地存储", "en": "Enable local storage"}, "type": "boolean", "required": false},
+                {"name": "ad_block_rules", "description": {"zh": "自定义广告规则数组", "en": "Custom ad rules"}, "type": "array", "required": false},
+                {"name": "ad_block_subscriptions", "description": {"zh": "规则订阅 URL 数组", "en": "Rule subscription URLs"}, "type": "array", "required": false},
+                {"name": "auto_version_bump", "description": {"zh": "是否显式采用设备已安装版本升级建议；AI 构建默认不自动改号", "en": "Explicit installed-version bump; AI builds default to exact versions"}, "type": "boolean", "required": false}
             ]
         },
         {
@@ -101,7 +118,15 @@
                 { "name": "orientation", "description": { "zh": "屏幕方向：PORTRAIT / LANDSCAPE / AUTO", "en": "Screen orientation: PORTRAIT / LANDSCAPE / AUTO" }, "type": "string", "required": false },
                 { "name": "landscape", "description": { "zh": "是否横屏（默认 false）", "en": "Landscape orientation" }, "type": "boolean", "required": false },
                 { "name": "version_name", "description": { "zh": "版本号，默认 1.0.0", "en": "Version name" }, "type": "string", "required": false },
-                { "name": "version_code", "description": { "zh": "版本码，默认 1", "en": "Version code" }, "type": "number", "required": false }
+                { "name": "version_code", "description": { "zh": "版本码，默认 1", "en": "Version code" }, "type": "number", "required": false },
+                {"name": "browser_toolbar_enabled", "description": {"zh": "是否显示浏览器工具栏，与全屏独立", "en": "Show browser toolbar independently of fullscreen"}, "type": "boolean", "required": false},
+                {"name": "enable_javascript", "description": {"zh": "是否启用 JavaScript", "en": "Enable JavaScript"}, "type": "boolean", "required": false},
+                {"name": "enable_local_storage", "description": {"zh": "是否启用本地存储", "en": "Enable local storage"}, "type": "boolean", "required": false},
+                {"name": "user_agent", "description": {"zh": "自定义 User-Agent，空字符串恢复默认", "en": "Custom User-Agent; empty resets to default"}, "type": "string", "required": false},
+                {"name": "ad_block_enabled", "description": {"zh": "启用基础广告规则，可另外提供规则或订阅", "en": "Enable basic ad rules with optional custom rules"}, "type": "boolean", "required": false},
+                {"name": "ad_block_rules", "description": {"zh": "自定义广告规则数组", "en": "Custom ad rules"}, "type": "array", "required": false},
+                {"name": "ad_block_subscriptions", "description": {"zh": "规则订阅 URL 数组", "en": "Rule subscription URLs"}, "type": "array", "required": false},
+                {"name": "auto_version_bump", "description": {"zh": "是否显式采用设备已安装版本升级建议；AI 构建默认不自动改号", "en": "Explicit installed-version bump; AI builds default to exact versions"}, "type": "boolean", "required": false}
             ]
         },
         {
@@ -112,7 +137,15 @@
                 { "name": "sites", "description": { "zh": "站点数组：[{name, url}, ...]", "en": "Array of site objects: [{name, url}, ...]" }, "type": "array", "required": true },
                 { "name": "display_mode", "description": { "zh": "展示模式：TABS / CARDS / DRAWER（默认 TABS）", "en": "Display mode: TABS / CARDS / DRAWER" }, "type": "string", "required": false },
                 { "name": "package_name", "description": { "zh": "可选 Android 包名", "en": "Optional package name" }, "type": "string", "required": false },
-                { "name": "icon_path", "description": { "zh": "可选本地图标路径", "en": "Optional local icon path" }, "type": "string", "required": false }
+                { "name": "icon_path", "description": { "zh": "可选本地图标路径", "en": "Optional local icon path" }, "type": "string", "required": false },
+                {"name": "browser_toolbar_enabled", "description": {"zh": "是否显示浏览器工具栏，与全屏独立", "en": "Show browser toolbar independently of fullscreen"}, "type": "boolean", "required": false},
+                {"name": "enable_javascript", "description": {"zh": "是否启用 JavaScript", "en": "Enable JavaScript"}, "type": "boolean", "required": false},
+                {"name": "enable_local_storage", "description": {"zh": "是否启用本地存储", "en": "Enable local storage"}, "type": "boolean", "required": false},
+                {"name": "user_agent", "description": {"zh": "自定义 User-Agent，空字符串恢复默认", "en": "Custom User-Agent; empty resets to default"}, "type": "string", "required": false},
+                {"name": "ad_block_enabled", "description": {"zh": "启用基础广告规则，可另外提供规则或订阅", "en": "Enable basic ad rules with optional custom rules"}, "type": "boolean", "required": false},
+                {"name": "ad_block_rules", "description": {"zh": "自定义广告规则数组", "en": "Custom ad rules"}, "type": "array", "required": false},
+                {"name": "ad_block_subscriptions", "description": {"zh": "规则订阅 URL 数组", "en": "Rule subscription URLs"}, "type": "array", "required": false},
+                {"name": "auto_version_bump", "description": {"zh": "是否显式采用设备已安装版本升级建议；AI 构建默认不自动改号", "en": "Explicit installed-version bump; AI builds default to exact versions"}, "type": "boolean", "required": false}
             ]
         },
         {
@@ -134,14 +167,28 @@
                 { "name": "android_tv_mode", "description": { "zh": "是否启用 Android TV 适配", "en": "Android TV mode" }, "type": "boolean", "required": false },
                 { "name": "per_app_signing", "description": { "zh": "是否启用逐应用独立签名", "en": "Per-app signing" }, "type": "boolean", "required": false },
                 { "name": "html_content", "description": { "zh": "HTML 项目刷新正文", "en": "Updated inline HTML content" }, "type": "string", "required": false },
-                { "name": "source_dir", "description": { "zh": "HTML 项目刷新目录", "en": "Updated local HTML directory" }, "type": "string", "required": false }
+                { "name": "source_dir", "description": { "zh": "HTML 项目刷新目录", "en": "Updated local HTML directory" }, "type": "string", "required": false },
+                {"name": "browser_toolbar_enabled", "description": {"zh": "是否显示浏览器工具栏，与全屏独立", "en": "Show browser toolbar independently of fullscreen"}, "type": "boolean", "required": false},
+                {"name": "enable_javascript", "description": {"zh": "是否启用 JavaScript", "en": "Enable JavaScript"}, "type": "boolean", "required": false},
+                {"name": "enable_local_storage", "description": {"zh": "是否启用本地存储", "en": "Enable local storage"}, "type": "boolean", "required": false},
+                {"name": "user_agent", "description": {"zh": "自定义 User-Agent，空字符串恢复默认", "en": "Custom User-Agent; empty resets to default"}, "type": "string", "required": false},
+                {"name": "ad_block_rules", "description": {"zh": "自定义广告规则数组", "en": "Custom ad rules"}, "type": "array", "required": false},
+                {"name": "ad_block_subscriptions", "description": {"zh": "规则订阅 URL 数组", "en": "Rule subscription URLs"}, "type": "array", "required": false},
+                {"name": "auto_version_bump", "description": {"zh": "是否显式采用设备已安装版本升级建议；AI 构建默认不自动改号", "en": "Explicit installed-version bump; AI builds default to exact versions"}, "type": "boolean", "required": false},
+                {"name": "sites", "description": {"zh": "多网页站点数组 [{name,url}]", "en": "Multi-web sites [{name,url}]"}, "type": "array", "required": false},
+                {"name": "display_mode", "description": {"zh": "TABS / CARDS / DRAWER", "en": "TABS / CARDS / DRAWER"}, "type": "string", "required": false},
+                {"name": "entry_file", "description": {"zh": "工程内入口相对路径", "en": "Relative entry file"}, "type": "string", "required": false},
+                {"name": "css_content", "description": {"zh": "更新 styles.css，空字符串清空", "en": "Update styles.css; empty clears it"}, "type": "string", "required": false},
+                {"name": "js_content", "description": {"zh": "更新 script.js，空字符串清空", "en": "Update script.js; empty clears it"}, "type": "string", "required": false},
+                {"name": "category_id", "description": {"zh": "分类 ID，null 取消分类", "en": "Category ID; null clears category"}, "type": "number", "required": false}
             ]
         },
         {
             "name": "delete_project",
-            "description": { "zh": "删除指定项目及其本地工程资源。", "en": "Delete a project and clean up its local assets." },
+            "description": { "zh": "删除指定项目及其本地工程资源；默认保留内部历史 APK 与公开导出副本，可显式设置 delete_builds=true 同步清理内部历史 APK。", "en": "Delete a project and its local source assets. Internal build APKs and public exports are preserved unless delete_builds=true (internal builds only)." },
             "parameters": [
-                { "name": "project_id", "description": { "zh": "项目 ID", "en": "Project ID" }, "type": "number", "required": true }
+                { "name": "project_id", "description": { "zh": "项目 ID", "en": "Project ID" }, "type": "number", "required": true },
+                { "name": "delete_builds", "description": { "zh": "是否同时删除该项目在内部目录的构建 APK 与记录（默认 false，不删除公开导出副本）", "en": "Also delete internal built APKs and records (default false; public exports are always preserved)" }, "type": "boolean", "required": false }
             ]
         },
         {
@@ -153,14 +200,15 @@
         },
         {
             "name": "build_apk",
-            "description": { "zh": "为指定项目构建独立已签名的 Android APK，默认自动原子导出到 Download/Kiyori/WebApps/ 并返回文件路径、大小与 SHA-256。", "en": "Build a signed standalone Android APK for a project and optionally export it to Download/Kiyori/WebApps/." },
+            "description": { "zh": "为指定项目构建独立已签名的 Android APK，默认自动原子导出到当前导出目录/WebApps/ 并返回文件路径、大小与 SHA-256。", "en": "Build a signed standalone Android APK for a project and optionally export it to configured export directory/WebApps/." },
             "parameters": [
                 { "name": "project_id", "description": { "zh": "项目 ID", "en": "Project ID" }, "type": "number", "required": true },
                 { "name": "version_name", "description": { "zh": "可选覆盖版本号", "en": "Optional version name override" }, "type": "string", "required": false },
                 { "name": "version_code", "description": { "zh": "可选覆盖版本码", "en": "Optional version code override" }, "type": "number", "required": false },
                 { "name": "package_name", "description": { "zh": "可选覆盖包名", "en": "Optional package name override" }, "type": "string", "required": false },
                 { "name": "force_full_rebuild", "description": { "zh": "是否强制全量重建（默认 false）", "en": "Force full rebuild" }, "type": "boolean", "required": false },
-                { "name": "export_to_public", "description": { "zh": "是否自动导出到公开下载目录（默认 true）", "en": "Export signed APK to public downloads (default true)" }, "type": "boolean", "required": false }
+                { "name": "export_to_public", "description": { "zh": "是否自动导出到公开下载目录（默认 true）", "en": "Export signed APK to public downloads (default true)" }, "type": "boolean", "required": false },
+                {"name": "auto_version_bump", "description": {"zh": "显式采用安装版本建议，默认 false", "en": "Explicit install-aware version bump, default false"}, "type": "boolean", "required": false}
             ]
         },
         {
@@ -177,7 +225,9 @@
             "name": "list_builds",
             "description": { "zh": "查询指定项目或全部项目的 APK 构建历史记录与产物路径。", "en": "List APK build history for a project or across all projects." },
             "parameters": [
-                { "name": "project_id", "description": { "zh": "可选项目 ID；留空返回全部最近构建", "en": "Optional project ID" }, "type": "number", "required": false }
+                { "name": "project_id", "description": { "zh": "可选项目 ID；留空返回全部最近构建", "en": "Optional project ID" }, "type": "number", "required": false },
+                {"name": "limit", "description": {"zh": "每页条数，默认 20，最大 100", "en": "Page size, default 20, maximum 100"}, "type": "number", "required": false},
+                {"name": "offset", "description": {"zh": "偏移量，默认 0", "en": "Offset, default 0"}, "type": "number", "required": false}
             ]
         },
         {
@@ -205,7 +255,9 @@
                 { "name": "project_id", "description": { "zh": "可选项目 ID", "en": "Optional project ID" }, "type": "number", "required": false },
                 { "name": "page", "description": { "zh": "可选目标页：home / build / edit / aab / plugins", "en": "Optional target page: home / build / edit / aab / plugins" }, "type": "string", "required": false }
             ]
-        }
+        },
+        {"name": "cancel_build", "description": {"zh": "请求取消指定项目的构建，终态通过项目状态查询。", "en": "Request cancellation; inspect project status for terminal result."}, "parameters": [{"name": "project_id", "description": {"zh": "项目 ID", "en": "Project ID"}, "type": "number", "required": true}]},
+        {"name": "cleanup_builds", "description": {"zh": "删除指定项目较早的内部 APK 与构建记录，默认保留最近 5 个；不删除公开导出副本。", "en": "Delete older internal APKs and records; keep latest 5 by default. Public exports are preserved."}, "parameters": [{"name": "project_id", "description": {"zh": "项目 ID", "en": "Project ID"}, "type": "number", "required": true}, {"name": "keep_count", "description": {"zh": "保留数量，默认 5；0 表示删除全部内部构建", "en": "Retain count, default 5; zero removes all internal builds"}, "type": "number", "required": false}]}
     ]
 }
 */
@@ -228,9 +280,10 @@ exports.help = async () => ({
     schema_version: 1,
     workflow: [
         "1. 本工具全程通过后台服务运行，无需先调用 open_workbench 打开界面。",
-        "2. 推荐一步打包：直接调用 pack_apk({ name, source_dir: 'workspace/my-app' }) 或传入 url / html_file / html_content，自动创建或复用项目、预检、构建签名 APK 并导出到 Download/Kiyori/WebApps/。",
-        "3. 细粒度管理：list_projects / get_project / create_web_project / create_html_project / create_multi_web_project / update_project / preflight_build / build_apk / build_windows_exe。",
-        "4. 排查连接状态时可先调用 diagnose；仅当用户希望亲自在界面上安装或微调时调用 open_workbench。"
+        "2. 推荐一步打包：直接调用 pack_apk({ name, source_dir: 'workspace/my-app' }) 或传入 url / html_file / html_content / sites，自动创建或复用项目、预检、构建签名 APK 并原子导出到当前导出目录/WebApps/。",
+        "3. 细粒度管理：list_projects / get_project / create_web_project / create_html_project / create_multi_web_project / update_project / delete_project / preflight_build / build_apk / cancel_build / list_builds / cleanup_builds / export_build / build_windows_exe。",
+        "4. 安全与一致性：HTML 更新采用准备后切换，失败不损坏旧工程；可传入 operation_id 防断连重放；若遇到 RESULT_UNKNOWN 请先查 list_projects / list_builds 确认结果，不要盲目重放写操作。",
+        "5. 排查连接状态与导出路径时可先调用 diagnose；仅当用户希望亲自在界面上安装或微调时调用 open_workbench。"
     ]
 });
 
@@ -258,3 +311,6 @@ exports.manage_categories = async (params) => {
 };
 exports.open_workbench = async (params) => packagerCall("open_workbench", params);
 exports.main = exports.help;
+
+exports.cancel_build = async (params) => packagerCall("cancel_build", params);
+exports.cleanup_builds = async (params) => packagerCall("cleanup_builds", params);

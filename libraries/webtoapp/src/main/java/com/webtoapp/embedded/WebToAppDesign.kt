@@ -144,6 +144,9 @@ interface WebToAppChrome {
 
     fun openUrlInBrowser(context: Context, url: String)
 
+    /** 返回当前配置的公开导出目录绝对路径（例如 `<导出根>/WebApps`）。 */
+    fun publicExportDirPath(context: Context): String
+
     /** 将已签名的 APK 原子发布到 Kiyori 主动导出目录，返回最终绝对路径。 */
     suspend fun exportApkToPublic(
         context: Context,
@@ -376,6 +379,9 @@ object WebToAppDesign {
     fun openUrlInBrowser(context: Context, url: String) {
         chrome?.openUrlInBrowser(context, url)
     }
+
+    fun publicExportDirPath(context: Context): String? =
+        chrome?.publicExportDirPath(context)
 
     suspend fun exportApkToPublic(
         context: Context,

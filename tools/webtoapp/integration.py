@@ -38,6 +38,7 @@ REPLACED_UPSTREAM_SOURCES = frozenset({
     "java/com/webtoapp/ui/screens/AboutScreen.kt",
     "java/com/webtoapp/ui/screens/AboutLegalSheets.kt",
     "java/com/webtoapp/ui/screens/AiSettingsScreen.kt",
+    "java/com/webtoapp/core/kernel/BrowserIdentity.kt",
 })
 
 
@@ -146,6 +147,61 @@ def adapt_source(relative: Path, text: str) -> str:
             'File(outputDir, "${sanitizeFileName(webApp.name)}_v${config.versionName}.APK")',
             'File(outputDir, "${sanitizeFileName(webApp.name).take(32)}_v${config.versionName.take(12)}_${java.util.UUID.randomUUID()}.apk")',
             "immutable-build-output")
+        text = replace_once(text, "    ): BuildResult {\n        if (!AdvancedAppTypes", "    ): BuildResult = com.webtoapp.embedded.AppStudioOperations.withBuildLease(webApp.id) {\n        if (!AdvancedAppTypes", "studio-build-lease")
+        text = replace_once(text, "return BuildResult.Error(Strings.advancedFeaturesOff)", "return@withBuildLease BuildResult.Error(Strings.advancedFeaturesOff)", "studio-build-disabled")
+        text = replace_once(text, "        return withContext(Dispatchers.IO) {\n            ApkBuildService.acquire", "        withContext(Dispatchers.IO) {\n            com.webtoapp.embedded.AppStudioProjects.validateIcon(context, webApp)\n            com.webtoapp.embedded.AppStudioProjects.prepare(webApp, emptyList(), false)\n            ApkBuildService.acquire", "studio-build-validation")
+        start = text.index("    private fun ApkConfig.requiresNetworkPermissions(): Boolean {")
+        end = text.index("\n    fun installApk", start)
+        text = text[:start] + "    // HTML 可在运行时拼接网络请求；内容扫描不能代替能力声明。\n    private fun ApkConfig.requiresNetworkPermissions(): Boolean = true\n" + text[end:]
+        text = replace_once(text, "    rules = adBlockRules,", '    rules = adBlockRules.ifEmpty { if (adBlockEnabled) listOf("||doubleclick.net^", "||googlesyndication.com^", "||googleadservices.com^", "||adnxs.com^", "||adsrvr.org^", "||adservice.google.com^") else emptyList() },', "studio-default-adblock")
+    if relative.name == "WebAppRepository.kt":
+        text = text.replace("import kotlinx.coroutines.flow.Flow", "import kotlinx.coroutines.flow.Flow\nimport kotlinx.coroutines.flow.first\nimport com.webtoapp.embedded.AppStudioOperations\nimport com.webtoapp.embedded.AppStudioProjects")
+        text = replace_once(text, "return webAppDao.insert(webApp)", '''return AppStudioOperations.exclusive {
+            val prepared = AppStudioProjects.prepare(webApp, allWebApps.first(), true)
+            context?.let { ctx ->
+                AppStudioProjects.validateIcon(ctx, prepared)
+                prepared.categoryId?.let { id -> require(com.webtoapp.data.database.AppDatabase.getInstance(ctx).appCategoryDao().getCategoryById(id) != null) { "INVALID_ARGUMENT: 分类不存在" } }
+            }
+            webAppDao.insert(prepared)
+        }''', "studio-create-identity")
+        text = replace_once(text, "suspend fun updateWebApp(webApp: WebApp) {\n        updateWebAppIfPresent(webApp)\n    }", '''suspend fun updateWebApp(webApp: WebApp) = AppStudioOperations.exclusive {
+        val prepared = AppStudioProjects.prepare(webApp, allWebApps.first(), false)
+        context?.let { ctx ->
+            AppStudioProjects.validateIcon(ctx, prepared)
+            prepared.categoryId?.let { id -> require(com.webtoapp.data.database.AppDatabase.getInstance(ctx).appCategoryDao().getCategoryById(id) != null) { "INVALID_ARGUMENT: 分类不存在" } }
+        }
+        check(updateWebAppIfPresent(prepared)) { "NOT_FOUND: 项目已删除" }
+    }''', "studio-update-validation")
+        text = replace_once(text, "suspend fun deleteWebApp(webApp: WebApp) {\n        webAppDao.delete(webApp)\n    }", '''suspend fun deleteWebApp(webApp: WebApp) = AppStudioOperations.exclusive {
+        AppStudioOperations.requireProjectNotBuilding(webApp.id)
+        webAppDao.delete(webApp)
+    }''', "studio-delete-guard")
+        text = replace_once(text, "suspend fun deleteWebAppById(id: Long) {\n        webAppDao.deleteById(id)\n    }", '''suspend fun deleteWebAppById(id: Long) = AppStudioOperations.exclusive {
+        AppStudioOperations.requireProjectNotBuilding(id)
+        webAppDao.deleteById(id)
+    }''', "studio-delete-by-id-guard")
+    if relative.name == "ApkExportPreflight.kt":
+        text = replace_once(text, "        val issues = mutableListOf<ApkExportPreflightIssue>()", '''        val issues = mutableListOf<ApkExportPreflightIssue>()
+        try {
+            val apps = runCatching {
+                val repository = com.webtoapp.WebToAppApplication.repository
+                kotlinx.coroutines.runBlocking { repository.allWebApps.first() }
+            }.getOrDefault(emptyList())
+            com.webtoapp.embedded.AppStudioProjects.prepare(webApp, apps, false)
+            com.webtoapp.embedded.AppStudioProjects.validateIcon(context, webApp)
+        } catch (error: IllegalArgumentException) {
+            issues += ApkExportPreflightIssue(ApkExportPreflightSeverity.Error, "project_input", "项目配置无效", error.message.orEmpty())
+        }''', "studio-preflight-input")
+        text = text.replace("import java.io.File", "import java.io.File\nimport kotlinx.coroutines.flow.first")
+        text = replace_once(text, "val packageName = webApp.apkExportConfig?.customPackageName.orEmpty()", "val packageName = webApp.apkExportConfig?.customPackageName ?: webApp.packageName.orEmpty()", "studio-pinned-package-warning")
+    if relative.name == "BuildHistory.kt":
+        text = replace_once(text, "    fun listFor(packageName: String, appNameForFallback: String): List<BuildHistoryEntry> {", '''    fun listFor(packageName: String, appNameForFallback: String): List<BuildHistoryEntry> = read(packageName, appNameForFallback)
+
+    fun listAll(): List<BuildHistoryEntry> = read(null, "")
+
+    private fun read(packageName: String?, appNameForFallback: String): List<BuildHistoryEntry> {''', "studio-history-scan")
+        text = text.replace("if (entry.packageName == packageName)", "if (packageName == null || entry.packageName == packageName)")
+        text = text.replace('if (!apk.name.startsWith(fallbackPrefix, ignoreCase = true)) continue', 'if (packageName != null && !apk.name.startsWith(fallbackPrefix, ignoreCase = true)) continue')
     if relative.name == "PacProxyManager.kt":
         text = replace_once(text, "ProxyController.getInstance().clearProxyOverride(",
             "com.webtoapp.embedded.WebToAppProxyBridge.applyWebViewDefault(context,", "shared-webview-default-route")

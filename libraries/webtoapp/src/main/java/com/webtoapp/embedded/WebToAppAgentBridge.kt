@@ -1,5 +1,6 @@
 package com.webtoapp.embedded
 
+import androidx.room.withTransaction
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -87,19 +88,21 @@ object WebToAppAgentClient {
         handoffRoot: File? = null,
         timeoutMs: Long = 240_000L,
         onProgress: ((progress: Int, status: String) -> Unit)? = null,
+        explicitOperationId: String? = null,
     ): String {
         val appContext = context.applicationContext
-        val baseRequestId = handoffRoot?.name ?: UUID.randomUUID().toString()
+        val baseRequestId = explicitOperationId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: handoffRoot?.name
+            ?: UUID.randomUUID().toString()
         var effectiveHandoffRoot = handoffRoot
         var inlineRequest: String? = requestJson
         var requestFilePath: String? = null
-        var lastError: Throwable? = null
 
         try {
             if (requestJson.length > INLINE_PAYLOAD_LIMIT_CHARS) {
                 val staged = withContext(Dispatchers.IO) {
                     val dir = effectiveHandoffRoot
-                        ?: File(File(appContext.cacheDir, HANDOFF_DIR_NAME), baseRequestId).apply {
+                        ?: File(File(appContext.cacheDir, HANDOFF_DIR_NAME), UUID.randomUUID().toString()).apply {
                             check(isDirectory || mkdirs()) { "Unable to create agent payload staging dir" }
                         }
                     val reqFile = File(dir, "request.json")
@@ -111,29 +114,17 @@ object WebToAppAgentClient {
                 inlineRequest = null
             }
 
-            // 冷启动偶发绑定竞争时自动重试一次；业务逻辑错误不重试。
-            for (attempt in 0..1) {
-                try {
-                    return executeOnce(
-                        context = appContext,
-                        requestId = "${baseRequestId}_$attempt",
-                        handoffName = effectiveHandoffRoot?.name,
-                        inlineRequest = inlineRequest,
-                        requestFilePath = requestFilePath,
-                        handoffRoot = effectiveHandoffRoot,
-                        timeoutMs = timeoutMs,
-                        onProgress = onProgress,
-                    )
-                } catch (err: TransientDisconnectException) {
-                    lastError = err
-                    if (attempt == 0) {
-                        delay(250L)
-                        continue
-                    }
-                    throw err
-                }
-            }
-            throw lastError ?: IllegalStateException("WebToApp agent service unavailable")
+            // 已发送请求的提交状态可能未知，绝不能自动重放有副作用的动作。
+            return executeOnce(
+                context = appContext,
+                requestId = baseRequestId,
+                handoffName = effectiveHandoffRoot?.name,
+                inlineRequest = inlineRequest,
+                requestFilePath = requestFilePath,
+                handoffRoot = effectiveHandoffRoot,
+                timeoutMs = timeoutMs,
+                onProgress = onProgress,
+            )
         } finally {
             if (effectiveHandoffRoot != null) {
                 withContext(NonCancellable + Dispatchers.IO) {
@@ -157,6 +148,7 @@ object WebToAppAgentClient {
             withContext(Dispatchers.Main.immediate) {
                 suspendCancellableCoroutine { continuation ->
                     val finished = AtomicBoolean(false)
+                    val requestDispatched = AtomicBoolean(false)
                     var channel: Messenger? = null
                     var bound = false
                     lateinit var connection: ServiceConnection
@@ -229,17 +221,34 @@ object WebToAppAgentClient {
                                     }
                                 }
                                 channel!!.send(msg)
+                                requestDispatched.set(true)
                             } catch (error: Exception) {
-                                complete(Result.failure(TransientDisconnectException("WebToApp IPC send failed: ${error.message}")))
+                                complete(
+                                    Result.failure(
+                                        TransientDisconnectException(
+                                            "IPC_UNAVAILABLE: 请求尚未送达后台服务，可安全重试（${error.message ?: error.javaClass.simpleName}）",
+                                        ),
+                                    ),
+                                )
                             }
                         }
 
                         override fun onServiceDisconnected(component: ComponentName) {
-                            complete(Result.failure(TransientDisconnectException("WebToApp service disconnected before reply")))
+                            val msg = if (requestDispatched.get()) {
+                                "RESULT_UNKNOWN: 请求已发出（operation_id=$requestId）但服务在回复前断连；请先查询项目或构建历史确认执行结果，勿直接重放写操作"
+                            } else {
+                                "IPC_UNAVAILABLE: 后台服务在请求发送前断连，可安全重试"
+                            }
+                            complete(Result.failure(TransientDisconnectException(msg)))
                         }
 
                         override fun onBindingDied(component: ComponentName) {
-                            complete(Result.failure(TransientDisconnectException("WebToApp service binding died")))
+                            val msg = if (requestDispatched.get()) {
+                                "RESULT_UNKNOWN: 请求已发出（operation_id=$requestId）但服务连接失效；请先查询项目或构建历史确认执行结果，勿直接重放写操作"
+                            } else {
+                                "IPC_UNAVAILABLE: 后台服务绑定在请求发送前失效，可安全重试"
+                            }
+                            complete(Result.failure(TransientDisconnectException(msg)))
                         }
 
                         override fun onNullBinding(component: ComponentName) {
@@ -285,6 +294,9 @@ object WebToAppAgentClient {
 class WebToAppAgentService : WebToAppService() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val jobs = mutableMapOf<String, Job>()
+    private val completedResults = object : LinkedHashMap<String, String>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, String>?): Boolean = size > 32
+    }
 
     private val messenger = Messenger(object : Handler(Looper.getMainLooper()) {
         override fun handleMessage(message: Message) {
@@ -299,8 +311,21 @@ class WebToAppAgentService : WebToAppService() {
                     jobs[id]?.cancel()
                     return
                 }
-                if (message.what != WebToAppAgentClient.MSG_REQUEST || jobs.containsKey(id)) return
+                if (message.what != WebToAppAgentClient.MSG_REQUEST) return
                 if (replyTo == null) return
+                val cached = synchronized(completedResults) { completedResults[id] }
+                if (cached != null) {
+                    scope.launch { sendSuccessPayload(replyTo, id, cached) }
+                    return
+                }
+                if (jobs.containsKey(id)) {
+                    sendReply(
+                        replyTo,
+                        WebToAppAgentClient.REPLY_ERROR,
+                        Bundle().apply { putString("error", "BUSY: operation_id=$id 仍在执行中，请勿重复提交") },
+                    )
+                    return
+                }
 
                 val inlineRequest = data.getString("request")
                 val rawRequestFile = data.getString("request_file")
@@ -340,7 +365,11 @@ class WebToAppAgentService : WebToAppService() {
                                 },
                             )
                         }
-                        sendSuccessPayload(replyTo, id, response.toString())
+                        val payload = response.toString()
+                        if (request.has("operation_id")) {
+                            synchronized(completedResults) { completedResults[id] = payload }
+                        }
+                        sendSuccessPayload(replyTo, id, payload)
                     } catch (cancelled: CancellationException) {
                         sendReply(
                             replyTo,
@@ -428,11 +457,19 @@ class WebToAppAgentService : WebToAppService() {
         }
     }
 
-    private suspend fun handleAction(
+    private suspend fun handleAction(request: JSONObject, handoffDir: File?, onProgress: (Int, String) -> Unit): JSONObject {
+        val action = request.optString("action")
+        return if (action in setOf("create_web_project", "create_html_project", "create_multi_web_project", "update_project", "delete_project", "clear_cache", "create_category", "delete_category", "cleanup_builds")) {
+            AppStudioOperations.exclusive { performAction(request, handoffDir, onProgress) }
+        } else performAction(request, handoffDir, onProgress)
+    }
+
+    private suspend fun performAction(
         request: JSONObject,
         handoffDir: File?,
         onProgress: (Int, String) -> Unit,
     ): JSONObject {
+        AppStudioInputs.validateRequest(request)
         val action = request.optString("action").trim()
         val repository = WebToAppApplication.repository
         val categoryRepository = WebToAppApplication.categoryRepository
@@ -450,7 +487,21 @@ class WebToAppAgentService : WebToAppService() {
                     .put("project_count", allApps.size)
                     .put("category_count", categories.size)
                     .put("active_build_count", activeBuilds.size)
+                    .put(
+                        "active_builds",
+                        JSONArray(
+                            activeBuilds.map { s ->
+                                JSONObject()
+                                    .put("project_id", s.appId)
+                                    .put("name", s.appName)
+                                    .put("phase", s.phase.name)
+                                    .put("progress", s.progress)
+                                    .put("status", s.statusText)
+                            },
+                        ),
+                    )
                     .put("built_apks_dir", builtDir.absolutePath)
+                    .put("public_export_dir", WebToAppDesign.publicExportDirPath(this) ?: JSONObject.NULL)
             }
 
             "list_projects" -> {
@@ -519,8 +570,9 @@ class WebToAppAgentService : WebToAppService() {
                 val suggested = ApkBuilder.suggestedVersionForInstall(this, app)
                 val history = BuildHistoryReader(this).listFor(resolvedPkg, app.name)
                 val localHtml = WebToAppBuildSessionManager.resolveLocalHtmlProjectDir(this, app)
+                val session = WebToAppBuildSessionManager.snapshotOf(id)
 
-                JSONObject()
+                val projectJson = JSONObject()
                     .put("project_id", app.id)
                     .put("name", app.name)
                     .put("app_type", app.appType.name)
@@ -533,16 +585,32 @@ class WebToAppAgentService : WebToAppService() {
                     .put("suggested_version_name", suggested?.second ?: (app.apkExportConfig?.customVersionName ?: "1.0.0"))
                     .put("local_html_dir", localHtml?.first?.absolutePath ?: JSONObject.NULL)
                     .put("local_html_entry", localHtml?.second ?: JSONObject.NULL)
+                    .put("build_history_total", history.size)
+                    .put(
+                        "build_session",
+                        JSONObject()
+                            .put("phase", session?.phase?.name ?: "IDLE")
+                            .put("active", session?.isActive == true)
+                            .put("progress", session?.progress ?: 0)
+                            .put("status", session?.statusText.orEmpty())
+                            .put("public_export_path", session?.publicExportPath ?: JSONObject.NULL),
+                    )
                     .put(
                         "webview_config",
                         JSONObject()
                             .put("fullscreen", app.webViewConfig.fullscreenEnabled)
-                            .put("hide_toolbar", app.webViewConfig.hideToolbar)
+                            .put("hide_toolbar", !app.webViewConfig.browserToolbarEnabled)
+                            .put("browser_toolbar_enabled", app.webViewConfig.browserToolbarEnabled)
                             .put("desktop_mode", app.webViewConfig.desktopMode)
                             .put("landscape_mode", app.webViewConfig.landscapeMode)
                             .put("orientation", app.webViewConfig.orientationMode.name)
-                            .put("javascript_enabled", app.webViewConfig.javaScriptEnabled)
-                            .put("ad_block_enabled", app.adBlockEnabled),
+                            .put("javascript_enabled", app.htmlConfig?.enableJavaScript ?: app.webViewConfig.javaScriptEnabled)
+                            .put("local_storage_enabled", app.htmlConfig?.enableLocalStorage ?: app.webViewConfig.domStorageEnabled)
+                            .put("user_agent", app.webViewConfig.customUserAgent ?: JSONObject.NULL)
+                            .put("user_agent_mode", app.webViewConfig.userAgentMode.name)
+                            .put("ad_block_enabled", app.adBlockEnabled)
+                            .put("ad_block_rules_count", app.adBlockRules.size)
+                            .put("ad_block_subscriptions_count", app.adBlockSubscriptions.size),
                     )
                     .put(
                         "export_config",
@@ -553,7 +621,8 @@ class WebToAppAgentService : WebToAppService() {
                             .put("android_tv_mode", app.apkExportConfig?.androidTvMode == true)
                             .put("per_app_signing", app.apkExportConfig?.perAppSigningEnabled == true)
                             .put("background_run_enabled", app.apkExportConfig?.backgroundRunEnabled == true)
-                            .put("notification_enabled", app.apkExportConfig?.notificationEnabled == true),
+                            .put("notification_enabled", app.apkExportConfig?.notificationEnabled == true)
+                            .put("auto_version_bump", app.apkExportConfig?.autoVersionBump ?: true),
                     )
                     .put(
                         "build_history",
@@ -571,6 +640,22 @@ class WebToAppAgentService : WebToAppService() {
                             },
                         ),
                     )
+                app.multiWebConfig?.let { multi ->
+                    projectJson
+                        .put("display_mode", multi.displayMode)
+                        .put(
+                            "sites",
+                            JSONArray(
+                                multi.sites.map { site ->
+                                    JSONObject()
+                                        .put("id", site.id)
+                                        .put("name", site.name)
+                                        .put("url", site.url)
+                                },
+                            ),
+                        )
+                }
+                projectJson
             }
 
             "list_categories" -> {
@@ -592,6 +677,7 @@ class WebToAppAgentService : WebToAppService() {
                 val name = request.optString("name").trim()
                 require(name.isNotBlank()) { "INVALID_ARGUMENT: 分类名称不能为空" }
                 val icon = request.optString("icon").trim().ifBlank { "folder" }
+                require(categoryRepository.allCategories.first().none { it.name.equals(name, true) }) { "INVALID_ARGUMENT: 分类名称已存在" }
                 val id = categoryRepository.createCategory(AppCategory(name = name, icon = icon))
                 JSONObject().put("category_id", id).put("name", name).put("created", true)
             }
@@ -599,7 +685,12 @@ class WebToAppAgentService : WebToAppService() {
             "delete_category" -> {
                 val id = request.optLong("category_id", -1L)
                 require(id > 0L) { "INVALID_ARGUMENT: category_id 必须为正整数" }
-                categoryRepository.deleteCategoryById(id)
+                require(categoryRepository.getCategoryById(id) != null) { "NOT_FOUND: 分类不存在" }
+                val database = com.webtoapp.data.database.AppDatabase.getInstance(this)
+                database.withTransaction {
+                    repository.clearCategoryId(id)
+                    categoryRepository.deleteCategoryById(id)
+                }
                 JSONObject().put("deleted_category_id", id).put("deleted", true)
             }
 
@@ -614,20 +705,31 @@ class WebToAppAgentService : WebToAppService() {
             "delete_project" -> {
                 val id = request.optLong("project_id", -1L)
                 require(id > 0L) { "INVALID_ARGUMENT: project_id 必须为正整数" }
+                AppStudioOperations.requireProjectNotBuilding(id)
                 val existing = repository.getWebApp(id)
                     ?: throw IllegalArgumentException("NOT_FOUND: 找不到打包项目 $id")
+                val resolvedPkg = ApkBuilder.resolvePackageName(existing)
                 repository.deleteWebAppById(id)
                 UserScriptStorage.deleteScriptsForApp(this, id)
                 ProjectDirCleaner.deleteForApp(this, existing)
+                val cleanup = if (request.optBoolean("delete_builds", false)) {
+                    AppStudioArtifacts.deleteProjectBuilds(this, resolvedPkg, existing.name, keepCount = 0)
+                } else {
+                    null
+                }
                 JSONObject()
                     .put("deleted_project_id", id)
                     .put("name", existing.name)
                     .put("deleted", true)
+                    .put("removed_builds_count", cleanup?.removedCount ?: 0)
+                    .put("freed_bytes", cleanup?.freedBytes ?: 0L)
+                    .put("public_exports_preserved", true)
             }
 
             "clear_cache" -> {
                 val id = request.optLong("project_id", -1L)
                 require(id > 0L) { "INVALID_ARGUMENT: project_id 必须为正整数" }
+                AppStudioOperations.requireProjectNotBuilding(id)
                 val existing = repository.getWebApp(id)
                     ?: throw IllegalArgumentException("NOT_FOUND: 找不到打包项目 $id")
                 AppCacheCleaner.clearForApp(this, existing)
@@ -676,46 +778,78 @@ class WebToAppAgentService : WebToAppService() {
                 val hasMultiSites = (request.optJSONArray("sites")?.length() ?: 0) > 0
                 val hasUrl = request.optString("url").trim().isNotBlank()
 
-                val targetId: Long = when {
-                    explicitId != null -> {
-                        updateProject(repository, request, handoffDir)
-                        explicitId
-                    }
-                    else -> {
-                        val name = request.optString("name").trim()
-                        require(name.isNotBlank()) { "INVALID_ARGUMENT: pack_apk 需要提供 project_id 或 name" }
-                        val reuseExisting = request.optBoolean("reuse_existing", true)
-                        val desiredType = when {
-                            hasHtmlInput -> AppType.HTML
-                            hasMultiSites -> AppType.MULTI_WEB
-                            hasUrl -> AppType.WEB
-                            else -> throw IllegalArgumentException(
-                                "INVALID_ARGUMENT: pack_apk 需要提供 project_id，或提供 source_dir/html_file/html_content/url/sites 之一",
-                            )
+                val (targetId, reusedExisting, projectAction) = AppStudioOperations.exclusive {
+                    when {
+                        explicitId != null -> {
+                            updateProject(repository, request, handoffDir)
+                            Triple(explicitId, true, "updated")
                         }
-                        val matched = if (reuseExisting) {
-                            repository.allWebApps.first().firstOrNull {
-                                it.name.equals(name, ignoreCase = true) && it.appType == desiredType
+                        else -> {
+                            val name = request.optString("name").trim()
+                            require(name.isNotBlank()) { "INVALID_ARGUMENT: pack_apk 需要提供 project_id 或 name" }
+                            val reuseExisting = request.optBoolean("reuse_existing", true)
+                            val desiredType = when {
+                                hasHtmlInput -> AppType.HTML
+                                hasMultiSites -> AppType.MULTI_WEB
+                                hasUrl -> AppType.WEB
+                                else -> throw IllegalArgumentException(
+                                    "INVALID_ARGUMENT: pack_apk 需要提供 project_id，或提供 source_dir/html_file/html_content/url/sites 之一",
+                                )
                             }
-                        } else {
-                            null
-                        }
-                        if (matched != null) {
-                            val updateReq = JSONObject(request.toString()).put("project_id", matched.id)
-                            updateProject(repository, updateReq, handoffDir)
-                            matched.id
-                        } else {
-                            val created = when (desiredType) {
-                                AppType.HTML -> createHtmlProject(repository, request, handoffDir)
-                                AppType.MULTI_WEB -> createMultiWebProject(repository, request, handoffDir)
-                                else -> createWebProject(repository, request, handoffDir)
+                            val matched = if (reuseExisting) {
+                                repository.allWebApps.first().firstOrNull {
+                                    it.name.equals(name, ignoreCase = true) && it.appType == desiredType
+                                }
+                            } else {
+                                null
                             }
-                            created.getLong("project_id")
+                            if (matched != null) {
+                                val updateReq = JSONObject(request.toString()).put("project_id", matched.id)
+                                updateProject(repository, updateReq, handoffDir)
+                                Triple(matched.id, true, "updated")
+                            } else {
+                                val created = when (desiredType) {
+                                    AppType.HTML -> createHtmlProject(repository, request, handoffDir)
+                                    AppType.MULTI_WEB -> createMultiWebProject(repository, request, handoffDir)
+                                    else -> createWebProject(repository, request, handoffDir)
+                                }
+                                Triple(created.getLong("project_id"), false, "created")
+                            }
                         }
                     }
                 }
                 buildProjectApk(repository, targetId, request, onProgress)
                     .put("one_shot", true)
+                    .put("reused_existing", reusedExisting)
+                    .put("project_action", projectAction)
+            }
+
+            "cancel_build" -> {
+                val id = request.optLong("project_id", -1L)
+                require(id > 0L) { "INVALID_ARGUMENT: project_id 必须为正整数" }
+                val active = WebToAppBuildSessionManager.isBuilding(id)
+                withContext(Dispatchers.Main.immediate) { WebToAppBuildSessionManager.cancelBuild(id) }
+                JSONObject().put("project_id", id).put("cancellation_requested", active)
+            }
+
+            "cleanup_builds" -> {
+                val id = request.optLong("project_id", -1L)
+                require(id > 0L) { "INVALID_ARGUMENT: project_id 必须为正整数" }
+                val app = repository.getWebApp(id) ?: throw IllegalArgumentException("NOT_FOUND: 项目不存在")
+                AppStudioOperations.requireProjectNotBuilding(id)
+                val keepCount = request.optInt("keep_count", 5)
+                val cleanup = AppStudioArtifacts.deleteProjectBuilds(
+                    context = this,
+                    packageName = ApkBuilder.resolvePackageName(app),
+                    appName = app.name,
+                    keepCount = keepCount,
+                )
+                JSONObject()
+                    .put("project_id", id)
+                    .put("removed_count", cleanup.removedCount)
+                    .put("kept_count", cleanup.keptCount)
+                    .put("freed_bytes", cleanup.freedBytes)
+                    .put("public_exports_preserved", true)
             }
 
             "list_builds" -> {
@@ -726,17 +860,20 @@ class WebToAppAgentService : WebToAppService() {
                         ?: throw IllegalArgumentException("NOT_FOUND: 找不到打包项目 $id")
                     reader.listFor(ApkBuilder.resolvePackageName(app), app.name)
                 } else {
-                    repository.allWebApps.first().flatMap { app ->
-                        reader.listFor(ApkBuilder.resolvePackageName(app), app.name)
-                    }.distinctBy { it.apkFileName + "_" + it.generatedAtMs }
-                        .sortedByDescending { it.generatedAtMs }
+                    reader.listAll()
                 }
+                val offset = request.optInt("offset", 0)
+                val limit = request.optInt("limit", 20).coerceAtMost(100)
+                val page = entries.drop(offset).take(limit)
                 JSONObject()
                     .put("count", entries.size)
+                    .put("offset", offset).put("limit", limit)
+                    .put("returned_count", page.size)
+                    .put("next_offset", if (offset + page.size < entries.size) offset + page.size else JSONObject.NULL)
                     .put(
                         "builds",
                         JSONArray(
-                            entries.take(30).map { h ->
+                            page.map { h ->
                                 JSONObject()
                                     .put("file_name", h.apkFileName)
                                     .put("app_name", h.appName)
@@ -799,7 +936,8 @@ class WebToAppAgentService : WebToAppService() {
             categoryId = request.optLong("category_id", -1L).takeIf { it > 0L },
             webViewConfig = WebViewConfig(
                 fullscreenEnabled = request.optBoolean("fullscreen", true),
-                hideToolbar = request.optBoolean("hide_toolbar", true),
+                hideToolbar = request.optBoolean("fullscreen", true),
+                browserToolbarEnabled = request.optBoolean("browser_toolbar_enabled", !request.optBoolean("hide_toolbar", true)),
                 desktopMode = request.optBoolean("desktop_mode", false),
                 landscapeMode = landscape,
                 orientationMode = orientationMode,
@@ -818,7 +956,12 @@ class WebToAppAgentService : WebToAppService() {
                 notificationEnabled = request.optBoolean("notification_enabled", false),
             ),
         )
-        val id = repository.createWebApp(app)
+        val id = try {
+            repository.createWebApp(AppStudioOptions.apply(app, request))
+        } catch (error: Throwable) {
+            iconPath?.let { File(it).delete() }
+            throw error
+        }
         val saved = repository.getWebApp(id) ?: app.copy(id = id)
         return JSONObject()
             .put("project_id", id)
@@ -837,19 +980,26 @@ class WebToAppAgentService : WebToAppService() {
         val name = request.optString("name").trim()
         require(name.isNotBlank()) { "INVALID_ARGUMENT: name 不能为空" }
         val entryFile = request.optString("entry_file").trim().ifBlank { "index.html" }
-        val projectKey = HtmlStorage.generateProjectId()
-        val htmlConfig = materializeHtmlProject(
+        val projectKey = UUID.randomUUID().toString()
+        val htmlConfig = AppStudioHtmlStore.prepare(
+            context = this,
             projectKey = projectKey,
             entryFile = entryFile,
             handoffDir = handoffDir,
             inlineHtml = request.optString("html_content").takeIf { request.has("html_content") && it.isNotBlank() },
-            inlineCss = request.optString("css_content").takeIf { request.has("css_content") && it.isNotBlank() },
-            inlineJs = request.optString("js_content").takeIf { request.has("js_content") && it.isNotBlank() },
+            inlineCss = request.optString("css_content").takeIf { request.has("css_content") },
+            inlineJs = request.optString("js_content").takeIf { request.has("js_content") },
             enableJavaScript = request.optBoolean("enable_javascript", true),
             enableLocalStorage = request.optBoolean("enable_local_storage", true),
+            requireExplicitEntry = request.has("entry_file"),
         )
         val pkg = request.optString("package_name").trim().takeIf { it.isNotBlank() }
-        val iconPath = copyStagedIcon(handoffDir)
+        val iconPath = try {
+            copyStagedIcon(handoffDir)
+        } catch (error: Throwable) {
+            htmlConfig.projectDir?.let { File(it).deleteRecursively() }
+            throw error
+        }
         val (landscape, orientationMode) = resolveOrientation(request)
 
         val app = WebApp(
@@ -862,7 +1012,8 @@ class WebToAppAgentService : WebToAppService() {
             categoryId = request.optLong("category_id", -1L).takeIf { it > 0L },
             webViewConfig = WebViewConfig(
                 fullscreenEnabled = request.optBoolean("fullscreen", true),
-                hideToolbar = request.optBoolean("hide_toolbar", true),
+                hideToolbar = request.optBoolean("fullscreen", true),
+                browserToolbarEnabled = request.optBoolean("browser_toolbar_enabled", !request.optBoolean("hide_toolbar", true)),
                 landscapeMode = landscape,
                 orientationMode = orientationMode,
                 javaScriptEnabled = request.optBoolean("enable_javascript", true),
@@ -878,7 +1029,13 @@ class WebToAppAgentService : WebToAppService() {
                 notificationEnabled = request.optBoolean("notification_enabled", false),
             ),
         )
-        val id = repository.createWebApp(app)
+        val id = try {
+            repository.createWebApp(AppStudioOptions.apply(app, request))
+        } catch (error: Throwable) {
+            htmlConfig.projectDir?.let { File(it).deleteRecursively() }
+            iconPath?.let { File(it).delete() }
+            throw error
+        }
         val saved = repository.getWebApp(id) ?: app.copy(id = id)
         return JSONObject()
             .put("project_id", id)
@@ -941,7 +1098,12 @@ class WebToAppAgentService : WebToAppService() {
                 customVersionCode = request.optInt("version_code", 1).coerceAtLeast(1),
             ),
         )
-        val id = repository.createWebApp(app)
+        val id = try {
+            repository.createWebApp(AppStudioOptions.apply(app, request))
+        } catch (error: Throwable) {
+            iconPath?.let { File(it).delete() }
+            throw error
+        }
         val saved = repository.getWebApp(id) ?: app.copy(id = id)
         return JSONObject()
             .put("project_id", id)
@@ -959,6 +1121,7 @@ class WebToAppAgentService : WebToAppService() {
     ): JSONObject {
         val id = request.optLong("project_id", -1L)
         require(id > 0L) { "INVALID_ARGUMENT: project_id 必须为正整数" }
+        AppStudioOperations.requireProjectNotBuilding(id)
         val current = repository.getWebApp(id)
             ?: throw IllegalArgumentException("NOT_FOUND: 找不到打包项目 $id")
         var updated = current
@@ -969,6 +1132,7 @@ class WebToAppAgentService : WebToAppService() {
             updated = updated.copy(name = nextName)
         }
         if (request.has("url")) {
+            require(current.appType == AppType.WEB) { "INVALID_ARGUMENT: url 仅适用于 WEB 项目，请用 sites 更新多网页" }
             val rawUrl = request.optString("url").trim()
             updated = updated.copy(url = rawUrl)
         }
@@ -983,79 +1147,106 @@ class WebToAppAgentService : WebToAppService() {
             val cat = if (request.isNull("category_id")) null else request.optLong("category_id", -1L).takeIf { it > 0L }
             updated = updated.copy(categoryId = cat)
         }
-        if (request.has("ad_block_enabled")) {
-            updated = updated.copy(adBlockEnabled = request.optBoolean("ad_block_enabled"))
-        }
-        copyStagedIcon(handoffDir)?.let { newIcon ->
-            updated = updated.copy(iconPath = newIcon)
-        }
-        if (request.has("fullscreen") || request.has("hide_toolbar") ||
-            request.has("desktop_mode") || request.has("landscape") ||
-            request.has("orientation") || request.has("user_agent") ||
-            request.has("enable_javascript") || request.has("enable_local_storage")
-        ) {
-            val wv = updated.webViewConfig
-            val (nextLandscape, nextOrientation) = resolveOrientation(request, wv.orientationMode)
-            val nextUa = if (request.has("user_agent")) {
-                request.optString("user_agent").trim().takeIf { it.isNotBlank() }
-            } else {
-                wv.customUserAgent
-            }
+        updated = AppStudioOptions.apply(updated, request)
+        if (request.has("sites") || request.has("display_mode")) {
+            require(updated.appType == AppType.MULTI_WEB) { "INVALID_ARGUMENT: sites/display_mode 仅适用于 MULTI_WEB" }
+            val cfg = requireNotNull(updated.multiWebConfig)
+            val sites = request.optJSONArray("sites")?.let { array ->
+                require(array.length() in 1..100) { "INVALID_ARGUMENT: 站点数量必须为 1–100" }
+                (0 until array.length()).map { i ->
+                    val site = array.getJSONObject(i)
+                    MultiWebSite(
+                        id = cfg.sites.getOrNull(i)?.id ?: UUID.randomUUID().toString(),
+                        name = site.optString("name").trim().ifBlank { "站点 ${i + 1}" },
+                        url = AppStudioInputs.url(site.getString("url")),
+                        sortIndex = i,
+                    )
+                }
+            } ?: cfg.sites
             updated = updated.copy(
-                webViewConfig = wv.copy(
-                    fullscreenEnabled = if (request.has("fullscreen")) request.optBoolean("fullscreen") else wv.fullscreenEnabled,
-                    hideToolbar = if (request.has("hide_toolbar")) request.optBoolean("hide_toolbar") else wv.hideToolbar,
-                    desktopMode = if (request.has("desktop_mode")) request.optBoolean("desktop_mode") else wv.desktopMode,
-                    landscapeMode = nextLandscape,
-                    orientationMode = nextOrientation,
-                    javaScriptEnabled = if (request.has("enable_javascript")) request.optBoolean("enable_javascript") else wv.javaScriptEnabled,
-                    domStorageEnabled = if (request.has("enable_local_storage")) request.optBoolean("enable_local_storage") else wv.domStorageEnabled,
-                    customUserAgent = nextUa,
-                    userAgentMode = if (nextUa != null) UserAgentMode.CUSTOM else UserAgentMode.DEFAULT,
+                url = sites.first().url,
+                multiWebConfig = cfg.copy(
+                    sites = sites,
+                    displayMode = request.optString("display_mode").ifBlank { cfg.displayMode },
                 ),
             )
         }
-        if (request.has("version_name") || request.has("version_code") ||
-            request.has("engine_type") || request.has("android_tv_mode") ||
-            request.has("per_app_signing") || request.has("force_full_rebuild") ||
-            request.has("background_run_enabled") || request.has("notification_enabled")
-        ) {
-            val cfg = updated.apkExportConfig ?: ApkExportConfig()
+        if (updated.appType == AppType.HTML) {
             updated = updated.copy(
-                apkExportConfig = cfg.copy(
-                    customVersionName = if (request.has("version_name")) request.optString("version_name").trim().ifBlank { cfg.customVersionName } else cfg.customVersionName,
-                    customVersionCode = if (request.has("version_code")) request.optInt("version_code", cfg.customVersionCode ?: 1).coerceAtLeast(1) else cfg.customVersionCode,
-                    engineType = if (request.has("engine_type")) request.optString("engine_type").trim().ifBlank { cfg.engineType } else cfg.engineType,
-                    androidTvMode = if (request.has("android_tv_mode")) request.optBoolean("android_tv_mode") else cfg.androidTvMode,
-                    perAppSigningEnabled = if (request.has("per_app_signing")) request.optBoolean("per_app_signing") else cfg.perAppSigningEnabled,
-                    forceFullRebuild = if (request.has("force_full_rebuild")) request.optBoolean("force_full_rebuild") else cfg.forceFullRebuild,
-                    backgroundRunEnabled = if (request.has("background_run_enabled")) request.optBoolean("background_run_enabled") else cfg.backgroundRunEnabled,
-                    notificationEnabled = if (request.has("notification_enabled")) request.optBoolean("notification_enabled") else cfg.notificationEnabled,
+                htmlConfig = updated.htmlConfig?.copy(
+                    enableJavaScript = updated.webViewConfig.javaScriptEnabled,
+                    enableLocalStorage = updated.webViewConfig.domStorageEnabled,
                 ),
             )
         }
-        if (updated.appType == AppType.HTML && (request.has("html_content") || (handoffDir != null && File(handoffDir, "source").isDirectory))) {
-            val projectKey = updated.htmlConfig?.projectId?.takeIf { it.isNotBlank() } ?: HtmlStorage.generateProjectId()
-            val entryFile = request.optString("entry_file").trim().ifBlank { updated.htmlConfig?.entryFile ?: "index.html" }
-            val refreshedHtml = materializeHtmlProject(
-                projectKey = projectKey,
-                entryFile = entryFile,
-                handoffDir = handoffDir,
-                inlineHtml = request.optString("html_content").takeIf { request.has("html_content") && it.isNotBlank() },
-                inlineCss = request.optString("css_content").takeIf { request.has("css_content") && it.isNotBlank() },
-                inlineJs = request.optString("js_content").takeIf { request.has("js_content") && it.isNotBlank() },
-                enableJavaScript = updated.webViewConfig.javaScriptEnabled,
-                enableLocalStorage = updated.webViewConfig.domStorageEnabled,
-            )
-            updated = updated.copy(htmlConfig = refreshedHtml)
-        }
+        val hasStagedSource = handoffDir != null && File(handoffDir, "source").isDirectory
+        val replacesHtml = listOf("html_content", "css_content", "js_content", "entry_file").any(request::has) || hasStagedSource
+        require(!replacesHtml || updated.appType == AppType.HTML) { "INVALID_ARGUMENT: HTML 内容仅适用于 HTML 项目" }
 
-        repository.updateWebApp(updated)
-        return JSONObject()
-            .put("project_id", updated.id)
-            .put("name", updated.name)
-            .put("package_name", ApkBuilder.resolvePackageName(updated))
+        var newHtmlDir: File? = null
+        var newIconFile: File? = null
+        try {
+            if (replacesHtml) {
+                val projectKey = UUID.randomUUID().toString()
+                val entryFile = request.optString("entry_file").trim().ifBlank { updated.htmlConfig?.entryFile ?: "index.html" }
+                val refreshedHtml = AppStudioHtmlStore.prepare(
+                    context = this,
+                    projectKey = projectKey,
+                    entryFile = entryFile,
+                    handoffDir = handoffDir,
+                    inlineHtml = request.optString("html_content").takeIf { request.has("html_content") && it.isNotBlank() },
+                    inlineCss = request.optString("css_content").takeIf { request.has("css_content") },
+                    inlineJs = request.optString("js_content").takeIf { request.has("js_content") },
+                    enableJavaScript = updated.webViewConfig.javaScriptEnabled,
+                    enableLocalStorage = updated.webViewConfig.domStorageEnabled,
+                    previous = current.htmlConfig,
+                    requireExplicitEntry = request.has("entry_file"),
+                )
+                newHtmlDir = refreshedHtml.projectDir?.let(::File)
+                updated = updated.copy(htmlConfig = refreshedHtml)
+            }
+            copyStagedIcon(handoffDir)?.let { copied ->
+                newIconFile = File(copied)
+                updated = updated.copy(iconPath = copied)
+            }
+            repository.updateWebApp(updated)
+        } catch (error: Throwable) {
+            newHtmlDir?.deleteRecursively()
+            newIconFile?.delete()
+            throw error
+        }
+        if (replacesHtml) ProjectDirCleaner.deleteForApp(this, current)
+        val saved = requireNotNull(repository.getWebApp(id))
+        val appliedFields = buildList {
+            request.keys().forEach { key ->
+                if (key !in setOf("action", "project_id", "operation_id", "reuse_existing", "export_to_public")) add(key)
+            }
+            if (hasStagedSource) add("html_source")
+            if (newIconFile != null) add("icon")
+        }.distinct()
+        val resp = JSONObject()
+            .put("project_id", saved.id)
+            .put("name", saved.name)
+            .put("package_name", ApkBuilder.resolvePackageName(saved))
+            .put("category_id", saved.categoryId ?: JSONObject.NULL)
+            .put("version_name", saved.apkExportConfig?.customVersionName ?: "1.0.0")
+            .put("version_code", saved.apkExportConfig?.customVersionCode ?: 1)
+            .put("applied_fields", JSONArray(appliedFields))
             .put("updated", true)
+        if (replacesHtml) {
+            saved.htmlConfig?.let { html ->
+                resp.put("entry_file", html.entryFile)
+                    .put("file_count", html.files.size)
+                    .put("local_html_dir", html.projectDir ?: JSONObject.NULL)
+            }
+        }
+        if (saved.appType == AppType.MULTI_WEB) {
+            saved.multiWebConfig?.let { multi ->
+                resp.put("site_count", multi.sites.size)
+                    .put("display_mode", multi.displayMode)
+            }
+        }
+        return resp
     }
 
     private suspend fun buildProjectApk(
@@ -1068,11 +1259,13 @@ class WebToAppAgentService : WebToAppService() {
             ?: throw IllegalArgumentException("NOT_FOUND: 找不到打包项目 $id")
         val forceFullRebuild = request.optBoolean("force_full_rebuild", baseApp.apkExportConfig?.forceFullRebuild ?: false)
         val baseCfg = baseApp.apkExportConfig ?: ApkExportConfig()
-        val suggested = ApkBuilder.suggestedVersionForInstall(this, baseApp)
+        val suggested = if (request.optBoolean("auto_version_bump", false)) ApkBuilder.suggestedVersionForInstall(this, baseApp) else null
         val overrideVersionName = request.optString("version_name").trim().takeIf { it.isNotBlank() }
         val overrideVersionCode = if (request.has("version_code")) request.optInt("version_code", -1).takeIf { it > 0 } else null
         val overridePackage = request.optString("package_name").trim().takeIf { it.isNotBlank() }
 
+        val requestedVersionCode = overrideVersionCode ?: (baseCfg.customVersionCode ?: 1)
+        val requestedVersionName = overrideVersionName ?: (baseCfg.customVersionName ?: "1.0.0")
         val finalVersionCode = overrideVersionCode
             ?: suggested?.first?.takeIf { it > (baseCfg.customVersionCode ?: 1) }
             ?: (baseCfg.customVersionCode ?: 1)
@@ -1087,46 +1280,41 @@ class WebToAppAgentService : WebToAppService() {
                 customVersionName = finalVersionName,
                 customVersionCode = finalVersionCode,
                 forceFullRebuild = forceFullRebuild,
+                autoVersionBump = false,
             ),
         ).withRuntimePermissionsSyncedFromFeatures()
 
-        onProgress(5, "准备构建运行时…")
-        val needsCronet = buildApp.webViewConfig.forceHttp3 || buildApp.webViewConfig.dnsConfig.echEffective
-        val ensureOk = ExportRuntimeEnsure.ensure(
-            this,
-            buildApp.appType,
-            needsCronet,
-            neededAbis = buildApp.apkExportConfig?.architecture?.abiFilters,
-        )
-        require(ensureOk) { "RUNTIME_UNAVAILABLE: 所需运行环境准备失败，请在应用工坊的工具页下载对应运行时后重试" }
-
-        onProgress(10, "执行构建预检…")
-        val preflight = ApkExportPreflight.check(this, buildApp)
-        if (preflight.hasErrors) {
-            val reasons = preflight.errors.joinToString("; ") { it.summary() }
-            throw IllegalStateException("PREFLIGHT_FAILED: $reasons")
-        }
-
         val startMs = System.currentTimeMillis()
-        val opContext = currentCoroutineContext()
-        val result = ApkBuilder(this).buildApk(buildApp, forceFullRebuild = forceFullRebuild) { percent, status ->
-            opContext.ensureActive()
-            onProgress(percent.coerceIn(10, 99), status)
-        }
+        val result = WebToAppBuildSessionManager.buildAndAwait(this, buildApp, forceFullRebuild, onProgress)
         return when (result) {
             is BuildResult.Success -> {
                 val apkFile = result.apkFile
+                val metadata = AppStudioArtifacts.readMetadataOrNull(apkFile)
+                val actual = metadata?.optJSONObject("app")
+                val actualPackageName = actual?.optString("packageName")?.takeIf(String::isNotBlank)
+                    ?: ApkBuilder.resolvePackageName(buildApp)
+                val actualVersionName = actual?.optString("versionName")?.takeIf(String::isNotBlank)
+                    ?: finalVersionName
+                val actualVersionCode = actual?.optInt("versionCode", -1)?.takeIf { it > 0 }
+                    ?: finalVersionCode
+                val durationMs = metadata?.optJSONObject("build")?.optLong("durationMs", -1L)
+                    ?.takeIf { it >= 0L }
+                    ?: (System.currentTimeMillis() - startMs).coerceAtLeast(0L)
                 JSONObject()
                     .put("project_id", id)
                     .put("name", buildApp.name)
-                    .put("package_name", ApkBuilder.resolvePackageName(buildApp))
-                    .put("version_name", finalVersionName)
-                    .put("version_code", finalVersionCode)
+                    .put("package_name", actualPackageName)
+                    .put("version_name", actualVersionName)
+                    .put("version_code", actualVersionCode)
+                    .put("requested_version_name", requestedVersionName)
+                    .put("requested_version_code", requestedVersionCode)
+                    .put("version_adjusted", actualVersionCode != requestedVersionCode || actualVersionName != requestedVersionName)
+                    .put("metadata_verified", actual != null)
                     .put("apk_path", apkFile.absolutePath)
                     .put("size_bytes", apkFile.length())
                     .put("sha256", sha256Hex(apkFile))
                     .put("build_mode", result.buildMode)
-                    .put("duration_ms", System.currentTimeMillis() - startMs)
+                    .put("duration_ms", durationMs)
                     .put("built", true)
             }
             is BuildResult.Error -> {
@@ -1138,84 +1326,11 @@ class WebToAppAgentService : WebToAppService() {
     private fun copyStagedIcon(handoffDir: File?): String? {
         val stagedIcon = handoffDir?.let { File(it, "icon") }?.takeIf { it.isFile && it.length() > 0L }
             ?: return null
+        AppStudioInputs.icon(stagedIcon)
         val iconsDir = File(filesDir, "app_icons").apply { mkdirs() }
         val target = File(iconsDir, "agent_icon_${UUID.randomUUID().toString().take(8)}.png")
         stagedIcon.copyTo(target, overwrite = true)
         return target.absolutePath
-    }
-
-    private suspend fun materializeHtmlProject(
-        projectKey: String,
-        entryFile: String,
-        handoffDir: File?,
-        inlineHtml: String?,
-        inlineCss: String?,
-        inlineJs: String?,
-        enableJavaScript: Boolean = true,
-        enableLocalStorage: Boolean = true,
-    ): HtmlConfig {
-        val projectDir = File(File(filesDir, "html_projects"), projectKey).apply {
-            if (exists()) deleteRecursively()
-            check(mkdirs()) { "Cannot create HTML project directory" }
-        }
-        val stagedSource = handoffDir?.let { File(it, "source") }?.takeIf { it.isDirectory }
-        if (stagedSource != null) {
-            stagedSource.walkTopDown().forEach { file ->
-                currentCoroutineContext().ensureActive()
-                require(!java.nio.file.Files.isSymbolicLink(file.toPath())) { "Symbolic links are not allowed" }
-                val rel = file.relativeTo(stagedSource)
-                if (rel.path.isEmpty()) return@forEach
-                val dest = File(projectDir, rel.path)
-                if (file.isDirectory) {
-                    dest.mkdirs()
-                } else {
-                    dest.parentFile?.mkdirs()
-                    file.copyTo(dest, overwrite = true)
-                }
-            }
-        } else if (!inlineHtml.isNullOrBlank()) {
-            HtmlStorage.saveProcessedHtml(this, inlineHtml, entryFile, projectKey)
-            if (!inlineCss.isNullOrBlank()) {
-                HtmlStorage.saveProcessedHtml(this, inlineCss, "styles.css", projectKey)
-            }
-            if (!inlineJs.isNullOrBlank()) {
-                HtmlStorage.saveProcessedHtml(this, inlineJs, "script.js", projectKey)
-            }
-        } else {
-            throw IllegalArgumentException("INVALID_ARGUMENT: 必须提供 source_dir、html_file 或 html_content 之一")
-        }
-
-        val files = projectDir.walkTopDown()
-            .filter { it.isFile }
-            .map { file ->
-                val relName = file.relativeTo(projectDir).invariantSeparatorsPath
-                HtmlFile(
-                    name = relName,
-                    path = file.absolutePath,
-                    type = HtmlProjectHelper.detectFileType(relName),
-                )
-            }
-            .toList()
-            .sortedBy { it.name }
-
-        require(files.isNotEmpty()) { "INVALID_ARGUMENT: HTML 工程目录为空" }
-        val resolvedEntry = when {
-            files.any { it.name.equals(entryFile, ignoreCase = true) } ->
-                files.first { it.name.equals(entryFile, ignoreCase = true) }.name
-            files.any { it.name.equals("index.html", ignoreCase = true) } ->
-                files.first { it.name.equals("index.html", ignoreCase = true) }.name
-            files.any { it.name.endsWith(".html", ignoreCase = true) || it.name.endsWith(".htm", ignoreCase = true) } ->
-                files.first { it.name.endsWith(".html", ignoreCase = true) || it.name.endsWith(".htm", ignoreCase = true) }.name
-            else -> throw IllegalArgumentException("INVALID_ARGUMENT: 目录中未找到可用的 HTML 入口文件")
-        }
-        return HtmlConfig(
-            projectId = projectKey,
-            projectDir = projectDir.absolutePath,
-            entryFile = resolvedEntry,
-            files = files,
-            enableJavaScript = enableJavaScript,
-            enableLocalStorage = enableLocalStorage,
-        )
     }
 
     private fun sha256Hex(file: File): String {

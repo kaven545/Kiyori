@@ -8,7 +8,12 @@
 
 2. **工具名称与上游只读边界**：
    - 稳定 ID 保持 `toolbox.html_packager`，稳定 AI 工具名保持 `web_packager`；用户可见名称已升级为 **「应用工坊」**（英文 `App Studio`，搜索关键词保留「网页打包」与 `WebToApp`）。
-   - `libraries/webtoapp/upstream/` 与 `upstream.json` 保持 100% 原始不可修改；`tools/webtoapp/integration.py` 通过 `REPLACED_UPSTREAM_SOURCES`（共 18 份）跳过由 `libraries/webtoapp/src/main/java/` 原生替代的文件（含 `MainActivity`、`WtaTokens/Motion/Dialog/Scaffold/SwipeBack/Transitions/Card/Shapes`、`NavigationTransitions`、`AppNavigation`、`HomeScreen`、`BuildApkScreen`、`PluginManagerScreen`、`SettingsScreen`、`AboutScreen`、`AboutLegalSheets`、`AiSettingsScreen`）。
+   - `libraries/webtoapp/upstream/` 与 `upstream.json` 保持 100% 原始不可修改；`tools/webtoapp/integration.py` 通过 `REPLACED_UPSTREAM_SOURCES`（共 19 份）跳过由 `libraries/webtoapp/src/main/java/` 原生替代的文件（含 `MainActivity`、`WtaTokens/Motion/Dialog/Scaffold/SwipeBack/Transitions/Card/Shapes`、`NavigationTransitions`、`AppNavigation`、`HomeScreen`、`BuildApkScreen`、`PluginManagerScreen`、`SettingsScreen`、`AboutScreen`、`AboutLegalSheets`、`AiSettingsScreen`、`BrowserIdentity`）。
+
+5. **数据保全、按项目构建锁与幂等边界**：
+   - `AppStudioHtmlStore` 使用“新目录准备 + 显式入口/边界校验 + 数据库提交后清理旧目录”，任何失败不破坏原工程；`AppStudioInputs` 统一拦截越界路径、非法 URL/包名/枚举与伪图标（魔数 + `BitmapFactory`）。
+   - `AppStudioOperations` 拆分轻量目录互斥（`exclusive`）与按项目隔离的构建租约（`withBuildLease` / `forProject`）；严禁将长耗时 APK 构建放进全局互斥锁。
+   - `WebToAppAgentClient` 禁止对已发出写请求自动重试，明确区分 `IPC_UNAVAILABLE` 与 `RESULT_UNKNOWN`，服务端支持 `operation_id` 有界 LRU 幂等缓存；`AppStudioArtifacts` 统一真 APK 签名校验、导出命名（`${name}_v${version}`）与孤立 `.build.json` 清理。
 
 3. **IPC 绝不在 Bundle 中传匿名 `ResultReceiver`**：
    - 跨进程 `WebToAppAgentBridge` 与 `WebToAppBuildBridge` 必须使用 `Message.replyTo = Messenger(...)`（纯框架 `final Parcelable`），并校验 `message.sendingUid == Process.myUid()` 与全局异常捕获；切勿把匿名 `ResultReceiver` 放入 `Bundle` 并设置 `ResultReceiver::class.java.classLoader`（`BootClassLoader`），否则反序列化会抛出 `BadParcelableException` 直接崩溃 `:webtoapp` 进程并中断前台工作台。

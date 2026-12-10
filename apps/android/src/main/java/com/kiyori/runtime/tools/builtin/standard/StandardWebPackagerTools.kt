@@ -31,7 +31,7 @@ import org.json.JSONObject
  *   委托 `:webtoapp` 唯一状态所有者执行，不打断前台聊天页，也不需要用户先打开工坊界面；
  * - 智能工作区路径解析：自动识别绝对路径、`/sdcard/...` 以及 AI 常用的相对工作区路径
  *   （如 `workspace/touhou-bullet` 或 `touhou-bullet/index.html`）；
- * - 支持一步到位 `pack_apk`（创建/更新 + 预检 + 构建 + 原子导出到 `Download/Kiyori/WebApps/`）
+ * - 支持一步到位 `pack_apk`（创建/更新 + 预检 + 构建 + 原子导出到 `当前导出目录/WebApps/`）
  *   以及完整细粒度增删改查、Windows EXE 导出、自检诊断 `diagnose` 和界面直达。
  */
 class StandardWebPackagerTools internal constructor(
@@ -41,11 +41,18 @@ class StandardWebPackagerTools internal constructor(
     private val workbenchOpener: (initialRoute: String?) -> Unit,
     private val windowsExporter: suspend (appName: String, iconFile: File?, sourceDir: File) -> String,
     private val searchRootsProvider: () -> List<File> = { defaultSearchRoots(context) },
+    private val publicExportDirProvider: () -> String = { KiyoriWebToAppChrome.publicExportDirPath(context) },
 ) {
     constructor(context: Context) : this(
         context = context.applicationContext,
         remoteExecutor = { requestJson, handoffRoot ->
-            WebToAppAgentClient.execute(context.applicationContext, requestJson, handoffRoot)
+            val opId = runCatching { JSONObject(requestJson).optString("operation_id").trim().takeIf(String::isNotEmpty) }.getOrNull()
+            WebToAppAgentClient.execute(
+                context = context.applicationContext,
+                requestJson = requestJson,
+                handoffRoot = handoffRoot,
+                explicitOperationId = opId,
+            )
         },
         publicExporter = { apkFile, displayName ->
             KiyoriWebToAppChrome.exportApkToPublic(context.applicationContext, apkFile, displayName)
@@ -57,6 +64,7 @@ class StandardWebPackagerTools internal constructor(
             exportWindowsBlocking(context.applicationContext, appName, iconFile, sourceDir)
         },
         searchRootsProvider = { defaultSearchRoots(context.applicationContext) },
+        publicExportDirProvider = { KiyoriWebToAppChrome.publicExportDirPath(context.applicationContext) },
     )
 
     private class PackagerToolException(val code: String, override val message: String) : Exception(message)
@@ -70,6 +78,7 @@ class StandardWebPackagerTools internal constructor(
             } catch (_: Exception) {
                 throw PackagerToolException("INVALID_ARGUMENT", "request 必须是合法 JSON 对象")
             }
+            com.webtoapp.embedded.AppStudioInputs.validateRequest(request)
             val action = reqString(request, "action")
             val payload = dispatch(action, request)
             ToolResult(
@@ -87,12 +96,13 @@ class StandardWebPackagerTools internal constructor(
         } catch (err: PackagerToolException) {
             ToolResult(tool.name, false, StringResultData(""), "${err.code}: ${err.message}")
         } catch (err: Exception) {
-            ToolResult(
-                tool.name,
-                false,
-                StringResultData(""),
-                "WEB_PACKAGER_FAILED: ${err.message ?: err.javaClass.simpleName}",
-            )
+            val rawMsg = err.message?.takeIf { it.isNotBlank() } ?: err.javaClass.simpleName
+            val normalizedError = if (KNOWN_ERROR_PREFIXES.any { rawMsg.startsWith(it) }) {
+                rawMsg
+            } else {
+                "WEB_PACKAGER_FAILED: $rawMsg"
+            }
+            ToolResult(tool.name, false, StringResultData(""), normalizedError)
         }
     }
 
@@ -109,7 +119,7 @@ class StandardWebPackagerTools internal constructor(
                     "recommended_workflow",
                     JSONArray(
                         listOf(
-                            "快速将本地 HTML 目录/文件或网址打包为可安装 APK：直接调用 pack_apk（自动创建或复用同名项目、预检、签名构建并导出至 Download/Kiyori/WebApps/）。",
+                            "快速将本地 HTML 目录/文件或网址打包为可安装 APK：直接调用 pack_apk（自动创建或复用同名项目、预检、签名构建并导出至 当前导出目录/WebApps/）。",
                             "精细管理项目：先调用 list_projects / get_project，再用 create_web_project / create_html_project / create_multi_web_project / update_project / preflight_build / build_apk。",
                             "若不确定服务状态，可先调用 diagnose 检查后台通道与运行时。",
                         ),
@@ -130,6 +140,8 @@ class StandardWebPackagerTools internal constructor(
                             "delete_project",
                             "preflight_build",
                             "build_apk",
+                            "cancel_build",
+                            "cleanup_builds",
                             "build_windows_exe",
                             "list_builds",
                             "export_build",
@@ -141,6 +153,17 @@ class StandardWebPackagerTools internal constructor(
                         ),
                     ),
                 )
+                .put("public_export_dir", runCatching { publicExportDirProvider() }.getOrDefault(""))
+                .put(
+                    "error_codes",
+                    JSONObject()
+                        .put("INVALID_ARGUMENT", "输入校验失败，不会修改原工程或磁盘文件")
+                        .put("NOT_FOUND", "目标项目、分类或文件不存在")
+                        .put("BUSY", "该项目正在构建或相同 operation_id 仍在执行")
+                        .put("IPC_UNAVAILABLE", "请求尚未送达后台服务，可安全重试")
+                        .put("RESULT_UNKNOWN", "请求已发出但回复前断连；请先用 list_projects / list_builds 确认状态，勿盲目重放写操作")
+                        .put("BUILD_FAILED", "APK 预检或签名构建失败"),
+                )
 
             "diagnose" -> {
                 val resp = JSONObject(remoteExecutor(input.toString(), null))
@@ -148,6 +171,12 @@ class StandardWebPackagerTools internal constructor(
                     "workspace_search_roots",
                     JSONArray(searchRootsProvider().map { it.absolutePath }),
                 )
+                if (resp.isNull("public_export_dir") || resp.optString("public_export_dir").isBlank()) {
+                    runCatching { publicExportDirProvider() }.getOrNull()?.takeIf(String::isNotBlank)?.let {
+                        resp.put("public_export_dir", it)
+                    }
+                }
+                resp
             }
 
             "open_workbench" -> {
@@ -169,7 +198,7 @@ class StandardWebPackagerTools internal constructor(
             "export_build" -> {
                 val apkPath = reqString(input, "apk_path")
                 val apkFile = resolveInputFile(apkPath, expectDirectory = false)
-                checkArg(apkFile.isFile && apkFile.length() > 0L, "找不到有效 APK 文件：$apkPath")
+                com.webtoapp.embedded.AppStudioArtifacts.verifyApk(apkFile)
                 val displayName = input.optString("display_name").trim().ifBlank { apkFile.nameWithoutExtension }
                 val exportedPath = publicExporter(apkFile, displayName).getOrThrow()
                 JSONObject()
@@ -194,7 +223,7 @@ class StandardWebPackagerTools internal constructor(
                             ),
                         )
                         if (appName.isBlank()) appName = projectResp.optString("name").trim()
-                        val htmlDir = projectResp.optString("local_html_dir").trim()
+                        val htmlDir = if (projectResp.isNull("local_html_dir")) "" else projectResp.optString("local_html_dir").trim()
                         checkArg(htmlDir.isNotBlank(), "该项目不包含本地 HTML/前端目录，Windows 导出仅支持 HTML/前端项目或显式提供 source_dir")
                         File(htmlDir).also { checkArg(it.isDirectory, "项目 HTML 目录不可访问：$htmlDir") }
                     }
@@ -204,6 +233,8 @@ class StandardWebPackagerTools internal constructor(
                 val iconFile = input.optString("icon_path").trim().takeIf { it.isNotBlank() }?.let { path ->
                     resolveInputFile(path, expectDirectory = false).also {
                         checkArg(it.isFile, "找不到图标文件：$path")
+                        checkArg(!Files.isSymbolicLink(it.toPath()), "不允许符号链接作为图标输入")
+                        com.webtoapp.embedded.AppStudioInputs.icon(it)
                     }
                 }
                 val zipPath = windowsExporter(appName, iconFile, sourceDir)
@@ -221,7 +252,9 @@ class StandardWebPackagerTools internal constructor(
             "delete_project",
             "clear_cache",
             "preflight_build",
-            "list_builds" -> {
+            "list_builds",
+            "cleanup_builds",
+            "cancel_build" -> {
                 JSONObject(remoteExecutor(input.toString(), null))
             }
 
@@ -254,11 +287,14 @@ class StandardWebPackagerTools internal constructor(
             val apkPath = resp.optString("apk_path")
             val apkFile = File(apkPath)
             if (apkFile.isFile) {
-                val displayName = resp.optString("name").ifBlank { "WebApp" }
+                val displayName = com.webtoapp.embedded.AppStudioArtifacts.formatExportDisplayName(
+                    appName = resp.optString("name"),
+                    versionName = resp.optString("version_name"),
+                )
                 publicExporter(apkFile, displayName).onSuccess { publicPath ->
-                    resp.put("exported_path", publicPath)
+                    resp.put("exported_path", publicPath).put("exported", true)
                 }.onFailure { err ->
-                    resp.put("export_warning", err.message ?: err.javaClass.simpleName)
+                    resp.put("exported", false).put("export_warning", err.message ?: err.javaClass.simpleName)
                 }
             }
         }
@@ -298,8 +334,11 @@ class StandardWebPackagerTools internal constructor(
                             // 容错：AI 若误将单个 HTML 文件路径传入 source_dir，直接按单文件导入而不误扫同级无关文件。
                             checkArg(!Files.isSymbolicLink(resolved.toPath()), "不允许符号链接作为打包输入")
                             val destSource = File(root, "source").apply { check(mkdirs()) }
-                            val targetName = input.optString("entry_file").trim().ifBlank { resolved.name }
-                            resolved.copyTo(File(destSource, targetName), overwrite = true)
+                            val targetName = com.webtoapp.embedded.AppStudioInputs.relativeEntry(input.optString("entry_file").trim().ifBlank { resolved.name })
+                            val target = com.webtoapp.embedded.AppStudioInputs.inside(destSource, targetName)
+                            target.parentFile?.mkdirs()
+                            checkArg(resolved.length() <= 256L * 1024 * 1024, "单文件超过 256 MB 上限")
+                            resolved.copyTo(target, overwrite = true)
                             if (forwarded.optString("entry_file").isBlank()) {
                                 forwarded.put("entry_file", targetName)
                             }
@@ -320,13 +359,17 @@ class StandardWebPackagerTools internal constructor(
                     )
                     checkArg(!Files.isSymbolicLink(resolved.toPath()), "不允许符号链接作为打包输入")
                     val destSource = File(root, "source").apply { check(mkdirs()) }
-                    val targetName = input.optString("entry_file").trim().ifBlank { resolved.name }
-                    resolved.copyTo(File(destSource, targetName), overwrite = true)
+                    val targetName = com.webtoapp.embedded.AppStudioInputs.relativeEntry(input.optString("entry_file").trim().ifBlank { resolved.name })
+                    val target = com.webtoapp.embedded.AppStudioInputs.inside(destSource, targetName)
+                            target.parentFile?.mkdirs()
+                            checkArg(resolved.length() <= 256L * 1024 * 1024, "单文件超过 256 MB 上限")
+                            resolved.copyTo(target, overwrite = true)
                 }
                 if (iconPath != null) {
                     val iconFile = resolveInputFile(iconPath, expectDirectory = false)
                     checkArg(iconFile.isFile, "icon_path 不是有效文件：$iconPath（已解析为 ${iconFile.absolutePath}）")
                     checkArg(!Files.isSymbolicLink(iconFile.toPath()), "不允许符号链接作为图标输入")
+                    com.webtoapp.embedded.AppStudioInputs.icon(iconFile)
                     iconFile.copyTo(File(root, "icon"), overwrite = true)
                 }
                 root
@@ -426,6 +469,16 @@ class StandardWebPackagerTools internal constructor(
     }
 
     companion object {
+        private val KNOWN_ERROR_PREFIXES = listOf(
+            "INVALID_ARGUMENT:",
+            "NOT_FOUND:",
+            "BUSY:",
+            "CANCELLED:",
+            "RESULT_UNKNOWN:",
+            "IPC_UNAVAILABLE:",
+            "BUILD_FAILED:",
+        )
+
         private fun defaultSearchRoots(context: Context): List<File> {
             val roots = linkedSetOf<File>()
             runCatching {

@@ -267,6 +267,7 @@ val syncShellRuntimeSources by tasks.registering(Sync::class) {
     exclude(
 
         "**/WebToAppApplication.kt",
+        "**/core/kernel/BrowserIdentity.kt",
 
         "**/core/crypto/EncryptedApkBuilder.kt",
         "**/core/crypto/SecurityInitializer.kt",
@@ -479,3 +480,5 @@ android.sourceSets.getByName("main").kotlin.directories += listOf(
     layout.buildDirectory.dir("generated/shellRuntimeSrc").get().asFile.absolutePath,
     layout.buildDirectory.dir("generated/shellStrings").get().asFile.absolutePath,
 )
+
+android.sourceSets.getByName("main").kotlin.directories += "../src/main/java/com/webtoapp/core/kernel"

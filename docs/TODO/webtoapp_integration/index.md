@@ -4,6 +4,34 @@ status: verification_pending
 
 # WebToApp 网页打包内置
 
+## 应用工坊数据保全、AI 一致性与企业级 UI 完善（2026-12-11）
+
+本轮依据 AI 测试报告及源码复核深度完善应用工坊，保持 `libraries/webtoapp/upstream/` 零修改（通过 `REPLACED_UPSTREAM_SOURCES` 扩展至 19 份，含 `BrowserIdentity.kt`）并保留既有应用身份与用户交付物：
+
+1. **工程数据保全与路径安全**：
+   - `AppStudioHtmlStore` 采用“新目录准备 → 完整校验（含文件数/256 MB 上限与显式 `entry_file` 存在性）→ 数据库提交 → 清理旧目录”的写时复制策略；任何失败或取消仅清理本次新建目录与新图标，原工程分毫未动。
+   - `AppStudioInputs` 统一在所有持久化写入前拦截非法相对路径、`..` 越界、非 http/https 或嵌凭据 URL、非法包名、非法枚举、冲突方向、伪图标（魔数头 + `BitmapFactory` 双重校验）与非法 `operation_id`。
+2. **并发协调与跨进程幂等**：
+   - `AppStudioOperations` 拆分轻量目录互斥（`exclusive`）与按项目 ID 隔离的构建租约（`withBuildLease` / `forProject`），既保护同项目构建输入不被更新/删除/清理破坏（即时返回 `BUSY`），又避免长构建阻塞其他项目的创建、编辑或分类管理。
+   - `WebToAppAgentClient` 严格区分“请求未送达（`IPC_UNAVAILABLE`）”与“已发送后断连（`RESULT_UNKNOWN`）”，彻底消除写操作自动重放；`WebToAppAgentService` 支持可选 `operation_id` 的有界 LRU 结果缓存防重放。
+   - AI 构建与首页「构建并分享 APK」全面接入唯一 `WebToAppBuildSessionManager`，并与 `diagnose.active_builds`、`list_projects`、`get_project` 共享同一任务状态与取消能力。
+3. **配置真实生效与产物契约统一**：
+   - `AppStudioOptions` 同步 `webViewConfig` 与 `htmlConfig`（JS/本地存储），拆分 `fullscreen` 与 `browser_toolbar_enabled`（保留 `hide_toolbar` 兼容）；`BrowserIdentityResolver` 保留未知平台自定义 UA 且不伪造 Client Hints；`ApkBuilder` 默认对 HTML 声明联网能力并在开启 `ad_block_enabled` 时注入基础广告规则；`WebAppRepository` 保证同名新项目获得唯一稳定包名、拒绝包名冲突与不存在的分类，删除分类在同一 Room 事务中清除项目引用；支持多网页 `sites`/`display_mode` 更新与 `delete_project(delete_builds)` 可选清理内部构建。
+   - `AppStudioArtifacts` 提供真实 APK（ZIP 结构 + `ApkVerifier` 签名）校验、统一导出命名（`${name}_v${version}`）、孤立 `.build.json` 兼容清理与释放空间统计；构建响应以实际 `.build.json` 元数据为准并如实报告 `version_adjusted`；`list_builds` 使用 `BuildHistoryReader.listAll()` 单次扫描并支持 `offset`/`limit` 分页；`ExportDialogs` 修复 Windows 导出中文文件名、同名 `.exe` 保护及空错误提示，并统一导出至 `<导出目录>/WebApps/windows`。
+4. **企业级应用工坊 UI 与 Agent 体验打磨**：
+   - `BuildApkScreen`：构建前同步落盘配置；概览卡片支持一键复制包名并展示版本/签名/引擎徽章；构建成功卡片展示实际版本、大小、耗时、SHA-256 指纹与真实导出目录并提供直达按钮；历史构建支持分页展开与「清理旧包」（可选保留 1/3/5 个并预估释放空间，保留公开导出副本）。
+   - `HomeScreen`：列表/网格项目卡片实时联动 `WebToAppBuildSessionManager` 构建进度；顶部活跃构建横幅支持多任务计数与一键安全取消；删除项目弹窗保护正在构建的项目并提供「同时清理内部历史 APK（保留公开导出副本）」复选框；工具页直达真实公开导出目录。
+   - `StandardWebPackagerTools` 与 `web_packager.js`：规范错误码直透不重复套壳，`help` / `diagnose` / `get_project` / `pack_apk` 补齐 `cancel_build`、`cleanup_builds`、`public_export_dir`、`active_builds`、`reused_existing`、`project_action` 与完整配置回显。
+
+本轮验证证据（2026-12-11）：
+
+- `.venv\Scripts\python.exe -m unittest discover -s tools/webtoapp -p "test_*.py" -v`：7/7 通过（含 19 份清洁替换边界与 `upstream.json` 逐文件 SHA-256 校验）。
+- `.\gradlew.bat :webtoapp:testDebugUnitTest --no-daemon --console=plain`：14/14 通过（含 `WebToAppEmbeddedTest` 与 `AppStudioPolicyTest` 全部数据保全、并发锁、显式入口、孤立记录清理与配置一致性测试）。
+- `.\gradlew.bat :app:testDebugUnitTest --tests StandardWebPackagerToolsTest --tests QuestionBankCoreAndToolsTest --tests *ToolboxCatalogTest --tests *ToolRegistrationInventoryTest --no-daemon --console=plain`：全部通过（同时验证先前未提交的题库改动）。
+- `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：成功，429 tasks；`verifySingleDebugLauncher` / `verifyDebugScriptProxyRuntimePackaging` / `verifyDebugPlayerRuntimePackaging` 通过；实际 Debug APK `701,870,565` 字节，SHA-256 `a99919e24740a320be0162b1d5823666017bb5e0f71c8fb43fd429eae76cbdff`。
+- `tools/webtoapp/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk`：通过，33 个 `:webtoapp*` 隔离组件，独立模板 `8,923,339` 字节（14,735 类，SHA-256 `9926e027f5664c01bec5021eb61c40a42b483bf4eeb1a2ad78153beccd30c9ea`），`hostClassesAbsentFromTemplate = true`。
+- 真机安装、交互、冷启动、生成应用实际 JS/UA/工具栏行为、跨进程断连恢复与 Windows 运行仍保持 `verification_pending`；回滚通过反向提交恢复代码，不自动删除用户工程、签名或交付物。
+
 ## 应用工坊二轮深度重构与 AI 后台链路根因修复（2026-12-11）
 
 针对实机使用反馈，在保持 `libraries/webtoapp/upstream/` 零修改前提下完成第二轮深度重构：

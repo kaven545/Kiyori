@@ -55,6 +55,8 @@ import com.webtoapp.data.model.NotificationExportConfig
 import com.webtoapp.data.model.WebApp
 import com.webtoapp.data.model.withRuntimePermissionsSyncedFromFeatures
 import com.webtoapp.data.repository.WebAppRepository
+import com.webtoapp.embedded.AppStudioArtifacts
+import com.webtoapp.embedded.AppStudioOperations
 import com.webtoapp.embedded.BuildSessionPhase
 import com.webtoapp.embedded.WebToAppBuildSessionManager
 import com.webtoapp.embedded.WebToAppDesign
@@ -223,11 +225,16 @@ private fun BuildApkContent(
     val buildHistoryReader = remember(context) { BuildHistoryReader(context) }
     var historyTick by remember(webApp.id) { mutableIntStateOf(0) }
     var buildHistory by remember(webApp.id) { mutableStateOf<List<BuildHistoryEntry>>(emptyList()) }
+    var historyExpanded by remember(webApp.id) { mutableStateOf(false) }
     var entryPendingDelete by remember { mutableStateOf<BuildHistoryEntry?>(null) }
+    var showCleanupBuildsDialog by remember { mutableStateOf(false) }
+    var cleanupKeepCount by remember { mutableIntStateOf(3) }
     var showLeaveDuringBuildDialog by remember { mutableStateOf(false) }
     var showInstallPermissionDialog by remember { mutableStateOf(false) }
     var exportingToPublic by remember { mutableStateOf(false) }
     var failureDialogDismissedGen by remember(webApp.id) { mutableLongStateOf(-1L) }
+    val clipboardManager = LocalClipboardManager.current
+    val publicExportDir = remember(context) { WebToAppDesign.publicExportDirPath(context) }
 
     LaunchedEffect(session?.phase, session?.generation) {
         if (session?.phase == BuildSessionPhase.SUCCEEDED) {
@@ -368,19 +375,44 @@ private fun BuildApkContent(
         }
     }
 
-    fun exportApkPublic(apkFile: File) {
+    fun triggerBuild() {
+        if (isBuilding) return
+        failureDialogDismissedGen = -1L
+        val snapshotConfig = buildScreenExportConfig()
+        val targetBuildApp = currentBuildConfig()
+        scope.launch {
+            if (exportConfigEdited || snapshotConfig != initialExportConfig) {
+                runCatching {
+                    withContext(Dispatchers.IO) {
+                        persistBuildScreenExportConfig(repository, webApp.id, snapshotConfig)
+                    }
+                }
+            }
+            WebToAppBuildSessionManager.startBuild(
+                context = context,
+                webApp = targetBuildApp,
+                forceFullRebuild = forceFullRebuild,
+            )
+        }
+    }
+
+    fun exportApkPublic(apkFile: File, versionName: String? = null) {
         if (exportingToPublic) return
         exportingToPublic = true
         scope.launch {
             try {
+                val effectiveVersion = versionName?.takeIf { it.isNotBlank() }
+                    ?: session?.actualVersionName
+                    ?: webApp.apkExportConfig?.customVersionName
+                val displayName = AppStudioArtifacts.formatExportDisplayName(webApp.name, effectiveVersion)
                 val result = WebToAppBuildSessionManager.exportToKiyoriPublic(
                     context = context,
                     appId = webApp.id,
                     apkFile = apkFile,
-                    displayName = webApp.name,
+                    displayName = displayName,
                 )
                 result.onSuccess { path ->
-                    snackbarHostState.showSnackbar("已保存到 Kiyori 导出目录：$path")
+                    snackbarHostState.showSnackbar("已导出至：$path")
                 }.onFailure { error ->
                     snackbarHostState.showSnackbar("导出失败：${error.message ?: Strings.unknownError}")
                 }
@@ -489,12 +521,7 @@ private fun BuildApkContent(
                                     if (builtApk != null) {
                                         requestInstall(builtApk)
                                     } else {
-                                        failureDialogDismissedGen = -1L
-                                        WebToAppBuildSessionManager.startBuild(
-                                            context = context,
-                                            webApp = currentBuildConfig(),
-                                            forceFullRebuild = forceFullRebuild,
-                                        )
+                                        triggerBuild()
                                     }
                                 },
                                 modifier = Modifier.weight(1f).heightIn(min = 48.dp),
@@ -552,7 +579,7 @@ private fun BuildApkContent(
                                 Icon(Icons.Filled.Android, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
                             }
                         }
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
                                 text = webApp.name,
                                 style = MaterialTheme.typography.titleMedium,
@@ -560,21 +587,56 @@ private fun BuildApkContent(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            Text(
-                                text = resolvedPackageName,
-                                style = MaterialTheme.typography.labelSmall,
-                                fontFamily = FontFamily.Monospace,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(WtaRadius.Badge))
+                                    .clickable {
+                                        clipboardManager.setText(AnnotatedString(resolvedPackageName))
+                                        scope.launch { snackbarHostState.showSnackbar("已复制包名：$resolvedPackageName") }
+                                    }
+                                    .padding(vertical = 1.dp),
+                            ) {
+                                Text(
+                                    text = resolvedPackageName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
+                                )
+                                Icon(
+                                    imageVector = Icons.Outlined.ContentCopy,
+                                    contentDescription = "复制包名",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(12.dp),
+                                )
+                            }
                             val verLabel = suggestedVersion?.let { (code, name) -> "v$name ($code)" }
                                 ?: "v${webApp.apkExportConfig?.customVersionName ?: "1.0.0"} (${webApp.apkExportConfig?.customVersionCode ?: 1})"
-                            Text(
-                                text = if (targetInstalled) "$verLabel · 设备已安装" else verLabel,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                BuildMetaBadge(
+                                    text = if (targetInstalled) "$verLabel · 已安装" else verLabel,
+                                    highlighted = true,
+                                )
+                                BuildMetaBadge(
+                                    text = if (perAppSigningEnabled) "独立签名" else "共享签名",
+                                    highlighted = false,
+                                )
+                                BuildMetaBadge(
+                                    text = when (selectedEngineType) {
+                                        EngineType.GECKOVIEW.name -> "GeckoView"
+                                        GodotAndroidRuntime.engineType -> "Godot"
+                                        else -> "WebView"
+                                    },
+                                    highlighted = false,
+                                )
+                            }
                         }
                     }
                 }
@@ -586,16 +648,13 @@ private fun BuildApkContent(
                     BuildSessionStatusCard(
                         session = session,
                         exportingToPublic = exportingToPublic,
-                        onRebuild = {
-                            failureDialogDismissedGen = -1L
-                            WebToAppBuildSessionManager.startBuild(
-                                context = context,
-                                webApp = currentBuildConfig(),
-                                forceFullRebuild = forceFullRebuild,
-                            )
-                        },
+                        publicExportDir = publicExportDir,
+                        onRebuild = ::triggerBuild,
                         onInstall = { file -> requestInstall(file) },
-                        onExportPublic = { file -> exportApkPublic(file) },
+                        onExportPublic = { file -> exportApkPublic(file, session.actualVersionName) },
+                        onOpenExportDir = {
+                            publicExportDir?.let { dir -> WebToAppDesign.openFileManager(context, dir) }
+                        },
                         onShare = { file -> shareApkFile(file) },
                         onShowFailureDetails = { failureDialogDismissedGen = -1L },
                     )
@@ -770,22 +829,73 @@ private fun BuildApkContent(
 
             // 6. 构建历史产物
             if (buildHistory.isNotEmpty()) {
-                item(key = "history_title") {
-                    Text(
-                        text = "历史构建产物（${buildHistory.size}）",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 4.dp, top = 4.dp),
-                    )
+                val visibleHistory = if (historyExpanded || buildHistory.size <= 8) {
+                    buildHistory
+                } else {
+                    buildHistory.take(8)
                 }
-                items(buildHistory, key = { it.apkFileName + "_" + it.generatedAtMs }) { entry ->
+                item(key = "history_title") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, top = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = "历史构建产物（${buildHistory.size}）",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        if (buildHistory.size > 1 && !isBuilding) {
+                            TextButton(
+                                onClick = { showCleanupBuildsDialog = true },
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                                modifier = Modifier.heightIn(min = 32.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.CleaningServices,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text("清理旧包", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+                items(visibleHistory, key = { it.apkFileName + "_" + it.generatedAtMs }) { entry ->
                     BuildHistoryItemCard(
                         entry = entry,
                         onInstall = { entry.apkPath?.let(::File)?.takeIf(File::isFile)?.let(::requestInstall) },
-                        onExportPublic = { entry.apkPath?.let(::File)?.takeIf(File::isFile)?.let(::exportApkPublic) },
+                        onExportPublic = {
+                            entry.apkPath?.let(::File)?.takeIf(File::isFile)?.let { file ->
+                                exportApkPublic(file, entry.versionName)
+                            }
+                        },
                         onShare = { entry.apkPath?.let(::File)?.takeIf(File::isFile)?.let(::shareApkFile) },
-                        onDelete = { entryPendingDelete = entry },
+                        onDelete = {
+                            if (isBuilding) {
+                                scope.launch { snackbarHostState.showSnackbar("构建进行中，暂不可删除历史产物") }
+                            } else {
+                                entryPendingDelete = entry
+                            }
+                        },
                     )
+                }
+                if (buildHistory.size > 8) {
+                    item(key = "history_expand") {
+                        TextButton(
+                            onClick = { historyExpanded = !historyExpanded },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (historyExpanded) {
+                                    "收起较早构建记录"
+                                } else {
+                                    "展开其余 ${buildHistory.size - 8} 条构建记录"
+                                },
+                            )
+                        }
+                    }
                 }
             }
 
@@ -839,15 +949,92 @@ private fun BuildApkContent(
                         val target = entry
                         entryPendingDelete = null
                         scope.launch {
-                            withContext(Dispatchers.IO) {
-                                target.apkPath?.let(::File)?.delete()
-                                target.metadataPath?.let(::File)?.delete()
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    AppStudioOperations.requireProjectNotBuilding(webApp.id)
+                                    AppStudioArtifacts.deleteHistoryEntry(ApkBuilder(context), buildHistoryReader, target)
+                                }
+                            }.onSuccess {
+                                historyTick++
+                            }.onFailure { err ->
+                                snackbarHostState.showSnackbar("删除失败：${err.message ?: Strings.unknownError}")
                             }
-                            historyTick++
                         }
                     },
                     colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                 ) { Text(Strings.btnDelete) }
+            },
+        )
+    }
+
+    if (showCleanupBuildsDialog) {
+        val candidateRemoved = remember(buildHistory, cleanupKeepCount) {
+            buildHistory.drop(cleanupKeepCount)
+        }
+        val estimatedBytes = remember(candidateRemoved) {
+            candidateRemoved.sumOf { it.sizeBytes ?: 0L }
+        }
+        WtaAlertDialog(
+            onDismissRequest = { showCleanupBuildsDialog = false },
+            icon = Icons.Outlined.CleaningServices,
+            title = "清理内部旧构建产物",
+            content = {
+                Text(
+                    text = "仅清理当前项目的内部历史 APK 与记录，不会删除已发布到公开导出目录的副本。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1, 3, 5).forEach { count ->
+                        FilterChip(
+                            selected = cleanupKeepCount == count,
+                            onClick = { cleanupKeepCount = count },
+                            label = { Text("保留最近 $count 个") },
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    text = if (candidateRemoved.isEmpty()) {
+                        "当前共 ${buildHistory.size} 条记录，无需清理。"
+                    } else {
+                        "将清理 ${candidateRemoved.size} 条较早记录，预计释放 ${Formatter.formatFileSize(context, estimatedBytes)}。"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            },
+            dismissButton = {
+                TextButton(onClick = { showCleanupBuildsDialog = false }) { Text(Strings.btnCancel) }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = candidateRemoved.isNotEmpty() && !isBuilding,
+                    onClick = {
+                        val keep = cleanupKeepCount
+                        showCleanupBuildsDialog = false
+                        scope.launch {
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    AppStudioOperations.requireProjectNotBuilding(webApp.id)
+                                    AppStudioArtifacts.deleteProjectBuilds(
+                                        context = context,
+                                        packageName = resolvedPackageName,
+                                        appName = webApp.name,
+                                        keepCount = keep,
+                                    )
+                                }
+                            }.onSuccess { result ->
+                                historyTick++
+                                val freed = Formatter.formatFileSize(context, result.freedBytes)
+                                snackbarHostState.showSnackbar("已清理 ${result.removedCount} 份旧产物，释放 $freed")
+                            }.onFailure { err ->
+                                snackbarHostState.showSnackbar("清理失败：${err.message ?: Strings.unknownError}")
+                            }
+                        }
+                    },
+                ) { Text("开始清理") }
             },
         )
     }
@@ -864,12 +1051,41 @@ private fun BuildApkContent(
 }
 
 @Composable
+private fun BuildMetaBadge(
+    text: String,
+    highlighted: Boolean,
+) {
+    Surface(
+        shape = RoundedCornerShape(WtaRadius.Badge),
+        color = if (highlighted) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.75f)
+        },
+        contentColor = if (highlighted) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+    ) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+        )
+    }
+}
+
+@Composable
 private fun BuildSessionStatusCard(
     session: com.webtoapp.embedded.BuildSessionSnapshot,
     exportingToPublic: Boolean,
+    publicExportDir: String?,
     onRebuild: () -> Unit,
     onInstall: (File) -> Unit,
     onExportPublic: (File) -> Unit,
+    onOpenExportDir: () -> Unit,
     onShare: (File) -> Unit,
     onShowFailureDetails: () -> Unit,
 ) {
@@ -937,12 +1153,29 @@ private fun BuildSessionStatusCard(
                     )
                 }
                 Spacer(Modifier.height(6.dp))
+                val actualVer = session.actualVersionName?.let { name ->
+                    "v$name" + (session.actualVersionCode?.let { " ($it)" } ?: "")
+                }
+                val durationLabel = session.durationMs?.takeIf { it > 0L }?.let { ms ->
+                    if (ms >= 1000L) String.format(Locale.US, "%.1fs", ms / 1000.0) else "${ms}ms"
+                }
                 val metaLine = buildList {
+                    actualVer?.let(::add)
                     sizeLabel?.let { add("大小 $it") }
                     session.buildMode?.let { add(incrementalBuildModeLabel(it)) }
+                    durationLabel?.let { add("耗时 $it") }
                 }.joinToString(" · ")
                 if (metaLine.isNotBlank()) {
                     Text(metaLine, style = MaterialTheme.typography.bodySmall)
+                }
+                session.apkSha256?.takeIf { it.length >= 12 }?.let { sha ->
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        text = "SHA-256: ${sha.take(12)}…",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
                 session.publicExportPath?.let { exported ->
                     Spacer(Modifier.height(4.dp))
@@ -950,6 +1183,15 @@ private fun BuildSessionStatusCard(
                         text = "已导出：$exported",
                         style = MaterialTheme.typography.labelSmall,
                         fontFamily = FontFamily.Monospace,
+                    )
+                } ?: publicExportDir?.takeIf { it.isNotBlank() }?.let { dir ->
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "导出目录：$dir",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 if (apkFile != null && apkFile.isFile) {
@@ -966,7 +1208,15 @@ private fun BuildSessionStatusCard(
                         ) {
                             Icon(Icons.Outlined.SaveAlt, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
-                            Text(if (exportingToPublic) "导出中…" else "保存到导出目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                text = when {
+                                    exportingToPublic -> "导出中…"
+                                    session.publicExportPath != null -> "再次导出"
+                                    else -> "保存到导出目录"
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
                         }
                         OutlinedButton(
                             onClick = { onShare(apkFile) },
@@ -984,6 +1234,9 @@ private fun BuildSessionStatusCard(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         TextButton(onClick = { onInstall(apkFile) }) { Text("立即安装") }
+                        if (session.publicExportPath != null && publicExportDir != null) {
+                            TextButton(onClick = onOpenExportDir) { Text("打开导出目录") }
+                        }
                         TextButton(onClick = onRebuild) { Text("再次构建") }
                     }
                 }

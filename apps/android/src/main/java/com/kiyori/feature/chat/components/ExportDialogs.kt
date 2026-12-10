@@ -736,7 +736,7 @@ suspend fun exportWindowsApp(
             reportProgress(0.1f, context.getString(R.string.export_prepare_windows_template))
             currentCoroutineContext().ensureActive()
 
-            val outputDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(context)
+            val outputDir = File(com.kiyori.platform.storage.KiyoriExportPreferences.directory(context), "WebApps/windows")
 
             // 创建临时工作目录
             val tempDir =
@@ -818,7 +818,13 @@ suspend fun exportWindowsApp(
                 currentCoroutineContext().ensureActive()
 
                 // 5. 创建最终输出文件名
-                val safeName = appName.replace(Regex("[^a-zA-Z0-9_-]"), "_")
+                val safeName = com.webtoapp.embedded.AppStudioArtifacts.safeName(appName)
+                val templateExe = File(extractedDir, "assistance_subpack.exe")
+                val targetExe = File(extractedDir, "$safeName.exe")
+                check(templateExe.isFile && (targetExe == templateExe || templateExe.renameTo(targetExe))) {
+                    "无法设置 Windows 应用文件名"
+                }
+                File(extractedDir, "README.txt").writeText("$appName\n解压全部文件后运行 $safeName.exe。\n需要 Windows 与 Microsoft Edge WebView2 Runtime。\n请保留 data 目录及所有 DLL 文件。\n", Charsets.UTF_8)
                 val files = WorkspaceExportFile(outputDir, safeName.take(80), "zip")
                 exportFiles = files
                 val windowsOutputZip = files.temporary
@@ -852,7 +858,8 @@ suspend fun exportWindowsApp(
         throw error
     } catch (e: Exception) {
         AppLogger.e("ExportDialogs", "Windows应用导出失败", e)
-        withContext(Dispatchers.Main) { onComplete(false, null, context.getString(R.string.export_failed_with_reason, e.message ?: "")) }
+        val detail = e.message?.takeIf { it.isNotBlank() } ?: e.javaClass.simpleName
+        withContext(Dispatchers.Main) { onComplete(false, null, context.getString(R.string.export_failed_with_reason, detail)) }
     } finally {
         exportFiles?.temporary?.let { if (it.exists() && !it.delete()) AppLogger.w("ExportDialogs", "Unable to remove incomplete Windows export") }
     }

@@ -28,6 +28,10 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -57,6 +61,12 @@ internal data class BuildSessionSnapshot(
     val publicExportPath: String? = null,
     val startedAtMs: Long = System.currentTimeMillis(),
     val finishedAtMs: Long? = null,
+    val buildResult: BuildResult? = null,
+    val actualPackageName: String? = null,
+    val actualVersionName: String? = null,
+    val actualVersionCode: Int? = null,
+    val apkSha256: String? = null,
+    val durationMs: Long? = null,
 ) {
     val isActive: Boolean
         get() = phase == BuildSessionPhase.PREPARING_RUNTIME ||
@@ -85,6 +95,32 @@ internal object WebToAppBuildSessionManager {
 
     fun isBuilding(appId: Long): Boolean = _sessions.value[appId]?.isActive == true
 
+    suspend fun buildAndAwait(
+        context: Context,
+        webApp: WebApp,
+        forceFullRebuild: Boolean,
+        onProgress: (Int, String) -> Unit,
+    ): BuildResult {
+        val initial = withContext(Dispatchers.Main.immediate) {
+            require(!isBuilding(webApp.id)) { "BUSY: 该项目已有构建任务，请查询或取消后重试" }
+            startBuild(context, webApp, forceFullRebuild)
+        }
+        try {
+            val terminal = sessions.map { it[webApp.id] }.onEach { state ->
+                if (state?.generation == initial.generation) onProgress(state.progress, state.statusText)
+            }.first { it?.generation == initial.generation && !it.isActive }!!
+            if (terminal.phase == BuildSessionPhase.CANCELLED) throw CancellationException("构建已取消")
+            return terminal.buildResult ?: BuildResult.Error(terminal.failureReport?.summary ?: terminal.statusText)
+        } catch (cancelled: CancellationException) {
+            // 输入快照只能在底层真正退出后释放；取消请求不是完成证据。
+            withContext(NonCancellable + Dispatchers.Main.immediate) {
+                if (snapshotOf(webApp.id)?.generation == initial.generation) cancelBuild(webApp.id)
+                sessions.first { map -> map[webApp.id]?.let { it.generation != initial.generation || !it.isActive } != false }
+            }
+            throw cancelled
+        }
+    }
+
     fun startBuild(
         context: Context,
         webApp: WebApp,
@@ -111,6 +147,7 @@ internal object WebToAppBuildSessionManager {
 
         val job = scope.launch {
             try {
+                AppStudioOperations.withBuildLease(webApp.id) {
                 val needsCronet = webApp.webViewConfig.forceHttp3 ||
                     webApp.webViewConfig.dnsConfig.echEffective
                 val ensureOk = ExportRuntimeEnsure.ensure(
@@ -141,7 +178,7 @@ internal object WebToAppBuildSessionManager {
                             finishedAtMs = System.currentTimeMillis(),
                         )
                     }
-                    return@launch
+                    return@withBuildLease
                 }
 
                 publish(webApp.id, generation) {
@@ -171,7 +208,7 @@ internal object WebToAppBuildSessionManager {
                             finishedAtMs = System.currentTimeMillis(),
                         )
                     }
-                    return@launch
+                    return@withBuildLease
                 }
 
                 publish(webApp.id, generation) {
@@ -204,6 +241,15 @@ internal object WebToAppBuildSessionManager {
                 currentCoroutineContext().ensureActive()
                 when (result) {
                     is BuildResult.Success -> {
+                        val metadata = withContext(Dispatchers.IO) {
+                            AppStudioArtifacts.readMetadataOrNull(result.apkFile)
+                        }
+                        val appMeta = metadata?.optJSONObject("app")
+                        val buildMeta = metadata?.optJSONObject("build")
+                        val sha = withContext(Dispatchers.IO) {
+                            runCatching { AppStudioArtifacts.sha256(result.apkFile) }.getOrNull()
+                        }
+                        val finishedAt = System.currentTimeMillis()
                         publish(webApp.id, generation) {
                             it.copy(
                                 phase = BuildSessionPhase.SUCCEEDED,
@@ -212,9 +258,19 @@ internal object WebToAppBuildSessionManager {
                                 apkFile = result.apkFile,
                                 analysisReport = result.analysisReport,
                                 buildMode = result.buildMode,
+                                buildResult = result,
                                 buildReason = result.buildReason.takeIf { reason -> reason.isNotBlank() },
                                 failureReport = null,
-                                finishedAtMs = System.currentTimeMillis(),
+                                finishedAtMs = finishedAt,
+                                actualPackageName = appMeta?.optString("packageName")?.takeIf(String::isNotBlank)
+                                    ?: ApkBuilder.resolvePackageName(webApp),
+                                actualVersionName = appMeta?.optString("versionName")?.takeIf(String::isNotBlank)
+                                    ?: (webApp.apkExportConfig?.customVersionName ?: "1.0.0"),
+                                actualVersionCode = appMeta?.optInt("versionCode", -1)?.takeIf { code -> code > 0 }
+                                    ?: (webApp.apkExportConfig?.customVersionCode ?: 1),
+                                apkSha256 = sha,
+                                durationMs = buildMeta?.optLong("durationMs", -1L)?.takeIf { d -> d >= 0L }
+                                    ?: (finishedAt - it.startedAtMs).coerceAtLeast(0L),
                             )
                         }
                     }
@@ -229,6 +285,7 @@ internal object WebToAppBuildSessionManager {
                             )
                         }
                     }
+                }
                 }
             } catch (cancelled: CancellationException) {
                 publish(webApp.id, generation) {

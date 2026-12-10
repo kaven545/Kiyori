@@ -60,6 +60,7 @@ import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 import com.webtoapp.embedded.WebToAppChrome
 import com.webtoapp.embedded.WebToAppDesign
 import java.io.File
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -345,30 +346,55 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         )
     }
 
+    override fun publicExportDirPath(context: Context): String =
+        File(KiyoriExportPreferences.directory(context.applicationContext), "WebApps").absolutePath
+
     override suspend fun exportApkToPublic(
         context: Context,
         apkFile: File,
         displayName: String,
     ): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
-            require(apkFile.isFile && apkFile.length() > 0L) { "构建产物文件不存在或为空" }
+            com.webtoapp.embedded.AppStudioArtifacts.verifyApk(apkFile)
             val exportRoot = File(KiyoriExportPreferences.directory(context.applicationContext), "WebApps")
             val safePrefix = displayName.trim()
                 .replace(Regex("[^\\p{L}\\p{N}_-]+"), "_")
                 .trim('_')
                 .ifBlank { "WebApp" }
                 .take(48)
-            val exportFile = WorkspaceExportFile(exportRoot, safePrefix, "apk")
+            check(exportRoot.isDirectory || exportRoot.mkdirs()) { "无法创建导出目录" }
+            val sha = com.webtoapp.embedded.AppStudioArtifacts.sha256(apkFile)
+            val destination = File(exportRoot, "${safePrefix}_${sha}.apk")
+            if (destination.isFile) {
+                check(com.webtoapp.embedded.AppStudioArtifacts.sha256(destination) == sha) { "已有导出文件损坏，请先移除损坏副本" }
+                return@runCatching destination.absolutePath
+            }
+            val temporary = File.createTempFile(".studio-export-", ".apk", exportRoot)
             try {
                 apkFile.inputStream().use { input ->
-                    exportFile.temporary.outputStream().use { output -> input.copyTo(output) }
+                    temporary.outputStream().use { output ->
+                        val buffer = ByteArray(64 * 1024)
+                        while (true) {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            output.write(buffer, 0, count)
+                        }
+                    }
                 }
-                exportFile.publish().absolutePath
+                check(com.webtoapp.embedded.AppStudioArtifacts.sha256(temporary) == sha) { "导出校验失败" }
+                try {
+                    java.nio.file.Files.move(temporary.toPath(), destination.toPath())
+                } catch (duplicate: java.nio.file.FileAlreadyExistsException) {
+                    check(com.webtoapp.embedded.AppStudioArtifacts.sha256(destination) == sha) { "并发导出的文件内容不一致" }
+                }
+                destination.absolutePath
             } catch (error: Throwable) {
-                exportFile.temporary.delete()
                 throw error
+            } finally {
+                temporary.delete()
             }
-        }
+        }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
     }
 
     private fun launchHostActivity(context: Context, intent: Intent) {

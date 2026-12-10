@@ -6,6 +6,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import java.io.File
 import java.nio.file.Files
+import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.*
@@ -18,12 +19,18 @@ class StandardWebPackagerToolsTest {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    // 真实 1x1 PNG 最小合法图片字节，避免伪图标误通过。
+    private val validPngBytes: ByteArray = Base64.getDecoder().decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    )
+
     private fun newTools(
         workspaceRoots: List<File> = emptyList(),
         remoteExecutor: suspend (String, File?) -> String = { _, _ -> """{"ok":true}""" },
         publicExporter: suspend (File, String) -> Result<String> = { apk, _ -> Result.success("/export/${apk.name}") },
         workbenchOpener: (String?) -> Unit = {},
         windowsExporter: suspend (String, File?, File) -> String = { name, _, _ -> "/export/$name.zip" },
+        publicExportDir: String = "/storage/emulated/0/Download/Kiyori/WebApps",
     ): StandardWebPackagerTools {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.cacheDir).thenReturn(tempFolder.root)
@@ -34,6 +41,7 @@ class StandardWebPackagerToolsTest {
             workbenchOpener = workbenchOpener,
             windowsExporter = windowsExporter,
             searchRootsProvider = { workspaceRoots },
+            publicExportDirProvider = { publicExportDir },
         )
     }
 
@@ -47,7 +55,7 @@ class StandardWebPackagerToolsTest {
     }
 
     @Test
-    fun `help advertises pack_apk, diagnose, and core actions`() {
+    fun `help advertises pack_apk, diagnose, lifecycle actions, and error codes`() {
         val tools = newTools()
         val res = callTool(tools, JSONObject().put("action", "help"))
         assertTrue(res.success)
@@ -59,7 +67,11 @@ class StandardWebPackagerToolsTest {
         assertTrue(names.contains("pack_apk"))
         assertTrue(names.contains("create_html_project"))
         assertTrue(names.contains("build_apk"))
+        assertTrue(names.contains("cancel_build"))
+        assertTrue(names.contains("cleanup_builds"))
         assertTrue(names.contains("build_windows_exe"))
+        assertTrue(json.has("error_codes"))
+        assertEquals("/storage/emulated/0/Download/Kiyori/WebApps", json.getString("public_export_dir"))
     }
 
     @Test
@@ -79,6 +91,7 @@ class StandardWebPackagerToolsTest {
                 JSONObject()
                     .put("project_id", 9L)
                     .put("name", "东方弹幕")
+                    .put("version_name", "1.0.0")
                     .put("apk_path", fakeApk.absolutePath)
                     .put("built", true)
                     .put("one_shot", true)
@@ -103,7 +116,8 @@ class StandardWebPackagerToolsTest {
 
         val out = JSONObject((res.result as StringResultData).value)
         assertEquals(9L, out.getLong("project_id"))
-        assertEquals("/storage/emulated/0/Download/Kiyori/WebApps/东方弹幕.apk", out.getString("exported_path"))
+        assertTrue(out.getBoolean("exported"))
+        assertEquals("/storage/emulated/0/Download/Kiyori/WebApps/东方弹幕_v1.0.0.apk", out.getString("exported_path"))
     }
 
     @Test
@@ -141,24 +155,37 @@ class StandardWebPackagerToolsTest {
     }
 
     @Test
-    fun `rejects parent traversal path in source_dir`() {
+    fun `rejects parent traversal path in source_dir and entry_file before writing`() {
         val tools = newTools()
-        val res = callTool(
+        val badSource = callTool(
             tools,
             JSONObject()
                 .put("action", "create_html_project")
                 .put("name", "Bad")
                 .put("source_dir", "../secret"),
         )
-        assertFalse(res.success)
-        assertTrue(res.error.orEmpty().contains("INVALID_ARGUMENT"))
+        assertFalse(badSource.success)
+        assertTrue(badSource.error.orEmpty().startsWith("INVALID_ARGUMENT:"))
+
+        val htmlFile = tempFolder.newFile("page.html").apply { writeText("<h1>ok</h1>") }
+        val badEntry = callTool(
+            tools,
+            JSONObject()
+                .put("action", "create_html_project")
+                .put("name", "BadEntry")
+                .put("html_file", htmlFile.absolutePath)
+                .put("entry_file", "../escape.html"),
+        )
+        assertFalse(badEntry.success)
+        assertTrue(badEntry.error.orEmpty().startsWith("INVALID_ARGUMENT:"))
+        assertFalse(File(tempFolder.root, "escape.html").exists())
     }
 
     @Test
-    fun `create_html_project stages local source directory and strips raw paths before ipc`() {
+    fun `create_html_project stages local source directory and valid png icon while rejecting fake icon`() {
         val srcDir = tempFolder.newFolder("demo_site")
         File(srcDir, "index.html").writeText("<h1>Hello</h1>")
-        val iconFile = tempFolder.newFile("icon.png").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val iconFile = tempFolder.newFile("icon.png").apply { writeBytes(validPngBytes) }
 
         var stagedHasIndex = false
         var stagedHasIcon = false
@@ -186,10 +213,23 @@ class StandardWebPackagerToolsTest {
         val forwarded = JSONObject(receivedJson)
         assertFalse(forwarded.has("source_dir"))
         assertFalse(forwarded.has("icon_path"))
+
+        val fakeIcon = tempFolder.newFile("fake_icon.png").apply { writeText("plain text not png") }
+        val fakeIconRes = callTool(
+            tools,
+            JSONObject()
+                .put("action", "create_html_project")
+                .put("name", "BadIcon")
+                .put("source_dir", srcDir.absolutePath)
+                .put("icon_path", fakeIcon.absolutePath),
+        )
+        assertFalse(fakeIconRes.success)
+        assertTrue(fakeIconRes.error.orEmpty().startsWith("INVALID_ARGUMENT:"))
     }
 
     @Test
-    fun `build_apk automatically exports built apk to public directory when enabled`() {
+    fun `export_build rejects non-apk file and build_apk formats display name cleanly`() {
+        val notApk = tempFolder.newFile("fake.apk").apply { writeText("not a zip apk") }
         val fakeApk = tempFolder.newFile("sample_signed.apk").apply { writeBytes(byteArrayOf(9, 8, 7, 6)) }
         var exportedDisplayName = ""
         val tools = newTools(
@@ -207,11 +247,25 @@ class StandardWebPackagerToolsTest {
             },
         )
 
+        val badExport = callTool(tools, JSONObject().put("action", "export_build").put("apk_path", notApk.absolutePath))
+        assertFalse(badExport.success)
+        assertTrue(badExport.error.orEmpty().startsWith("INVALID_ARGUMENT:"))
+
         val res = callTool(tools, JSONObject().put("action", "build_apk").put("project_id", 7L))
         assertTrue(res.error, res.success)
         assertEquals("Kiyori Demo", exportedDisplayName)
         val out = JSONObject((res.result as StringResultData).value)
         assertEquals("/storage/emulated/0/Download/Kiyori/WebApps/Kiyori_Demo.apk", out.getString("exported_path"))
+    }
+
+    @Test
+    fun `preserves structured remote error codes without double wrapping`() {
+        val tools = newTools(
+            remoteExecutor = { _, _ -> throw IllegalStateException("RESULT_UNKNOWN: 服务断连，请先查询状态") },
+        )
+        val res = callTool(tools, JSONObject().put("action", "list_projects"))
+        assertFalse(res.success)
+        assertEquals("RESULT_UNKNOWN: 服务断连，请先查询状态", res.error)
     }
 
     @Test
