@@ -10,6 +10,8 @@ import java.io.FileOutputStream
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,8 @@ import kotlinx.coroutines.yield
 @Immutable
 data class QuestionBankUiState(
     val initialized: Boolean = false,
+    val catalogLoaded: Boolean = false,
+    val initializationError: String? = null,
     val revision: Long = 0L,
     val bannerMessage: String? = null,
     // Stats & today summary
@@ -125,6 +129,8 @@ class QuestionBankWorkspace internal constructor(
     private var vectorBuildJob: Job? = null
     private var ftsIndexJob: Job? = null
     private var importJob: Job? = null
+    private var overviewJob: Job? = null
+    private val snapshotLock = ReentrantLock()
     @Volatile
     private var ftsStopRequested: Boolean = false
     @Volatile
@@ -137,18 +143,7 @@ class QuestionBankWorkspace internal constructor(
     private val vectorBuildGen = AtomicLong(0L)
 
     fun initializeAsync() {
-        if (_state.value.initialized) {
-            refreshOverviewAsync()
-            return
-        }
-        scope.launch {
-            runCatching {
-                db.ensureInitialized()
-                refreshAllSnapshot()
-            }.onFailure { err ->
-                emitBanner("题库初始化失败：${err.message}")
-            }
-        }
+        refreshOverviewAsync()
     }
 
     fun clearBanner() {
@@ -159,18 +154,23 @@ class QuestionBankWorkspace internal constructor(
         _state.update { it.copy(bannerMessage = message) }
     }
 
+    @Synchronized
     fun refreshOverviewAsync() {
-        scope.launch {
-            runCatching { refreshAllSnapshot() }
+        // 重入页面或重复点击重试共用一个加载任务，避免大库统计排队重复执行。
+        if (overviewJob?.isActive == true) return
+        _state.update { it.copy(initializationError = null) }
+        overviewJob = scope.launch {
+            runCatching { refreshAllSnapshot() }.onFailure { err ->
+                if (err is CancellationException) throw err
+                val message = "题库加载失败：${err.message}"
+                _state.update { it.copy(initializationError = message, bannerMessage = message) }
+            }
         }
     }
 
-    internal fun refreshAllSnapshot() {
+    internal fun refreshAllSnapshot() = snapshotLock.withLock {
         db.ensureInitialized()
-        val stats = db.getCatalogStats()
-        val today = db.getTodaySummary()
         val allCols = db.listAllCollections()
-        val importRuns = db.listImportRuns()
         val folderGenBefore = folderNavGen.get()
         val currentPath = _state.value.currentFolderPath
         val entries = db.browseLibrary(currentPath)
@@ -178,16 +178,6 @@ class QuestionBankWorkspace internal constructor(
         val managePath = _state.value.manageFolderPath
         val manageEntries = db.browseLibrary(managePath)
         val roots = db.browseLibrary("")
-        val vConfig = loadVectorConfig()
-        val vStatus = vectorIndex.loadStatus(stats.totalQuestions)
-        val storage = db.getStorageStats(vectorIndex.storageSizeBytes())
-        val idxStatus = db.getSearchIndexStatus(building = ftsIndexJob?.isActive == true && !ftsStopRequested)
-        val comfort = loadComfortSettings()
-        val convs = db.listAiConversations()
-        val activeConvId = _state.value.activeAiConversationId?.takeIf { id -> convs.any { it.conversationId == id } }
-            ?: convs.firstOrNull()?.conversationId
-        val activeMsgs = activeConvId?.let { db.listAiMessages(it) }.orEmpty()
-
         val selectedExam = _state.value.selectedCategoryExam.takeIf { exam -> roots.any { it.name == exam } }
             ?: roots.firstOrNull { it.isFolder }?.name.orEmpty()
         val kinds = if (selectedExam.isNotEmpty()) db.browseLibrary(selectedExam) else emptyList()
@@ -202,6 +192,37 @@ class QuestionBankWorkspace internal constructor(
         val refreshedExpanded = _state.value.expandedSubjectNodes.keys
             .filter { path -> subjects.any { it.isFolder && it.path == path } }
             .associateWith { path -> db.browseLibraryTree(path, maxDepth = 8) }
+        // 目录独立发布：全库去重/分组统计、导入批次和向量清单校验不能阻塞首屏。
+        // 后续概览更新不再写回这些字段，避免覆盖加载期间发生的目录导航。
+        _state.update { cur ->
+            val keepLibraryEntries = folderNavGen.get() != folderGenBefore || cur.currentFolderPath != currentPath
+            val keepManageEntries = manageFolderNavGen.get() != manageGenBefore || cur.manageFolderPath != managePath
+            cur.copy(
+                catalogLoaded = true,
+                initializationError = null,
+                allCollections = allCols,
+                libraryEntries = if (keepLibraryEntries) cur.libraryEntries else entries,
+                manageFolderEntries = if (keepManageEntries) cur.manageFolderEntries else manageEntries,
+                categoryRoots = roots,
+                selectedCategoryExam = selectedExam,
+                selectedCategoryKind = selectedKind,
+                categoryKinds = kinds,
+                categorySubjects = subjects,
+                expandedSubjectNodes = refreshedExpanded,
+            )
+        }
+        val stats = db.getCatalogStats()
+        val today = db.getTodaySummary()
+        val importRuns = db.listImportRuns()
+        val vConfig = loadVectorConfig()
+        val vStatus = vectorIndex.loadStatus(stats.totalQuestions)
+        val storage = db.getStorageStats(vectorIndex.storageSizeBytes())
+        val idxStatus = db.getSearchIndexStatus(building = ftsIndexJob?.isActive == true && !ftsStopRequested)
+        val comfort = loadComfortSettings()
+        val convs = db.listAiConversations()
+        val activeConvId = _state.value.activeAiConversationId?.takeIf { id -> convs.any { it.conversationId == id } }
+            ?: convs.firstOrNull()?.conversationId
+        val activeMsgs = activeConvId?.let { db.listAiMessages(it) }.orEmpty()
         val favIds = db.listStudyItems("favorite", limit = 2000).mapTo(HashSet()) { it.occurrenceId }
 
         val restoredSearchPrefs = if (!prefsLoaded) {
@@ -210,26 +231,15 @@ class QuestionBankWorkspace internal constructor(
         } else null
 
         _state.update { cur ->
-            val keepLibraryEntries = folderNavGen.get() != folderGenBefore || cur.currentFolderPath != currentPath
-            val keepManageEntries = manageFolderNavGen.get() != manageGenBefore || cur.manageFolderPath != managePath
             val base = cur.copy(
                 initialized = true,
                 revision = cur.revision + 1,
                 catalogStats = stats,
                 todaySummary = today,
-                allCollections = allCols,
                 importRuns = importRuns,
                 storageStats = storage,
-                manageFolderEntries = if (keepManageEntries) cur.manageFolderEntries else manageEntries,
                 searchIndexStatus = idxStatus,
                 comfortSettings = comfort,
-                libraryEntries = if (keepLibraryEntries) cur.libraryEntries else entries,
-                categoryRoots = roots,
-                selectedCategoryExam = selectedExam,
-                selectedCategoryKind = selectedKind,
-                categoryKinds = kinds,
-                categorySubjects = subjects,
-                expandedSubjectNodes = refreshedExpanded,
                 favoriteOccurrenceIds = favIds,
                 aiConversations = convs,
                 activeAiConversationId = activeConvId,

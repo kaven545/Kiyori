@@ -1,5 +1,19 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-11 内置示例删除与启动优化
+
+- 目标：核对报告 `a74c9fe4-f3e3-42d5-9884-55efa4fcc043` 的外键删除失败与崩溃，确保内置示例在全新题库和外部导入题库中均可删除。
+- 基线：`main / a012c0eafeb763b69216e97f6c11b6bae67cfadb`，起始工作区干净；基线已包含下节的删除顺序修复及单题集删除异常处理。
+- 范围与计划：复用现有生产修复，补齐真实 SQLite 两种 schema 的示例加载、目录删除、单题集删除、重开及外键完整性回归；确认原有题集完整保留，然后串行执行题库 JVM 套件与 Debug 构建并核验 APK。
+- 风险与回滚：不变更 schema 或设备数据；启动顺序、UI 状态与测试以本轮基线为代码回滚点。本轮不提交、不推送、不操作设备。
+- 删除验证：题库 JVM 套件 20 项通过（新增两项内置示例回归），0 失败/错误/跳过；第一轮串行 Debug 构建通过。
+- 追加目标：修复首次启动先显示空库引导、数秒后才出现已导入目录的问题。目录先于全库统计与索引状态发布，全文索引按需探测，重复初始化合并；加载、失败与真实空库分别展示。
+- 追加影响：`QuestionBankWorkspace`、`QuestionBankDatabase`、`QuestionBankLibraryTab` 及领域合同；不新增磁盘缓存或 schema，不更改题库内容。验证目录发布顺序、重复初始化、错误重试、目录导航及搜索兼容，最终再串行构建并核验 APK。
+- 最终验证：`:app:testDebugUnitTest --tests 'com.kiyori.feature.toolbox.screens.questionbank.QuestionBankCoreAndToolsTest' --no-daemon --console=plain` 共 23 项，0 失败/错误/跳过。受控阻塞统计时目录已发布，10 次重复初始化仅一轮统计，晚到概览未覆盖目录导航；加载失败重试、真实空库及延迟 FTS 探测通过。
+- 最终交付：串行 `:app:assembleDebug --no-daemon --console=plain` 成功；`export_android.py` 与 `audit_android.py` 核验 `com.kiyori / 0.1.0 / 1 / arm64-v8a`、签名、16 KB 对齐与运行时打包通过。标准 APK 大小 `701870565` 字节，SHA-256 `a2d714179be84e95895ad7c4026c58656f9396d52eb8ff96caae81e99075d43f`。
+- 文档与差异：`check_documentation.py --base a012c0eafeb763b69216e97f6c11b6bae67cfadb` 检查 630 文件、0 问题；`git diff --check` 通过。
+- 状态：实现与本地验证完成；未安装设备，报告对应现场及 HONOR 大库冷启动耗时保持 `verification_pending`。本轮未提交、未推送。
+
 ## 2026-12-11 Shell 崩溃与题库删除修复
 
 - 目标与范围：修复报告 `9e83b60c-a174-457a-9dd8-38de61527bf5` 对应的流关闭竞争，以及题库删除外部 SQLite 数据时的外键错误；主动检查同一调用链的资源与界面状态一致性。

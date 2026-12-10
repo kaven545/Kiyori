@@ -48,6 +48,7 @@ import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -217,7 +218,25 @@ internal fun QuestionBankLibraryTab(
                 )
             }
 
-            if (state.catalogStats.totalCollections == 0) {
+            if (!state.catalogLoaded) {
+                item(key = "library-loading") {
+                    Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surface) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            if (state.initializationError == null) {
+                                CircularProgressIndicator(modifier = Modifier.size(28.dp))
+                                Text("正在读取题库…", style = MaterialTheme.typography.bodyMedium)
+                            } else {
+                                Text(state.initializationError, style = MaterialTheme.typography.bodyMedium)
+                                TextButton(onClick = { workspace.initializeAsync() }) { Text("重试") }
+                            }
+                        }
+                    }
+                }
+            } else if (state.allCollections.isEmpty()) {
                 item(key = "empty-library-card") {
                     EmptyLibraryOnboardingCard(
                         busy = state.importBusy,

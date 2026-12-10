@@ -71,7 +71,7 @@ class QuestionBankDatabase(
         runCatching { conn.execSQL("PRAGMA temp_store = MEMORY") }
         runCatching { conn.execSQL("PRAGMA cache_size = -16000") }
         initCatalogSchema(conn)
-        probeFts5SupportLocked(conn)
+        // 首次浏览只打开目录；全文索引的计数/可用性探测留给搜索与索引消费者。
         catalogConn = conn
         return conn
     }
@@ -1104,6 +1104,7 @@ class QuestionBankDatabase(
         val safeLimit = limit.coerceIn(1, 100)
         val activeFields = searchFields.ifEmpty { SearchField.ALL }
         val conn = ensureCatalogOpen()
+        if (!fts5Probed) probeFts5SupportLocked(conn)
 
         val extracted = QuestionBankNormalizer.extractSourceCode(cleaned)
         val querySourceCode = extracted.sourceCode.ifEmpty {
@@ -3850,6 +3851,7 @@ class QuestionBankDatabase(
 
             onProgress("正在初始化兼容索引与检测检索引擎…")
             val conn = ensureCatalogOpen()
+            if (!fts5Probed) probeFts5SupportLocked(conn)
             val ftsReady = fts5Usable
             conn.inTransaction {
                 conn.execSQL("INSERT OR REPLACE INTO schema_meta(key, value) VALUES ('last_imported_catalog_name', ?)", arrayOf(sourceFile.name))
@@ -4190,6 +4192,7 @@ class QuestionBankDatabase(
         shouldContinue: () -> Boolean = { true },
     ): Pair<SearchIndexStatus, Boolean> = lock.withLock {
         val conn = ensureCatalogOpen()
+        if (!fts5Probed) probeFts5SupportLocked(conn)
         val totalQ = conn.queryLong("SELECT COUNT(*) FROM questions").toInt()
         if (totalQ <= 0) {
             return@withLock SearchIndexStatus(engine = "empty", indexedCount = 0, totalQuestions = 0, building = false) to false

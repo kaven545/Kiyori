@@ -9,6 +9,10 @@ import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
 import java.sql.ResultSet
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
@@ -867,6 +871,159 @@ class QuestionBankCoreAndToolsTest {
         }
         assertEquals(session.sessionId, workspace.state.value.activeSession?.sessionId)
         assertEquals("B", workspace.state.value.sessionDrafts[1])
+    }
+
+    @Test
+    fun `built in examples can be deleted from a fresh catalog`() {
+        assertBuiltInExamplesCanBeDeleted()
+    }
+
+    @Test
+    fun `built in examples can be deleted after importing a non cascading catalog`() {
+        importStrictDeletionFixture()
+        assertBuiltInExamplesCanBeDeleted()
+    }
+
+    private fun assertBuiltInExamplesCanBeDeleted() {
+        val originalCollections = db.listAllCollections().associate { collection ->
+            collection.collectionId to db.getCollectionOutline(collection.collectionId)!!.items
+        }
+        val originalQuestionCount = db.getCatalogStats().totalQuestions
+        // 示例沿用当前 catalog 的 schema，必须同时覆盖本地 CASCADE 和导入库 NO ACTION。
+        QuestionBankParsers.loadDemoQuestions(db)
+        val examples = db.listAllCollections().filter { it.collectionId !in originalCollections }
+        assertEquals(2, examples.size)
+        val general = examples.single { it.displayPath.startsWith("内置示例/") }
+        val medical = examples.single { it.collectionId != general.collectionId }
+        val generalQuestionCount = db.getCollectionOutline(general.collectionId)!!.items.size
+
+        assertEquals(1 to generalQuestionCount, db.deleteFolder("内置示例"))
+        assertNull(db.getCollectionOutline(general.collectionId))
+        assertNotNull(db.getCollectionOutline(medical.collectionId))
+        withCatalogConnection { conn ->
+            conn.rawQuery("PRAGMA foreign_key_check").use { assertFalse(it.moveToNext()) }
+        }
+        assertTrue(db.deleteCollection(medical.collectionId))
+        assertFalse(db.deleteCollection(medical.collectionId))
+
+        db.close()
+        db.ensureInitialized()
+        assertEquals(originalCollections.keys, db.listAllCollections().map { it.collectionId }.toSet())
+        assertEquals(originalQuestionCount, db.getCatalogStats().totalQuestions)
+        originalCollections.forEach { (collectionId, items) ->
+            assertEquals(items, db.getCollectionOutline(collectionId)!!.items)
+        }
+        withCatalogConnection { conn ->
+            conn.rawQuery("PRAGMA foreign_key_check").use { assertFalse(it.moveToNext()) }
+        }
+    }
+
+    @Test
+    fun `startup publishes library before slow statistics and coalesces repeated initialization`() = runBlocking {
+        QuestionBankParsers.loadDemoQuestions(db)
+        db.setFts4UserPaused(true)
+        val statsEntered = CountDownLatch(1)
+        val releaseStats = CountDownLatch(1)
+        val statsQueries = AtomicInteger()
+        observeCatalogQueries { sql ->
+            if (sql.contains("GROUP BY raw_type, canonical_type")) {
+                statsQueries.incrementAndGet()
+                statsEntered.countDown()
+                check(releaseStats.await(5, TimeUnit.SECONDS)) { "Statistics test gate timed out" }
+            }
+        }
+        assertFalse(workspace.state.value.catalogLoaded)
+        workspace.initializeAsync()
+        try {
+            assertTrue(statsEntered.await(5, TimeUnit.SECONDS))
+            val early = workspace.state.value
+            assertTrue(early.catalogLoaded)
+            assertFalse(early.initialized)
+            assertEquals(2, early.allCollections.size)
+            assertTrue(early.libraryEntries.any { it.path == "内置示例" })
+            repeat(10) { workspace.initializeAsync() }
+            workspace.openFolder("内置示例")
+        } finally {
+            releaseStats.countDown()
+        }
+        withTimeout(5_000) {
+            while (!workspace.state.value.initialized ||
+                workspace.state.value.libraryEntries.none { it.path.startsWith("内置示例/") }
+            ) kotlinx.coroutines.delay(10)
+        }
+        assertEquals(1, statsQueries.get())
+        assertEquals("内置示例", workspace.state.value.currentFolderPath)
+        assertEquals(2, workspace.state.value.catalogStats.totalCollections)
+    }
+
+    @Test
+    fun `startup failure remains unloaded and explicit retry loads a genuinely empty catalog`() = runBlocking {
+        val failOnce = AtomicBoolean(true)
+        observeCatalogQueries { sql ->
+            if (sql.contains("COUNT(cq.occurrence_id)") && failOnce.compareAndSet(true, false)) {
+                throw java.sql.SQLException("injected catalog read failure")
+            }
+        }
+        workspace.initializeAsync()
+        withTimeout(5_000) {
+            while (workspace.state.value.initializationError == null) kotlinx.coroutines.delay(10)
+        }
+        assertFalse(workspace.state.value.catalogLoaded)
+        assertFalse(workspace.state.value.initialized)
+        assertTrue(workspace.state.value.initializationError!!.contains("injected catalog read failure"))
+        withTimeout(5_000) {
+            while (!workspace.state.value.initialized) {
+                workspace.initializeAsync()
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        assertTrue(workspace.state.value.catalogLoaded)
+        assertTrue(workspace.state.value.allCollections.isEmpty())
+        assertNull(workspace.state.value.initializationError)
+    }
+
+    @Test
+    fun `opening library defers FTS probing until a search consumer needs it`() {
+        QuestionBankParsers.loadDemoQuestions(db)
+        withCatalogConnection { conn ->
+            conn.execSQL("DELETE FROM schema_meta WHERE key = 'fts5_dirty'")
+        }
+        val probes = AtomicInteger()
+        observeCatalogQueries { sql ->
+            if (sql.contains("name = 'question_fts'")) probes.incrementAndGet()
+        }
+        db.ensureInitialized()
+        assertEquals(2, db.listAllCollections().size)
+        assertEquals(0, probes.get())
+        db.searchKeyword("细胞")
+        assertEquals(1, probes.get())
+        db.getSearchIndexStatus()
+        assertEquals(1, probes.get())
+    }
+
+    private fun observeCatalogQueries(onQuery: (String) -> Unit) {
+        val root = db.rootDir
+        db.close()
+        val driver = object : QbSqliteDriver by JdbcQbSqliteDriver {
+            override fun openReadWrite(file: File): QbConnection {
+                val delegate = JdbcQbSqliteDriver.openReadWrite(file)
+                if (file.name != "catalog.sqlite3") return delegate
+                return object : QbConnection by delegate {
+                    override fun rawQuery(sql: String, selectionArgs: Array<String>): QbCursor {
+                        onQuery(sql)
+                        return delegate.rawQuery(sql, selectionArgs)
+                    }
+                }
+            }
+        }
+        db = QuestionBankDatabase(root, driver)
+        workspace = QuestionBankWorkspace(
+            appContext = null,
+            db = db,
+            vectorIndex = QuestionBankVectorIndex(root),
+            cacheDirProvider = { File(tempDir, "cache") },
+            exportsDirProvider = { File(tempDir, "exports") },
+        )
     }
 
     private fun withCatalogConnection(block: (QbConnection) -> Unit) {
