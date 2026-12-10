@@ -928,8 +928,25 @@ internal fun AccountEntitlementsDrawer(
                                     )
                                 }
                                 view.offlineUntil?.let { until ->
+                                    val remainingSecs = (until - Instant.now().epochSecond).coerceAtLeast(0L)
+                                    val remainingText = if (remainingSecs > 0L) {
+                                        val totalMins = ((remainingSecs + 59) / 60).toInt()
+                                        val hours = totalMins / 60
+                                        val mins = totalMins % 60
+                                        if (hours > 0) {
+                                            stringResource(R.string.kiyori_account_remaining_hours_mins, hours, mins)
+                                        } else {
+                                            stringResource(R.string.kiyori_account_remaining_mins, mins.coerceAtLeast(1))
+                                        }
+                                    } else {
+                                        null
+                                    }
+                                    val expiryLine = stringResource(
+                                        R.string.kiyori_account_offline_until,
+                                        formatAccountTime(Instant.ofEpochSecond(until)),
+                                    )
                                     Text(
-                                        text = stringResource(R.string.kiyori_account_offline_until, formatAccountTime(Instant.ofEpochSecond(until))),
+                                        text = listOfNotNull(expiryLine, remainingText).joinToString(" · "),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = colors.secondaryText,
                                     )

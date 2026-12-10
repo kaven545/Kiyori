@@ -159,4 +159,8 @@
     <string name="kiyori_account_modules_label">包含模块：%1$s</string>
     <string name="kiyori_account_created_at">创建于：%1$s</string>
     <string name="kiyori_account_expires_at_short">有效期至：%1$s</string>
+    <string name="kiyori_account_security_hw_protected">P-256 硬件密钥</string>
+    <string name="kiyori_account_security_email_verified">安全邮箱已验证</string>
+    <string name="kiyori_account_remaining_hours_mins">剩余约 %1$d 小时 %2$d 分钟</string>
+    <string name="kiyori_account_remaining_mins">剩余约 %1$d 分钟</string>
 </resources>

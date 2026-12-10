@@ -9,6 +9,8 @@
 
 - 密码策略与管理员自助改密补充（`Kiyori-Server` `main` 提交 `337f578`）：用户及管理员密码最低长度统一调整为 10 个 Unicode 字符（UTF-8 上限仍为 512 字节）；管理控制台新增 `/admin/security`「账号安全」页面，所有管理员角色均可凭当前密码 + 6 位 TOTP 动态口令自助修改密码并立即撤销全部管理员会话，生产 PostgreSQL 已授予 `kiyori_app` 对 `admin_users.password_hash` 的列级更新权限并通过 `projectsctl update kiyori-server` 上线；隔离 PostgreSQL 18.7 竞态测试 12/12 通过，Android 9/10 字符边界 JVM 测试及最终串行 `:app:assembleDebug`（1m 11s，APK 大小 690,208,544 字节，SHA-256 `f443ac0d62fda42f3186ea087711cc8aaab66e5f034ed74357ebe47c50471564`）全部通过。Android 真机现场与真实 SMTP 收信交互仍保持 `verification_pending`。
 
+- 管理员独立安全体系与全端视觉打磨（`Kiyori-Server` `main` 提交 `a8ff3a4`、`07ae008`）：保持 `admin_users` 与 `users` 物理隔离，执行迁移前备份（`20261210-125413`）并事务性应用只增列迁移 `004_admin_email_and_security.sql` 与 `admin_email_verifications` 授权；`/admin/security` 升级为 4 卡片管理员安全中心（独立安全邮箱绑定/换绑、密码修改、活跃后台会话与一键退出其他会话、`owner` 专属下级管理员团队启停/撤销会话），新增 `/admin/recover` 邮箱+TOTP 双因子管理员密码找回与高危管理异步告警邮件；用户门户新增账号安全健康度评分、个人数据 JSON 导出（`/account/export.json`）及全站矢量 SVG 图标，修复 HTML5 `v` 标志正则转义。隔离 PostgreSQL 18.7 竞态测试 12/12 通过，生产上线 `07ae008` 且 `/readyz` 返回 204，浏览器实测 `/admin/login`、`/admin/recover`、`/account` 正常。Android 端补齐身份卡安全态势徽章（P-256 硬件密钥 / 已验证邮箱）、授权抽屉离线票据剩余时长倒计时，统一哔哩哔哩登录弹窗为 `KiyoriUiShapes.dialog`，双语资源各 164 项键名一致；最终串行 `:app:assembleDebug` 成功（2m 28s，APK 大小 690,209,300 字节，SHA-256 `7a1c158d002d1374dda64e0b840e47e87332bdd113403eedcffb2835fda42427`）。Android 真机现场与真实 SMTP 收信交互保持 `verification_pending`。
+
 ## 2026-12-09 我的账号与后台管理体验
 
 - Android 从 `883c368` 起按身份、设备授权、账号安全组织同一账号入口，为设备列表提供就地重试，补齐设置搜索。沿用现有账号仓库、设置组件、主题和第三方账号入口。

@@ -173,7 +173,7 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
         KiyoriSettingsTheme {
             val colors = LocalKiyoriSettingsColors.current
             Surface(
-                shape = RoundedCornerShape(26.dp), color = colors.cardBackground,
+                shape = KiyoriUiShapes.dialog, color = colors.cardBackground,
                 modifier = Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth().imePadding(),
             ) {
                 Column(

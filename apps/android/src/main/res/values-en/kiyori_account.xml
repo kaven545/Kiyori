@@ -159,4 +159,8 @@
     <string name="kiyori_account_modules_label">Modules: %1$s</string>
     <string name="kiyori_account_created_at">Created: %1$s</string>
     <string name="kiyori_account_expires_at_short">Expires: %1$s</string>
+    <string name="kiyori_account_security_hw_protected">P-256 hardware key</string>
+    <string name="kiyori_account_security_email_verified">Verified email</string>
+    <string name="kiyori_account_remaining_hours_mins">~%1$dh %2$dm remaining</string>
+    <string name="kiyori_account_remaining_mins">~%1$dm remaining</string>
 </resources>

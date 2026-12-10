@@ -340,6 +340,16 @@ internal fun KiyoriAccountSection() {
                         view.plan?.let { plan ->
                             AccountStatusPill(text = plan, style = AccountBadgeStyle.BRAND)
                         }
+                        AccountStatusPill(
+                            text = stringResource(R.string.kiyori_account_security_hw_protected),
+                            style = AccountBadgeStyle.SUCCESS,
+                        )
+                        if (view.email != null) {
+                            AccountStatusPill(
+                                text = stringResource(R.string.kiyori_account_security_email_verified),
+                                style = AccountBadgeStyle.SUCCESS,
+                            )
+                        }
                     }
 
                     // Expiry / Offline metadata strip
@@ -931,7 +941,7 @@ internal fun KiyoriAccountSection() {
                             AccountSheet.REDEEM -> owner.redeem(form.first)
                             AccountSheet.MIGRATE -> owner.requestMigration(source, form.first)
                             AccountSheet.NICKNAME -> owner.updateNickname(form.first)
-                            else -> Unit
+                            AccountSheet.DEVICES, AccountSheet.SESSIONS, AccountSheet.ACTIVITY, AccountSheet.DETAILS -> Unit
                         }
                         sheet = when (visible) {
                             AccountSheet.REGISTER, AccountSheet.RECOVER, AccountSheet.CHANGE_PASSWORD -> AccountSheet.LOGIN
