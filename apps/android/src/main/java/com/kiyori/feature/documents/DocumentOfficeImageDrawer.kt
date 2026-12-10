@@ -9,7 +9,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
+import com.kiyori.design.theme.KiyoriUiShapes
 
 @Composable
 internal fun DocumentOfficeImageDrawer(workspace: DocumentWorkspace, onDismiss: () -> Unit, onProblem: (String) -> Unit) {
@@ -80,7 +80,7 @@ internal fun DocumentOfficeImageDrawer(workspace: DocumentWorkspace, onDismiss: 
                     local.launch(arrayOf("image/png", "image/jpeg", "image/webp"))
                 }
             }
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.card, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = KiyoriUiShapes.card, color = palette.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("插入说明", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.ink)
                     Text(
@@ -108,8 +108,8 @@ private fun ImageSourceButton(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.clip(KiyoriUiShapes.control).clickable(onClick = onClick),
+        shape = KiyoriUiShapes.control,
         color = palette.card,
     ) {
         Row(

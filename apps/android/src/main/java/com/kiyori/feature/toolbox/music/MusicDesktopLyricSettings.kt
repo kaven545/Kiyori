@@ -29,7 +29,8 @@ internal fun MusicDesktopLyricSettings(workspace: MusicWorkspace) = KiyoriSettin
     // 此内容既可挂载在设置页，也可直接挂载在播放器抽屉；主题依赖由共享入口提供。
     val style = MusicDesktopLyricStyle.read(workspace.settings)
     val editable = workspace.canEdit && !workspace.importing
-    val toggle = rememberMusicDesktopLyricToggle(workspace)
+    var feedbackNotice by remember { mutableStateOf<String?>(null) }
+    val toggle = rememberMusicDesktopLyricToggle(workspace) { feedbackNotice = it }
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
     fun choose(title: String, key: String, current: String, options: List<Pair<String, String>>) {
         selection = KiyoriSettingsSelection(title, options.firstOrNull { it.first == current }?.second ?: current,
@@ -40,6 +41,27 @@ internal fun MusicDesktopLyricSettings(workspace: MusicWorkspace) = KiyoriSettin
         "FF1222" to "红色", "EF6976" to "粉色", "C851D4" to "紫色", "FFA600" to "橙色", "000000" to "黑色")
     val aligns = listOf("left" to "居左", "center" to "居中", "right" to "居右")
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        feedbackNotice?.let { notice ->
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = com.kiyori.design.theme.KiyoriUiShapes.control,
+                color = MaterialTheme.colorScheme.errorContainer,
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        notice,
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                    )
+                    TextButton(onClick = { feedbackNotice = null }) { Text("知道了") }
+                }
+            }
+        }
         KiyoriSettingsGroupSection("显示与锁定", "修改即时应用，位置与样式保存在本机") {
             KiyoriSettingsRow("开启桌面歌词", "需要系统悬浮窗权限；播放音乐时显示", KiyoriSettingsRowKind.TOGGLE,
                 checked = style.enabled, enabled = editable) { toggle(!style.enabled) }

@@ -1,7 +1,7 @@
 package com.kiyori.ui.speech
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -30,12 +29,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.ui.components.ToolboxSection
 
@@ -68,12 +71,20 @@ internal fun SpeechProfileDropdown(
     onSelect: (String) -> Unit,
 ) {
     var expanded by remember { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "speechDropdownChevron",
+    )
     LaunchedEffect(enabled) { if (!enabled) expanded = false }
     Box {
         Surface(
+            onClick = { expanded = true },
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = enabled, role = Role.Button) { expanded = true },
+                .semantics { stateDescription = if (expanded) "已展开" else "已折叠" },
             shape = KiyoriUiShapes.field,
             border = BorderStroke(
                 1.dp,
@@ -101,7 +112,8 @@ internal fun SpeechProfileDropdown(
                 Icon(
                     imageVector = Icons.Outlined.KeyboardArrowDown,
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                 )
             }
         }
@@ -152,7 +164,7 @@ internal fun SpeechCapabilityBadges(
     ) {
         badges.forEach { badgeRes ->
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = KiyoriUiShapes.small,
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f),
             ) {
                 Text(

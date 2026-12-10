@@ -11,6 +11,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -19,10 +20,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -107,9 +104,12 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.api.speech.SpeechPcmAudio
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -147,6 +147,7 @@ internal fun SpeechToTextScreen(
     val profile = state.activeProfile ?: profiles.snapshot?.current
     val currentScreen = LocalIsCurrentScreen.current
     val lifecycleOwner = LocalLifecycleOwner.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var fileMode by rememberSaveable { mutableStateOf(false) }
     var uri by rememberSaveable { mutableStateOf<Uri?>(null) }
     var fileName by rememberSaveable { mutableStateOf("") }
@@ -408,125 +409,134 @@ internal fun SpeechToTextScreen(
                     }
 
                     // 音频文件选择器卡片 / 录音提示
-                    if (fileMode) {
-                        if (uri != null) {
-                            Surface(
-                                shape = KiyoriUiShapes.control,
-                                color = if (fileExceedsLimit) {
-                                    MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                                border = BorderStroke(
-                                    1.dp,
-                                    if (fileExceedsLimit) {
-                                        MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    }
-                                ),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(
-                                    modifier = Modifier.padding(12.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    AnimatedContent(
+                        targetState = fileMode,
+                        transitionSpec = {
+                            KiyoriMotion.sharedHorizontalTransition(forward = targetState, reducedMotion = reducedMotion)
+                        },
+                        label = "sttInputMode",
+                    ) { isFileMode ->
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (isFileMode) {
+                                if (uri != null) {
+                                    Surface(
+                                        shape = KiyoriUiShapes.control,
+                                        color = if (fileExceedsLimit) {
+                                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceContainerLow
+                                        },
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (fileExceedsLimit) {
+                                                MaterialTheme.colorScheme.error.copy(alpha = 0.5f)
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            }
+                                        ),
+                                        modifier = Modifier.fillMaxWidth()
                                     ) {
-                                        Surface(
-                                            shape = KiyoriUiShapes.control,
-                                            color = MaterialTheme.colorScheme.primaryContainer,
-                                            modifier = Modifier.size(38.dp)
+                                        Column(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Box(contentAlignment = Alignment.Center) {
-                                                Icon(
-                                                    imageVector = Icons.Outlined.AudioFile,
-                                                    contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                                    modifier = Modifier.size(20.dp)
-                                                )
-                                            }
-                                        }
-                                        Column(modifier = Modifier.weight(1f)) {
-                                            Text(
-                                                text = fileName.ifBlank { stringResource(R.string.speech_stt_file_tab) },
-                                                style = MaterialTheme.typography.bodyMedium,
-                                                fontWeight = FontWeight.Medium,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis
-                                            )
-                                            if (fileSizeBytes >= 0L) {
-                                                Text(
-                                                    text = formatAudioFileSize(fileSizeBytes),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = if (fileExceedsLimit) {
-                                                        MaterialTheme.colorScheme.error
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                            ) {
+                                                Surface(
+                                                    shape = KiyoriUiShapes.control,
+                                                    color = MaterialTheme.colorScheme.primaryContainer,
+                                                    modifier = Modifier.size(38.dp)
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Icon(
+                                                            imageVector = Icons.Outlined.AudioFile,
+                                                            contentDescription = null,
+                                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
                                                     }
+                                                }
+                                                Column(modifier = Modifier.weight(1f)) {
+                                                    Text(
+                                                        text = fileName.ifBlank { stringResource(R.string.speech_stt_file_tab) },
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                    if (fileSizeBytes >= 0L) {
+                                                        Text(
+                                                            text = formatAudioFileSize(fileSizeBytes),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (fileExceedsLimit) {
+                                                                MaterialTheme.colorScheme.error
+                                                            } else {
+                                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                                            }
+                                                        )
+                                                    }
+                                                }
+                                                TextButton(
+                                                    onClick = { picker.launch(arrayOf("audio/*")) },
+                                                    enabled = !state.busy
+                                                ) {
+                                                    Text(stringResource(R.string.speech_stt_change_file))
+                                                }
+                                                IconButton(
+                                                    onClick = {
+                                                        uri = null
+                                                        fileName = ""
+                                                        fileSizeBytes = -1L
+                                                    },
+                                                    enabled = !state.busy,
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Outlined.Close,
+                                                        contentDescription = stringResource(R.string.speech_stt_clear_file),
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                }
+                                            }
+                                            if (fileExceedsLimit) {
+                                                Text(
+                                                    text = stringResource(R.string.speech_stt_file_too_large),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.error
                                                 )
                                             }
                                         }
-                                        TextButton(
-                                            onClick = { picker.launch(arrayOf("audio/*")) },
-                                            enabled = !state.busy
-                                        ) {
-                                            Text(stringResource(R.string.speech_stt_change_file))
-                                        }
-                                        IconButton(
-                                            onClick = {
-                                                uri = null
-                                                fileName = ""
-                                                fileSizeBytes = -1L
-                                            },
-                                            enabled = !state.busy,
-                                            modifier = Modifier.size(32.dp)
-                                        ) {
-                                            Icon(
-                                                imageVector = Icons.Outlined.Close,
-                                                contentDescription = stringResource(R.string.speech_stt_clear_file),
-                                                modifier = Modifier.size(18.dp)
-                                            )
-                                        }
                                     }
-                                    if (fileExceedsLimit) {
-                                        Text(
-                                            text = stringResource(R.string.speech_stt_file_too_large),
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.error
+                                } else {
+                                    OutlinedButton(
+                                        onClick = { picker.launch(arrayOf("audio/*")) },
+                                        enabled = !state.busy,
+                                        shape = KiyoriUiShapes.control,
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.AudioFile,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(18.dp)
                                         )
+                                        Spacer(modifier = Modifier.width(8.dp))
+                                        Text(stringResource(R.string.speech_stt_select_file))
                                     }
+                                    Text(
+                                        text = stringResource(R.string.speech_stt_no_file),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            }
-                        } else {
-                            OutlinedButton(
-                                onClick = { picker.launch(arrayOf("audio/*")) },
-                                enabled = !state.busy,
-                                shape = KiyoriUiShapes.control,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.AudioFile,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
+                            } else {
+                                Text(
+                                    text = stringResource(R.string.speech_stt_input_limits),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Text(stringResource(R.string.speech_stt_select_file))
                             }
-                            Text(
-                                text = stringResource(R.string.speech_stt_no_file),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
                         }
-                    } else {
-                        Text(
-                            text = stringResource(R.string.speech_stt_input_limits),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
                     }
                 }
 
@@ -556,7 +566,6 @@ internal fun SpeechToTextScreen(
                             )
                             IconButton(
                                 onClick = { model.dismissError(); profilesModel.dismissError() },
-                                modifier = Modifier.size(32.dp)
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Close,
@@ -577,8 +586,8 @@ internal fun SpeechToTextScreen(
                 // 实时流式中间预览条（仅预览，最终确认后才追加到下方正文）
                 AnimatedVisibility(
                     visible = state.interimText.isNotBlank(),
-                    enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-                    exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
                 ) {
                     Surface(
                         shape = KiyoriUiShapes.card,
@@ -627,17 +636,11 @@ internal fun SpeechToTextScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
-                        Surface(
-                            shape = KiyoriUiShapes.small,
-                            color = MaterialTheme.colorScheme.surfaceContainerHighest
-                        ) {
-                            Text(
-                                text = stringResource(R.string.speech_stt_characters, state.text.length),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                            )
-                        }
+                        KiyoriStatusBadge(
+                            label = stringResource(R.string.speech_stt_characters, state.text.length),
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
 
                     SettingsTextField(
@@ -851,6 +854,7 @@ internal fun SpeechToTextScreen(
             message = stringResource(R.string.speech_stt_cancel_detail),
             confirmText = stringResource(R.string.speech_stt_cancel_confirm),
             dismissText = stringResource(R.string.speech_stt_keep_working),
+            destructive = true,
             onConfirm = {
                 stopAction = null
                 // 识别可能在弹窗打开时完成，只有确认后才允许自动返回。
@@ -868,6 +872,7 @@ private fun WorkbenchPhaseStatusRow(
     elapsedMillis: Long
 ) {
     val colors = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
     val dotColor by animateColorAsState(
         targetValue = when (phase) {
             TranscriptionPhase.RECORDING -> colors.error
@@ -875,19 +880,26 @@ private fun WorkbenchPhaseStatusRow(
             TranscriptionPhase.CANCELLING -> colors.tertiary
             TranscriptionPhase.IDLE -> colors.outline
         },
-        animationSpec = tween(200),
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "workbench_phase_dot"
     )
-    val transition = rememberInfiniteTransition(label = "workbench_status_pulse")
-    val pulseAlpha by transition.animateFloat(
-        initialValue = 0.4f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(850, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "workbench_pulse_alpha"
-    )
+    val pulseAlpha = if (phase != TranscriptionPhase.IDLE && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "workbench_status_pulse")
+        val animated by transition.animateFloat(
+            initialValue = 0.4f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(850, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "workbench_pulse_alpha"
+        )
+        animated
+    } else if (phase != TranscriptionPhase.IDLE) {
+        1f
+    } else {
+        0.7f
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -904,7 +916,7 @@ private fun WorkbenchPhaseStatusRow(
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .alpha(if (phase != TranscriptionPhase.IDLE) pulseAlpha else 0.7f)
+                    .alpha(pulseAlpha)
                     .clip(CircleShape)
                     .background(dotColor)
             )

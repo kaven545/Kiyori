@@ -5,12 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 
 /**
  * A simple custom linear progress indicator that avoids using the problematic Material3 animation features.
@@ -29,7 +29,7 @@ fun SimpleLinearProgressIndicator(
             .fillMaxWidth()
             .background(
                 color = trackColor,
-                shape = RoundedCornerShape(2.dp)
+                shape = KiyoriUiShapes.pill
             )
     ) {
         if (progress in 0.0f..1.0f) {
@@ -40,7 +40,7 @@ fun SimpleLinearProgressIndicator(
                     .fillMaxHeight()
                     .background(
                         color = color,
-                        shape = RoundedCornerShape(2.dp)
+                        shape = KiyoriUiShapes.pill
                     )
             )
         } else {
@@ -52,7 +52,7 @@ fun SimpleLinearProgressIndicator(
                     .fillMaxHeight()
                     .background(
                         color = color,
-                        shape = RoundedCornerShape(2.dp)
+                        shape = KiyoriUiShapes.pill
                     )
             )
         }

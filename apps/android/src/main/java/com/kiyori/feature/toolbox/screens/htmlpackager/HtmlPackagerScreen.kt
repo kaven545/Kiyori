@@ -1,7 +1,7 @@
 package com.kiyori.feature.toolbox.screens.htmlpackager
 
-import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
 
 import android.content.Context
 import android.net.Uri
@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.documentfile.provider.DocumentFile
 import com.ai.assistance.operit.R
@@ -194,7 +195,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                 FilledTonalButton(
                     onClick = { folderPickerLauncher.launch(null) },
                     enabled = exportJob == null && !loadingFolder,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                 ) {
                     Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -212,6 +213,8 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                             stringResource(R.string.htmlpackager_selected, folderName),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.primary,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
                         if (htmlFiles.isNotEmpty()) {
@@ -268,7 +271,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                                     isIndexFileDropdownExpanded = false
                                 },
                                 trailingIcon = if (selectedIndexFile?.uri == file.uri) {
-                                    { Icon(Icons.Outlined.Check, "Selected") }
+                                    { Icon(Icons.Outlined.Check, contentDescription = null) }
                                 } else null,
                             )
                         }
@@ -286,7 +289,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                 Button(
                     onClick = { showExportPlatformDialog = true },
                     enabled = selectedIndexFile != null && exportJob == null && !loadingFolder && folderError == null,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                 ) {
                     Icon(Icons.Outlined.Build, contentDescription = null, modifier = Modifier.size(18.dp))
@@ -297,10 +300,15 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
         }
     }
 
-    if (active && confirmLeave) KiyoriAlertDialog(onDismissRequest = { confirmLeave = false }, title = { Text("取消本次导出？") },
-        text = { Text("等待任务取消并清理临时副本后返回。原项目文件不会被修改。") },
-        confirmButton = { TextButton(onClick = { confirmLeave = false; leaving = true; exportJob?.cancel() }) { Text("取消导出并返回") } },
-        dismissButton = { TextButton(onClick = { confirmLeave = false }) { Text("继续导出") } })
+    if (active && confirmLeave) KiyoriConfirmDialog(
+        title = "取消本次导出？",
+        message = "等待任务取消并清理临时副本后返回。原项目文件不会被修改。",
+        confirmText = "取消导出并返回",
+        dismissText = "继续导出",
+        destructive = true,
+        onConfirm = { confirmLeave = false; leaving = true; exportJob?.cancel() },
+        onDismiss = { confirmLeave = false },
+    )
 
     if (active && showExportPlatformDialog) {
         ExportPlatformDialog(

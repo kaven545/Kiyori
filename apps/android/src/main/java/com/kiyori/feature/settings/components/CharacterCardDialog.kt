@@ -4,7 +4,7 @@ import com.kiyori.ui.components.settings.PromptEditorState
 import com.kiyori.ui.components.settings.rememberPromptEditorState
 
 import android.net.Uri
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
@@ -57,12 +57,17 @@ import com.ai.assistance.operit.data.model.getValidModelIndex
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.skill.SkillRepository
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriChoiceDialog
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
@@ -129,6 +134,8 @@ fun CharacterCardDialog(
     
     // 翻译相关状态
     var isTranslating by remember { mutableStateOf(false) }
+    var localError by remember(characterCard.id) { mutableStateOf<String?>(null) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     
     // 大屏编辑状态
     var fullScreenEditTitle by remember(characterCard.id) { mutableStateOf("") }
@@ -259,7 +266,9 @@ fun CharacterCardDialog(
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(
-            usePlatformDefaultWidth = false
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !busy,
+            dismissOnClickOutside = !busy,
         )
     ) {
         Card(
@@ -270,7 +279,7 @@ fun CharacterCardDialog(
                 .imePadding(),
             shape = KiyoriUiShapes.dialog,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = kiyoriSurfaceColors().popup
             ),
             border = BorderStroke(
                 width = 1.dp,
@@ -282,7 +291,29 @@ fun CharacterCardDialog(
                     .fillMaxWidth()
                     .padding(16.dp)
             ) {
-                operationError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                val activeError = localError ?: operationError
+                AnimatedVisibility(
+                    visible = !activeError.isNullOrBlank(),
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                ) {
+                    activeError?.let { errorMessage ->
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(bottom = 10.dp),
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.errorContainer,
+                        ) {
+                            Text(
+                                text = errorMessage,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            )
+                        }
+                    }
+                }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 // 名片头部区域 - 头像 + 基本信息
                 Row(
@@ -379,6 +410,7 @@ fun CharacterCardDialog(
                                 if (openingStatement.isNotBlank() && !isTranslating) {
                                     scope.launch {
                                         isTranslating = true
+                                        localError = null
                                         try {
                                             val enhancedAIService = EnhancedAIService.getInstance(context)
                                             val translatedText = enhancedAIService.translateText(openingStatementEditor.text)
@@ -387,7 +419,7 @@ fun CharacterCardDialog(
                                             throw cancelled
                                         } catch (e: Exception) {
                                             AppLogger.e("CharacterCardDialog", "Opening translation failed", e)
-                                            Toast.makeText(context, localizedResources.getString(R.string.kiyori_settings_operation_failed), Toast.LENGTH_SHORT).show()
+                                            localError = localizedResources.getString(R.string.kiyori_settings_operation_failed)
                                         } finally {
                                             isTranslating = false
                                         }
@@ -935,7 +967,7 @@ fun CharacterCardDialog(
                         onClick = onDismiss,
                         enabled = !busy,
                         modifier = Modifier.weight(1f),
-                        shape = KiyoriUiShapes.small
+                        shape = KiyoriUiShapes.control
                     ) {
                         Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -955,13 +987,10 @@ fun CharacterCardDialog(
                                 finalToolAccessConfig.hasExternalSelections() &&
                                 !finalToolAccessConfig.allowedBuiltinTools.contains("use_package")
                             ) {
-                                Toast.makeText(
-                                    context,
-                                    toolAccessRequiredMessage,
-                                    Toast.LENGTH_SHORT
-                                ).show()
+                                localError = toolAccessRequiredMessage
                                 return@Button
                             }
+                            localError = null
                             onSave(
                                 characterCard.copy(
                                     name = nameEditor.text.trim(),
@@ -1003,7 +1032,7 @@ fun CharacterCardDialog(
                             )
                         },
                         modifier = Modifier.weight(1f),
-                        shape = KiyoriUiShapes.small
+                        shape = KiyoriUiShapes.control
                     ) {
                         Text(stringResource(R.string.save), style = MaterialTheme.typography.bodyMedium)
                     }
@@ -1139,10 +1168,12 @@ private fun CharacterCardToolAccessDialog(
     ) {
         Card(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth(0.94f)
-                .wrapContentHeight(),
+                .wrapContentHeight()
+                .imePadding(),
             shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().popup),
             border = BorderStroke(
                 width = 1.dp,
                 color = MaterialTheme.colorScheme.outlineVariant
@@ -1321,7 +1352,8 @@ private fun CharacterCardToolAccessDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control
                     ) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -1331,7 +1363,8 @@ private fun CharacterCardToolAccessDialog(
                             onConfirm(localConfig.normalized())
                             onDismiss()
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control
                     ) {
                         Text(stringResource(R.string.save))
                     }
@@ -1356,14 +1389,18 @@ private fun CharacterCardFixedModelPickerDialog(
 
     val scrollState = rememberScrollState()
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Card(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth(0.9f)
                 .wrapContentHeight(),
-            shape = KiyoriUiShapes.control,
+            shape = KiyoriUiShapes.dialog,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = kiyoriSurfaceColors().popup
             ),
             border = BorderStroke(
                 width = 1.dp,
@@ -1373,21 +1410,21 @@ private fun CharacterCardFixedModelPickerDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
+                    .padding(horizontal = 20.dp, vertical = 18.dp)
             ) {
                 Text(
                     text = stringResource(R.string.select_config),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 300.dp)
+                        .heightIn(max = 320.dp)
                         .verticalScroll(scrollState)
                 ) {
                     configSummaries.forEach { summary ->
@@ -1401,6 +1438,7 @@ private fun CharacterCardFixedModelPickerDialog(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(vertical = 2.dp)
+                                    .clip(KiyoriUiShapes.control)
                                     .clickable {
                                         if (hasMultipleModels) {
                                             onExpandedConfigIdChange(if (isExpanded) null else summary.id)
@@ -1408,11 +1446,11 @@ private fun CharacterCardFixedModelPickerDialog(
                                             onSelect(summary.id, 0)
                                         }
                                     },
-                                shape = KiyoriUiShapes.small,
+                                shape = KiyoriUiShapes.control,
                                 color = if (isSelectedConfig) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 } else {
-                                    MaterialTheme.colorScheme.surface
+                                    Color.Transparent
                                 },
                                 border = BorderStroke(
                                     width = if (isSelectedConfig) 0.dp else 0.5.dp,
@@ -1426,7 +1464,8 @@ private fun CharacterCardFixedModelPickerDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        .heightIn(min = 48.dp)
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     if (isSelectedConfig && !hasMultipleModels) {
@@ -1434,15 +1473,15 @@ private fun CharacterCardFixedModelPickerDialog(
                                             imageVector = Icons.Default.Check,
                                             contentDescription = null,
                                             tint = MaterialTheme.colorScheme.primary,
-                                            modifier = Modifier.size(14.dp)
+                                            modifier = Modifier.size(16.dp)
                                         )
-                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Spacer(modifier = Modifier.width(8.dp))
                                     }
 
                                     Text(
                                         text = summary.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = if (isSelectedConfig) FontWeight.Bold else FontWeight.Normal,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = if (isSelectedConfig) FontWeight.SemiBold else FontWeight.Normal,
                                         color = if (isSelectedConfig) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
@@ -1460,7 +1499,7 @@ private fun CharacterCardFixedModelPickerDialog(
                                                 Icons.Default.KeyboardArrowDown
                                             },
                                             contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
+                                            modifier = Modifier.size(18.dp),
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
@@ -1483,9 +1522,10 @@ private fun CharacterCardFixedModelPickerDialog(
                                         Surface(
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .padding(vertical = 1.dp)
+                                                .padding(vertical = 2.dp)
+                                                .clip(KiyoriUiShapes.small)
                                                 .clickable { onSelect(summary.id, index) },
-                                            shape = KiyoriUiShapes.extraSmall,
+                                            shape = KiyoriUiShapes.small,
                                             color = if (isModelSelected) {
                                                 MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
                                             } else {
@@ -1495,7 +1535,8 @@ private fun CharacterCardFixedModelPickerDialog(
                                             Row(
                                                 modifier = Modifier
                                                     .fillMaxWidth()
-                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                                    .heightIn(min = 48.dp)
+                                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 if (isModelSelected) {
@@ -1503,14 +1544,14 @@ private fun CharacterCardFixedModelPickerDialog(
                                                         imageVector = Icons.Default.Check,
                                                         contentDescription = null,
                                                         tint = MaterialTheme.colorScheme.primary,
-                                                        modifier = Modifier.size(12.dp)
+                                                        modifier = Modifier.size(14.dp)
                                                     )
-                                                    Spacer(modifier = Modifier.width(4.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
                                                 }
                                                 Text(
                                                     text = modelName,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontWeight = if (isModelSelected) FontWeight.Bold else FontWeight.Normal,
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    fontWeight = if (isModelSelected) FontWeight.SemiBold else FontWeight.Normal,
                                                     color = if (isModelSelected) {
                                                         MaterialTheme.colorScheme.primary
                                                     } else {
@@ -1527,15 +1568,16 @@ private fun CharacterCardFixedModelPickerDialog(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodySmall)
-                    }
+                    KiyoriDialogDismissButton(
+                        text = stringResource(R.string.cancel),
+                        onClick = onDismiss,
+                    )
                 }
             }
         }
@@ -1552,117 +1594,15 @@ private fun CharacterCardFixedMemoryProfilePickerDialog(
 ) {
     if (!visible) return
 
-    val scrollState = rememberScrollState()
-
-    Dialog(onDismissRequest = onDismiss) {
-        Card(
-            modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .wrapContentHeight(),
-            shape = KiyoriUiShapes.control,
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
-            ),
-            border = BorderStroke(
-                width = 1.dp,
-                color = MaterialTheme.colorScheme.outlineVariant
-            )
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.character_card_memory_profile_select),
-                    style = MaterialTheme.typography.bodySmall,
-                    fontWeight = FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 300.dp)
-                        .verticalScroll(scrollState)
-                ) {
-                    preferenceProfiles.forEach { profile ->
-                        val isSelected = profile.id == selectedProfileId
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 2.dp)
-                                .clickable { onSelect(profile.id) },
-                            shape = KiyoriUiShapes.small,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                            border = BorderStroke(
-                                width = if (isSelected) 0.dp else 0.5.dp,
-                                color = if (isSelected) {
-                                    MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
-                                }
-                            )
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = Icons.Default.Check,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                }
-
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = profile.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurface
-                                        },
-                                        maxLines = 1
-                                    )
-                                    Text(
-                                        text = profile.id,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.cancel), style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-        }
-    }
+    KiyoriChoiceDialog(
+        title = stringResource(R.string.character_card_memory_profile_select),
+        options = preferenceProfiles,
+        selected = preferenceProfiles.firstOrNull { it.id == selectedProfileId },
+        optionLabel = { it.name },
+        optionDescription = { it.id },
+        onSelect = { onSelect(it.id) },
+        onDismiss = onDismiss,
+    )
 }
 
 // 带展开按钮的紧凑输入框
@@ -1692,7 +1632,7 @@ internal fun CompactTextFieldWithExpand(
             placeholder = placeholder?.let { { Text(it, style = MaterialTheme.typography.bodySmall) } },
             modifier = modifier
                 .fillMaxWidth()
-                .padding(end = 32.dp), // 为右上角按钮留空间
+                .padding(end = if (onExpandClick != null) 48.dp else 0.dp), // 为右上角按钮留空间
             textStyle = MaterialTheme.typography.bodyMedium,
             lineLimits = if (singleLine) {
                 TextFieldLineLimits.SingleLine
@@ -1748,11 +1688,13 @@ internal fun FullScreenEditDialog(
         Card(
             modifier = Modifier
                 .fillMaxSize()
+                .statusBarsPadding()
+                .navigationBarsPadding()
                 .padding(8.dp)
                 .imePadding(),
             shape = KiyoriUiShapes.dialog,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = kiyoriSurfaceColors().popup
             )
         ) {
             Column(
@@ -1802,7 +1744,8 @@ internal fun FullScreenEditDialog(
                 ) {
                     OutlinedButton(
                         onClick = onDismiss,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control
                     ) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -1812,7 +1755,8 @@ internal fun FullScreenEditDialog(
                             editor.applyDraft(draft)
                             onSave()
                         },
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control
                     ) {
                         Text(stringResource(R.string.save))
                     }

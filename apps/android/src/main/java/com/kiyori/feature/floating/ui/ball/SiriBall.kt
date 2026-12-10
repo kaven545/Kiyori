@@ -27,6 +27,8 @@ import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.PromptFunctionType
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.voice.SpeechInteractionManager
 import kotlin.math.*
@@ -115,17 +117,18 @@ fun SiriBall(
     }
     
     // 按压缩放动画
+    val reducedMotion = rememberKiyoriReducedMotion()
     val isPressed = ballState == StatePressing
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 0.85f else 1.0f,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
+        targetValue = if (isPressed && !reducedMotion) 0.85f else 1.0f,
+        animationSpec = KiyoriMotion.tactileSpringSpec(reducedMotion),
         label = "pressScale"
     )
     
     // Loading 旋转动画
     val loadingRotation = remember { Animatable(0f) }
-    LaunchedEffect(ballState == StateLoading) {
-        if (ballState == StateLoading) {
+    LaunchedEffect(ballState == StateLoading, reducedMotion) {
+        if (ballState == StateLoading && !reducedMotion) {
             loadingRotation.animateTo(
                 targetValue = 360f,
                 animationSpec = infiniteRepeatable(
@@ -145,109 +148,123 @@ fun SiriBall(
     val fadeOutProgress = remember { Animatable(0f) }
     
     // 监听淡出触发
-    LaunchedEffect(isFadingOut) {
+    LaunchedEffect(isFadingOut, reducedMotion) {
         if (isFadingOut) {
             fadeOutProgress.snapTo(0f)
             fadeOutProgress.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 100, easing = LinearEasing)
+                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)
             )
         } else {
             fadeOutProgress.snapTo(0f)
         }
     }
     
-    // 动画
-    val infiniteTransition = rememberInfiniteTransition(label = "siri")
-    
-    // 慢速旋转 - 更优雅
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(15000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
-    )
-    
-    // 柔和呼吸
-    val breathe by infiniteTransition.animateFloat(
-        initialValue = 0.95f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(3000, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "breathe"
-    )
-    
-    // 外圈音波 - 第一层
-    val ripple1Scale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ripple1Scale"
-    )
-    
-    val ripple1Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "ripple1Alpha"
-    )
-    
-    // 外圈音波 - 第二层
-    val ripple2Scale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-            initialStartOffset = StartOffset(833)
-        ),
-        label = "ripple2Scale"
-    )
-    
-    val ripple2Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-            initialStartOffset = StartOffset(833)
-        ),
-        label = "ripple2Alpha"
-    )
-    
-    // 外圈音波 - 第三层
-    val ripple3Scale by infiniteTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = 1.2f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearOutSlowInEasing),
-            repeatMode = RepeatMode.Restart,
-            initialStartOffset = StartOffset(1666)
-        ),
-        label = "ripple3Scale"
-    )
-    
-    val ripple3Alpha by infiniteTransition.animateFloat(
-        initialValue = 0.5f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2500, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-            initialStartOffset = StartOffset(1666)
-        ),
-        label = "ripple3Alpha"
-    )
+    // 动画（减弱动效时冻结装饰性循环动画）
+    val rotation: Float
+    val breathe: Float
+    val ripple1Scale: Float
+    val ripple1Alpha: Float
+    val ripple2Scale: Float
+    val ripple2Alpha: Float
+    val ripple3Scale: Float
+    val ripple3Alpha: Float
+    if (reducedMotion) {
+        rotation = 0f
+        breathe = 1.0f
+        ripple1Scale = 1.0f
+        ripple1Alpha = 0f
+        ripple2Scale = 1.0f
+        ripple2Alpha = 0f
+        ripple3Scale = 1.0f
+        ripple3Alpha = 0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "siri")
+        val animatedRotation by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(15000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "rotation"
+        )
+        val animatedBreathe by infiniteTransition.animateFloat(
+            initialValue = 0.95f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(3000, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "breathe"
+        )
+        val animatedRipple1Scale by infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2500, easing = LinearOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ripple1Scale"
+        )
+        val animatedRipple1Alpha by infiniteTransition.animateFloat(
+            initialValue = 0.5f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "ripple1Alpha"
+        )
+        val animatedRipple2Scale by infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2500, easing = LinearOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset(833)
+            ),
+            label = "ripple2Scale"
+        )
+        val animatedRipple2Alpha by infiniteTransition.animateFloat(
+            initialValue = 0.5f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset(833)
+            ),
+            label = "ripple2Alpha"
+        )
+        val animatedRipple3Scale by infiniteTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = 1.2f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2500, easing = LinearOutSlowInEasing),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset(1666)
+            ),
+            label = "ripple3Scale"
+        )
+        val animatedRipple3Alpha by infiniteTransition.animateFloat(
+            initialValue = 0.5f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(2500, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+                initialStartOffset = StartOffset(1666)
+            ),
+            label = "ripple3Alpha"
+        )
+        rotation = animatedRotation
+        breathe = animatedBreathe
+        ripple1Scale = animatedRipple1Scale
+        ripple1Alpha = animatedRipple1Alpha
+        ripple2Scale = animatedRipple2Scale
+        ripple2Alpha = animatedRipple2Alpha
+        ripple3Scale = animatedRipple3Scale
+        ripple3Alpha = animatedRipple3Alpha
+    }
     
     Box(
         modifier = Modifier

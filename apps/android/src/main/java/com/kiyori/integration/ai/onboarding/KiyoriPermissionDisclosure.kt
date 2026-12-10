@@ -52,9 +52,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriFolderIcon
 
@@ -427,7 +429,12 @@ internal fun KiyoriPermissionDisclosure(
     var expanded by rememberSaveable(group.id.name) {
         mutableStateOf((defaultExpanded ?: group.initiallyExpanded) || (autoExpandWhenSelected && selectedCount > 0))
     }
-    val angle by animateFloatAsState(if (expanded) 180f else 0f, label = "permissionDisclosure")
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val angle by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "permissionDisclosure",
+    )
     val applicableIds = snapshot?.let { snap ->
         group.permissionIds.filter { snap.status(it) != KiyoriPermissionStatus.NOT_APPLICABLE }
     } ?: group.permissionIds
@@ -444,7 +451,9 @@ internal fun KiyoriPermissionDisclosure(
     val settingsColors = LocalKiyoriSettingsColors.current
 
     Surface(
-        modifier = modifier.fillMaxWidth().animateContentSize(),
+        modifier = modifier.fillMaxWidth().animateContentSize(
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        ),
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surface,
         border = BorderStroke(0.6.dp, settingsColors.divider.copy(alpha = 0.7f)),

@@ -36,7 +36,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.data.model.ConditionNode
 import com.ai.assistance.operit.data.model.ExecuteNode
 import com.ai.assistance.operit.data.model.ExtractNode
@@ -777,7 +776,6 @@ fun GridWorkflowCanvas(
                     text = "${(scale * 100).toInt()}%",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 14.sp,
                         color = blueColors.icon
                     )
                 )

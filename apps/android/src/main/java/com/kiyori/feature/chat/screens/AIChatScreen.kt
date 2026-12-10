@@ -3,13 +3,11 @@ package com.kiyori.feature.chat.screens
 import android.content.ClipboardManager
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -89,6 +87,7 @@ import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.data.repository.ChatGroupScope
 import com.kiyori.data.repository.matchesBinding
 import com.kiyori.design.theme.AppBackgroundLayer
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -97,6 +96,7 @@ import com.kiyori.design.theme.LocalWaterGlassState
 import com.kiyori.design.theme.getTextColorForBackground
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
 import com.kyant.backdrop.backdrops.layerBackdrop
@@ -271,12 +271,9 @@ val actualViewModel: ChatViewModel =
                     // The actual logic is now triggered from within the ViewModel after the check.
                 } else {
                     // 权限被拒绝
-                    android.widget.Toast.makeText(
-                                    context,
-                                    localizedResources.getString(R.string.microphone_permission_denied),
-                                    android.widget.Toast.LENGTH_SHORT
-                            )
-                            .show()
+                    actualViewModel.showToast(
+                        localizedResources.getString(R.string.microphone_permission_denied)
+                    )
                 }
             }
 
@@ -1403,11 +1400,12 @@ val actualViewModel: ChatViewModel =
                         actualViewModel.showChatHistorySelector(false)
                     }
 
+                    val reducedMotion = rememberKiyoriReducedMotion()
                     val historyScrimDescription = stringResource(R.string.chat_history_collapse)
                     AnimatedVisibility(
                         visible = showChatHistorySelector,
-                        enter = fadeIn(animationSpec = tween(220)),
-                        exit = fadeOut(animationSpec = tween(220)),
+                        enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
+                        exit = fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
                         modifier = Modifier.matchParentSize()
                     ) {
                         Box(
@@ -1438,14 +1436,24 @@ val actualViewModel: ChatViewModel =
                     ) {
                         AnimatedVisibility(
                             visible = showChatHistorySelector,
-                            enter = slideInHorizontally(
-                                initialOffsetX = { -it },
-                                animationSpec = tween(260)
-                            ) + fadeIn(animationSpec = tween(160)),
-                            exit = slideOutHorizontally(
-                                targetOffsetX = { -it },
-                                animationSpec = tween(220)
-                            ) + fadeOut(animationSpec = tween(160))
+                            enter =
+                                if (reducedMotion) {
+                                    fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(true))
+                                } else {
+                                    slideInHorizontally(
+                                        initialOffsetX = { -it },
+                                        animationSpec = KiyoriMotion.emphasizedEffectsSpec(false)
+                                    ) + fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                                },
+                            exit =
+                                if (reducedMotion) {
+                                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                                } else {
+                                    slideOutHorizontally(
+                                        targetOffsetX = { -it },
+                                        animationSpec = KiyoriMotion.standardEffectsSpec(false)
+                                    ) + fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                                }
                         ) {
                             val chatHistorySearchQuery by actualViewModel.chatHistorySearchQuery.collectAsState()
                             ChatHistorySelectorPanel(
@@ -1582,10 +1590,11 @@ val actualViewModel: ChatViewModel =
             }
         }
 
+        val workspacePreparingReducedMotion = rememberKiyoriReducedMotion()
         AnimatedVisibility(
             visible = isWorkspacePreparing,
-            enter = fadeIn(animationSpec = tween(180)),
-            exit = fadeOut(animationSpec = tween(120))
+            enter = fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(workspacePreparingReducedMotion)),
+            exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(workspacePreparingReducedMotion))
         ) {
             Box(
                 modifier = Modifier
@@ -1774,12 +1783,9 @@ val actualViewModel: ChatViewModel =
         // If floating mode is on but no permission, turn it off
         if (isFloatingMode && !canDrawOverlays.value) {
             actualViewModel.toggleFloatingMode()
-            Toast.makeText(
-                            context,
-                            localizedResources.getString(R.string.floating_window_permission_denied),
-                            Toast.LENGTH_SHORT
-                    )
-                    .show()
+            actualViewModel.showToast(
+                localizedResources.getString(R.string.floating_window_permission_denied)
+            )
         }
     }
     
@@ -2023,11 +2029,9 @@ private fun ChatInputBottomBar(
 
         val chatId = latestCurrentChatId.value
         if (chatId.isNullOrBlank()) {
-            Toast.makeText(
-                context,
-                observableResources.getString(R.string.chat_please_create_new_chat),
-                Toast.LENGTH_SHORT,
-            ).show()
+            actualViewModel.showToast(
+                observableResources.getString(R.string.chat_please_create_new_chat)
+            )
             return@LaunchedEffect
         }
 
@@ -2179,11 +2183,9 @@ private fun ChatInputBottomBar(
         if (submittedDraft.isBlank() && submittedAttachments.isEmpty()) return@send
         submitHookJob = coroutineScope.launch {
             if (currentChatId.isNullOrBlank()) {
-                Toast.makeText(
-                    context,
-                    observableResources.getString(R.string.chat_please_create_new_chat),
-                    Toast.LENGTH_SHORT,
-                ).show()
+                actualViewModel.showToast(
+                    observableResources.getString(R.string.chat_please_create_new_chat)
+                )
                 return@launch
             }
 
@@ -2466,13 +2468,14 @@ private fun MentionSuggestionOverlay(
     inputBarTranslationYPx: Float,
 ) {
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val showMentionSuggestionPanel by actualViewModel.showMentionSuggestionPanel.collectAsState()
     val bottomPaddingForSelector = with(density) { bottomBarHeightPx.toDp() }
 
     AnimatedVisibility(
         visible = showMentionSuggestionPanel,
-        enter = fadeIn(animationSpec = tween(durationMillis = 180)),
-        exit = fadeOut(animationSpec = tween(durationMillis = 150)),
+        enter = fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
+        exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
     ) {
         Box(
             modifier = Modifier.fillMaxSize(),
@@ -2493,13 +2496,19 @@ private fun MentionSuggestionOverlay(
                     Modifier
                         .padding(start = 12.dp, end = 12.dp, bottom = bottomPaddingForSelector + 8.dp)
                         .graphicsLayer { translationY = -inputBarTranslationYPx }
-                        .animateEnterExit(
-                            enter = slideInVertically(
-                                animationSpec = tween(durationMillis = 240),
-                            ) { it / 4 },
-                            exit = slideOutVertically(
-                                animationSpec = tween(durationMillis = 200),
-                            ) { it / 4 },
+                        .then(
+                            if (reducedMotion) {
+                                Modifier
+                            } else {
+                                Modifier.animateEnterExit(
+                                    enter = slideInVertically(
+                                        animationSpec = KiyoriMotion.standardEffectsSpec(false),
+                                    ) { it / 4 },
+                                    exit = slideOutVertically(
+                                        animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                                    ) { it / 4 },
+                                )
+                            }
                         ),
                 viewModel = actualViewModel,
                 onFileSelected = { relativePath ->

@@ -3,13 +3,11 @@ package com.kiyori.ui.common.markdown
 import android.widget.ImageView
 import androidx.collection.LruCache
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalContentColor
@@ -55,7 +53,9 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.util.streamnative.nativeMarkdownSplitByBlock
 import com.ai.assistance.operit.util.streamnative.nativeMarkdownSplitByInline
 import com.ai.assistance.operit.util.streamnative.stripMarkdownInlineCodeDelimiters
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.markdown.MarkdownNode
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
@@ -79,7 +79,6 @@ import ru.noties.jlatexmath.JLatexMathDrawable
 
 private const val TAG = "MarkdownRenderer"
 private const val RENDER_INTERVAL_MS = 200L // 渲染间隔 0.2 秒
-private const val FADE_IN_DURATION_MS = 800 // 淡入动画持续时间
 private const val MAX_CONSECUTIVE_RENDERED_NEWLINES = 2
 
 internal enum class MarkdownRenderMode {
@@ -296,7 +295,7 @@ class DefaultXmlRenderer : XmlContentRenderer {
                                                     MaterialTheme.colorScheme.outline.copy(
                                                             alpha = 0.5f
                                                     ),
-                                            shape = RoundedCornerShape(2.dp)
+                                            shape = KiyoriUiShapes.extraSmall
                                     )
                                     .padding(8.dp)
             ) {
@@ -1142,9 +1141,10 @@ private fun AnimatedNode(
     isLastNode: Boolean = false
 ) {
     // alpha 动画状态在这里，变化只影响这个 Composable 的作用域
+    val reducedMotion = rememberKiyoriReducedMotion()
     val alpha by animateFloatAsState(
         targetValue = if (isVisible) 1f else 0f,
-        animationSpec = tween(durationMillis = FADE_IN_DURATION_MS),
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "fadeIn-$nodeKey"
     )
     // 使用 graphicsLayer 代替 alpha modifier

@@ -13,6 +13,7 @@ import android.view.WindowManager
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Box
@@ -20,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,11 +50,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.services.floating.applyIndicatorTouchPolicy
 import com.kiyori.platform.util.AppLogger
@@ -415,12 +417,13 @@ private val SmoothDecelEasing = CubicBezierEasing(0.18f, 1.0f, 0.32f, 1.0f)
 @Composable
 private fun TapIndicator(center: Offset) {
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val progress = remember { Animatable(0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reducedMotion) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 560, easing = SmoothDecelEasing),
+            animationSpec = if (reducedMotion) snap() else tween(durationMillis = 560, easing = SmoothDecelEasing),
         )
     }
 
@@ -498,12 +501,13 @@ private fun TapIndicator(center: Offset) {
 @Composable
 private fun LongPressIndicator(center: Offset) {
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val progress = remember { Animatable(0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reducedMotion) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 760, easing = FastOutSlowInEasing),
+            animationSpec = if (reducedMotion) snap() else tween(durationMillis = 760, easing = FastOutSlowInEasing),
         )
     }
 
@@ -573,12 +577,13 @@ private fun LongPressIndicator(center: Offset) {
 @Composable
 private fun SwipeIndicator(start: Offset, end: Offset) {
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val progress = remember { Animatable(0f) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reducedMotion) {
         progress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 780, easing = SmoothDecelEasing),
+            animationSpec = if (reducedMotion) snap() else tween(durationMillis = 780, easing = SmoothDecelEasing),
         )
     }
 
@@ -648,10 +653,11 @@ private fun SwipeIndicator(start: Offset, end: Offset) {
 @Composable
 private fun TextInputIndicator(anchor: Offset, text: String) {
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val progress = remember { Animatable(0f) }
 
-    LaunchedEffect(Unit) {
-        progress.animateTo(1f, animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing))
+    LaunchedEffect(reducedMotion) {
+        progress.animateTo(1f, animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
     }
 
     val yOffsetPx = with(density) { (anchor.y - 54.dp.toPx()).coerceAtLeast(16.dp.toPx()).roundToInt() }
@@ -662,14 +668,14 @@ private fun TextInputIndicator(anchor: Offset, text: String) {
             .offset { IntOffset(xOffsetPx, yOffsetPx) }
             .widthIn(max = 220.dp)
             .alpha(progress.value * 0.94f),
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.control,
         color = Color(0xE61A1C24),
         shadowElevation = 4.dp,
     ) {
         Text(
             text = "输入：$text",
             color = Color.White,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

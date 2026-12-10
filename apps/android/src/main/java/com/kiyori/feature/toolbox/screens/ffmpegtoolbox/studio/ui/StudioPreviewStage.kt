@@ -878,21 +878,21 @@ internal fun StudioPreviewStage(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
-                            IconButton(onClick = { onStepSeconds(-1_000L) }, modifier = Modifier.size(44.dp)) {
+                            IconButton(onClick = { onStepSeconds(-1_000L) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Outlined.SkipPrevious, "后退 1 秒", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
-                            FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(44.dp)) {
+                            FilledIconButton(onClick = onTogglePlay, modifier = Modifier.size(48.dp)) {
                                 Icon(
                                     imageVector = if (isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
                                     contentDescription = if (isPlaying) "暂停" else "播放",
                                     modifier = Modifier.size(22.dp),
                                 )
                             }
-                            IconButton(onClick = { onStepSeconds(1_000L) }, modifier = Modifier.size(44.dp)) {
+                            IconButton(onClick = { onStepSeconds(1_000L) }, modifier = Modifier.size(48.dp)) {
                                 Icon(Icons.Outlined.SkipNext, "前进 1 秒", tint = Color.White, modifier = Modifier.size(22.dp))
                             }
                         }
-                        IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(44.dp)) {
+                        IconButton(onClick = onToggleFullscreen, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.FullscreenExit, "退出全屏", tint = Color.White, modifier = Modifier.size(22.dp))
                         }
                     }
@@ -1300,9 +1300,9 @@ private fun StageMicroButton(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    // 42dp touch container around 34dp visual pill for comfortable mobile hit target (F28)
+    // 48dp touch container around 34dp visual pill for comfortable mobile hit target (F28)
     Box(
-        modifier = Modifier.size(42.dp).clickable(onClick = onClick).semantics { this.contentDescription = contentDescription },
+        modifier = Modifier.size(48.dp).clickable(onClick = onClick).semantics { this.contentDescription = contentDescription },
         contentAlignment = Alignment.Center,
     ) {
         Surface(

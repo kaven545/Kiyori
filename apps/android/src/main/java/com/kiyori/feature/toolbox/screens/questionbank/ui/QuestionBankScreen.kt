@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.RequiresApi
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
@@ -40,6 +41,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.kiyori.app.ai.PendingChatDraftHandler
 import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankTab
 import com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace
@@ -71,6 +74,7 @@ fun QuestionBankScreen(
     val visible = LocalIsCurrentScreen.current
     val isAiDrawerOpen = LocalKiyoriAiDrawerOpen.current
     val snackbar = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     var selectedTab by rememberSaveable { mutableStateOf(QuestionBankTab.LIBRARY) }
     // 记录进入全屏「AI 助手」前的来源 Tab，返回时精准回到来源页（如搜题页点「问 AI」后返回搜题页）
@@ -227,6 +231,15 @@ fun QuestionBankScreen(
     }
 
     val activeSession = state.activeSession
+    var lastRenderedSession by remember { mutableStateOf(activeSession) }
+    if (activeSession != null) {
+        lastRenderedSession = activeSession
+    }
+    val topModeKey = when {
+        activeSession != null -> "practice:${activeSession.sessionId}"
+        activeSubPage != StudySubPage.NONE -> "sub:${activeSubPage.name}"
+        else -> "tabs"
+    }
     val showBottomBar = activeSession == null &&
         activeSubPage == StudySubPage.NONE &&
         selectedTab != QuestionBankTab.AI &&
@@ -234,134 +247,169 @@ fun QuestionBankScreen(
         !(selectedTab == QuestionBankTab.SETTINGS && activeSettingsSubPage != QbSettingsSubPage.HOME)
 
     Box(Modifier.fillMaxSize()) {
-        when {
-            activeSession != null -> {
-                QuestionBankPracticeScreen(
-                    state = state,
-                    session = activeSession,
-                    workspace = workspace,
-                    onRegisterBackHandler = ::registerChildBackHandler,
-                    onClose = { workspace.closeActiveSession() },
+        AnimatedContent(
+            targetState = topModeKey,
+            transitionSpec = {
+                val forward = targetState.startsWith("practice:") ||
+                    (targetState.startsWith("sub:") && initialState == "tabs")
+                KiyoriMotion.sharedHorizontalTransition(
+                    forward = forward,
+                    reducedMotion = reducedMotion,
                 )
-            }
-            activeSubPage != StudySubPage.NONE -> {
-                when (activeSubPage) {
-                    StudySubPage.WRONG -> StudyItemsSubPage(
-                        kind = "wrong",
-                        state = state,
-                        workspace = workspace,
-                        viewMode = savedItemsViewMode,
-                        onViewModeChange = { savedItemsViewMode = it },
-                        onBack = {
-                            workspace.closeCollectionOutline()
-                            activeSubPage = StudySubPage.NONE
-                        },
-                    )
-                    StudySubPage.FAVORITES -> StudyItemsSubPage(
-                        kind = "favorite",
-                        state = state,
-                        workspace = workspace,
-                        viewMode = savedItemsViewMode,
-                        onViewModeChange = { savedItemsViewMode = it },
-                        onBack = {
-                            workspace.closeCollectionOutline()
-                            activeSubPage = StudySubPage.NONE
-                        },
-                    )
-                    StudySubPage.NOTES -> NotesSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
-                    StudySubPage.HISTORY -> PracticeHistorySubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
-                    StudySubPage.BUILDER -> QuestionBankBuilderSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
-                    StudySubPage.MOCK_EXAM -> MockExamSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
-                    else -> activeSubPage = StudySubPage.NONE
-                }
-            }
-            else -> {
-                Column(Modifier.fillMaxSize()) {
-                    Box(
-                        Modifier
-                            .weight(1f)
-                            .consumeWindowInsets(
-                                if (showBottomBar) WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-                                else WindowInsets(0, 0, 0, 0),
-                            ),
-                    ) {
-                        when (selectedTab) {
-                            QuestionBankTab.LIBRARY -> QuestionBankLibraryTab(
-                                state = state,
-                                workspace = workspace,
-                                onBack = onBack,
-                                onOpenSubPage = ::openSubPage,
-                                onPickImportFile = ::launchImportPicker,
-                            )
-                            QuestionBankTab.SEARCH -> QuestionBankSearchTab(
-                                state = state,
-                                workspace = workspace,
-                                onBack = onBack,
-                                onAskAiForQuestion = { q ->
-                                    val prompt = buildString {
-                                        append("请解析这道${q.typeLabel}：\n")
-                                        append(q.stem)
-                                        if (q.options.isNotEmpty()) {
-                                            append("\n")
-                                            q.options.forEach { append("${it.label}. ${it.text}\n") }
-                                        }
-                                    }
-                                    PendingChatDraftHandler.setPendingDraft(prompt)
-                                    switchToTab(QuestionBankTab.AI)
-                                },
-                            )
-                            QuestionBankTab.AI -> QuestionBankAiTab(
-                                hasBackgroundImage = hasBackgroundImage,
-                                onNavigateToSettings = onNavigateToSettings,
-                                onNavigateToUserPreferences = onNavigateToUserPreferences,
-                                onNavigateToModelConfig = onNavigateToModelConfig,
-                                onNavigateToModelPrompts = onNavigateToModelPrompts,
-                                onNavigateToPackageManager = onNavigateToPackageManager,
-                                onLoading = onLoading,
-                                onError = onError,
-                                onGestureConsumed = onGestureConsumed,
-                            )
-                            QuestionBankTab.SETTINGS -> QuestionBankManageTab(
-                                state = state,
-                                workspace = workspace,
-                                activeSubPage = activeSettingsSubPage,
-                                onNavigateSubPage = { activeSettingsSubPage = it },
-                                onRegisterBackHandler = ::registerChildBackHandler,
-                                onBack = onBack,
-                                onPickImportFile = ::launchImportPicker,
-                                onOpenStudySubPage = ::openSubPage,
-                                onOpenCollectionInLibrary = { colId ->
-                                    activeSettingsSubPage = QbSettingsSubPage.HOME
-                                    selectedTab = QuestionBankTab.LIBRARY
-                                    workspace.openCollectionOutline(colId)
-                                },
-                            )
-                        }
+            },
+            label = "qb_screen_mode",
+        ) { modeKey ->
+            when {
+                modeKey.startsWith("practice:") -> {
+                    val sessionForRender = activeSession ?: lastRenderedSession
+                    if (sessionForRender != null) {
+                        QuestionBankPracticeScreen(
+                            state = state,
+                            session = sessionForRender,
+                            workspace = workspace,
+                            onRegisterBackHandler = { handler ->
+                                registerChildBackHandler {
+                                    if (state.activeSession != null) handler() else false
+                                }
+                            },
+                            onClose = { workspace.closeActiveSession() },
+                        )
                     }
+                }
+                modeKey.startsWith("sub:") -> {
+                    val subPage = runCatching {
+                        StudySubPage.valueOf(modeKey.removePrefix("sub:"))
+                    }.getOrDefault(StudySubPage.NONE)
+                    when (subPage) {
+                        StudySubPage.WRONG -> StudyItemsSubPage(
+                            kind = "wrong",
+                            state = state,
+                            workspace = workspace,
+                            viewMode = savedItemsViewMode,
+                            onViewModeChange = { savedItemsViewMode = it },
+                            onBack = {
+                                workspace.closeCollectionOutline()
+                                activeSubPage = StudySubPage.NONE
+                            },
+                        )
+                        StudySubPage.FAVORITES -> StudyItemsSubPage(
+                            kind = "favorite",
+                            state = state,
+                            workspace = workspace,
+                            viewMode = savedItemsViewMode,
+                            onViewModeChange = { savedItemsViewMode = it },
+                            onBack = {
+                                workspace.closeCollectionOutline()
+                                activeSubPage = StudySubPage.NONE
+                            },
+                        )
+                        StudySubPage.NOTES -> NotesSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
+                        StudySubPage.HISTORY -> PracticeHistorySubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
+                        StudySubPage.BUILDER -> QuestionBankBuilderSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
+                        StudySubPage.MOCK_EXAM -> MockExamSubPage(state, workspace) { activeSubPage = StudySubPage.NONE }
+                        else -> activeSubPage = StudySubPage.NONE
+                    }
+                }
+                else -> {
+                    Column(Modifier.fillMaxSize()) {
+                        Box(
+                            Modifier
+                                .weight(1f)
+                                .consumeWindowInsets(
+                                    if (showBottomBar) WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
+                                    else WindowInsets(0, 0, 0, 0),
+                                ),
+                        ) {
+                            AnimatedContent(
+                                targetState = selectedTab,
+                                transitionSpec = {
+                                    val forward = targetState.ordinal >= initialState.ordinal
+                                    KiyoriMotion.sharedHorizontalTransition(
+                                        forward = forward,
+                                        reducedMotion = reducedMotion,
+                                    )
+                                },
+                                label = "qb_tab_content",
+                            ) { tab ->
+                                when (tab) {
+                                    QuestionBankTab.LIBRARY -> QuestionBankLibraryTab(
+                                        state = state,
+                                        workspace = workspace,
+                                        onBack = onBack,
+                                        onOpenSubPage = ::openSubPage,
+                                        onPickImportFile = ::launchImportPicker,
+                                    )
+                                    QuestionBankTab.SEARCH -> QuestionBankSearchTab(
+                                        state = state,
+                                        workspace = workspace,
+                                        onBack = onBack,
+                                        onAskAiForQuestion = { q ->
+                                            val prompt = buildString {
+                                                append("请解析这道${q.typeLabel}：\n")
+                                                append(q.stem)
+                                                if (q.options.isNotEmpty()) {
+                                                    append("\n")
+                                                    q.options.forEach { append("${it.label}. ${it.text}\n") }
+                                                }
+                                            }
+                                            PendingChatDraftHandler.setPendingDraft(prompt)
+                                            switchToTab(QuestionBankTab.AI)
+                                        },
+                                    )
+                                    QuestionBankTab.AI -> QuestionBankAiTab(
+                                        hasBackgroundImage = hasBackgroundImage,
+                                        onNavigateToSettings = onNavigateToSettings,
+                                        onNavigateToUserPreferences = onNavigateToUserPreferences,
+                                        onNavigateToModelConfig = onNavigateToModelConfig,
+                                        onNavigateToModelPrompts = onNavigateToModelPrompts,
+                                        onNavigateToPackageManager = onNavigateToPackageManager,
+                                        onLoading = onLoading,
+                                        onError = onError,
+                                        onGestureConsumed = onGestureConsumed,
+                                    )
+                                    QuestionBankTab.SETTINGS -> QuestionBankManageTab(
+                                        state = state,
+                                        workspace = workspace,
+                                        activeSubPage = activeSettingsSubPage,
+                                        onNavigateSubPage = { activeSettingsSubPage = it },
+                                        onRegisterBackHandler = ::registerChildBackHandler,
+                                        onBack = onBack,
+                                        onPickImportFile = ::launchImportPicker,
+                                        onOpenStudySubPage = ::openSubPage,
+                                        onOpenCollectionInLibrary = { colId ->
+                                            activeSettingsSubPage = QbSettingsSubPage.HOME
+                                            selectedTab = QuestionBankTab.LIBRARY
+                                            workspace.openCollectionOutline(colId)
+                                        },
+                                    )
+                                }
+                            }
+                        }
 
-                    if (showBottomBar) {
-                        Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
-                            KiyoriBottomBarRow {
-                                QuestionBankTab.entries.forEach { tab ->
-                                    val selected = selectedTab == tab
-                                    KiyoriBottomBarItem(
-                                        contentDescription = tab.label,
-                                        onClick = { switchToTab(tab) },
-                                        label = tab.label,
-                                        selected = selected,
-                                        role = Role.Tab,
-                                        contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    ) { modifier ->
-                                        Icon(
-                                            imageVector = when (tab) {
-                                                QuestionBankTab.LIBRARY -> Icons.AutoMirrored.Outlined.MenuBook
-                                                QuestionBankTab.SEARCH -> Icons.Outlined.Search
-                                                QuestionBankTab.AI -> Icons.Outlined.AutoAwesome
-                                                QuestionBankTab.SETTINGS -> Icons.Outlined.Settings
-                                            },
-                                            contentDescription = null,
-                                            modifier = modifier,
-                                        )
+                        if (showBottomBar) {
+                            Surface(color = MaterialTheme.colorScheme.surface, tonalElevation = 0.dp) {
+                                KiyoriBottomBarRow {
+                                    QuestionBankTab.entries.forEach { tab ->
+                                        val selected = selectedTab == tab
+                                        KiyoriBottomBarItem(
+                                            contentDescription = tab.label,
+                                            onClick = { switchToTab(tab) },
+                                            label = tab.label,
+                                            selected = selected,
+                                            role = Role.Tab,
+                                            contentColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        ) { modifier ->
+                                            Icon(
+                                                imageVector = when (tab) {
+                                                    QuestionBankTab.LIBRARY -> Icons.AutoMirrored.Outlined.MenuBook
+                                                    QuestionBankTab.SEARCH -> Icons.Outlined.Search
+                                                    QuestionBankTab.AI -> Icons.Outlined.AutoAwesome
+                                                    QuestionBankTab.SETTINGS -> Icons.Outlined.Settings
+                                                },
+                                                contentDescription = null,
+                                                modifier = modifier,
+                                            )
+                                        }
                                     }
                                 }
                             }

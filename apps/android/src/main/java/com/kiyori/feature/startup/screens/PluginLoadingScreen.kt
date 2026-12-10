@@ -3,13 +3,13 @@ package com.kiyori.feature.startup.screens
 import android.content.Context
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -52,7 +52,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -63,7 +67,9 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
 import com.kiyori.data.mcp.MCPRepository
 import com.kiyori.data.mcp.plugins.MCPStarter
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.startup.components.SmoothLinearProgressIndicator
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -118,26 +124,35 @@ fun PluginLoadingScreen(
         onPluginClick: (PluginInfo) -> Unit = {},
         modifier: Modifier = Modifier
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     AnimatedVisibility(
             visible = isVisible,
             enter =
                     fadeIn(
                             initialAlpha = 0f,
-                            animationSpec = androidx.compose.animation.core.tween(500)
+                            animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)
                     ),
             exit =
                     fadeOut(
                             targetAlpha = 0f,
-                            animationSpec = androidx.compose.animation.core.tween(800)
+                            animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion)
                     )
     ) {
-        Box(
+        BoxWithConstraints(
             modifier = modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(16.dp),
         ) {
-            AnimatedContent(targetState = isExpanded, modifier = Modifier.align(if(isExpanded) Alignment.BottomCenter else Alignment.TopEnd), label = "") { expanded ->
+            val density = LocalDensity.current
+            val containerWidthPx = with(density) { maxWidth.toPx() }
+            val containerHeightPx = with(density) { maxHeight.toPx() }
+            AnimatedContent(
+                targetState = isExpanded,
+                modifier = Modifier.align(if (isExpanded) Alignment.BottomCenter else Alignment.TopEnd),
+                transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
+                label = "pluginLoadingExpand",
+            ) { expanded ->
                 if (expanded) {
                     ExpandedLoadingView(
                         progress,
@@ -150,7 +165,14 @@ fun PluginLoadingScreen(
                         onPluginClick = onPluginClick
                     )
                 } else {
-                    DraggableCollapsedIndicator(progress, pluginsStarted, pluginsTotal, onClick = onToggleExpansion)
+                    DraggableCollapsedIndicator(
+                        progress = progress,
+                        pluginsStarted = pluginsStarted,
+                        pluginsTotal = pluginsTotal,
+                        containerWidthPx = containerWidthPx,
+                        containerHeightPx = containerHeightPx,
+                        onClick = onToggleExpansion,
+                    )
                 }
             }
         }
@@ -162,18 +184,30 @@ private fun DraggableCollapsedIndicator(
     progress: Float,
     pluginsStarted: Int,
     pluginsTotal: Int,
+    containerWidthPx: Float,
+    containerHeightPx: Float,
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val indicatorSizePx = with(LocalDensity.current) { 48.dp.toPx() }
+    val minX = -(containerWidthPx - indicatorSizePx).coerceAtLeast(0f)
+    val maxY = (containerHeightPx - indicatorSizePx).coerceAtLeast(0f)
     var offset by remember { mutableStateOf(Offset.Zero) }
+    val clampedOffset = Offset(
+        x = offset.x.coerceIn(minX, 0f),
+        y = offset.y.coerceIn(0f, maxY),
+    )
 
     Box(
         modifier = modifier
-            .offset { IntOffset(offset.x.roundToInt(), offset.y.roundToInt()) }
-            .pointerInput(Unit) {
+            .offset { IntOffset(clampedOffset.x.roundToInt(), clampedOffset.y.roundToInt()) }
+            .pointerInput(minX, maxY) {
                 detectDragGestures { change, dragAmount ->
                     change.consume()
-                    offset += dragAmount
+                    offset = Offset(
+                        x = (offset.x + dragAmount.x).coerceIn(minX, 0f),
+                        y = (offset.y + dragAmount.y).coerceIn(0f, maxY),
+                    )
                 }
             }
     ) {
@@ -194,8 +228,12 @@ private fun CollapsedLoadingIndicator(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val statusDescription = stringResource(id = R.string.plugin_status, pluginsStarted, pluginsTotal)
     Surface(
-        modifier = modifier.clickable(onClick = onClick),
+        modifier = modifier
+            .clip(CircleShape)
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = statusDescription },
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         tonalElevation = 2.dp,
@@ -252,21 +290,18 @@ private fun ExpandedLoadingView(
                     contentDescription = stringResource(R.string.plugin_collapse),
                 )
             }
-            // 跳过加载文本 - 放在右上角
-            Text(
+            // 跳过加载按钮 - 放在右上角
+            TextButton(
+                onClick = onSkip,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .heightIn(min = 48.dp),
+            ) {
+                Text(
                     text = stringResource(id = R.string.plugin_skip),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                    modifier =
-                    Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .heightIn(min = 40.dp)
-                                .padding(horizontal = 8.dp)
-                                .clickable {
-                                    onSkip()
-                                }
-            )
+                )
+            }
 
             // 主要内容区域
             Column(
@@ -344,7 +379,7 @@ private fun ExpandedLoadingView(
                                         .weight(1f, fill = false)
                                         .heightIn(max = 200.dp) // reduce height for smaller card
                     ) {
-                        items(pluginsList) { plugin ->
+                        items(pluginsList, key = { it.id }) { plugin ->
                             PluginStatusItem(
                                     plugin = plugin,
                                     modifier = Modifier.fillMaxWidth(),
@@ -378,12 +413,6 @@ fun PluginStatusItem(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val animatedProgress by
-            animateFloatAsState(
-                    targetValue = if (plugin.status == PluginStatus.LOADING) 1f else 0f,
-                    label = "loading_progress"
-            )
-
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier

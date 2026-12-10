@@ -35,10 +35,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen
 import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
@@ -109,12 +110,12 @@ internal fun QuestionBankAiTab(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = customChatTitle?.takeIf { it.isNotBlank() } ?: "AI 助手",
+                            style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp,
                             color = appBarContentColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                         )
                         if (currentChatTitle.isNotBlank()) {
                             Text(

@@ -3,9 +3,7 @@ package com.kiyori.feature.chat.components
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -17,7 +15,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -35,11 +32,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,7 +45,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -174,17 +175,20 @@ fun MessageEditor(
         }
     }
 
+    val surfaceColors = kiyoriSurfaceColors()
     Dialog(
         onDismissRequest = { requestClose() },
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
         Surface(
             modifier = Modifier
+                .safeDrawingPadding()
+                .imePadding()
                 .widthIn(max = 520.dp)
-                .fillMaxWidth(0.9f)
-                .shadow(elevation = 8.dp, shape = RoundedCornerShape(20.dp)),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
+                .fillMaxWidth(0.9f),
+            shape = KiyoriUiShapes.dialog,
+            color = surfaceColors.popup,
+            shadowElevation = 8.dp,
             tonalElevation = 1.dp
         ) {
             Column {
@@ -199,7 +203,7 @@ fun MessageEditor(
                 ) {
                     Text(
                         localizedResources.getString(R.string.edit_message),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.weight(1f).semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface
@@ -521,16 +525,17 @@ private fun XmlTagItem(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var expanded by remember { mutableStateOf(false) }
     val rotationState by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
-        animationSpec = tween(150, easing = FastOutSlowInEasing),
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "rotation"
     )
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .animateContentSize(),
+            .animateContentSize(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
         shape = KiyoriUiShapes.control,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.08f)
@@ -603,8 +608,20 @@ private fun XmlTagItem(
             // Tag content
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(animationSpec = tween(150)) + expandVertically(animationSpec = tween(150)),
-                exit = fadeOut(animationSpec = tween(150)) + shrinkVertically(animationSpec = tween(150))
+                enter =
+                    if (reducedMotion) {
+                        fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                    } else {
+                        fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                            expandVertically(animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                    },
+                exit =
+                    if (reducedMotion) {
+                        fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                    } else {
+                        fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                            shrinkVertically(animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                    }
             ) {
                 Box(
                     modifier = Modifier
@@ -663,14 +680,21 @@ private fun TagEditorDialog(
     var content by remember { mutableStateOf(part?.content ?: "") }
     var tagMenuExpanded by remember { mutableStateOf(false) }
     val isNewTag = part == null
+    val surfaceColors = kiyoriSurfaceColors()
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
         Surface(
             modifier = Modifier
-                .fillMaxWidth(0.9f)
-                .shadow(elevation = 8.dp, shape = RoundedCornerShape(20.dp)),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
+                .safeDrawingPadding()
+                .imePadding()
+                .widthIn(max = 520.dp)
+                .fillMaxWidth(0.9f),
+            shape = KiyoriUiShapes.dialog,
+            color = surfaceColors.popup,
+            shadowElevation = 8.dp,
             tonalElevation = 2.dp
         ) {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)) {
@@ -684,7 +708,8 @@ private fun TagEditorDialog(
                         Text(
                             text = if (isNewTag) observableResources.getString(R.string.new_tag) else observableResources.getString(R.string.edit_tag),
                             style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.semantics { heading() }
                         )
 
                         Text(

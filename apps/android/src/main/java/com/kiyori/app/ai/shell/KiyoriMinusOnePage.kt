@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -24,7 +25,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
@@ -67,6 +67,7 @@ import com.kiyori.design.theme.KiyoriIconRole
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.design.theme.KiyoriSemanticColors
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
@@ -336,10 +337,12 @@ private fun KiyoriMinusOneDataSection(
         ) {
             kiyoriMinusOneDataItems.forEach { item ->
                 val colors = item.tone.resolveColors()
+                val dataInteraction = remember { MutableInteractionSource() }
                 Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .kiyoriPressScale(dataInteraction)
                             .clip(KiyoriUiShapes.card)
                             .background(
                                 Brush.horizontalGradient(
@@ -352,7 +355,10 @@ private fun KiyoriMinusOneDataSection(
                                     ),
                                 ),
                             )
-                            .clickable {
+                            .clickable(
+                                interactionSource = dataInteraction,
+                                indication = ripple(),
+                            ) {
                                 when (item.action) {
                                     KiyoriMinusOneDataAction.NONE -> Unit
                                     KiyoriMinusOneDataAction.OPEN_FAVORITES_DRAWER -> onOpenFavoritesDrawer()
@@ -469,13 +475,18 @@ internal fun KiyoriMinusOneQuickToolsSection(
 @OptIn(ExperimentalFoundationApi::class)
 private fun KiyoriMinusOneQuickToolCell(tool: KiyoriMinusOneQuickTool, customColorName: String?, onClick: () -> Unit, onLongClick: (() -> Unit)?) {
     val haptic = LocalHapticFeedback.current
+    val interaction = remember { MutableInteractionSource() }
     Column(
         modifier =
             Modifier
                 .width(72.dp)
+                .kiyoriPressScale(interaction)
                 .clip(KiyoriUiShapes.card)
                 .heightIn(min = 48.dp)
-                .combinedClickable(role = Role.Button, onClickLabel = tool.title, onClick = onClick,
+                .combinedClickable(
+                    interactionSource = interaction,
+                    indication = ripple(),
+                    role = Role.Button, onClickLabel = tool.title, onClick = onClick,
                     onLongClickLabel = "管理${tool.title}", onLongClick = onLongClick?.let { {
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress); it()
                     } })

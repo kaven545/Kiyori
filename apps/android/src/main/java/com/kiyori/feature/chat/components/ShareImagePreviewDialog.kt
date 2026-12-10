@@ -19,10 +19,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
@@ -50,11 +50,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import coil.compose.rememberAsyncImagePainter
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.platform.util.AppLogger
 import java.io.File
 import kotlinx.coroutines.Dispatchers
@@ -76,11 +79,12 @@ fun ShareImagePreviewDialog(
     onShare: () -> Unit,
     onSave: () -> Unit,
 ) {
+    val surfaceColors = kiyoriSurfaceColors()
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.92f),
-            shape = RoundedCornerShape(20.dp),
-            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier.safeDrawingPadding().fillMaxWidth().fillMaxHeight(0.92f),
+            shape = KiyoriUiShapes.dialog,
+            color = surfaceColors.popup,
             tonalElevation = 6.dp
         ) {
             Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
@@ -89,7 +93,11 @@ fun ShareImagePreviewDialog(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Text(stringResource(R.string.share_preview_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f).padding(end = 8.dp))
+                    Text(
+                        stringResource(R.string.share_preview_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        modifier = Modifier.weight(1f).padding(end = 8.dp).semantics { heading() }
+                    )
                     IconButton(onClick = onDismiss) {
                         Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.common_cancel))
                     }

@@ -19,6 +19,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -48,9 +49,11 @@ import com.ai.assistance.operit.data.model.TriggerNode
 import com.ai.assistance.operit.data.model.Workflow
 import com.ai.assistance.operit.data.model.WorkflowExecutionRecord
 import com.ai.assistance.operit.data.model.WorkflowNode
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.workflows.components.ConnectionMenuDialog
 import com.kiyori.feature.workflows.components.GridWorkflowCanvas
@@ -64,6 +67,7 @@ import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.text.SimpleDateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -114,6 +118,7 @@ fun WorkflowDetailScreen(
     viewModel: WorkflowViewModel = viewModel()
 ) {
     val workflowColors = KiyoriSemanticTone.ORANGE.resolveColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var showEditDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     var showTriggerResult by remember { mutableStateOf<String?>(null) }
@@ -183,7 +188,7 @@ fun WorkflowDetailScreen(
                             }
                             SpeedDialAction(
                                 text = stringResource(R.string.workflow_view_logs),
-                                icon = Icons.Default.Call,
+                                icon = Icons.Outlined.Description,
                                 onClick = {
                                     viewModel.loadLatestExecutionRecord(workflowId)
                                     showExecutionLogsForNodeId = null
@@ -228,7 +233,11 @@ fun WorkflowDetailScreen(
                         containerColor = workflowColors.container,
                         contentColor = workflowColors.icon,
                     ) {
-                        val rotation by animateFloatAsState(targetValue = if (isFabMenuExpanded) 45f else 0f, label = "fab_icon_rotation")
+                        val rotation by animateFloatAsState(
+                            targetValue = if (isFabMenuExpanded) 45f else 0f,
+                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                            label = "fab_icon_rotation"
+                        )
                         Icon(
                             Icons.Outlined.Add,
                             contentDescription = stringResource(R.string.workflow_open_action_menu),
@@ -247,25 +256,20 @@ fun WorkflowDetailScreen(
                     CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
                 }
                 workflow == null -> {
-                    Column(
-                        modifier = Modifier.align(Alignment.Center).padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        KiyoriSemanticIconBadge(
-                            imageVector = Icons.Outlined.Close,
-                            tone = KiyoriSemanticTone.RED,
-                            contentDescription = null,
-                            containerSize = 64.dp,
-                            iconSize = 32.dp,
-                            shape = KiyoriUiShapes.card,
-                        )
-                        Text(
-                            text = stringResource(R.string.workflow_not_found),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                    }
+                    KiyoriStateMessage(
+                        title = stringResource(R.string.workflow_not_found),
+                        badge = {
+                            KiyoriSemanticIconBadge(
+                                imageVector = Icons.Outlined.Close,
+                                tone = KiyoriSemanticTone.RED,
+                                contentDescription = null,
+                                containerSize = 64.dp,
+                                iconSize = 32.dp,
+                                shape = KiyoriUiShapes.card,
+                            )
+                        },
+                        modifier = Modifier.align(Alignment.Center)
+                    )
                 }
                 else -> {
                     Column(
@@ -282,34 +286,25 @@ fun WorkflowDetailScreen(
                                 colors = CardDefaults.cardColors(
                                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                                 ),
-                            shape = KiyoriUiShapes.card,
+                                shape = KiyoriUiShapes.card,
                             ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .padding(48.dp),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    KiyoriSemanticIconBadge(
-                                        imageVector = Icons.Outlined.Add,
-                                        tone = KiyoriSemanticTone.ORANGE,
-                                        contentDescription = null,
-                                        containerSize = 72.dp,
-                                        iconSize = 36.dp,
-                                        shape = KiyoriUiShapes.field,
-                                    )
-                                    Spacer(modifier = Modifier.height(12.dp))
-                                    Text(
-                                        text = stringResource(R.string.workflow_nodes_empty),
-                                        style = MaterialTheme.typography.bodyLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Text(
-                                        text = stringResource(R.string.workflow_nodes_empty_hint_add),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                    KiyoriStateMessage(
+                                        title = stringResource(R.string.workflow_nodes_empty),
+                                        description = stringResource(R.string.workflow_nodes_empty_hint_add),
+                                        badge = {
+                                            KiyoriSemanticIconBadge(
+                                                imageVector = Icons.Outlined.Add,
+                                                tone = KiyoriSemanticTone.ORANGE,
+                                                contentDescription = null,
+                                                containerSize = 72.dp,
+                                                iconSize = 36.dp,
+                                                shape = KiyoriUiShapes.field,
+                                            )
+                                        }
                                     )
                                 }
                             }

@@ -1,23 +1,14 @@
 package com.kiyori.feature.demo.components
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Code
@@ -36,21 +27,25 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.androidPermissionPreferences
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
@@ -84,11 +79,13 @@ fun PermissionLevelCard(
         isRefreshing: Boolean = false,
         onRefresh: () -> Unit,
         onPermissionLevelChange: (AndroidPermissionLevel) -> Unit = {},
-        onPermissionLevelSet: (AndroidPermissionLevel) -> Unit = {}
+        onPermissionLevelSet: (AndroidPermissionLevel) -> Unit = {},
+        onFeedback: (String) -> Unit = {},
 ) {
-    val context = LocalContext.current
     val localizedResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val surfaces = kiyoriSurfaceColors()
 
     // 获取当前权限级别
     val preferredPermissionLevel =
@@ -104,15 +101,6 @@ fun PermissionLevelCard(
     // 当显示的权限级别变化时，通知父组件
     LaunchedEffect(displayedPermissionLevel) { onPermissionLevelChange(displayedPermissionLevel) }
 
-    // 动画状态
-    val elevation by
-            animateDpAsState(
-                    targetValue =
-                            if (displayedPermissionLevel == preferredPermissionLevel.value) 6.dp
-                            else 2.dp,
-                    label = "Card Elevation"
-            )
-
     // 当组件首次加载时，同步显示级别和实际级别
     LaunchedEffect(Unit) {
         displayedPermissionLevel = preferredPermissionLevel.value ?: AndroidPermissionLevel.STANDARD
@@ -123,24 +111,24 @@ fun PermissionLevelCard(
     var refreshRotation by remember { mutableFloatStateOf(0f) }
     val rotationAngle by
             animateFloatAsState(
-                    targetValue = refreshRotation,
-                    animationSpec = tween(500),
+                    targetValue = if (reducedMotion) 0f else refreshRotation,
+                    animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
                     label = "Refresh Rotation"
             )
 
     // 刷新时触发旋转动画
     LaunchedEffect(isRefreshing) {
-        if (isRefreshing) {
+        if (isRefreshing && !reducedMotion) {
             refreshRotation += 360f
         }
     }
 
     Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-            shape = KiyoriUiShapes.control,
+            shape = KiyoriUiShapes.card,
             colors =
                     CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
+                            containerColor = surfaces.card,
                     )
     ) {
         Column(
@@ -177,7 +165,8 @@ fun PermissionLevelCard(
                 Text(
                         text = stringResource(R.string.permission_level),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
                 )
             }
 
@@ -200,88 +189,93 @@ fun PermissionLevelCard(
             AnimatedContent(
                     targetState = displayedPermissionLevel,
                     transitionSpec = {
-                        (slideInHorizontally { width -> width } + fadeIn()) togetherWith
-                                (slideOutHorizontally { width -> -width } + fadeOut())
+                        KiyoriMotion.sharedHorizontalTransition(
+                            forward = targetState.ordinal >= initialState.ordinal,
+                            reducedMotion = reducedMotion,
+                        )
                     },
                     label = "Permission Description Animation"
             ) { level ->
                 PermissionLevelVisualDescription(level)
             }
 
-            // 显示状态指示条 - 更紧凑的状态条
-            Box(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                // 当显示的权限级别与当前活动级别不同时显示设置按钮
-                if (displayedPermissionLevel != preferredPermissionLevel.value) {
-                    Button(
-                            onClick = {
-                                // 将当前选择的权限级别设置为激活状态
-                                coroutineScope.launch {
-                                    androidPermissionPreferences.savePreferredPermissionLevel(
-                                            displayedPermissionLevel
-                                    )
-                                    AndroidShellExecutor.clearPreferredPermissionLevelCache()
-                                    AppLogger.d(
-                                            "PermissionLevelCard",
-                                            "Preferred permission level switched to: $displayedPermissionLevel"
-                                    )
-                                    Toast.makeText(
-                                                    context,
-                                                    localizedResources.getString(R.string.permission_level_set_active, displayedPermissionLevel.name),
-                                                    Toast.LENGTH_SHORT
+            // 显示状态指示条
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(
+                    modifier = Modifier.weight(1f),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    // 当显示的权限级别与当前活动级别不同时显示设置按钮
+                    if (displayedPermissionLevel != preferredPermissionLevel.value) {
+                        Button(
+                                onClick = {
+                                    // 将当前选择的权限级别设置为激活状态
+                                    coroutineScope.launch {
+                                        androidPermissionPreferences.savePreferredPermissionLevel(
+                                                displayedPermissionLevel
+                                        )
+                                        AndroidShellExecutor.clearPreferredPermissionLevelCache()
+                                        AppLogger.d(
+                                                "PermissionLevelCard",
+                                                "Preferred permission level switched to: $displayedPermissionLevel"
+                                        )
+                                        onFeedback(
+                                            localizedResources.getString(
+                                                R.string.permission_level_set_active,
+                                                displayedPermissionLevel.name,
                                             )
-                                            .show()
+                                        )
 
-                                    // 调用权限级别设置回调，传递刚刚设置的权限级别
-                                    onPermissionLevelSet(displayedPermissionLevel)
-                                }
-                            },
-                            modifier =
-                                    Modifier.align(Alignment.Center)
-                                            .widthIn(max = 120.dp)
-                                            .heightIn(max = 32.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            shape = KiyoriUiShapes.extraSmall,
-                            colors =
-                                    ButtonDefaults.buttonColors(
-                                            containerColor = MaterialTheme.colorScheme.primary
-                                    )
-                    ) {
-                        Text(
-                            text = stringResource(R.string.set_as_current_level), 
-                            style = MaterialTheme.typography.bodySmall,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth()
-                        ) 
-                     }
-                } else {
-                    Row(
-                            modifier = Modifier.align(Alignment.Center),
-                            verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Icon(
-                                Icons.Default.CheckCircle,
-                                contentDescription = stringResource(R.string.current_level_in_use),
-                                tint = kiyoriIconColor(Icons.Default.CheckCircle),
-                                modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                                stringResource(R.string.current_level_in_use),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.Medium
-                        )
+                                        // 调用权限级别设置回调，传递刚刚设置的权限级别
+                                        onPermissionLevelSet(displayedPermissionLevel)
+                                    }
+                                },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+                                shape = KiyoriUiShapes.control,
+                                colors =
+                                        ButtonDefaults.buttonColors(
+                                                containerColor = MaterialTheme.colorScheme.primary
+                                        )
+                        ) {
+                            Text(
+                                text = stringResource(R.string.set_as_current_level),
+                                style = MaterialTheme.typography.labelLarge,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    } else {
+                        Row(
+                                verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                    Icons.Default.CheckCircle,
+                                    contentDescription = stringResource(R.string.current_level_in_use),
+                                    tint = kiyoriIconColor(Icons.Default.CheckCircle),
+                                    modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                    stringResource(R.string.current_level_in_use),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Medium
+                            )
+                        }
                     }
                 }
 
-                // 刷新按钮 - 更紧凑
+                // 刷新按钮
                 IconButton(
                         onClick = {
-                            refreshRotation += 360f
+                            if (!reducedMotion) refreshRotation += 360f
                             onRefresh()
                         },
                         enabled = !isRefreshing,
-                        modifier = Modifier.align(Alignment.CenterEnd).size(32.dp)
+                        modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                             imageVector = Icons.Outlined.Refresh,
@@ -289,7 +283,7 @@ fun PermissionLevelCard(
                                     if (isRefreshing) stringResource(R.string.refreshing)
                                     else stringResource(R.string.refresh_permission_status),
                             modifier =
-                                    Modifier.graphicsLayer(rotationZ = rotationAngle).size(18.dp),
+                                    Modifier.graphicsLayer(rotationZ = rotationAngle).size(20.dp),
                             tint = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -301,8 +295,10 @@ fun PermissionLevelCard(
             AnimatedContent(
                     targetState = displayedPermissionLevel,
                     transitionSpec = {
-                        (slideInHorizontally { width -> width } + fadeIn()) togetherWith
-                                (slideOutHorizontally { width -> -width } + fadeOut())
+                        KiyoriMotion.sharedHorizontalTransition(
+                            forward = targetState.ordinal >= initialState.ordinal,
+                            reducedMotion = reducedMotion,
+                        )
                     },
                     label = "Permission Content Animation"
             ) { level ->
@@ -450,7 +446,7 @@ private fun PermissionLevelSelector(
     SecondaryScrollableTabRow(
             selectedTabIndex = currentLevel.ordinal,
             edgePadding = 0.dp,
-            modifier = Modifier.height(36.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
             divider = {},
             contentColor = currentColors.icon,
             containerColor = Color.Transparent,
@@ -461,13 +457,8 @@ private fun PermissionLevelSelector(
                             modifier =
                                     Modifier.tabIndicatorOffset(currentLevel.ordinal)
                                             .height(2.dp)
+                                            .clip(CircleShape)
                                             .background(currentColors.icon)
-                                            .clip(
-                                                    RoundedCornerShape(
-                                                            topStart = 1.dp,
-                                                            topEnd = 1.dp
-                                                    )
-                                            )
                     )
                 }
             }
@@ -483,7 +474,7 @@ private fun PermissionLevelSelector(
                     text = {
                         Text(
                                 text = level.name,
-                                style = MaterialTheme.typography.bodySmall,
+                                style = MaterialTheme.typography.labelMedium,
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                 color =
                                         when {
@@ -499,7 +490,7 @@ private fun PermissionLevelSelector(
                                         }
                         )
                     },
-                    modifier = Modifier.padding(vertical = 4.dp, horizontal = 2.dp),
+                    modifier = Modifier.heightIn(min = 48.dp).padding(vertical = 4.dp, horizontal = 2.dp),
                     selectedContentColor = levelColors.icon,
                     unselectedContentColor = MaterialTheme.colorScheme.onSurface
             )
@@ -560,8 +551,10 @@ fun PermissionStatusItem(title: String, isGranted: Boolean, onClick: () -> Unit)
     Row(
             modifier =
                     Modifier.fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .clip(KiyoriUiShapes.small)
                             .clickable(onClick = onClick)
-                            .padding(vertical = 6.dp, horizontal = 4.dp),
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -770,8 +763,10 @@ private fun AccessibilityPermissionSection(
                 Row(
                         modifier =
                                 Modifier.fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(KiyoriUiShapes.small)
                                         .clickable(onClick = onClickAction)
-                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1050,8 +1045,10 @@ private fun DebuggerPermissionSection(
                 Row(
                         modifier =
                                 Modifier.fillMaxWidth()
+                                        .heightIn(min = 48.dp)
+                                        .clip(KiyoriUiShapes.small)
                                         .clickable(onClick = onShizukuClick)
-                                        .padding(vertical = 6.dp, horizontal = 4.dp),
+                                        .padding(vertical = 8.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -1453,13 +1450,13 @@ private fun FeatureItem(name: String, isSupported: Boolean, modifier: Modifier =
         // 功能名称
         Text(
                 text = name,
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color =
                         if (isSupported) MaterialTheme.colorScheme.onBackground
                         else MaterialTheme.colorScheme.onBackground.copy(alpha = 0.5f),
                 textAlign = TextAlign.Center,
-                fontSize = 10.sp,
-                maxLines = 1
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
         )
     }
 }

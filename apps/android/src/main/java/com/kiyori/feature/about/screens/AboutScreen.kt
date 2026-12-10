@@ -21,9 +21,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Language
@@ -31,6 +30,7 @@ import androidx.compose.material.icons.filled.Source
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -53,6 +53,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.LocalConfiguration
 
@@ -112,7 +113,7 @@ private fun SettingsRow(
         }
         if (onClick != null) {
             Icon(
-                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -125,6 +126,7 @@ fun AboutScreen() {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val resourceConfiguration = LocalConfiguration.current
+    val snackbar = rememberKiyoriSnackbarFeedback()
     var showLicenseDialog by remember { mutableStateOf(false) }
     val appVersion = remember(context, resourceConfiguration) {
         try {
@@ -136,18 +138,29 @@ fun AboutScreen() {
     }
 
     fun openUrl(url: String) {
-        context.startActivity(
-            Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-        )
+        runCatching {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                }
+            )
+        }.onFailure { error ->
+            snackbar.show(
+                localizedResources.getString(
+                    R.string.error_occurred,
+                    error.localizedMessage ?: url,
+                ),
+            )
+        }
     }
 
     if (showLicenseDialog) {
         LicenseDialog(onDismiss = { showLicenseDialog = false })
     }
 
-    CustomScaffold { innerPadding ->
+    CustomScaffold(
+        snackbarHost = { SnackbarHost(snackbar.hostState) },
+    ) { innerPadding ->
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()

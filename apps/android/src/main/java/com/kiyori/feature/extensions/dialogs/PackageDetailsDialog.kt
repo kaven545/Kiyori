@@ -16,25 +16,29 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.PackageTool
 import com.ai.assistance.operit.core.tools.ToolPackage
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.ui.common.icons.rememberLogoPainter
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriModalDialog
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -195,8 +199,11 @@ fun PackageDetailsDialog(
                 }
             },
             confirmButton = {
-                TextButton(
+                KiyoriDialogConfirmButton(
+                    text = stringResource(if (deleting) R.string.pkg_details_deleting else R.string.pkg_delete),
                     enabled = !deleting && !togglePending,
+                    destructive = true,
+                    busy = deleting,
                     onClick = {
                         if (!deleting && !togglePending) {
                             deleting = true
@@ -218,22 +225,27 @@ fun PackageDetailsDialog(
                             }
                         }
                     },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text(stringResource(if (deleting) R.string.pkg_details_deleting else R.string.pkg_delete)) }
+                )
             },
             dismissButton = {
-                TextButton(enabled = !deleting, onClick = { showDeleteConfirmDialog = false }) {
-                    Text(stringResource(R.string.pkg_cancel))
-                }
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.pkg_cancel),
+                    enabled = !deleting,
+                    onClick = { showDeleteConfirmDialog = false },
+                )
             },
         )
     }
 
-    Dialog(onDismissRequest = dismiss) {
+    KiyoriModalDialog(onDismissRequest = dismiss) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .heightIn(max = 620.dp)
+                .imePadding(),
             shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surface
+            color = kiyoriSurfaceColors().popup,
         ) {
             val resolvedAuthors =
                 metaPackage
@@ -267,6 +279,7 @@ fun PackageDetailsDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = packageDisplayName,
+                            modifier = Modifier.semantics { heading() },
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                             style = MaterialTheme.typography.titleLarge,
@@ -335,7 +348,10 @@ fun PackageDetailsDialog(
                         }
                     } else if (detailsLoadFailed) {
                         Text(stringResource(R.string.pkg_details_load_failed), color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = { detailsRevision++ }) { Text(stringResource(R.string.pkg_details_retry)) }
+                        TextButton(
+                            onClick = { detailsRevision++ },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.pkg_details_retry)) }
                     } else {
                         if (resolvedDescription.isNotBlank()) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -354,6 +370,7 @@ fun PackageDetailsDialog(
                             } else {
                                 stringResource(R.string.pkg_tool_list)
                             },
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -373,6 +390,7 @@ fun PackageDetailsDialog(
                                 Column(modifier = Modifier.fillMaxWidth()) {
                                     Card(
                                         modifier = Modifier.fillMaxWidth(),
+                                        shape = KiyoriUiShapes.card,
                                         colors = CardDefaults.cardColors(
                                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                                         )
@@ -439,6 +457,7 @@ fun PackageDetailsDialog(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Text(
                                             text = stringResource(R.string.pkg_toolpkg_registered_workflow_templates),
+                                            modifier = Modifier.semantics { heading() },
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -452,6 +471,7 @@ fun PackageDetailsDialog(
                                         Spacer(modifier = Modifier.height(12.dp))
                                         Text(
                                             text = stringResource(R.string.pkg_toolpkg_registered_workspace_templates),
+                                            modifier = Modifier.semantics { heading() },
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -532,7 +552,8 @@ fun PackageDetailsDialog(
                                                         showSubpackageToolsDialog = true
                                                     },
                                                     enabled = !togglePending && !deleting && !detailsLoading && !detailsLoadFailed,
-                                                    modifier = Modifier.fillMaxWidth(),
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                                                    shape = KiyoriUiShapes.control,
                                                     color = MaterialTheme.colorScheme.surface
                                                 ) {
                                                     Row(
@@ -700,12 +721,15 @@ fun PackageDetailsDialog(
                 // 操作按钮
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (metaPackage != null && !metaPackage.isBuiltIn) {
                         OutlinedButton(
                             onClick = { deleteFailed = false; showDeleteConfirmDialog = true },
                             enabled = !deleting && !togglePending,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
                                 contentColor = MaterialTheme.colorScheme.error
                             )
@@ -719,8 +743,13 @@ fun PackageDetailsDialog(
                             Text(stringResource(R.string.pkg_delete))
                         }
                     }
-                    
-                    FilledTonalButton(onClick = dismiss, enabled = !deleting && !togglePending) {
+
+                    FilledTonalButton(
+                        onClick = dismiss,
+                        enabled = !deleting && !togglePending,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(stringResource(R.string.pkg_close))
                     }
                 }
@@ -735,15 +764,20 @@ fun PackageDetailsDialog(
             subpackageDialogDescription = ""
             subpackageDialogTools = emptyList()
         }
-        Dialog(onDismissRequest = closeTools) {
+        KiyoriModalDialog(onDismissRequest = closeTools) {
             Surface(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .widthIn(max = 560.dp)
+                    .heightIn(max = 520.dp)
+                    .imePadding(),
                 shape = KiyoriUiShapes.dialog,
-                color = MaterialTheme.colorScheme.surface,
+                color = kiyoriSurfaceColors().popup,
             ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(20.dp)) {
                     Text(
                         subpackageDialogTitle.ifBlank { subpackageDialogPackageName.orEmpty() },
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
@@ -768,7 +802,10 @@ fun PackageDetailsDialog(
                             }
                             subpackageLoadFailed -> item {
                                 Text(stringResource(R.string.pkg_details_load_failed), color = MaterialTheme.colorScheme.error)
-                                TextButton(onClick = { subpackageLoadRevision++ }) { Text(stringResource(R.string.pkg_details_retry)) }
+                                TextButton(
+                                    onClick = { subpackageLoadRevision++ },
+                                    modifier = Modifier.heightIn(min = 48.dp),
+                                ) { Text(stringResource(R.string.pkg_details_retry)) }
                             }
                             subpackageDialogTools.isEmpty() -> item { EmptyToolsCard(stringResource(R.string.pkg_no_tools)) }
                             else -> items(subpackageDialogTools, key = { it.name }) { tool ->
@@ -779,7 +816,11 @@ fun PackageDetailsDialog(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        FilledTonalButton(onClick = closeTools) { Text(stringResource(R.string.pkg_close)) }
+                        FilledTonalButton(
+                            onClick = closeTools,
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) { Text(stringResource(R.string.pkg_close)) }
                     }
                 }
             }
@@ -790,31 +831,15 @@ fun PackageDetailsDialog(
 
 @Composable
 private fun EmptyToolsCard(message: String) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        )
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                Icons.Default.Apps,
-                contentDescription = null,
-                modifier = Modifier.size(32.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = message,
-                modifier = Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
-        }
+        KiyoriStateMessage(
+            title = message,
+            icon = Icons.Default.Apps,
+        )
     }
 }
 
@@ -839,7 +864,7 @@ private fun ToolPkgPluginConfigCard(
                     )
                 },
                 enabled = enabled,
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 color = MaterialTheme.colorScheme.surface,
                 shape = KiyoriUiShapes.control
             ) {
@@ -1007,6 +1032,7 @@ private fun ToolCard(
     val fullToolId = if (toolIdPrefix.isBlank()) tool.name else "$toolIdPrefix:${tool.name}"
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
         )
@@ -1047,8 +1073,9 @@ private fun ToolCard(
                 
                 FilledTonalButton(
                     onClick = { onExecute(tool) },
-                    modifier = Modifier.heightIn(min = 40.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.run),

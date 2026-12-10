@@ -50,16 +50,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.ModelConfigData
@@ -974,12 +973,12 @@ private fun SettingsInputField(
                         .background(MaterialTheme.colorScheme.surfaceVariant, KiyoriUiShapes.small)
                         .padding(horizontal = 8.dp, vertical = 6.dp),
                 textStyle =
-                    TextStyle(
+                    MaterialTheme.typography.bodyMedium.copy(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     ),
+                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
                 keyboardOptions = keyboardOptions,
                 keyboardActions = KeyboardActions(onDone = { if (enabled) focusManager.clearFocus() }),
                 singleLine = true
@@ -1058,10 +1057,10 @@ private fun SettingsMultilineTextField(
                     .background(MaterialTheme.colorScheme.surfaceVariant, KiyoriUiShapes.small)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
             textStyle =
-                TextStyle(
+                MaterialTheme.typography.bodyMedium.copy(
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = 13.sp
                 ),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Text),
             decorationBox = { innerTextField ->
                 if (value.isEmpty()) {

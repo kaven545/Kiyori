@@ -20,14 +20,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.runtime.browser.browser.*
 import com.kiyori.runtime.player.*
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
+import com.kiyori.ui.components.KiyoriModalDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.util.Base64
 import kotlinx.coroutines.*
@@ -116,7 +122,7 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
         item { AnimeProxyStatusStrip(proxySnapshot, onOpenProxyDialog) }
         if (deprecatedCount > 0) {
             item {
-                Surface(shape = com.kiyori.design.theme.KiyoriUiShapes.card, color = MaterialTheme.colorScheme.errorContainer) {
+                Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.errorContainer) {
                     Row(
                         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -207,7 +213,7 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
         // 已安装与仓库条目共享 LazyColumn，同名规则必须使用各自区段的身份。
         items(state.rules.filter { it.name.contains(ruleQuery,true) },key = { "installed-rule:${it.key}" }) { rule ->
             val hostRouting = resolveAnimeHostProxyRouting(rule.host, proxySnapshot)
-            Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.padding(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         if(selection != null) Checkbox(rule.key in selection.orEmpty(),{ checked -> selection = if(checked) selection.orEmpty() + rule.key else selection.orEmpty() - rule.key })
@@ -223,7 +229,12 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
                     var menu by remember { mutableStateOf(false) }
                     Box {
                         IconButton({ menu = true }) { Icon(Icons.Outlined.MoreHoriz,"操作",Modifier.size(20.dp)) }
-                        DropdownMenu(menu,{ menu = false }) {
+                        DropdownMenu(
+                            menu,
+                            { menu = false },
+                            shape = KiyoriUiShapes.card,
+                            containerColor = kiyoriSurfaceColors().popup,
+                        ) {
                             DropdownMenuItem(text = { Text("打开官网（内置浏览器）") }, onClick = { menu = false; onOpenSourceWeb(rule, rule.base) })
                             DropdownMenuItem(text = { Text("编辑") },onClick = { menu = false; editKey = rule.key; edit = rule.json.toString(2) })
                             DropdownMenuItem(text = { Text("测试") },onClick = { menu = false; testRule = rule; testItems = emptyList(); testReport = "" })
@@ -341,30 +352,34 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
     } } }
     remove?.let { rule -> KiyoriAlertDialog(onDismissRequest = { remove = null },title = { Text("移除 ${rule.name}？") },text = { Text("观看历史保留；重新导入同名规则后可继续观看。") },
         confirmButton = { TextButton({ run("移除规则") { repo.deleteRule(rule); remove = null } }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text("移除") } },dismissButton = { TextButton({ remove = null }) { Text("取消") } }) }
-    testRule?.let { rule -> Dialog({ testRule = null },properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().padding(12.dp),shape = MaterialTheme.shapes.medium) { Column(Modifier.padding(12.dp)) {
-            Text("${rule.name} · 规则测试",style = MaterialTheme.typography.titleMedium)
-            AnimeSearchBox(testKeyword,{ testKeyword = it },"搜索关键词")
-            Button({ run("测试规则搜索") {
-                val engine = AnimeRuleEngine { spec ->
-                    val cookie = if(spec.includeCookies) AnimeBrowserResolver(context).cookies(spec.url) else ""
-                    network.request(spec.copy(headers = spec.headers + if(cookie.isBlank()) emptyMap() else mapOf("Cookie" to cookie)))
-                }
-                testItems = withContext(Dispatchers.IO) { engine.search(rule,testKeyword) }; testReport = "匹配 ${testItems.size} 个搜索结果；点击结果测试线路"
-            } },enabled = testKeyword.isNotBlank()) { Text("执行搜索测试") }
-            LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(testReport) }
-                items(testItems,key = { "${it.name}:${it.source}" }) { item -> TextButton({ run("测试规则选集") {
+    testRule?.let { rule -> KiyoriModalDialog(onDismissRequest = { testRule = null }) {
+        Surface(Modifier.fillMaxSize(), shape = KiyoriUiShapes.dialog, color = kiyoriSurfaceColors().popup) {
+            Column(Modifier.padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("${rule.name} · 规则测试", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                AnimeSearchBox(testKeyword, { testKeyword = it }, "搜索关键词")
+                Button({ run("测试规则搜索") {
                     val engine = AnimeRuleEngine { spec ->
                         val cookie = if(spec.includeCookies) AnimeBrowserResolver(context).cookies(spec.url) else ""
                         network.request(spec.copy(headers = spec.headers + if(cookie.isBlank()) emptyMap() else mapOf("Cookie" to cookie)))
                     }
-                    val roads = withContext(Dispatchers.IO) { engine.chapters(rule,item.source) }
-                    testReport = roads.joinToString("\n") { "${it.name}：${it.episodes.size} 集\n${it.episodes.joinToString("、") { ep -> ep.name }}" }.ifBlank { "未匹配到剧集" }
-                } }) { Text(item.name) } }
+                    testItems = withContext(Dispatchers.IO) { engine.search(rule,testKeyword) }; testReport = "匹配 ${testItems.size} 个搜索结果；点击结果测试线路"
+                } }, enabled = testKeyword.isNotBlank(), shape = KiyoriUiShapes.control) { Text("执行搜索测试") }
+                LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    item { Text(testReport, style = MaterialTheme.typography.bodyMedium) }
+                    items(testItems, key = { "${it.name}:${it.source}" }) { item ->
+                        TextButton({ run("测试规则选集") {
+                            val engine = AnimeRuleEngine { spec ->
+                                val cookie = if(spec.includeCookies) AnimeBrowserResolver(context).cookies(spec.url) else ""
+                                network.request(spec.copy(headers = spec.headers + if(cookie.isBlank()) emptyMap() else mapOf("Cookie" to cookie)))
+                            }
+                            val roads = withContext(Dispatchers.IO) { engine.chapters(rule,item.source) }
+                            testReport = roads.joinToString("\n") { "${it.name}：${it.episodes.size} 集\n${it.episodes.joinToString("、") { ep -> ep.name }}" }.ifBlank { "未匹配到剧集" }
+                        } }, shape = KiyoriUiShapes.control) { Text(item.name) }
+                    }
+                }
+                TextButton({ testRule = null }, Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control) { Text("关闭") }
             }
-            TextButton({ testRule = null },Modifier.fillMaxWidth()) { Text("关闭") }
-        } }
+        }
     } }
 }
 
@@ -386,7 +401,7 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
         if(visible.isNotEmpty() && groups.isEmpty()) item { AnimeMessage("没有匹配的下载") }
         groups.forEach { group ->
         item(key = "group-${group.key}") {
-            Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(horizontal = 10.dp,vertical = 4.dp)) {
+            Surface(shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(horizontal = 10.dp,vertical = 4.dp)) {
                 TextButton({ collapsed = if(group.key in collapsed) collapsed - group.key else collapsed + group.key },Modifier.fillMaxWidth(),contentPadding = PaddingValues(vertical = 4.dp)) {
                     Column(Modifier.weight(1f)) {
                         Text(group.title,style = MaterialTheme.typography.bodyMedium,color = MaterialTheme.colorScheme.onSurface)
@@ -408,7 +423,7 @@ private fun formatCatalogTimestamp(item: JSONObject): String {
             } }
         }
         if(group.key !in collapsed) items(group.tasks,key = { it.id }) { task ->
-            Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(12.dp)) {
+            Surface(shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) { Column(Modifier.padding(12.dp)) {
                 Text(task.fileName,style = MaterialTheme.typography.bodyMedium)
                 Text("${animeDownloadStatusLabel(task.status)} · ${task.downloadedBytes/1024/1024} MB" + if(task.totalBytes > 0) " / ${task.totalBytes/1024/1024} MB" else "",style = MaterialTheme.typography.labelSmall,color = MaterialTheme.colorScheme.onSurfaceVariant)
                 if(task.totalBytes > 0) LinearProgressIndicator(progress = { (task.downloadedBytes.toFloat()/task.totalBytes).coerceIn(0f,1f) },Modifier.fillMaxWidth())
@@ -462,28 +477,39 @@ internal suspend fun writeAnimeDocument(context: Context,uri: Uri,text: String) 
         val owned = session
         onDispose { host.clear(); if(owned != null) com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools.getSharedInstance(context).closeSession(owned.id) }
     }
-    Dialog(onClose,properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize(),color = MaterialTheme.colorScheme.surface) { Column {
-            Text("${request.rule.name} · 完成站点验证",Modifier.padding(12.dp),style = MaterialTheme.typography.titleMedium)
-            error?.let { AnimeMessage(it) }
-            AndroidView(factory = { FrameLayout(it).also { frame -> host.attachContainer(frame) } },
-                modifier = Modifier.fillMaxWidth().weight(1f),update = { host.setActiveWebView(session?.webView) })
-            Row(Modifier.padding(12.dp)) {
-                TextButton(onClose) { Text("取消") }; Spacer(Modifier.weight(1f))
-                Button({ val owned = session; if(owned != null) scope.launch {
-                    try { onComplete(resolver.html(owned)) } catch(e: CancellationException) { throw e } catch(e: Exception) { error = e.message }
-                } },enabled = session != null) { Text("验证完成") }
+    Dialog(
+        onDismissRequest = onClose,
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+    ) {
+        KiyoriDialogOwnsScrim()
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
+                Text(
+                    "${request.rule.name} · 完成站点验证",
+                    Modifier.padding(12.dp).semantics { heading() },
+                    style = MaterialTheme.typography.titleMedium,
+                )
+                error?.let { AnimeErrorBanner(it) }
+                AndroidView(factory = { FrameLayout(it).also { frame -> host.attachContainer(frame) } },
+                    modifier = Modifier.fillMaxWidth().weight(1f),update = { host.setActiveWebView(session?.webView) })
+                Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClose, shape = KiyoriUiShapes.control) { Text("取消") }
+                    Spacer(Modifier.weight(1f))
+                    Button({ val owned = session; if(owned != null) scope.launch {
+                        try { onComplete(resolver.html(owned)) } catch(e: CancellationException) { throw e } catch(e: Exception) { error = e.message }
+                    } }, enabled = session != null, shape = KiyoriUiShapes.control) { Text("验证完成") }
+                }
+                val config = request.rule.json.optJSONObject("antiCrawlerConfig")
+                if(config != null && config.optInt("captchaType") in listOf(2,3)) {
+                    TextButton({
+                        val script = if(config.optInt("captchaType") == 3) config.optString("captchaScript") else {
+                            val selector = JSONObject.quote(config.optString("captchaButton"))
+                            "(function(){var b=document.evaluate($selector,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;if(b)b.click();})()"
+                        }
+                        session?.webView?.evaluateJavascript(script,null)
+                    }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), enabled = session != null, shape = KiyoriUiShapes.control) { Text("执行此规则的验证操作") }
+                }
             }
-            val config = request.rule.json.optJSONObject("antiCrawlerConfig")
-            if(config != null && config.optInt("captchaType") in listOf(2,3)) {
-                TextButton({
-                    val script = if(config.optInt("captchaType") == 3) config.optString("captchaScript") else {
-                        val selector = JSONObject.quote(config.optString("captchaButton"))
-                        "(function(){var b=document.evaluate($selector,document,null,XPathResult.FIRST_ORDERED_NODE_TYPE,null).singleNodeValue;if(b)b.click();})()"
-                    }
-                    session?.webView?.evaluateJavascript(script,null)
-                },Modifier.fillMaxWidth(),enabled = session != null) { Text("执行此规则的验证操作") }
-            }
-        } }
+        }
     }
 }

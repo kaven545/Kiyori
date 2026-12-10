@@ -7,6 +7,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -31,13 +32,16 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ai.assistance.operit.data.preferences.SpeechServiceProfilesPreferences.TtsProfile
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.api.voice.OfficialTtsPresets
 import com.kiyori.runtime.api.voice.VoiceServiceFactory.VoiceServiceType
 import com.kiyori.runtime.api.voice.relay.KiyoriHttpTtsRelayServer
 import com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayConfig
 import com.kiyori.runtime.api.voice.relay.TtsRelayLogEntry
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -74,11 +78,14 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
     var mp3 by rememberSaveable { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
     var exported by remember { mutableStateOf(false) }
-    var clear by remember { mutableStateOf(false) }
-    var exit by remember { mutableStateOf(false) }
+    var clear by rememberSaveable { mutableStateOf(false) }
+    var exit by rememberSaveable { mutableStateOf(false) }
+    var clearRelayLogsDialog by rememberSaveable { mutableStateOf(false) }
     var exitAfterCancel by remember { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     val busy = state.busy || profiles.saving || exporting
     val profile = profiles.snapshot?.current
+    val textOverLimit = state.text.length > 50_000
 
     BackHandler(enabled = current && busy) { if (state.busy && !exitAfterCancel) exit = true }
     LaunchedEffect(state.busy, exitAfterCancel) {
@@ -209,163 +216,185 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(start = 16.dp, end = 16.dp, bottom = 24.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                if (selectedTab == 0) {
-                    TtsRelayHubContent(
-                        relayState = relayState,
-                        profiles = profiles.snapshot?.profiles.orEmpty(),
-                        currentProfile = profile,
-                        busy = busy,
-                        onSelectRelayProfile = relayModel::setRelayProfileId,
-                        onToggleSystemTts = relayModel::setSystemTtsEnabled,
-                        onOpenSystemTtsSettings = ::openSystemTtsSettings,
-                        onToggleHttpServer = relayModel::toggleHttpServer,
-                        onSaveHttpConfig = { port, token ->
-                            relayModel.saveHttpConfig(port, token)
-                            feedback.show("中转端口与令牌已保存")
-                        },
-                        onSelectFormat = relayModel::setDefaultFormat,
-                        onPreview = { relayModel.previewRelay() },
-                        onOpenVoiceSettings = onSettings,
-                        onCopy = ::copyToClipboard,
-                        onClearLogs = relayModel::clearLogs,
-                    )
-                } else {
-                    Text(
-                        "输入文字或导入文档，使用 Kiyori 统一语音配置生成可试听、可导出的音频文件。",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    SpeechConfigCard {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text("当前语音配置", style = MaterialTheme.typography.titleMedium)
-                            TextButton(onClick = onSettings, enabled = !busy) { Text("管理配置") }
-                        }
-                        SpeechProfileDropdown(
-                            profile?.name ?: "正在加载",
-                            !busy,
-                            profiles.snapshot?.profiles.orEmpty().map {
-                                it.id to "${it.name} · ${OfficialTtsPresets.title(it.serviceType)}"
-                            },
-                            profilesModel::select,
+                AnimatedContent(
+                    targetState = selectedTab,
+                    transitionSpec = {
+                        KiyoriMotion.sharedHorizontalTransition(
+                            forward = targetState > initialState,
+                            reducedMotion = reducedMotion,
                         )
-                        profile?.let {
-                            Text(
-                                "${OfficialTtsPresets.title(it.serviceType)} · ${it.httpConfig.voiceId.ifBlank { "引擎默认音色" }}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            OfficialTtsPresets.presets[it.serviceType]?.billing?.let { notice ->
-                                Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            }
-                        }
-                        profiles.error?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = profilesModel::reload) { Text("重新读取") }
-                        }
-                    }
-                    SpeechConfigCard {
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilterChip(selected = !fileMode, onClick = { fileMode = false }, label = { Text("输入文字") }, enabled = !busy)
-                            FilterChip(selected = fileMode, onClick = { fileMode = true }, label = { Text("文件转语音") }, enabled = !busy)
-                        }
-                        if (fileMode) {
-                            Text(
-                                "支持 TXT、Markdown、DOCX、含文字的 PDF；25 MiB / 50,000 字符。扫描 PDF 请先识别为文字。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            SpeechProfileDropdown(
-                                "文本编码：$encoding",
-                                !busy,
-                                listOf("UTF-8" to "UTF-8", "UTF-16LE" to "UTF-16 LE", "UTF-16BE" to "UTF-16 BE", "GB18030" to "GB18030（中文旧文件）"),
-                            ) { encoding = it }
-                            OutlinedButton(
-                                onClick = {
-                                    picker.launch(
-                                        arrayOf(
-                                            "text/plain",
-                                            "text/markdown",
-                                            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                                            "application/pdf",
-                                        ),
-                                    )
+                    },
+                    label = "ttsWorkbenchTab",
+                ) { activeTab ->
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        if (activeTab == 0) {
+                            TtsRelayHubContent(
+                                relayState = relayState,
+                                profiles = profiles.snapshot?.profiles.orEmpty(),
+                                currentProfile = profile,
+                                busy = busy,
+                                onSelectRelayProfile = relayModel::setRelayProfileId,
+                                onToggleSystemTts = relayModel::setSystemTtsEnabled,
+                                onOpenSystemTtsSettings = ::openSystemTtsSettings,
+                                onToggleHttpServer = relayModel::toggleHttpServer,
+                                onSaveHttpConfig = { port, token ->
+                                    relayModel.saveHttpConfig(port, token)
+                                    feedback.show("中转端口与令牌已保存")
                                 },
-                                enabled = !busy,
-                                shape = KiyoriUiShapes.control,
-                            ) { Text("选择文件并提取文字") }
-                            if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall)
-                        }
-                        SettingsTextField(
-                            title = if (fileMode) "文件正文（可编辑）" else "需要合成的文字",
-                            value = state.text,
-                            onValueChange = { model.edit(it); exported = false },
-                            enabled = !busy,
-                            singleLine = false,
-                            minLines = 5,
-                            maxLines = 12,
-                            placeholder = "在这里输入或粘贴文字",
-                        )
-                        Text(
-                            "${state.text.length} / 50,000 字符 · 长文本按顺序完整合成",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        SpeechProfileDropdown(
-                            if (mp3) "MP3 · 较小文件" else "WAV · 无损音频",
-                            !busy,
-                            listOf("wav" to "WAV · 无损音频", "mp3" to "MP3 · 较小文件"),
-                        ) { mp3 = it == "mp3" }
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(
-                                onClick = { profile?.let { exported = false; model.synthesize(it, mp3 = mp3) } },
-                                enabled = !busy && profile != null && state.text.isNotBlank(),
-                                shape = KiyoriUiShapes.control,
-                            ) { Text("生成语音") }
-                            OutlinedButton(
-                                onClick = { clear = true },
-                                enabled = !busy && (state.text.isNotBlank() || state.artifact != null),
-                                shape = KiyoriUiShapes.control,
-                            ) { Text("清空") }
-                            if (state.busy) {
-                                OutlinedButton(onClick = model::cancel, shape = KiyoriUiShapes.control) { Text("取消") }
-                            }
-                        }
-                        if (state.busy) {
-                            if (state.total > 0) {
-                                LinearProgressIndicator(
-                                    progress = { state.completed.toFloat() / state.total },
-                                    modifier = Modifier.fillMaxWidth(),
+                                onSelectFormat = relayModel::setDefaultFormat,
+                                onPreview = { relayModel.previewRelay() },
+                                onOpenVoiceSettings = onSettings,
+                                onCopy = ::copyToClipboard,
+                                onClearLogs = { clearRelayLogsDialog = true },
+                            )
+                        } else {
+                            Text(
+                                "输入文字或导入文档，使用 Kiyori 统一语音配置生成可试听、可导出的音频文件。",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            SpeechConfigCard {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text("当前语音配置", style = MaterialTheme.typography.titleMedium)
+                                    TextButton(onClick = onSettings, enabled = !busy) { Text("管理配置") }
+                                }
+                                SpeechProfileDropdown(
+                                    value = profile?.name ?: "正在加载",
+                                    enabled = !busy,
+                                    options = profiles.snapshot?.profiles.orEmpty().map {
+                                        it.id to "${it.name} · ${OfficialTtsPresets.title(it.serviceType)}"
+                                    },
+                                    selectedId = profile?.id,
+                                    onSelect = profilesModel::select,
                                 )
-                            } else {
-                                LinearProgressIndicator(Modifier.fillMaxWidth())
-                            }
-                        }
-                        if (state.stage.isNotBlank()) Text(state.stage, style = MaterialTheme.typography.bodySmall)
-                        state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                    }
-                    state.artifact?.let { artifact ->
-                        SpeechConfigCard {
-                            Text("生成结果", style = MaterialTheme.typography.titleMedium)
-                            TtsAudioPreview(artifact, !busy) {
-                                model.prepareExport()?.let { filename ->
-                                    exporting = true
-                                    if (artifact.file.extension == "mp3") exportMp3.launch(filename) else exportWav.launch(filename)
+                                profile?.let {
+                                    Text(
+                                        "${OfficialTtsPresets.title(it.serviceType)} · ${it.httpConfig.voiceId.ifBlank { "引擎默认音色" }}",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    OfficialTtsPresets.presets[it.serviceType]?.billing?.let { notice ->
+                                        Text(notice, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
+                                }
+                                profiles.error?.let {
+                                    Text(it, color = MaterialTheme.colorScheme.error)
+                                    TextButton(onClick = profilesModel::reload) { Text("重新读取") }
                                 }
                             }
-                            if (exported) Text("音频已导出", color = MaterialTheme.colorScheme.primary)
-                            Text(
-                                "合成耗时 ${"%.1f".format(artifact.elapsedMs / 1000.0)} 秒",
-                                modifier = Modifier.fillMaxWidth(),
-                                textAlign = androidx.compose.ui.text.style.TextAlign.End,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                            SpeechConfigCard {
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = !fileMode, onClick = { fileMode = false }, label = { Text("输入文字") }, enabled = !busy)
+                                    FilterChip(selected = fileMode, onClick = { fileMode = true }, label = { Text("文件转语音") }, enabled = !busy)
+                                }
+                                if (fileMode) {
+                                    Text(
+                                        "支持 TXT、Markdown、DOCX、含文字的 PDF；25 MiB / 50,000 字符。扫描 PDF 请先识别为文字。",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    SpeechProfileDropdown(
+                                        value = "文本编码：$encoding",
+                                        enabled = !busy,
+                                        options = listOf("UTF-8" to "UTF-8", "UTF-16LE" to "UTF-16 LE", "UTF-16BE" to "UTF-16 BE", "GB18030" to "GB18030（中文旧文件）"),
+                                        selectedId = encoding,
+                                        onSelect = { encoding = it },
+                                    )
+                                    OutlinedButton(
+                                        onClick = {
+                                            picker.launch(
+                                                arrayOf(
+                                                    "text/plain",
+                                                    "text/markdown",
+                                                    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                                                    "application/pdf",
+                                                ),
+                                            )
+                                        },
+                                        enabled = !busy,
+                                        shape = KiyoriUiShapes.control,
+                                    ) { Text("选择文件并提取文字") }
+                                    if (state.source.isNotBlank()) Text(state.source, style = MaterialTheme.typography.bodySmall)
+                                }
+                                SettingsTextField(
+                                    title = if (fileMode) "文件正文（可编辑）" else "需要合成的文字",
+                                    value = state.text,
+                                    onValueChange = { model.edit(it); exported = false },
+                                    enabled = !busy,
+                                    singleLine = false,
+                                    minLines = 5,
+                                    maxLines = 12,
+                                    placeholder = "在这里输入或粘贴文字",
+                                )
+                                Text(
+                                    if (textOverLimit) {
+                                        "${state.text.length} / 50,000 字符 · 已超出上限，请精简文本后再合成"
+                                    } else {
+                                        "${state.text.length} / 50,000 字符 · 长文本按顺序完整合成"
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (textOverLimit) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                SpeechProfileDropdown(
+                                    value = if (mp3) "MP3 · 较小文件" else "WAV · 无损音频",
+                                    enabled = !busy,
+                                    options = listOf("wav" to "WAV · 无损音频", "mp3" to "MP3 · 较小文件"),
+                                    selectedId = if (mp3) "mp3" else "wav",
+                                    onSelect = { mp3 = it == "mp3" },
+                                )
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = { profile?.let { exported = false; model.synthesize(it, mp3 = mp3) } },
+                                        enabled = !busy && profile != null && state.text.isNotBlank() && !textOverLimit,
+                                        shape = KiyoriUiShapes.control,
+                                    ) { Text("生成语音") }
+                                    OutlinedButton(
+                                        onClick = { clear = true },
+                                        enabled = !busy && (state.text.isNotBlank() || state.artifact != null),
+                                        shape = KiyoriUiShapes.control,
+                                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                    ) { Text("清空") }
+                                    if (state.busy) {
+                                        OutlinedButton(onClick = model::cancel, shape = KiyoriUiShapes.control) { Text("取消") }
+                                    }
+                                }
+                                if (state.busy) {
+                                    if (state.total > 0) {
+                                        LinearProgressIndicator(
+                                            progress = { state.completed.toFloat() / state.total },
+                                            modifier = Modifier.fillMaxWidth(),
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(Modifier.fillMaxWidth())
+                                    }
+                                }
+                                if (state.stage.isNotBlank()) Text(state.stage, style = MaterialTheme.typography.bodySmall)
+                                state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                            }
+                            state.artifact?.let { artifact ->
+                                SpeechConfigCard {
+                                    Text("生成结果", style = MaterialTheme.typography.titleMedium)
+                                    TtsAudioPreview(artifact, !busy) {
+                                        model.prepareExport()?.let { filename ->
+                                            exporting = true
+                                            if (artifact.file.extension == "mp3") exportMp3.launch(filename) else exportWav.launch(filename)
+                                        }
+                                    }
+                                    if (exported) Text("音频已导出", color = MaterialTheme.colorScheme.primary)
+                                    Text(
+                                        "合成耗时 ${"%.1f".format(artifact.elapsedMs / 1000.0)} 秒",
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -387,8 +416,21 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
         message = "已发送的云端请求可能已经消耗额度。",
         confirmText = "取消任务并返回",
         dismissText = "继续合成",
+        destructive = true,
         onConfirm = { exitAfterCancel = true; model.cancel(); exit = false },
         onDismiss = { exit = false },
+    )
+    if (clearRelayLogsDialog) KiyoriConfirmDialog(
+        title = "清空中转请求记录？",
+        message = "将清空当前显示的最近请求日志与统计，不影响已保存的语音配置。",
+        confirmText = "清空记录",
+        destructive = true,
+        onConfirm = {
+            relayModel.clearLogs()
+            clearRelayLogsDialog = false
+            feedback.show("已清空中转记录")
+        },
+        onDismiss = { clearRelayLogsDialog = false },
     )
 }
 
@@ -453,6 +495,7 @@ private fun TtsRelayHubContent(
             value = selectedLabel,
             enabled = !busy,
             options = profileOptions,
+            selectedId = config.relayProfileId,
             onSelect = onSelectRelayProfile,
         )
         effectiveProfile?.let { active ->
@@ -606,27 +649,43 @@ private fun TtsRelayHubContent(
             Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         }
 
+        val parsedPort = portInput.toIntOrNull()
+        val portValid = parsedPort != null && parsedPort in 1024..65535
+        val configDirty = portInput != config.httpPort.toString() || tokenInput != config.httpAccessToken
+
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.Top,
         ) {
-            Box(Modifier.weight(1f)) {
-                SettingsTextField(
-                    title = "监听端口",
-                    value = portInput,
-                    onValueChange = { portInput = it.filter(Char::isDigit).take(5) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    placeholder = KiyoriTtsRelayConfig.DEFAULT_HTTP_PORT.toString(),
-                )
-            }
-            Box(Modifier.weight(1.4f)) {
-                SettingsTextField(
-                    title = "访问令牌（可选）",
-                    value = tokenInput,
-                    onValueChange = { tokenInput = it },
-                    placeholder = "留空则本机免鉴权",
-                )
-            }
+            KiyoriOutlinedTextField(
+                value = portInput,
+                onValueChange = { portInput = it.filter(Char::isDigit).take(5) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("监听端口") },
+                placeholder = { Text(KiyoriTtsRelayConfig.DEFAULT_HTTP_PORT.toString()) },
+                isError = portInput.isNotEmpty() && !portValid,
+                supportingText = if (portInput.isNotEmpty() && !portValid) {
+                    { Text("端口需在 1024–65535 之间") }
+                } else null,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            )
+            KiyoriOutlinedTextField(
+                value = tokenInput,
+                onValueChange = { tokenInput = it },
+                modifier = Modifier.weight(1.4f),
+                singleLine = true,
+                label = { Text("访问令牌（可选）") },
+                placeholder = { Text("留空则本机免鉴权") },
+            )
+        }
+        if (configDirty) {
+            Text(
+                "参数有未保存修改，点击「保存参数」生效。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
         }
 
         Row(
@@ -646,14 +705,16 @@ private fun TtsRelayHubContent(
                         KiyoriTtsRelayConfig.FORMAT_WAV to "WAV（低延迟，推荐）",
                         KiyoriTtsRelayConfig.FORMAT_MP3 to "MP3（较小体积）",
                     ),
+                    selectedId = config.defaultFormat,
                     onSelect = onSelectFormat,
                 )
             }
             FilledTonalButton(
                 onClick = {
-                    val parsedPort = portInput.toIntOrNull() ?: KiyoriTtsRelayConfig.DEFAULT_HTTP_PORT
-                    onSaveHttpConfig(parsedPort, tokenInput)
+                    val targetPort = parsedPort ?: KiyoriTtsRelayConfig.DEFAULT_HTTP_PORT
+                    onSaveHttpConfig(targetPort, tokenInput)
                 },
+                enabled = !busy && (portInput.isBlank() || portValid),
                 shape = KiyoriUiShapes.control,
             ) {
                 Text("保存参数")
@@ -748,7 +809,10 @@ private fun TtsRelayHubContent(
         ) {
             Text("中转统计与最近请求", style = MaterialTheme.typography.titleMedium)
             if (telemetry.recentLogs.isNotEmpty()) {
-                TextButton(onClick = onClearLogs) { Text("清空记录") }
+                TextButton(
+                    onClick = onClearLogs,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) { Text("清空记录") }
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -77,7 +77,8 @@ private data class NodeLayoutMetrics(
 )
 
 private data class EdgeLabelCacheKey(
-    val label: String
+    val label: String,
+    val styleKey: Int
 )
 
 private data class NodePalette(
@@ -241,6 +242,10 @@ fun GraphVisualizer(
     AppLogger.d("GraphVisualizer", "Recomposing. isBoxSelectionMode: $isBoxSelectionMode")
     val textMeasurer = rememberTextMeasurer()
     val colorScheme = MaterialTheme.colorScheme
+    val typography = MaterialTheme.typography
+    val edgeLabelStyle = remember(typography.labelSmall, colorScheme.onSurfaceVariant) {
+        typography.labelSmall.copy(color = colorScheme.onSurfaceVariant)
+    }
     val nodePalette = remember(colorScheme) {
         if (colorScheme.surface.luminance() < 0.42f) {
             NodePalette(
@@ -264,8 +269,12 @@ fun GraphVisualizer(
     var selectionRect by remember { mutableStateOf<Rect?>(null) } // 用于绘制选择框
     var previousNodeIds by remember { mutableStateOf<Set<String>>(emptySet()) }
     var previousEdgeSignatures by remember { mutableStateOf<Set<String>>(emptySet()) }
-    val nodeLayoutCache = remember { mutableMapOf<NodeLayoutCacheKey, NodeLayoutMetrics>() }
-    val edgeLabelLayoutCache = remember { mutableMapOf<EdgeLabelCacheKey, TextLayoutResult>() }
+    val nodeLayoutCache = remember(nodePalette.textColor) {
+        mutableMapOf<NodeLayoutCacheKey, NodeLayoutMetrics>()
+    }
+    val edgeLabelLayoutCache = remember(colorScheme.onSurfaceVariant, typography.labelSmall) {
+        mutableMapOf<EdgeLabelCacheKey, TextLayoutResult>()
+    }
 
     // 当退出框选模式时，确保清除选框
     LaunchedEffect(isBoxSelectionMode) {
@@ -1050,14 +1059,11 @@ fun GraphVisualizer(
                             val edgeLabelScale = scale.coerceIn(0.25f, 2f)
 
                             val textLayoutResult = edgeLabelLayoutCache.getOrPut(
-                                EdgeLabelCacheKey(label = label)
+                                EdgeLabelCacheKey(label = label, styleKey = edgeLabelStyle.hashCode())
                             ) {
                                 textMeasurer.measure(
                                     text = AnnotatedString(label),
-                                    style = TextStyle(
-                                        fontSize = 10.sp,
-                                        color = colorScheme.onSurfaceVariant
-                                    )
+                                    style = edgeLabelStyle
                                 )
                             }
                             
@@ -1146,7 +1152,7 @@ fun GraphVisualizer(
                             offset = center - (center - offset) * ratio
                             scale = newScale
                         },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Outlined.ZoomOut, stringResource(R.string.library_graph_zoom_out), Modifier.size(20.dp))
                     }
@@ -1168,7 +1174,7 @@ fun GraphVisualizer(
                                 offset = Offset.Zero
                             }
                         },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Outlined.CenterFocusStrong, stringResource(R.string.library_graph_reset_view), Modifier.size(20.dp))
                     }
@@ -1180,7 +1186,7 @@ fun GraphVisualizer(
                             offset = center - (center - offset) * ratio
                             scale = newScale
                         },
-                        modifier = Modifier.size(44.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(Icons.Outlined.ZoomIn, stringResource(R.string.library_graph_zoom_in), Modifier.size(20.dp))
                     }

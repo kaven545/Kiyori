@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.BorderStroke
@@ -45,12 +44,14 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.ProvideAiMarkdownTextLayoutSettings
 import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveConfiguredFontFamily
 import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
@@ -204,16 +205,19 @@ fun BubbleAiMessageComposable(
         }
     }
 
+    val reducedMotion = rememberKiyoriReducedMotion()
     val targetAlpha = if (isHidden) 0f else 1f
-    val targetOffsetY = if (isHidden) 100f else 0f
+    val targetOffsetY = if (isHidden && !reducedMotion) 100f else 0f
 
     val alpha by animateFloatAsState(
         targetValue = targetAlpha,
-        animationSpec = tween(durationMillis = 300)
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
+        label = "bubbleAiAlpha"
     )
     val offsetY by animateFloatAsState(
         targetValue = targetOffsetY,
-        animationSpec = tween(durationMillis = 300)
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
+        label = "bubbleAiOffsetY"
     )
 
     val imageUrl = remember(message.content, message.contentStream) {

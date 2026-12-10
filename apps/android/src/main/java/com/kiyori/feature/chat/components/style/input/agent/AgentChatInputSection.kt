@@ -1,18 +1,11 @@
 package com.kiyori.feature.chat.components.style.input.agent
 
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -114,7 +107,6 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
@@ -140,12 +132,14 @@ import com.kiyori.data.preferences.MemorySearchSettingsPreferences
 import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.MemoryAutoSaveCandidateRepository
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.liquidGlass
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.AttachmentChip
@@ -375,10 +369,11 @@ fun AgentChatInputSection(
         },
     )
 
-    val inputTextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp)
-    val mentionVisualTransformation = rememberMentionVisualTransformation(inputTextStyle)
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val inputTextStyle = typography.bodyMedium
+    val mentionVisualTransformation = rememberMentionVisualTransformation(inputTextStyle)
 
     val toolProgressEvent by ToolProgressBus.progress.collectAsState()
     val currentModelName by actualViewModel.modelName.collectAsState()
@@ -705,7 +700,7 @@ fun AgentChatInputSection(
                             modifier = Modifier
                                 .width(3.dp)
                                 .height(20.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(KiyoriUiShapes.pill)
                                 .background(MaterialTheme.colorScheme.primary)
                         )
 
@@ -933,7 +928,7 @@ fun AgentChatInputSection(
                                 inputLiquidGlassEnabled || inputWaterGlassEnabled -> Color.Transparent
                                 else -> MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.42f)
                             },
-                        animationSpec = tween(durationMillis = 180),
+                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "agentModelChipBg",
                     )
                     val modelChipBorder by animateColorAsState(
@@ -943,12 +938,12 @@ fun AgentChatInputSection(
                             } else {
                                 MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                             },
-                        animationSpec = tween(durationMillis = 180),
+                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "agentModelChipBorder",
                     )
                     val modelChevronRotation by animateFloatAsState(
                         targetValue = if (showModelSelectorPopup.value) 180f else 0f,
-                        animationSpec = tween(durationMillis = 180),
+                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         label = "agentModelChevronRotation",
                     )
 
@@ -1055,7 +1050,7 @@ fun AgentChatInputSection(
                                     } else {
                                         Color.Transparent
                                     },
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentSettingsBg",
                             )
                             val settingsTint by animateColorAsState(
@@ -1065,30 +1060,31 @@ fun AgentChatInputSection(
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentSettingsTint",
                             )
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(settingsBg)
-                                        .clickable(
-                                            enabled = true,
-                                            onClick = {
-                                                showModelSelectorPopup.value = false
-                                                showExtraSettingsPopup.value = !showExtraSettingsPopup.value
-                                            },
-                                        ),
-                                contentAlignment = Alignment.Center,
+                            IconButton(
+                                onClick = {
+                                    showModelSelectorPopup.value = false
+                                    showExtraSettingsPopup.value = !showExtraSettingsPopup.value
+                                },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Tune,
-                                    contentDescription = localizedResources.getString(R.string.settings_options),
-                                    tint = settingsTint,
-                                    modifier = Modifier.size(20.dp),
-                                )
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(settingsBg),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Tune,
+                                        contentDescription = localizedResources.getString(R.string.settings_options),
+                                        tint = settingsTint,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
                             }
 
                             val attachmentBg by animateColorAsState(
@@ -1098,7 +1094,7 @@ fun AgentChatInputSection(
                                     } else {
                                         Color.Transparent
                                     },
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentAttachmentBg",
                             )
                             val attachmentTint by animateColorAsState(
@@ -1108,36 +1104,37 @@ fun AgentChatInputSection(
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentAttachmentTint",
                             )
                             val attachmentRotation by animateFloatAsState(
                                 targetValue = if (showAttachmentPanel) 45f else 0f,
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentAttachmentRotation",
                             )
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .background(attachmentBg)
-                                        .clickable(
-                                            enabled = true,
-                                            onClick = {
-                                                showModelSelectorPopup.value = false
-                                                showExtraSettingsPopup.value = false
-                                                setShowAttachmentPanel(!showAttachmentPanel)
-                                            },
-                                        ),
-                                contentAlignment = Alignment.Center,
+                            IconButton(
+                                onClick = {
+                                    showModelSelectorPopup.value = false
+                                    showExtraSettingsPopup.value = false
+                                    setShowAttachmentPanel(!showAttachmentPanel)
+                                },
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Add,
-                                    contentDescription = localizedResources.getString(R.string.add_attachment),
-                                    tint = attachmentTint,
-                                    modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = attachmentRotation },
-                                )
+                                Box(
+                                    modifier =
+                                        Modifier
+                                            .size(40.dp)
+                                            .clip(CircleShape)
+                                            .background(attachmentBg),
+                                    contentAlignment = Alignment.Center,
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Add,
+                                        contentDescription = localizedResources.getString(R.string.add_attachment),
+                                        tint = attachmentTint,
+                                        modifier = Modifier.size(22.dp).graphicsLayer { rotationZ = attachmentRotation },
+                                    )
+                                }
                             }
 
                             val actionKey =
@@ -1161,7 +1158,7 @@ fun AgentChatInputSection(
                                 }
                             val actionButtonBackground by animateColorAsState(
                                 targetValue = targetActionBackground,
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentActionBg",
                             )
 
@@ -1179,68 +1176,66 @@ fun AgentChatInputSection(
                                 }
                             val actionButtonIconTint by animateColorAsState(
                                 targetValue = targetActionIconTint,
-                                animationSpec = tween(durationMillis = 180),
+                                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                 label = "agentActionTint",
                             )
 
-                            Box(
-                                modifier = Modifier.size(40.dp),
-                                contentAlignment = Alignment.Center,
+                            IconButton(
+                                onClick = {
+                                    when {
+                                        showCancelAction -> onCancelMessage()
+                                        showQueueAction -> {
+                                            onQueueMessage()
+                                            setShowAttachmentPanel(false)
+                                        }
+                                        canSendMessage -> {
+                                            if (isOverTokenLimit) {
+                                                showTokenLimitDialog.value = true
+                                            } else {
+                                                onSendMessage()
+                                                setShowAttachmentPanel(false)
+                                            }
+                                        }
+                                        else -> {
+                                            actualViewModel.onFloatingButtonClick(
+                                                FloatingMode.FULLSCREEN,
+                                                voicePermissionLauncher,
+                                                colorScheme,
+                                                typography,
+                                            )
+                                        }
+                                    }
+                                },
+                                enabled = sendButtonEnabled,
+                                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
-                                if (showProcessingStatus) {
-                                    CircularProgressIndicator(
-                                        progress = { processingProgressValue },
-                                        modifier = Modifier.fillMaxSize(),
-                                        color = processingProgressColor,
-                                        trackColor = processingProgressColor.copy(alpha = 0.2f),
-                                        strokeWidth = 2.dp,
-                                    )
-                                }
-
                                 Box(
-                                    modifier =
-                                        Modifier
-                                            .size(40.dp)
-                                            .clip(CircleShape)
-                                            .background(actionButtonBackground)
-                                            .clickable(
-                                                enabled = sendButtonEnabled,
-                                                onClick = {
-                                                    when {
-                                                        showCancelAction -> onCancelMessage()
-                                                        showQueueAction -> {
-                                                            onQueueMessage()
-                                                            setShowAttachmentPanel(false)
-                                                        }
-                                                        canSendMessage -> {
-                                                            if (isOverTokenLimit) {
-                                                                showTokenLimitDialog.value = true
-                                                            } else {
-                                                                onSendMessage()
-                                                                setShowAttachmentPanel(false)
-                                                            }
-                                                        }
-                                                        else -> {
-                                                            actualViewModel.onFloatingButtonClick(
-                                                                FloatingMode.FULLSCREEN,
-                                                                voicePermissionLauncher,
-                                                                colorScheme,
-                                                                typography,
-                                                            )
-                                                        }
-                                                    }
-                                                },
-                                            ),
+                                    modifier = Modifier.size(40.dp),
                                     contentAlignment = Alignment.Center,
                                 ) {
-                                    AnimatedContent(
-                                        targetState = actionKey,
-                                        transitionSpec = {
-                                            (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
-                                                (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
-                                        },
-                                        label = "agentActionIcon",
-                                    ) { key ->
+                                    if (showProcessingStatus) {
+                                        CircularProgressIndicator(
+                                            progress = { processingProgressValue },
+                                            modifier = Modifier.fillMaxSize(),
+                                            color = processingProgressColor,
+                                            trackColor = processingProgressColor.copy(alpha = 0.2f),
+                                            strokeWidth = 2.dp,
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .size(40.dp)
+                                                .clip(CircleShape)
+                                                .background(actionButtonBackground),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = actionKey,
+                                            transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
+                                            label = "agentActionIcon",
+                                        ) { key ->
                                         Icon(
                                             imageVector =
                                                 when (key) {
@@ -1259,6 +1254,7 @@ fun AgentChatInputSection(
                                             tint = actionButtonIconTint,
                                             modifier = Modifier.size(if (key == 3) 20.dp else 18.dp),
                                         )
+                                    }
                                     }
                                 }
                             }
@@ -1626,7 +1622,10 @@ private fun AgentThinkingSettingsItem(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp),
         )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details),
@@ -1731,7 +1730,10 @@ private fun AgentThinkingSliderSettingItem(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                 modifier = Modifier.size(16.dp),
             )
-            IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+            IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = stringResource(R.string.details),
@@ -1821,7 +1823,10 @@ private fun AgentThinkingSubSettingItem(
                 tint = iconTint,
                 modifier = Modifier.size(16.dp),
             )
-            IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+            IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = stringResource(R.string.details),
@@ -1873,12 +1878,9 @@ private fun AgentModelSelectorItem(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    var autoGlmWarningMessage by remember(expanded) { mutableStateOf<String?>(null) }
     val showAutoGlmError: () -> Unit = {
-        Toast.makeText(
-            context,
-            localizedResources.getString(R.string.chat_autoglm_warning),
-            Toast.LENGTH_LONG,
-        ).show()
+        autoGlmWarningMessage = localizedResources.getString(R.string.chat_autoglm_warning)
     }
 
     val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
@@ -1910,7 +1912,10 @@ private fun AgentModelSelectorItem(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp),
         )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details),
@@ -1952,6 +1957,20 @@ private fun AgentModelSelectorItem(
                     .background(popupContainerColor)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
+            if (!autoGlmWarningMessage.isNullOrBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    shape = KiyoriUiShapes.small,
+                    color = MaterialTheme.colorScheme.errorContainer,
+                ) {
+                    Text(
+                        text = autoGlmWarningMessage.orEmpty(),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onErrorContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                    )
+                }
+            }
             if (configSummaries.isEmpty()) {
                 Text(
                     text = stringResource(R.string.no_models_available),
@@ -2413,7 +2432,10 @@ private fun AgentMemorySelectorItem(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp),
         )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details),
@@ -2550,7 +2572,10 @@ private fun AgentSettingsGroupHeader(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp),
         )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details),
@@ -2862,7 +2887,10 @@ private fun AgentSimpleToggleSettingItem(
                 },
             modifier = Modifier.size(16.dp),
         )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details),
@@ -2948,7 +2976,10 @@ private fun AgentActionSettingItem(
             tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
             modifier = Modifier.size(16.dp),
         )
-        IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onInfoClick,
+            modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+        ) {
             Icon(
                 imageVector = Icons.Outlined.Info,
                 contentDescription = stringResource(R.string.details),

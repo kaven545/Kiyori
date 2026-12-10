@@ -84,6 +84,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -125,6 +126,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -165,6 +167,7 @@ import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -832,7 +835,8 @@ fun ChatHistorySelector(
         autoSwitchChatOnCharacterSelect: Boolean,
         onAutoSwitchChatOnCharacterSelectChange: (Boolean) -> Unit,
         onQuickScrollInteractionChange: (Boolean) -> Unit = {},
-        activePrompt: ActivePrompt
+        activePrompt: ActivePrompt,
+        onShowToast: ((String) -> Unit)? = null
 ) {
     var chatToEdit by remember { mutableStateOf<ChatHistory?>(null) }
     var chatToDelete by remember { mutableStateOf<ChatHistory?>(null) }
@@ -863,6 +867,14 @@ fun ChatHistorySelector(
 
     val context = LocalContext.current
     val observableResources = LocalResources.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val notifyMessage: (String) -> Unit = { messageText ->
+        if (onShowToast != null) {
+            onShowToast(messageText)
+        } else {
+            snackbarFeedback.show(messageText)
+        }
+    }
     val chatHistoryManager = remember { ChatHistoryManager.getInstance(context) }
     val characterCardManager = remember { CharacterCardManager.getInstance(context) }
     val characterGroupCardManager = remember { CharacterGroupCardManager.getInstance(context) }
@@ -957,7 +969,7 @@ fun ChatHistorySelector(
 
     fun promptDeleteChat(history: ChatHistory) {
         if (history.locked) {
-            android.widget.Toast.makeText(context, R.string.chat_locked_cannot_delete, android.widget.Toast.LENGTH_SHORT).show()
+            notifyMessage(observableResources.getString(R.string.chat_locked_cannot_delete))
             return
         }
         if (deletingChatIds.contains(history.id)) {
@@ -2149,7 +2161,9 @@ fun ChatHistorySelector(
                                     val result = onCreateGroup(submitted, binding.first, binding.second)
                                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                                     if (!result.selected) {
-                                        android.widget.Toast.makeText(context, R.string.chat_group_created_selection_changed, android.widget.Toast.LENGTH_LONG).show()
+                                        notifyMessage(
+                                            observableResources.getString(R.string.chat_group_created_selection_changed)
+                                        )
                                     }
                                     newGroupName = ""
                                     showNewGroupDialog = false
@@ -2206,7 +2220,8 @@ fun ChatHistorySelector(
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.semantics { heading() }
                 )
                 Text(
                     text = if (isFilteringHistories) {
@@ -2226,7 +2241,7 @@ fun ChatHistorySelector(
             }
             IconButton(
                 onClick = { showSettingsDialog = true },
-                modifier = Modifier.size(40.dp)
+                modifier = Modifier.size(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Outlined.Tune,
@@ -2238,7 +2253,7 @@ fun ChatHistorySelector(
             if (onBack != null) {
                 IconButton(
                     onClick = onBack,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Outlined.Close,
@@ -2287,7 +2302,7 @@ fun ChatHistorySelector(
                 },
                 modifier = Modifier
                     .weight(1f)
-                    .height(40.dp),
+                    .heightIn(min = 48.dp),
                 shape = KiyoriUiShapes.control,
                 contentPadding = PaddingValues(horizontal = 12.dp)
             ) {
@@ -2309,11 +2324,7 @@ fun ChatHistorySelector(
                     if (historyDisplayMode != ChatHistoryDisplayMode.BY_FOLDER &&
                         activePrompt is ActivePrompt.CharacterCard && activeCharacterCardName == null
                     ) {
-                        android.widget.Toast.makeText(
-                            context,
-                            R.string.chat_group_binding_loading,
-                            android.widget.Toast.LENGTH_SHORT
-                        ).show()
+                        notifyMessage(observableResources.getString(R.string.chat_group_binding_loading))
                     } else {
                         newGroupBinding = resolveBindingForCreate(
                             historyDisplayMode,
@@ -2323,7 +2334,7 @@ fun ChatHistorySelector(
                         showNewGroupDialog = true
                     }
                 },
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
                 shape = KiyoriUiShapes.control
             ) {
                 KiyoriFolderIcon(
@@ -2958,6 +2969,15 @@ fun ChatHistorySelector(
                     .align(Alignment.CenterEnd)
                     .padding(vertical = 12.dp)
             )
+
+            if (onShowToast == null) {
+                SnackbarHost(
+                    hostState = snackbarFeedback.hostState,
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 12.dp, vertical = 12.dp)
+                )
+            }
         }
     }
 }

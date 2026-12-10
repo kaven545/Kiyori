@@ -5,25 +5,25 @@ import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon as AndroidIcon
-import android.net.Uri
 import android.print.PrintAttributes
 import android.print.PrintManager
 import android.webkit.WebView
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
 import androidx.core.net.toUri
 import com.ai.assistance.operit.R
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.runtime.browser.browser.WebSessionWebViewHost
 import com.kiyori.ui.components.KiyoriAlertDialog
-import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.io.File
 import java.security.MessageDigest
 import kotlin.coroutines.resume
@@ -62,9 +62,10 @@ internal fun rememberBrowserPageTools(host: WebSessionWebViewHost, sessionId: St
 internal fun BrowserPageToolsUi(tools: BrowserPageTools, consoleEntries: List<BrowserConsoleEntry> = emptyList()) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     var pendingArchive by remember { mutableStateOf<Pair<WebView, String>?>(null) }
     var saving by remember { mutableStateOf(false) }
-    fun notify(message: String) { Toast.makeText(context, message, Toast.LENGTH_LONG).show() }
+    fun notify(message: String) { snackbarFeedback.show(message) }
     val saveArchive = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("multipart/related")) { target ->
         val pending = pendingArchive
         pendingArchive = null
@@ -164,6 +165,14 @@ internal fun BrowserPageToolsUi(tools: BrowserPageTools, consoleEntries: List<Br
             onDismiss = { tools.selected = null },
         )
     }
+    if (snackbarFeedback.hostState.currentSnackbarData != null) {
+        Popup(alignment = Alignment.BottomCenter) {
+            SnackbarHost(
+                hostState = snackbarFeedback.hostState,
+                modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 12.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -197,7 +206,15 @@ private fun BrowserFindDialog(webView: WebView, documentKey: String, onDismiss: 
             Text(matches, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }, confirmButton = { Row {
-        TextButton(onClick = { webView.findNext(false) }, enabled = !finding && matchCount > 0 && query.isNotBlank()) { Text("上一项") }
-        TextButton(onClick = { webView.findNext(true) }, enabled = !finding && matchCount > 0 && query.isNotBlank()) { Text("下一项") }
-    } }, dismissButton = { TextButton(onClick = onDismiss) { Text("关闭") } })
+        TextButton(
+            onClick = { webView.findNext(false) },
+            enabled = !finding && matchCount > 0 && query.isNotBlank(),
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text("上一项") }
+        TextButton(
+            onClick = { webView.findNext(true) },
+            enabled = !finding && matchCount > 0 && query.isNotBlank(),
+            modifier = Modifier.heightIn(min = 48.dp),
+        ) { Text("下一项") }
+    } }, dismissButton = { TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("关闭") } })
 }

@@ -1,14 +1,15 @@
 package com.kiyori.feature.extensions.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -36,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -45,10 +48,12 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2PublisherEntrySummary
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.extensions.market.BindMarketSearchToTopBar
 import com.kiyori.feature.extensions.market.MarketStatsType
 import com.kiyori.feature.extensions.market.UnifiedMarketBrowseConfig
 import com.kiyori.feature.extensions.screens.market.viewmodel.UnifiedMarketAuthorViewModel
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 
@@ -107,7 +112,11 @@ fun UnifiedMarketAuthorScreen(
         item {
             Column {
                 errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-                TextButton(enabled = !isLoading, onClick = { viewModel.loadEntries(refresh = true) }) {
+                TextButton(
+                    enabled = !isLoading,
+                    onClick = { viewModel.loadEntries(refresh = true) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.refresh))
                 }
             }
@@ -199,6 +208,7 @@ private fun MarketAuthorHeaderCard(
             ) {
                 Text(
                     text = displayName,
+                    modifier = Modifier.semantics { heading() },
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
@@ -220,6 +230,7 @@ private fun MarketAuthorHeaderCard(
 private fun MarketAuthorSectionTitle(text: String) {
     Text(
         text = text,
+        modifier = Modifier.semantics { heading() },
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.onSurface
@@ -236,11 +247,11 @@ private fun MarketAuthorEntryCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(enabled = enabled, onClick = onClick),
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
@@ -340,23 +351,16 @@ private fun MarketAuthorLoadingCard() {
 
 @Composable
 private fun MarketAuthorEmptyCard() {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.42f)),
-        shape = KiyoriUiShapes.card
+        shape = KiyoriUiShapes.card,
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(28.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = stringResource(R.string.market_author_profile_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        KiyoriStateMessage(
+            title = stringResource(R.string.market_author_profile_empty),
+            icon = Icons.Default.AccountCircle,
+        )
     }
 }
 

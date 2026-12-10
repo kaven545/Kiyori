@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -36,7 +35,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
 import kotlin.math.roundToInt
 
@@ -73,29 +72,29 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
         Row(Modifier.fillMaxWidth().toggleable(workspace.editorPreferences.justify, role = Role.Switch) {
             workspace.updateEditorPreferences(workspace.editorPreferences.copy(justify = it))
         }, verticalAlignment = Alignment.CenterVertically) {
-            Text("两端对齐", Modifier.weight(1f), fontSize = 14.sp)
+            Text("两端对齐", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             Switch(workspace.editorPreferences.justify, onCheckedChange = null)
         }
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = .8.dp)
-        Text("翻页动画", Modifier.padding(horizontal = 16.dp), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text("翻页动画", Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             listOf("覆盖", "滑动", "仿真", "滚动", "无动画").forEachIndexed { index, label ->
                 val selected = style.pageAnimation == index
                 Surface(Modifier.weight(1f).selectable(selected, role = Role.RadioButton) { change(style.copy(pageAnimation = index)) },
-                    shape = RoundedCornerShape(3.dp),
+                    shape = KiyoriUiShapes.extraSmall,
                     color = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
                     border = BorderStroke(1.dp, if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)) {
-                    Text(label, Modifier.padding(vertical = 8.dp), fontSize = 13.sp, textAlign = TextAlign.Center)
+                    Text(label, Modifier.padding(vertical = 8.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center)
                 }
             }
         }
         HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), thickness = .8.dp)
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("背景与文字", Modifier.weight(1f), fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("背景与文字", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(Modifier.toggleable(value = style.shareLayout, role = Role.Checkbox, onValueChange = { change(style.setShareLayout(it)) }),
                 verticalAlignment = Alignment.CenterVertically) {
-                Text("共享排版", fontSize = 14.sp)
+                Text("共享排版", style = MaterialTheme.typography.bodyMedium)
                 Checkbox(style.shareLayout, onCheckedChange = null, modifier = Modifier.size(36.dp))
             }
         }
@@ -110,7 +109,7 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
                     border = BorderStroke(if (style.preset == index) 2.dp else 1.dp,
                         if (style.preset == index) MaterialTheme.colorScheme.primary else Color(colors.text))) {
                     Box(contentAlignment = Alignment.Center) {
-                        Text(style.presetName(index).take(4), fontSize = 12.sp,
+                        Text(style.presetName(index).take(4), style = MaterialTheme.typography.labelMedium,
                             fontWeight = if (style.preset == index) FontWeight.Bold else FontWeight.Normal)
                     }
                 }
@@ -206,10 +205,10 @@ internal fun DocumentNovelStyleDrawer(workspace: DocumentWorkspace, onExit: () -
 @Composable
 private fun DocumentNovelStyleButton(label: String, highlighted: Int? = null, state: String? = null, onClick: () -> Unit) {
     Surface(onClick = onClick, modifier = Modifier.semantics { if (state != null) stateDescription = state },
-        shape = RoundedCornerShape(3.dp), color = Color.Transparent,
+        shape = KiyoriUiShapes.extraSmall, color = Color.Transparent,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
         Text(documentNovelChoiceLabel(label, highlighted, MaterialTheme.colorScheme.primary),
-            Modifier.padding(horizontal = 6.dp, vertical = 4.dp), fontSize = 14.sp)
+            Modifier.padding(horizontal = 6.dp, vertical = 4.dp), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
@@ -236,7 +235,7 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
     }
     Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
         if (!separateLabel) {
-            Text(label, Modifier.width(if (label.length > 3) 100.dp else 44.dp), fontSize = 14.sp, maxLines = 1)
+            Text(label, Modifier.width(if (label.length > 3) 100.dp else 44.dp), style = MaterialTheme.typography.bodyMedium, maxLines = 1)
         }
         IconButton({ set(value - 1, false) }, enabled = value > bounds.first, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Outlined.Remove, "减小$label", modifier = Modifier.size(18.dp))
@@ -248,7 +247,7 @@ internal fun DocumentNovelStyleSlider(workspace: DocumentWorkspace, label: Strin
         IconButton({ set(value + 1, false) }, enabled = value < bounds.last, modifier = Modifier.size(36.dp)) {
             Icon(Icons.Outlined.Add, "增大$label", modifier = Modifier.size(18.dp))
         }
-        if (!separateLabel) Text(display, Modifier.width(60.dp), fontSize = 12.sp, textAlign = TextAlign.End, maxLines = 1)
+        if (!separateLabel) Text(display, Modifier.width(60.dp), style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.End, maxLines = 1)
     }
     }
     }

@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.WindowCompat
 import coil.compose.SubcomposeAsyncImage
@@ -99,15 +100,18 @@ internal fun WebSessionBrowserImageViewer(
                 decorFitsSystemWindows = false,
             ),
     ) {
-        val dialogWindow = (LocalView.current.parent as DialogWindowProvider).window
+        KiyoriDialogOwnsScrim()
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
-            // 共享图片查看层必须真正露出底层网页；平台 dim 会让透明退出只能看到暗幕。
-            dialogWindow.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            dialogWindow.setBackgroundDrawable(AndroidColor.TRANSPARENT.toDrawable())
-            val insetsController =
-                WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
-            insetsController.isAppearanceLightStatusBars = false
-            insetsController.isAppearanceLightNavigationBars = false
+            dialogWindow?.let { window ->
+                // 共享图片查看层必须真正露出底层网页；平台 dim 会让透明退出只能看到暗幕。
+                window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setBackgroundDrawable(AndroidColor.TRANSPARENT.toDrawable())
+                val insetsController =
+                    WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = false
+                insetsController.isAppearanceLightNavigationBars = false
+            }
         }
         BackHandler {
             if (saveActionVisible) {

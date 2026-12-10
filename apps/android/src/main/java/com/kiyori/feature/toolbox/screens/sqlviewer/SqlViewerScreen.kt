@@ -2,19 +2,12 @@ package com.kiyori.feature.toolbox.screens.sqlviewer
 
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriStateMessage
 
 import android.content.ClipData
 import android.content.Context
-import android.graphics.Paint
-import android.graphics.Typeface
-import android.text.TextPaint
-import android.text.TextUtils
-import android.view.GestureDetector
-import android.view.MotionEvent
-import android.view.ScaleGestureDetector
-import android.widget.OverScroller
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -23,7 +16,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -32,32 +24,23 @@ import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -73,8 +56,6 @@ import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
-import kotlin.math.roundToInt
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -156,16 +137,15 @@ fun SqlViewerScreen(navController: NavController? = null) {
                                 else viewModel.runQuery(sqlText, pageSize ?: state.pageSize, 0, enablePaging, append = false)
                             },
                             enabled = !state.isRunning && sqlText.isNotBlank(),
-                            modifier = Modifier.size(36.dp),
                         ) {
-                            Icon(Icons.Outlined.Refresh, "重新执行", modifier = Modifier.size(18.dp))
+                            Icon(Icons.Outlined.Refresh, "重新执行", modifier = Modifier.size(20.dp))
                         }
                     }
                     FilledTonalButton(
                         onClick = { showControlsSheet = true },
                         shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.height(36.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.Code, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
@@ -230,25 +210,36 @@ fun SqlViewerScreen(navController: NavController? = null) {
                                 onValueChange = { tableFilter = it },
                                 singleLine = true,
                                 leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(18.dp)) },
-                                trailingIcon = if (tableFilter.isNotEmpty()) { { IconButton({ tableFilter = "" }, Modifier.size(32.dp)) { Icon(Icons.Outlined.Clear, "清空", Modifier.size(16.dp)) } } } else null,
+                                trailingIcon = if (tableFilter.isNotEmpty()) { { IconButton(onClick = { tableFilter = "" }) { Icon(Icons.Outlined.Clear, "清空", Modifier.size(18.dp)) } } } else null,
                                 placeholder = { Text("搜索表名") },
                             )
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 FilterChip(selected = !inspectSchemaMode, onClick = { inspectSchemaMode = false }, label = { Text("查看数据") }, shape = KiyoriUiShapes.control)
                                 FilterChip(selected = inspectSchemaMode, onClick = { inspectSchemaMode = true }, label = { Text("查看表结构") }, shape = KiyoriUiShapes.control)
                             }
-                            val displayTables = if (showAllTables || tableFilter.isNotBlank()) visibleTables else visibleTables.take(18)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                displayTables.forEach { table ->
-                                    SuggestionChip(
-                                        onClick = {
-                                            sqlText = if (inspectSchemaMode) "PRAGMA table_info(${quoteSqlIdentifier(table)})"
-                                                else "SELECT * FROM ${quoteSqlIdentifier(table)}"
-                                            viewModel.runQuery(sqlText, pageSize ?: 50, 0, enablePaging, false)
-                                        },
-                                        label = { Text(table, style = MaterialTheme.typography.labelMedium) },
-                                        shape = KiyoriUiShapes.control,
-                                    )
+                            if (visibleTables.isEmpty()) {
+                                KiyoriStateMessage(
+                                    title = if (tableFilter.isNotBlank()) "未找到匹配的数据表" else "暂无数据表",
+                                    description = if (tableFilter.isNotBlank()) "请调整搜索关键词，或清空筛选查看全部表。" else "当前数据库尚未加载到可用表。",
+                                    icon = if (tableFilter.isNotBlank()) Icons.Outlined.SearchOff else Icons.Outlined.Storage,
+                                    action = if (tableFilter.isNotBlank()) {
+                                        { TextButton(onClick = { tableFilter = "" }) { Text("清空筛选") } }
+                                    } else null,
+                                )
+                            } else {
+                                val displayTables = if (showAllTables || tableFilter.isNotBlank()) visibleTables else visibleTables.take(18)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    displayTables.forEach { table ->
+                                        SuggestionChip(
+                                            onClick = {
+                                                sqlText = if (inspectSchemaMode) "PRAGMA table_info(${quoteSqlIdentifier(table)})"
+                                                    else "SELECT * FROM ${quoteSqlIdentifier(table)}"
+                                                viewModel.runQuery(sqlText, pageSize ?: 50, 0, enablePaging, false)
+                                            },
+                                            label = { Text(table, style = MaterialTheme.typography.labelMedium) },
+                                            shape = KiyoriUiShapes.control,
+                                        )
+                                    }
                                 }
                             }
                             if (tableFilter.isBlank() && visibleTables.size > 18) {
@@ -346,7 +337,10 @@ fun SqlViewerScreen(navController: NavController? = null) {
         }
         SnackbarHost(
             hostState = feedback.hostState,
-            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = if (state.result != null) with(density) { footerHeight.toDp() } + 8.dp else 8.dp),
         )
     }
 
@@ -425,29 +419,50 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
 
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KiyoriCompactTextField(tableFilter, { tableFilter = it }, Modifier.weight(1f), singleLine = true,
-                        placeholder = { Text("筛选表 (${visibleTables.size}/${tables.size})") })
+                    KiyoriCompactTextField(
+                        value = tableFilter,
+                        onValueChange = { tableFilter = it },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        trailingIcon = if (tableFilter.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { tableFilter = "" }) {
+                                    Icon(Icons.Outlined.Clear, "清空筛选", Modifier.size(18.dp))
+                                }
+                            }
+                        } else null,
+                        placeholder = { Text("筛选表 (${visibleTables.size}/${tables.size})") },
+                    )
                     FilterChip(selected = inspectSchemaMode, onClick = { inspectSchemaMode = !inspectSchemaMode }, label = { Text("查结构") }, shape = KiyoriUiShapes.control)
                 }
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    visibleTables.forEach { tableName ->
+                if (visibleTables.isEmpty() && tableFilter.isNotBlank()) {
+                    KiyoriStateMessage(
+                        title = "未找到匹配的数据表",
+                        description = "换个表名关键词试试。",
+                        icon = Icons.Outlined.SearchOff,
+                        action = { TextButton(onClick = { tableFilter = "" }) { Text("清空筛选") } },
+                    )
+                } else {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        visibleTables.forEach { tableName ->
+                            SuggestionChip(
+                                onClick = {
+                                    sqlText = if (inspectSchemaMode) "PRAGMA table_info(${quoteSqlIdentifier(tableName)})"
+                                        else "SELECT * FROM ${quoteSqlIdentifier(tableName)}"
+                                },
+                                label = { Text(tableName) },
+                                shape = KiyoriUiShapes.control,
+                            )
+                        }
                         SuggestionChip(
-                            onClick = {
-                                sqlText = if (inspectSchemaMode) "PRAGMA table_info(${quoteSqlIdentifier(tableName)})"
-                                    else "SELECT * FROM ${quoteSqlIdentifier(tableName)}"
-                            },
-                            label = { Text(tableName) },
+                            onClick = { sqlText = "SELECT name FROM sqlite_master WHERE type='table'" },
+                            label = { Text(stringResource(R.string.sql_viewer_tables_chip)) },
                             shape = KiyoriUiShapes.control,
                         )
                     }
-                    SuggestionChip(
-                        onClick = { sqlText = "SELECT name FROM sqlite_master WHERE type='table'" },
-                        label = { Text(stringResource(R.string.sql_viewer_tables_chip)) },
-                        shape = KiyoriUiShapes.control,
-                    )
                 }
                 tableError?.let {
                     Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -457,9 +472,10 @@ fun SqlViewerScreen(navController: NavController? = null) {
                     Text("最近查询", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     history.forEach { query ->
                         Surface(
+                            onClick = { sqlText = query },
                             color = MaterialTheme.colorScheme.surfaceContainerLow,
                             shape = KiyoriUiShapes.small,
-                            modifier = Modifier.fillMaxWidth().clickable { sqlText = query },
+                            modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(query, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                                 modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp))
@@ -474,14 +490,21 @@ fun SqlViewerScreen(navController: NavController? = null) {
             }
         }
     }
-    if (isCurrentScreen) confirmation?.let { sql -> KiyoriAlertDialog(onDismissRequest = { confirmation = null },
-        title = { Text("确认执行 SQL？") }, text = { Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("这条语句可能修改应用数据库。执行成功后无法从此页面撤销；请确认已备份所需数据。")
-            ToolboxTextOutput(sql)
-        } }, confirmButton = { TextButton(onClick = {
-            confirmation = null; awaitingResult = true
-            viewModel.runQuery(sql, pageSize ?: state.pageSize, 0, enablePaging, append = false)
-        }) { Text("确认执行") } }, dismissButton = { TextButton(onClick = { confirmation = null }) { Text("取消") } }) }
+    if (isCurrentScreen) confirmation?.let { sql ->
+        KiyoriConfirmDialog(
+            title = "确认执行 SQL？",
+            message = "这条语句可能修改应用数据库。执行成功后无法从此页面撤销；请确认已备份所需数据。",
+            confirmText = "确认执行",
+            destructive = true,
+            extraContent = { ToolboxTextOutput(sql) },
+            onConfirm = {
+                confirmation = null
+                awaitingResult = true
+                viewModel.runQuery(sql, pageSize ?: state.pageSize, 0, enablePaging, append = false)
+            },
+            onDismiss = { confirmation = null },
+        )
+    }
     if (isCurrentScreen) selectedCell?.let { (title, value) -> KiyoriAlertDialog(onDismissRequest = { selectedCell = null },
         title = { Text(title) }, text = { ToolboxTextOutput(value) },
         confirmButton = { TextButton(onClick = {
@@ -491,48 +514,6 @@ fun SqlViewerScreen(navController: NavController? = null) {
                 feedback.show("已复制字段「$title」")
             }
         }) { Text("复制完整值") } }, dismissButton = { TextButton(onClick = { selectedCell = null }) { Text("关闭") } }) }
-}
-
-private fun clampOffset(
-    offset: Offset,
-    viewportSize: IntSize,
-    columns: Int,
-    rows: Int,
-    headerHeight: Float,
-    cellWidth: Float,
-    rowHeight: Float
-): Offset {
-    val maxOffset = calculateMaxOffset(
-        viewportSize = viewportSize,
-        columns = columns,
-        rows = rows,
-        headerHeight = headerHeight,
-        cellWidth = cellWidth,
-        rowHeight = rowHeight
-    )
-    return Offset(
-        x = offset.x.coerceIn(0f, maxOffset.x),
-        y = offset.y.coerceIn(0f, maxOffset.y)
-    )
-}
-
-private fun calculateMaxOffset(
-    viewportSize: IntSize,
-    columns: Int,
-    rows: Int,
-    headerHeight: Float,
-    cellWidth: Float,
-    rowHeight: Float
-): Offset {
-    val viewportWidth = viewportSize.width.toFloat().coerceAtLeast(0f)
-    val viewportHeight = viewportSize.height.toFloat().coerceAtLeast(0f)
-    val contentWidth = (columns * cellWidth).coerceAtLeast(0f)
-    val contentHeight = (rows * rowHeight).coerceAtLeast(0f)
-    val bodyViewportHeight = (viewportHeight - headerHeight).coerceAtLeast(0f)
-    return Offset(
-        x = (contentWidth - viewportWidth).coerceAtLeast(0f),
-        y = (contentHeight - bodyViewportHeight).coerceAtLeast(0f)
-    )
 }
 
 @Composable
@@ -582,84 +563,4 @@ private fun SqlResultTable(
             view.setData(columns, rows)
         }
     )
-}
-
-private fun drawCellText(
-    canvas: android.graphics.Canvas,
-    text: String,
-    paint: TextPaint,
-    cellLeft: Float,
-    cellTop: Float,
-    cellWidth: Float,
-    cellHeight: Float,
-    paddingX: Float,
-    paddingY: Float
-) {
-    if (text.isEmpty()) return
-    val maxWidth = cellWidth - paddingX * 2
-    if (maxWidth <= 0f) return
-    val displayText = if (paint.measureText(text) <= maxWidth) {
-        text
-    } else {
-        TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
-    }
-    val baseline = cellTop + paddingY - paint.fontMetrics.ascent
-    canvas.save()
-    canvas.clipRect(cellLeft, cellTop, cellLeft + cellWidth, cellTop + cellHeight)
-    canvas.drawText(displayText, cellLeft + paddingX, baseline, paint)
-    canvas.restore()
-}
-
-private class SqlTableGestureHandler(context: Context) {
-    var onScale: (Float) -> Unit = {}
-    var onScroll: (Float, Float) -> Unit = { _, _ -> }
-    var onFling: (Float, Float) -> Unit = { _, _ -> }
-
-    var lastFocus: Offset = Offset.Zero
-        private set
-
-    private var isScaling = false
-    private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScale(detector: ScaleGestureDetector): Boolean {
-            lastFocus = Offset(detector.focusX, detector.focusY)
-            onScale(detector.scaleFactor)
-            return true
-        }
-
-        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
-            lastFocus = Offset(detector.focusX, detector.focusY)
-            isScaling = true
-            return true
-        }
-
-        override fun onScaleEnd(detector: ScaleGestureDetector) {
-            isScaling = false
-        }
-    })
-
-    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean = true
-
-        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-            if (!isScaling) {
-                onScroll(distanceX, distanceY)
-                return true
-            }
-            return false
-        }
-
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-            if (!isScaling) {
-                onFling(velocityX, velocityY)
-                return true
-            }
-            return false
-        }
-    })
-
-    fun onTouchEvent(event: MotionEvent): Boolean {
-        val scaleHandled = scaleDetector.onTouchEvent(event)
-        val gestureHandled = gestureDetector.onTouchEvent(event)
-        return scaleHandled || gestureHandled
-    }
 }

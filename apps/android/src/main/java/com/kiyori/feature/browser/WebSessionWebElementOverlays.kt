@@ -63,7 +63,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserAdMarkingMove
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserAdMarkingNavigationPolicy
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserQrCodeUiStatus
@@ -758,7 +757,7 @@ internal fun WebSessionAdMarkingWorkbench(
                                 AdMarkingInfoTab.NODE ->
                                     state.html.ifBlank { "尚未捕获当前节点 HTML" }
                             },
-                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.5.sp),
+                        style = MaterialTheme.typography.bodySmall,
                         fontFamily = FontFamily.Monospace,
                         color = MaterialTheme.colorScheme.onSurface,
                     )

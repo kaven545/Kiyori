@@ -1,5 +1,6 @@
 package com.kiyori.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -7,14 +8,17 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.KiyoriLayoutTokens
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
 
 /**
  * 简单参数工具的公共正文。滚动区域覆盖整个窗口，内容限制阅读宽度；键盘、安全区与
@@ -40,17 +44,39 @@ internal fun ToolboxForm(
 
 /** 工具与语音表单共用平面分组，灰色画布与白色内容的层次来自根主题。 */
 @Composable
-internal fun ToolboxSection(title: String? = null, icon: ImageVector? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun ToolboxSection(
+    title: String? = null,
+    icon: ImageVector? = null,
+    trailing: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Card(
         modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
-        Column(Modifier.padding(KiyoriLayoutTokens.sectionPadding), verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap)) {
-            if (title != null) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                icon?.let { Icon(it, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
-                Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.primary)
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(KiyoriLayoutTokens.sectionGap)) {
+            if (title != null || trailing != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    icon?.let { Icon(it, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary) }
+                    if (title != null) {
+                        Text(
+                            title,
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    } else {
+                        Spacer(Modifier.weight(1f))
+                    }
+                    trailing?.invoke()
+                }
             }
             content()
         }
@@ -61,10 +87,21 @@ internal fun ToolboxSection(title: String? = null, icon: ImageVector? = null, co
 @Composable
 internal fun ToolboxTextOutput(text: String, modifier: Modifier = Modifier) {
     val chunks = remember(text) { toolboxOutputChunks(text) }
-    SelectionContainer(modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            items(chunks) { chunk ->
-                Text(chunk, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
+    ) {
+        SelectionContainer(Modifier.fillMaxWidth().heightIn(max = 280.dp).padding(12.dp)) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                items(chunks) { chunk ->
+                    Text(
+                        chunk,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
             }
         }
     }

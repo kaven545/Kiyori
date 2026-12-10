@@ -26,16 +26,19 @@ import com.kiyori.runtime.player.MusicWorkspace
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 
 @Composable
-internal fun rememberMusicDesktopLyricToggle(workspace: MusicWorkspace): (Boolean) -> Unit {
+internal fun rememberMusicDesktopLyricToggle(
+    workspace: MusicWorkspace,
+    onFeedback: ((String) -> Unit)? = null,
+): (Boolean) -> Unit {
     val context = LocalContext.current
     var awaitingPermission by rememberSaveable { mutableStateOf(false) }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    DisposableEffect(lifecycle) {
+    DisposableEffect(lifecycle, onFeedback) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && awaitingPermission) {
                 awaitingPermission = false
                 if (Settings.canDrawOverlays(context)) workspace.setting("desktopLyric.enabled", true)
-                else android.widget.Toast.makeText(context, "未授予悬浮窗权限，桌面歌词保持关闭", android.widget.Toast.LENGTH_SHORT).show()
+                else onFeedback?.invoke("未授予悬浮窗权限，桌面歌词保持关闭")
             }
         }
         lifecycle.addObserver(observer)
@@ -51,7 +54,7 @@ internal fun rememberMusicDesktopLyricToggle(workspace: MusicWorkspace): (Boolea
                 awaitingPermission = true
             } catch (_: RuntimeException) {
                 awaitingPermission = false
-                android.widget.Toast.makeText(context, "无法打开悬浮窗授权，请到系统应用设置中授权", android.widget.Toast.LENGTH_LONG).show()
+                onFeedback?.invoke("无法打开悬浮窗授权，请到系统应用设置中授权")
             }
         }
     }
@@ -59,9 +62,11 @@ internal fun rememberMusicDesktopLyricToggle(workspace: MusicWorkspace): (Boolea
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun RowScope.MusicDesktopLyricButton(workspace: MusicWorkspace) {
-    val toggle = rememberMusicDesktopLyricToggle(workspace)
-    val context = LocalContext.current
+internal fun RowScope.MusicDesktopLyricButton(
+    workspace: MusicWorkspace,
+    onFeedback: ((String) -> Unit)? = null,
+) {
+    val toggle = rememberMusicDesktopLyricToggle(workspace, onFeedback)
     val enabled = workspace.flag("desktopLyric.enabled", false)
     val locked = workspace.flag("desktopLyric.locked", false)
     Box(Modifier.weight(1f).height(KiyoriBottomBarGeometry.contentHeight.dp).clipToBounds()
@@ -70,7 +75,7 @@ internal fun RowScope.MusicDesktopLyricButton(workspace: MusicWorkspace) {
             onClickLabel = if (enabled) "关闭桌面歌词" else "开启桌面歌词", onLongClickLabel = "锁定或解锁桌面歌词位置",
             onClick = { toggle(!enabled) }, onLongClick = {
                 workspace.setting("desktopLyric.locked", !locked)
-                android.widget.Toast.makeText(context, if (locked) "桌面歌词已解锁，可拖动位置" else "桌面歌词位置已锁定", android.widget.Toast.LENGTH_SHORT).show()
+                onFeedback?.invoke(if (locked) "桌面歌词已解锁，可拖动位置" else "桌面歌词位置已锁定")
             })) {
         Box(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(KiyoriBottomBarGeometry.actionHeight.dp), contentAlignment = Alignment.Center) {
             Icon(if (enabled) KiyoriActionIcons.desktopLyricOn else KiyoriActionIcons.desktopLyricOff,

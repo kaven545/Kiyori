@@ -8,6 +8,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -39,6 +40,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -52,16 +54,20 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
 import com.ai.assistance.operit.R
 import com.kiyori.data.imageprocessing.*
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDraggableBottomDrawer
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -93,6 +99,7 @@ internal fun ImageEditorScreen(
     val visible = LocalIsCurrentScreen.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     var pickerTarget by rememberSaveable { mutableStateOf(PendingPickerTarget.SINGLE_OR_COLLAGE) }
     var activeLauncherToken by rememberSaveable { mutableStateOf<String?>(null) }
@@ -398,12 +405,12 @@ internal fun ImageEditorScreen(
     }
 
     // F23/F43：按唯一 statusMessageId 消费状态消息，绝不误清独立错误；Snackbar 置于画布顶部而非遮挡底部工具栏
-    val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     LaunchedEffect(state.statusMessageId) {
         val msg = state.statusMessage
         val id = state.statusMessageId
         if (msg != null && id > 0L) {
-            snackbarHostState.showSnackbar(msg, duration = SnackbarDuration.Short)
+            snackbarFeedback.show(msg)
             vm.dismissStatusMessage(id)
         }
     }
@@ -445,17 +452,27 @@ internal fun ImageEditorScreen(
         Box(Modifier.fillMaxSize().padding(innerPadding)) {
             Column(Modifier.fillMaxSize()) {
                 // 错误横幅（独立于状态提示，带明确关闭/重试动作）
-                state.errorMessage?.let { err ->
-                    val errId = state.errorMessageId
-                    Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
-                            TextButton(onClick = { vm.dismissErrorMessage(errId) }) { Text("知道了") }
+                AnimatedVisibility(
+                    visible = state.errorMessage != null,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                ) {
+                    state.errorMessage?.let { err ->
+                        val errId = state.errorMessageId
+                        Surface(color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                            Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(err, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onErrorContainer, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { vm.dismissErrorMessage(errId) }) { Text("知道了") }
+                            }
                         }
                     }
                 }
                 // 进行中任务进度条
-                if (state.jobs.hasBlockingOperation) {
+                AnimatedVisibility(
+                    visible = state.jobs.hasBlockingOperation,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                ) {
                     Surface(color = MaterialTheme.colorScheme.surfaceContainerHigh, modifier = Modifier.fillMaxWidth()) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -463,7 +480,12 @@ internal fun ImageEditorScreen(
                                 state.jobs.progress?.let { LinearProgressIndicator(progress = { it }, Modifier.fillMaxWidth()) }
                                     ?: LinearProgressIndicator(Modifier.fillMaxWidth())
                             }
-                            OutlinedButton(enabled = !state.jobs.cancelling, onClick = vm::cancelActiveTask) {
+                            OutlinedButton(
+                                enabled = !state.jobs.cancelling,
+                                onClick = vm::cancelActiveTask,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
                                 Text(if (state.jobs.cancelling) "取消中…" else stringResource(R.string.image_editor_action_cancel))
                             }
                         }
@@ -686,6 +708,7 @@ internal fun ImageEditorScreen(
                                     } else {
                                         0.dp
                                     },
+                                    animationSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
                                     label = "editor_canvas_drawer_clearance",
                                 )
                                 Box(Modifier.fillMaxSize()) {
@@ -694,21 +717,27 @@ internal fun ImageEditorScreen(
                                             canvasContent(Modifier.fillMaxSize().padding(bottom = drawerCanvasClearance))
                                         }
                                         // 当直接画布工具（裁剪/涂鸦/马赛克）收起抽屉后，在底栏上方展示轻量 M3 快捷操作条
-                                        if (activeTool != null && !toolDrawerOpen && !keepToolDrawerMounted) {
-                                            DirectCanvasToolBar(
-                                                tool = activeTool,
-                                                hasDraft = state.hasUncommittedToolDraft,
-                                                busy = state.jobs.hasBlockingOperation,
-                                                onOpenOptions = {
-                                                    lastDrawerTool = activeTool
-                                                    keepToolDrawerMounted = true
-                                                    clearToolOnDrawerHidden = false
-                                                    toolDrawerOpen = true
-                                                },
-                                                onCancelDraft = vm::cancelToolDraft,
-                                                onApplyDraft = { vm.applyToolDraft("应用${activeTool.title}") },
-                                                onExitTool = { vm.requestSelectTool(null) },
-                                            )
+                                        AnimatedVisibility(
+                                            visible = activeTool != null && !toolDrawerOpen && !keepToolDrawerMounted,
+                                            enter = KiyoriMotion.panelEnter(reducedMotion),
+                                            exit = KiyoriMotion.panelExit(reducedMotion),
+                                        ) {
+                                            activeTool?.let { directTool ->
+                                                DirectCanvasToolBar(
+                                                    tool = directTool,
+                                                    hasDraft = state.hasUncommittedToolDraft,
+                                                    busy = state.jobs.hasBlockingOperation,
+                                                    onOpenOptions = {
+                                                        lastDrawerTool = directTool
+                                                        keepToolDrawerMounted = true
+                                                        clearToolOnDrawerHidden = false
+                                                        toolDrawerOpen = true
+                                                    },
+                                                    onCancelDraft = vm::cancelToolDraft,
+                                                    onApplyDraft = { vm.applyToolDraft("应用${directTool.title}") },
+                                                    onExitTool = { vm.requestSelectTool(null) },
+                                                )
+                                            }
                                         }
                                         GroupedBottomToolBar(
                                             activeGroup = activeTool?.group,
@@ -762,7 +791,7 @@ internal fun ImageEditorScreen(
 
             // F43：非遮挡状态提示条锚定在工作区顶部（绝不覆盖底部工具条或面板确认按钮！）
             SnackbarHost(
-                hostState = snackbarHostState,
+                hostState = snackbarFeedback.hostState,
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -976,49 +1005,49 @@ internal fun ImageEditorScreen(
     }
 
     if (showCancelDialog) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showCancelDialog = false },
+        KiyoriConfirmDialog(
+            title = "取消当前任务？",
+            message = "取消后将等待后台清理收敛；当前文档与已完成项会保留，模型下载断点也会保留。",
+            confirmText = "取消任务",
+            dismissText = "继续等待",
+            destructive = true,
             icon = { Icon(Icons.Outlined.StopCircle, null) },
-            title = { Text("取消当前任务？") },
-            text = { Text("取消后将等待后台清理收敛；当前文档与已完成项会保留，模型下载断点也会保留。") },
-            confirmButton = {
-                TextButton(onClick = { showCancelDialog = false; vm.cancelActiveTask() }) { Text("取消任务") }
+            onConfirm = {
+                showCancelDialog = false
+                vm.cancelActiveTask()
             },
-            dismissButton = { TextButton(onClick = { showCancelDialog = false }) { Text("继续等待") } },
+            onDismiss = { showCancelDialog = false },
         )
     }
 
     if (showDeleteModelDialog) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showDeleteModelDialog = false },
-            title = { Text("删除所选超分模型？") },
-            text = { Text("删除该模型权重及下载断点，不会影响其他模型和已编辑图片。") },
-            confirmButton = {
-                TextButton(
-                    onClick = { showDeleteModelDialog = false; vm.deleteSelectedModel() },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("删除") }
+        KiyoriConfirmDialog(
+            title = "删除所选超分模型？",
+            message = "删除该模型权重及下载断点，不会影响其他模型和已编辑图片。",
+            confirmText = "删除",
+            dismissText = "保留",
+            destructive = true,
+            onConfirm = {
+                showDeleteModelDialog = false
+                vm.deleteSelectedModel()
             },
-            dismissButton = { TextButton(onClick = { showDeleteModelDialog = false }) { Text("保留") } },
+            onDismiss = { showDeleteModelDialog = false },
         )
     }
 
     pendingDeleteDraft?.let { draft ->
-        KiyoriAlertDialog(
-            onDismissRequest = { pendingDeleteDraft = null },
-            title = { Text("删除本地草稿？") },
-            text = { Text("将永久删除草稿“${draft.name}”及其未被引用的本地临时副本，原相册文件不受影响。") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        val id = draft.documentId
-                        pendingDeleteDraft = null
-                        vm.deleteDraft(id)
-                    },
-                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                ) { Text("删除") }
+        KiyoriConfirmDialog(
+            title = "删除本地草稿？",
+            message = "将永久删除草稿“${draft.name}”及其未被引用的本地临时副本，原相册文件不受影响。",
+            confirmText = "删除",
+            dismissText = stringResource(R.string.image_editor_action_cancel),
+            destructive = true,
+            onConfirm = {
+                val id = draft.documentId
+                pendingDeleteDraft = null
+                vm.deleteDraft(id)
             },
-            dismissButton = { TextButton(onClick = { pendingDeleteDraft = null }) { Text(stringResource(R.string.image_editor_action_cancel)) } },
+            onDismiss = { pendingDeleteDraft = null },
         )
     }
 }
@@ -1069,21 +1098,21 @@ private fun DirectCanvasToolBar(
                     onClick = onOpenOptions,
                     shape = KiyoriUiShapes.pill,
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                    modifier = Modifier.heightIn(min = 38.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Outlined.Tune, null, Modifier.size(16.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(stringResource(R.string.image_editor_action_tool_options), style = MaterialTheme.typography.labelMedium)
                 }
                 if (hasDraft) {
-                    IconButton(enabled = !busy, onClick = onCancelDraft, modifier = Modifier.size(40.dp)) {
+                    IconButton(enabled = !busy, onClick = onCancelDraft, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_cancel))
                     }
-                    FilledIconButton(enabled = !busy, onClick = onApplyDraft, modifier = Modifier.size(40.dp)) {
+                    FilledIconButton(enabled = !busy, onClick = onApplyDraft, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Check, stringResource(R.string.image_editor_action_apply))
                     }
                 } else {
-                    IconButton(enabled = !busy, onClick = onExitTool, modifier = Modifier.size(40.dp)) {
+                    IconButton(enabled = !busy, onClick = onExitTool, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.Close, stringResource(R.string.image_editor_action_close))
                     }
                 }
@@ -1204,7 +1233,7 @@ private fun GroupedToolRail(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = if (compact) 46.dp else 56.dp)
+                            .heightIn(min = if (compact) 48.dp else 56.dp)
                             .clip(KiyoriUiShapes.control)
                             .selectable(selected = isSelected, enabled = enabled, role = Role.Tab) { onGroupClick(group) }
                             .semantics {
@@ -1329,22 +1358,22 @@ private fun EditorTopBar(
             },
             actions = {
                 if (doc != null) {
-                    IconButton(enabled = !busy && (state.canUndo || state.hasUncommittedToolDraft), onClick = onUndo, modifier = Modifier.size(44.dp)) {
+                    IconButton(enabled = !busy && (state.canUndo || state.hasUncommittedToolDraft), onClick = onUndo, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Outlined.Undo, "${stringResource(R.string.image_editor_action_undo)}${state.undoLabel?.let { "：$it" }.orEmpty()}")
                     }
-                    IconButton(enabled = !busy && state.canRedo && !state.hasUncommittedToolDraft, onClick = onRedo, modifier = Modifier.size(44.dp)) {
+                    IconButton(enabled = !busy && state.canRedo && !state.hasUncommittedToolDraft, onClick = onRedo, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.AutoMirrored.Outlined.Redo, "${stringResource(R.string.image_editor_action_redo)}${state.redoLabel?.let { "：$it" }.orEmpty()}")
                     }
                     Button(
                         enabled = !busy,
                         onClick = onExportClick,
                         shape = KiyoriUiShapes.pill,
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 38.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.image_editor_action_export), style = MaterialTheme.typography.labelLarge) }
                 }
                 Box {
-                    IconButton(onClick = onToggleMore, modifier = Modifier.size(44.dp)) {
+                    IconButton(onClick = onToggleMore, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.MoreVert, stringResource(R.string.image_editor_action_more))
                     }
                     DropdownMenu(expanded = showMoreMenu, onDismissRequest = onDismissMore) {
@@ -1615,7 +1644,13 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
     if (state.corruptedDrafts.isNotEmpty()) {
         item {
             Column(Modifier.widthIn(max = 600.dp).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(stringResource(R.string.image_editor_hub_corrupted_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.error)
+                Text(
+                    stringResource(R.string.image_editor_hub_corrupted_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.semantics { heading() },
+                )
                 state.corruptedDrafts.forEach { bad ->
                     Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.errorContainer) {
                         Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1640,7 +1675,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.hubDraftsItems(
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(top = 6.dp),
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(top = 6.dp).semantics { heading() },
         )
     }
 

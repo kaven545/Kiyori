@@ -4,7 +4,6 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -95,11 +93,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionSearchRecord
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
-import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_TOP_ACTION_SIZE_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_TOP_GAP_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_TOP_HORIZONTAL_PADDING_DP
@@ -161,9 +160,10 @@ internal fun WebSessionBrowserTopBar(
 ) {
     val httpsColors = KiyoriSemanticTone.GREEN.resolveColors()
     val incognitoColors = KiyoriSemanticTone.PURPLE.resolveColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val animatedProgress by animateFloatAsState(
         targetValue = (loadProgress.coerceIn(0, 100) / 100f),
-        animationSpec = tween(durationMillis = 140),
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "browserLoadProgress",
     )
     Surface(
@@ -469,6 +469,7 @@ internal fun WebSessionBrowserSearchScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     val focusManager = LocalFocusManager.current
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val panelDismissInteractionSource = remember { MutableInteractionSource() }
     var isHistoryEditing by remember { mutableStateOf(false) }
     var showClearHistoryConfirmation by remember { mutableStateOf(false) }
@@ -589,7 +590,7 @@ internal fun WebSessionBrowserSearchScreen(
                                 .padding(vertical = ((KiyoriSearchGeometry.trailingAction - KiyoriSearchGeometry.fieldHeight) / 2).dp)
                                 // 顶边保持不动，新增文本行只推动底边和下方内容。
                                 .animateContentSize(
-                                    animationSpec = tween(durationMillis = 150),
+                                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                                     alignment = Alignment.TopCenter,
                                 )
                                 .heightIn(
@@ -630,7 +631,7 @@ internal fun WebSessionBrowserSearchScreen(
                                     modifier =
                                         Modifier
                                             .size(WEB_SESSION_SEARCH_SCREEN_ENGINE_ICON_SIZE_DP.dp)
-                                            .clip(RoundedCornerShape(5.dp)),
+                                            .clip(KiyoriUiShapes.extraSmall),
                                 )
                                 Icon(
                                     imageVector = Icons.Filled.KeyboardArrowDown,
@@ -776,15 +777,15 @@ internal fun WebSessionBrowserSearchScreen(
                         )
                         .zIndex(2f),
                 enter =
-                    fadeIn(animationSpec = tween(130)) +
+                    fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)) +
                         slideInVertically(
-                            animationSpec = tween(150),
+                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                             initialOffsetY = { height -> -height / 10 },
                         ),
                 exit =
-                    fadeOut(animationSpec = tween(100)) +
+                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)) +
                         slideOutVertically(
-                            animationSpec = tween(120),
+                            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                             targetOffsetY = { height -> -height / 12 },
                         ),
             ) {
@@ -961,11 +962,11 @@ private fun SearchEnginePanel(
                                             .size(
                                                 WEB_SESSION_SEARCH_SCREEN_ENGINE_CARD_ICON_SIZE_DP.dp,
                                             )
-                                            .clip(RoundedCornerShape(5.dp)),
+                                            .clip(KiyoriUiShapes.extraSmall),
                                 )
                                 Text(
                                     text = engine.displayName,
-                                    fontSize = WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP.sp,
+                                    style = MaterialTheme.typography.labelSmall,
                                     fontWeight =
                                         if (selected) {
                                             FontWeight.SemiBold
@@ -1024,8 +1025,7 @@ private fun CurrentUrlActions(
             if (title.isNotBlank()) {
                 Text(
                     text = title,
-                    fontSize = WEB_SESSION_SEARCH_SCREEN_CURRENT_TITLE_SIZE_SP.sp,
-                    lineHeight = 15.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
@@ -1034,8 +1034,7 @@ private fun CurrentUrlActions(
             }
             Text(
                 text = url,
-                fontSize = WEB_SESSION_SEARCH_SCREEN_CURRENT_URL_SIZE_SP.sp,
-                lineHeight = 13.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -1085,7 +1084,7 @@ private fun UrlActionButton(
         )
         Text(
             text = title,
-            fontSize = WEB_SESSION_SEARCH_SCREEN_CURRENT_ACTION_LABEL_SIZE_SP.sp,
+            style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurface,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

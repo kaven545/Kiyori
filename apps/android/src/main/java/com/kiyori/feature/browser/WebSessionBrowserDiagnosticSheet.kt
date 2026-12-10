@@ -3,9 +3,9 @@ package com.kiyori.feature.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,22 +25,19 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.FileDownload
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.VerticalDivider
@@ -54,21 +50,18 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriBrowserTheme
-import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDiagnosticCategory
@@ -79,6 +72,8 @@ import com.kiyori.runtime.browser.browser.BrowserDiagnosticScope
 import com.kiyori.runtime.browser.browser.filterBrowserDiagnosticEntries
 import com.kiyori.runtime.browser.browser.formatBrowserDiagnosticReport
 import com.kiyori.ui.common.icons.KiyoriActionIcons
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -98,6 +93,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
 ) {
     val context = LocalContext.current
     val coroutineScope = rememberCoroutineScope()
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     val exportSuccessMessage = stringResource(R.string.export_success)
     val exportFailedMessage = stringResource(R.string.export_failed)
     val copiedToClipboardMessage = stringResource(R.string.copied_to_clipboard)
@@ -156,12 +152,12 @@ internal fun WebSessionBrowserDiagnosticSheet(
                                 output.writer(Charsets.UTF_8).use { writer -> writer.write(exportReport) }
                             }
                         }
-                        Toast.makeText(context, exportSuccessMessage, Toast.LENGTH_SHORT).show()
+                        snackbarFeedback.show(exportSuccessMessage)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {
                         AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to export browser diagnostics", error)
-                        Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
+                        snackbarFeedback.show(exportFailedMessage)
                     } finally {
                         reportOperationRunning = false
                     }
@@ -171,7 +167,8 @@ internal fun WebSessionBrowserDiagnosticSheet(
             }
         }
 
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier = Modifier.fillMaxSize()) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_diagnostics),
             leadingIcon = KiyoriActionIcons.diagnostics,
@@ -190,12 +187,12 @@ internal fun WebSessionBrowserDiagnosticSheet(
                                 val report = withContext(Dispatchers.Default) { snapshotReport() }
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("Kiyori browser diagnostics", report))
-                                Toast.makeText(context, copiedToClipboardMessage, Toast.LENGTH_SHORT).show()
+                                snackbarFeedback.show(copiedToClipboardMessage)
                             } catch (error: CancellationException) {
                                 throw error
                             } catch (error: Exception) {
                                 AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to copy browser diagnostics; use document export", error)
-                                Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
+                                snackbarFeedback.show(exportFailedMessage)
                             } finally {
                                 reportOperationRunning = false
                             }
@@ -227,7 +224,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
                                 pendingExportReport = null
                                 reportOperationRunning = false
                                 AppLogger.e(DIAGNOSTIC_SHEET_TAG, "Failed to prepare browser diagnostic export", error)
-                                Toast.makeText(context, exportFailedMessage, Toast.LENGTH_SHORT).show()
+                                snackbarFeedback.show(exportFailedMessage)
                             }
                         }
                     },
@@ -264,7 +261,7 @@ internal fun WebSessionBrowserDiagnosticSheet(
             Surface(
                 shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
-                modifier = Modifier.height(40.dp).clickable { newestFirst = !newestFirst },
+                modifier = Modifier.heightIn(min = 48.dp).clickable { newestFirst = !newestFirst },
             ) {
                 Row(
                     Modifier.padding(horizontal = 10.dp),
@@ -332,15 +329,13 @@ internal fun WebSessionBrowserDiagnosticSheet(
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text =
+                KiyoriStateMessage(
+                    title =
                         if (scopeEntries.isEmpty()) {
                             stringResource(R.string.web_session_diagnostics_empty)
                         } else {
                             stringResource(R.string.web_session_diagnostics_empty_filter)
                         },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         } else {
@@ -358,12 +353,17 @@ internal fun WebSessionBrowserDiagnosticSheet(
                         onCopyEntry = { text ->
                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                             clipboard.setPrimaryClip(ClipData.newPlainText("Kiyori diagnostic entry", text))
-                            Toast.makeText(context, copiedToClipboardMessage, Toast.LENGTH_SHORT).show()
+                            snackbarFeedback.show(copiedToClipboardMessage)
                         },
                     )
                 }
             }
         }
+    }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 }
 
@@ -435,6 +435,7 @@ private fun DiagnosticRow(
     onCopyEntry: (String) -> Unit,
 ) {
     var expanded by remember(entry.sequence) { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     val locale = LocalConfiguration.current.locales[0]
     val levelColors =
         when (entry.level) {
@@ -457,7 +458,13 @@ private fun DiagnosticRow(
                     .background(levelColors.icon),
             )
             SelectionContainer(modifier = Modifier.weight(1f)) {
-                Column(modifier = Modifier.fillMaxWidth().clickable { expanded = !expanded }.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .animateContentSize(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
+                        .clickable { expanded = !expanded }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = entry.level.name,
@@ -465,7 +472,7 @@ private fun DiagnosticRow(
                             style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier
-                                .background(levelColors.container, RoundedCornerShape(4.dp))
+                                .background(levelColors.container, KiyoriUiShapes.extraSmall)
                                 .padding(horizontal = 5.dp, vertical = 1.dp),
                         )
                         Text(
@@ -509,9 +516,9 @@ private fun DiagnosticRow(
                                     },
                                 )
                             },
-                            modifier = Modifier.size(26.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
-                            Icon(Icons.Outlined.ContentCopy, "复制条目", Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Icon(Icons.Outlined.ContentCopy, "复制条目", Modifier.size(16.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (hasExpandableContent) {
                             Icon(

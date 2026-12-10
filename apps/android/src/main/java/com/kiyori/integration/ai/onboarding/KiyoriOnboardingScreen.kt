@@ -8,9 +8,8 @@ import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -48,7 +47,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -81,6 +79,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -120,7 +119,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -129,15 +127,18 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.AgreementPreferences
 import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.agreement.screens.KiyoriAgreementDocumentScreen
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocument
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import com.kiyori.ui.common.icons.KiyoriActionIcons
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -167,6 +168,8 @@ internal fun KiyoriOnboardingScreen(
         )
     }
     val pagerScope = rememberCoroutineScope()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val feedback = rememberKiyoriSnackbarFeedback()
     // 放在协议正文分支外，查看文档时仍保留各页的纵向阅读位置；不持有 Pager 页码。
     val pageStateHolder = rememberSaveableStateHolder()
     val currentStep = KiyoriOnboardingStep.entries[pagerState.settledPage]
@@ -235,7 +238,10 @@ internal fun KiyoriOnboardingScreen(
         pagerScope.launch {
             // 单个动画任务避免快速点击争抢 Pager；动画完成前不接受另一段拖动。
             try {
-                pagerState.animateScrollToPage(step.ordinal, animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing))
+                pagerState.animateScrollToPage(
+                    step.ordinal,
+                    animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
+                )
             } finally {
                 navigationInFlight = false
             }
@@ -350,7 +356,7 @@ internal fun KiyoriOnboardingScreen(
                 "无法打开或请求首次启动权限: $permissionId",
                 error,
             )
-            showKiyoriPermissionActionFailure(context, permissionId)
+            feedback.show(formatKiyoriPermissionActionFailure(context, permissionId))
             false
         }
     }
@@ -435,7 +441,7 @@ internal fun KiyoriOnboardingScreen(
                 runtimeRequestInFlight = false
                 stopAuthorization()
                 KiyoriLogger.e("KiyoriOnboarding", "无法发起所选运行时权限请求", error)
-                showKiyoriPermissionActionFailure(context, runtimeIds.first())
+                feedback.show(formatKiyoriPermissionActionFailure(context, runtimeIds.first()))
             }
             return@LaunchedEffect
         }
@@ -497,12 +503,15 @@ internal fun KiyoriOnboardingScreen(
 
     KiyoriOnboardingPresentation(reviewing = onExitReview != null, onBack = handleBack) {
         KiyoriOnboardingTheme {
-            Column(
+            Box(
                 modifier =
                     Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background)
                         .windowInsetsPadding(WindowInsets.safeDrawing),
+            ) {
+            Column(
+                modifier = Modifier.fillMaxSize(),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
             val legalDocument = selectedLegalDocument
@@ -775,31 +784,28 @@ internal fun KiyoriOnboardingScreen(
                     }
                 }
             }
+            }
+            SnackbarHost(
+                hostState = feedback.hostState,
+                modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 16.dp, vertical = 12.dp),
+            )
             if (showAgreementExitConfirmation) {
-                KiyoriAlertDialog(
-                    onDismissRequest = { showAgreementExitConfirmation = false },
-                    title = { Text(stringResource(R.string.onb_p5_exit_title)) },
-                    text = { Text(stringResource(R.string.onb_p5_exit_body)) },
-                    confirmButton = {
-                        TextButton(
-                            onClick = {
-                                showAgreementExitConfirmation = false
-                                context.findActivity().finish()
-                            },
-                        ) {
-                            Text(stringResource(R.string.onb_p5_exit_confirm))
-                        }
+                KiyoriConfirmDialog(
+                    title = stringResource(R.string.onb_p5_exit_title),
+                    message = stringResource(R.string.onb_p5_exit_body),
+                    confirmText = stringResource(R.string.onb_p5_exit_confirm),
+                    dismissText = stringResource(R.string.onb_p5_exit_cancel),
+                    destructive = true,
+                    onConfirm = {
+                        showAgreementExitConfirmation = false
+                        context.findActivity().finish()
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showAgreementExitConfirmation = false }) {
-                            Text(stringResource(R.string.onb_p5_exit_cancel))
-                        }
-                    },
+                    onDismiss = { showAgreementExitConfirmation = false },
                 )
+            }
             }
         }
     }
-}
 }
 
 @Composable
@@ -844,6 +850,7 @@ private fun OnboardingProgressHeader(
     val latestSkip = rememberUpdatedState(onSkipIntroduction)
     val latestCanStartTap = rememberUpdatedState(canStartTap)
     val palette = currentKiyoriOnboardingColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val pageAnnouncement = stringResource(
         R.string.kiyori_onboarding_page_announcement,
         step.ordinal + 1,
@@ -880,8 +887,7 @@ private fun OnboardingProgressHeader(
                 Text(
                     text = stringResource(step.onboardingLabelResId),
                     modifier = Modifier.weight(1f),
-                    fontSize = 16.sp,
-                    lineHeight = 22.sp,
+                    style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -893,7 +899,7 @@ private fun OnboardingProgressHeader(
                     ) {
                         Text(
                             text = "重看",
-                            fontSize = 11.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.onPrimaryWeak,
                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -903,7 +909,7 @@ private fun OnboardingProgressHeader(
                 }
                 Text(
                     stringResource(R.string.kiyori_onboarding_progress, step.ordinal + 1, KiyoriOnboardingStep.entries.size),
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -925,7 +931,7 @@ private fun OnboardingProgressHeader(
                 ) {
                     Text(
                         stringResource(R.string.onb_skip),
-                        fontSize = 14.sp,
+                        style = MaterialTheme.typography.labelLarge,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                     )
@@ -943,6 +949,7 @@ private fun OnboardingProgressHeader(
                 val isActive = item.ordinal <= step.ordinal
                 val segmentColor by animateColorAsState(
                     targetValue = if (isActive) MaterialTheme.colorScheme.primary else palette.outline,
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "onboardingProgressSegment",
                 )
                 Box(
@@ -1077,8 +1084,7 @@ private fun OnboardingEyebrow(
         )
         Text(
             text = text,
-            fontSize = 13.sp,
-            lineHeight = 18.sp,
+            style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.SemiBold,
         )
@@ -1125,9 +1131,9 @@ private fun OnboardingFeatureCardSurface(
         modifier =
             modifier
                 .defaultMinSize(minHeight = KiyoriOnboardingMetrics.CardMinHeight.dp)
-                .shadow(1.dp, RoundedCornerShape(KiyoriOnboardingMetrics.CardRadius.dp), clip = false)
+                .shadow(1.dp, KiyoriUiShapes.card, clip = false)
                 .semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(KiyoriOnboardingMetrics.CardRadius.dp),
+        shape = KiyoriUiShapes.card,
         color = palette.surface,
         border = BorderStroke(1.dp, palette.outline),
     ) {
@@ -1141,7 +1147,7 @@ private fun OnboardingFeatureCardSurface(
             ) {
                 Surface(
                     modifier = Modifier.size(KiyoriOnboardingMetrics.IconBox.dp),
-                    shape = RoundedCornerShape(11.dp),
+                    shape = KiyoriUiShapes.control,
                     color = colors.container,
                     contentColor = colors.icon,
                 ) {
@@ -1155,14 +1161,13 @@ private fun OnboardingFeatureCardSurface(
                 }
                 card.badge?.let { badge ->
                     Surface(
-                        shape = RoundedCornerShape(7.dp),
+                        shape = KiyoriUiShapes.small,
                         color = palette.primaryWeak,
                     ) {
                         Text(
                             badge,
                             Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                            fontSize = 10.sp,
-                            lineHeight = 14.sp,
+                            style = MaterialTheme.typography.labelSmall,
                             fontWeight = FontWeight.SemiBold,
                             color = palette.onPrimaryWeak,
                         )
@@ -1172,23 +1177,20 @@ private fun OnboardingFeatureCardSurface(
             Spacer(Modifier.height(10.dp))
             Text(
                 card.title,
-                fontSize = 15.sp,
-                lineHeight = 20.sp,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             Spacer(Modifier.height(5.dp))
             Text(
                 text = descriptionLines.first(),
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = palette.onSurfaceVariant,
             )
             if (descriptionLines.size > 1) {
                 Text(
                     text = descriptionLines[1],
                     modifier = Modifier.padding(top = 2.dp),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = palette.onSurfaceVariant,
                 )
             }
@@ -1278,9 +1280,8 @@ private fun OnboardingFeatureIntroduction(
                     Modifier
                         .fillMaxWidth()
                         .semantics { heading() },
-                fontSize = 24.sp,
+                style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
-                lineHeight = 32.sp,
                 textAlign = resolveKiyoriOnboardingTitleAlignment(eyebrow),
             )
         }
@@ -1292,9 +1293,8 @@ private fun OnboardingFeatureIntroduction(
         ) {
             Text(
                 text = description,
-                fontSize = 13.5.sp,
+                style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                lineHeight = 21.sp,
             )
         }
     }
@@ -1362,8 +1362,7 @@ private fun FeatureIntroductionPage(
                         KiyoriOnboardingStep.AI_ASSISTANT -> R.string.onb_p3_note
                         else -> R.string.onb_p4_note
                     }),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -1393,7 +1392,7 @@ private fun OnboardingPrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(KiyoriOnboardingMetrics.PrimaryButtonRadius.dp),
+        shape = KiyoriUiShapes.control,
         colors =
             ButtonDefaults.buttonColors(
                 containerColor = palette.primary,
@@ -1418,8 +1417,7 @@ private fun OnboardingPrimaryButton(
         }
         Text(
             text = text,
-            fontSize = 16.sp,
-            lineHeight = 22.sp,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
@@ -1473,7 +1471,7 @@ private fun OnboardingNavigationMap(step: KiyoriOnboardingStep) {
         )
     Surface(
         modifier = Modifier.fillMaxWidth().height(KiyoriOnboardingMetrics.MapHeight.dp),
-        shape = RoundedCornerShape(KiyoriOnboardingMetrics.MapRadius.dp),
+        shape = KiyoriUiShapes.card,
         color = palette.surface,
         border = BorderStroke(1.dp, palette.outline),
     ) {
@@ -1501,11 +1499,11 @@ private fun OnboardingNavigationMap(step: KiyoriOnboardingStep) {
                     Modifier
                         .width(104.dp)
                         .height(15.dp)
-                        .clip(RoundedCornerShape(5.dp))
+                        .clip(KiyoriUiShapes.extraSmall)
                         .drawBehind {
                             drawRoundRect(
                                 color = palette.outline,
-                                cornerRadius = CornerRadius(5.dp.toPx()),
+                                cornerRadius = CornerRadius(4.dp.toPx()),
                                 style = Stroke(width = 1.dp.toPx()),
                             )
                         }
@@ -1517,7 +1515,7 @@ private fun OnboardingNavigationMap(step: KiyoriOnboardingStep) {
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .clip(RoundedCornerShape(2.dp))
+                            .clip(KiyoriUiShapes.extraSmall)
                             .background(if (index in barStates) palette.primary else palette.outline),
                     )
                 }
@@ -1530,8 +1528,7 @@ private fun OnboardingNavigationMap(step: KiyoriOnboardingStep) {
                     KiyoriOnboardingStep.AI_ASSISTANT -> R.string.onb_p3_map_cap
                     else -> R.string.onb_p4_map_cap
                 }),
-                fontSize = 9.5.sp,
-                lineHeight = 12.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = palette.onSurfaceVariant,
             )
         }
@@ -1546,17 +1543,21 @@ private fun OnboardingNavigationPanel(
     isMiddle: Boolean,
 ) {
     val palette = currentKiyoriOnboardingColors()
-    val shape = RoundedCornerShape(9.dp)
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val shape = KiyoriUiShapes.small
     val bgColor by animateColorAsState(
         targetValue = if (active) palette.primaryWeak else palette.surface,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "onboardingPanelBg",
     )
     val strokeColor by animateColorAsState(
         targetValue = if (active) palette.primary else palette.outline,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "onboardingPanelStroke",
     )
     val iconColor by animateColorAsState(
         targetValue = if (active) palette.primary else palette.onSurfaceVariant,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "onboardingPanelIcon",
     )
     Box(
@@ -1569,7 +1570,7 @@ private fun OnboardingNavigationPanel(
                 .drawBehind {
                     drawRoundRect(
                         color = strokeColor,
-                        cornerRadius = CornerRadius(9.dp.toPx()),
+                        cornerRadius = CornerRadius(8.dp.toPx()),
                         style =
                             Stroke(
                                 width = if (active) 1.3.dp.toPx() else 1.dp.toPx(),
@@ -1594,8 +1595,7 @@ private fun OnboardingNavigationPanel(
             )
             Text(
                 text = label,
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (active) palette.onPrimaryWeak else palette.onSurfaceVariant,
             )
@@ -1619,6 +1619,7 @@ private fun KiyoriOnboardingAgreementPage(
     canStartTap: () -> Boolean,
 ) {
     val palette = currentKiyoriOnboardingColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     Column(
         modifier = Modifier.fillMaxSize().padding(horizontal = KiyoriOnboardingMetrics.PagePadding.dp),
     ) {
@@ -1656,10 +1657,12 @@ private fun KiyoriOnboardingAgreementPage(
             Spacer(Modifier.height(9.dp))
             val checkboxContainer by animateColorAsState(
                 targetValue = if (checked) palette.primaryWeak.copy(alpha = 0.55f) else palette.surface,
+                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                 label = "onboardingAgreeBg",
             )
             val checkboxBorder by animateColorAsState(
                 targetValue = if (checked) palette.primary.copy(alpha = 0.5f) else palette.outline,
+                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                 label = "onboardingAgreeBorder",
             )
             Surface(
@@ -1672,7 +1675,7 @@ private fun KiyoriOnboardingAgreementPage(
                             role = Role.Checkbox,
                             onValueChange = onCheckedChange,
                         ),
-                shape = RoundedCornerShape(14.dp),
+                shape = KiyoriUiShapes.control,
                 color = checkboxContainer,
                 border = BorderStroke(1.dp, checkboxBorder),
             ) {
@@ -1690,8 +1693,7 @@ private fun KiyoriOnboardingAgreementPage(
                     Text(
                         text = stringResource(R.string.onb_p5_checkbox),
                         modifier = Modifier.weight(1f),
-                        fontSize = 13.sp,
-                        lineHeight = 19.sp,
+                        style = MaterialTheme.typography.bodyMedium,
                         fontWeight = if (checked) FontWeight.Medium else FontWeight.Normal,
                     )
                 }
@@ -1703,8 +1705,7 @@ private fun KiyoriOnboardingAgreementPage(
                         R.string.onb_p5_version_line,
                         AgreementPreferences.CURRENT_AGREEMENT_VERSION,
                     ),
-                fontSize = 10.5.sp,
-                lineHeight = 15.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = palette.onSurfaceVariant,
             )
         }
@@ -1735,7 +1736,7 @@ private fun KiyoriOnboardingAgreementPage(
                             if (reviewing) R.string.onb_p5_secondary_replay
                             else R.string.onb_p5_secondary,
                         ),
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -1747,7 +1748,7 @@ private fun AgreementNotice() {
     val palette = currentKiyoriOnboardingColors()
     Surface(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         color = palette.info.copy(alpha = 0.6f),
         border = BorderStroke(0.8.dp, palette.primary.copy(alpha = 0.16f)),
     ) {
@@ -1783,7 +1784,7 @@ private fun AgreementNoticeItem(
             Box(contentAlignment = Alignment.Center) {
                 Text(
                     text = index.toString(),
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Bold,
                     color = palette.primary,
                 )
@@ -1792,14 +1793,12 @@ private fun AgreementNoticeItem(
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = stringResource(titleResId),
-                fontSize = 13.sp,
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
             )
             Text(
                 text = stringResource(bodyResId),
-                fontSize = 12.sp,
-                lineHeight = 18.sp,
+                style = MaterialTheme.typography.bodySmall,
                 color = palette.onSurfaceVariant,
             )
         }
@@ -1824,7 +1823,7 @@ private fun AgreementDocumentCard(
         onClick = onClick,
         enabled = enabled,
         modifier = Modifier.fillMaxWidth().semantics(mergeDescendants = true) {},
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.control,
         color = palette.surface,
         border = BorderStroke(1.dp, if (read) greenColors.icon.copy(alpha = 0.35f) else palette.outline),
     ) {
@@ -1837,7 +1836,7 @@ private fun AgreementDocumentCard(
                 modifier =
                     Modifier
                         .size(38.dp)
-                        .clip(RoundedCornerShape(11.dp))
+                        .clip(KiyoriUiShapes.control)
                         .background(tone.container),
                 contentAlignment = Alignment.Center,
             ) {
@@ -1856,14 +1855,12 @@ private fun AgreementDocumentCard(
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(
                     text = stringResource(document.titleResId),
-                    fontSize = 14.sp,
-                    lineHeight = 19.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
                     text = description,
-                    fontSize = 11.5.sp,
-                    lineHeight = 16.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = palette.onSurfaceVariant,
                 )
             }
@@ -1886,7 +1883,7 @@ private fun AgreementDocumentCard(
                     }
                     Text(
                         text = stringResource(if (read) R.string.onb_doc_read else R.string.onb_doc_unread),
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = if (read) greenColors.icon else palette.onSurfaceVariant,
                     )
@@ -1922,6 +1919,7 @@ private fun KiyoriPermissionAuthorizationPage(
     onAuthorize: () -> Unit,
 ) {
     val palette = currentKiyoriOnboardingColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val selectedCount =
         selectedPermissionIds.count { permissionId ->
             snapshot.canSelect(permissionId)
@@ -2008,7 +2006,11 @@ private fun KiyoriPermissionAuthorizationPage(
             }
         }
         val canContinue = authorizationActive && authorizationNeedsContinue && !waitingForExternalSettings
-        if (authorizationActive) {
+        AnimatedVisibility(
+            visible = authorizationActive,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                 shape = KiyoriUiShapes.control,
@@ -2088,7 +2090,7 @@ private fun KiyoriPermissionAuthorizationPage(
                                 else -> R.string.onb_p6_secondary
                             },
                         ),
-                    fontSize = 13.5.sp,
+                    style = MaterialTheme.typography.labelLarge,
                 )
             }
         }
@@ -2112,7 +2114,7 @@ private fun OnboardingChoiceChip(
             0.6.dp,
             if (emphasized && enabled) palette.primary.copy(alpha = 0.28f) else palette.outline,
         ),
-        modifier = Modifier.heightIn(min = 40.dp),
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -2131,8 +2133,7 @@ private fun OnboardingChoiceChip(
             )
             Text(
                 text = text,
-                fontSize = 12.sp,
-                lineHeight = 17.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
                 color = when {
                     !enabled -> palette.onSurfaceVariant.copy(alpha = 0.42f)
@@ -2151,14 +2152,19 @@ private tailrec fun Context.findActivity(): Activity =
         else -> error("Kiyori onboarding requires an Activity context")
     }
 
+internal fun formatKiyoriPermissionActionFailure(
+    context: Context,
+    permissionId: KiyoriPermissionId,
+): String =
+    context.getString(
+        R.string.kiyori_onboarding_permission_action_failed,
+        kiyoriPermissionMetadata(permissionId).title(context),
+    )
+
+// 保留给尚未切入 Snackbar 的同包设置页调用方；引导页内部已统一使用 rememberKiyoriSnackbarFeedback。
 internal fun showKiyoriPermissionActionFailure(
     context: Context,
     permissionId: KiyoriPermissionId,
 ) {
-    val message =
-        context.getString(
-            R.string.kiyori_onboarding_permission_action_failed,
-            kiyoriPermissionMetadata(permissionId).title(context),
-        )
-    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+    Toast.makeText(context, formatKiyoriPermissionActionFailure(context, permissionId), Toast.LENGTH_LONG).show()
 }

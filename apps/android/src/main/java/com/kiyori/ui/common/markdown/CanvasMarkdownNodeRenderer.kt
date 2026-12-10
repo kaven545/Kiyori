@@ -12,8 +12,6 @@ import android.text.style.URLSpan
 import android.text.style.UnderlineSpan
 import android.util.LruCache
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -50,8 +48,10 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.TextUnit.Companion.Unspecified
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalAiMarkdownTextLayoutSettings
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
@@ -62,7 +62,6 @@ import kotlin.math.floor
 private const val TAG = "CanvasMarkdownRenderer"
 private const val MAX_CANVAS_HEIGHT_PX = 250_000f
 private const val MAX_COMPOSE_CONSTRAINT_HEIGHT_PX = 262_000f
-private const val TYPEWRITER_WINDOW_MS = 200
 private const val DEFAULT_CANVAS_LINE_SPACING_MULTIPLIER = 1.3f
 private const val DEFAULT_PARAGRAPH_BREAK_DP = 4f
 
@@ -849,7 +848,8 @@ private fun UnifiedCanvasRenderer(
                 revealAnim.snapTo(targetLength.toFloat())
             }
         }
-        LaunchedEffect(targetLength, shouldAnimateTypewriter) {
+        val reducedMotion = rememberKiyoriReducedMotion()
+        LaunchedEffect(targetLength, shouldAnimateTypewriter, reducedMotion) {
             if (!shouldAnimateTypewriter) {
                 return@LaunchedEffect
             }
@@ -857,20 +857,16 @@ private fun UnifiedCanvasRenderer(
                 return@LaunchedEffect
             }
             val current = revealAnim.value
-            if (targetLength.toFloat() < current) {
+            if (targetLength.toFloat() < current || reducedMotion) {
                 revealAnim.snapTo(targetLength.toFloat())
             } else {
                 val deltaChars = (targetLength - floor(current).toInt()).coerceAtLeast(0)
                 if (deltaChars <= 0) {
                     return@LaunchedEffect
                 }
-                val durationMs = TYPEWRITER_WINDOW_MS
                 revealAnim.animateTo(
                     targetValue = targetLength.toFloat(),
-                    animationSpec = tween(
-                        durationMillis = durationMs,
-                        easing = LinearEasing
-                    )
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)
                 )
             }
         }

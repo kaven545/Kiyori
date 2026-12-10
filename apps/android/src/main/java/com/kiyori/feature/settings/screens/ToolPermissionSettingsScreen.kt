@@ -25,17 +25,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
 import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -310,13 +314,18 @@ private fun ToolSelectorDialog(
             }
         }
 
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
         Card(
             modifier = Modifier
-                .fillMaxWidth()
-                .heightIn(max = 500.dp),
+                .widthIn(max = 560.dp)
+                .fillMaxWidth(0.92f)
+                .heightIn(max = 560.dp)
+                .imePadding(),
             shape = KiyoriUiShapes.dialog,
-            colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+            colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().popup),
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         ) {
             Column(modifier = Modifier.padding(vertical = 16.dp)) {
@@ -339,14 +348,8 @@ private fun ToolSelectorDialog(
                 LazyColumn(modifier = Modifier.weight(1f)) {
                     if (filteredTools.isEmpty()) {
                         item {
-                            Text(
-                                text = stringResource(R.string.tool_permission_search_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 24.dp, vertical = 32.dp),
+                            KiyoriStateMessage(
+                                title = stringResource(R.string.tool_permission_search_empty),
                             )
                         }
                     } else {
@@ -386,15 +389,17 @@ private fun ToolSelectorDialog(
                         }
                     }
                 }
-                Spacer(modifier = Modifier.height(16.dp))
-                Button(
-                    onClick = onDismiss,
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
                     modifier = Modifier
-                        .align(Alignment.End)
-                        .padding(horizontal = 24.dp),
-                    shape = KiyoriUiShapes.card
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp),
+                    horizontalArrangement = Arrangement.End,
                 ) {
-                    Text(stringResource(R.string.done))
+                    KiyoriDialogConfirmButton(
+                        text = stringResource(R.string.done),
+                        onClick = onDismiss,
+                    )
                 }
             }
         }

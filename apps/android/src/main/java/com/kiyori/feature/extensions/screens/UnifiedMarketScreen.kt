@@ -1,8 +1,8 @@
 package com.kiyori.feature.extensions.screens
 
 import android.content.Context
-import android.widget.Toast
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -13,8 +13,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -82,6 +84,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -112,6 +116,7 @@ import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.flow.collect
@@ -429,11 +434,17 @@ private fun MarketCategoryIndexPane(
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
     } else if (categories.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(errorMessage ?: stringResource(R.string.market_categories_empty),
-                    color = if (errorMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                TextButton(onClick = viewModel::loadManifest) { Text(stringResource(R.string.refresh)) }
-            }
+            KiyoriStateMessage(
+                title = errorMessage ?: stringResource(R.string.market_categories_empty),
+                icon = Icons.Default.Folder,
+                iconTint = if (errorMessage != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                action = {
+                    TextButton(
+                        onClick = viewModel::loadManifest,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.refresh)) }
+                },
+            )
         }
     } else {
         LazyColumn(
@@ -459,11 +470,11 @@ private fun MarketCategoryCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
@@ -652,7 +663,11 @@ private fun MarketNotificationsPane(onNavigateToDetail: (MarketV2Entry) -> Unit)
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-            TextButton(enabled = !isLoading && accountId != null, onClick = viewModel::loadNotifications) { Text(stringResource(R.string.refresh)) }
+            TextButton(
+                enabled = !isLoading && accountId != null,
+                onClick = viewModel::loadNotifications,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) { Text(stringResource(R.string.refresh)) }
         }
         if (selectedNotification == null) errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         if (accountId == null) {
@@ -1023,6 +1038,7 @@ private fun MarketAccountCard(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = currentUser.name?.takeIf { it.isNotBlank() } ?: currentUser.login,
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold
                     )
@@ -1033,10 +1049,14 @@ private fun MarketAccountCard(
                     )
                 }
 
-                OutlinedButton(onClick = onLogout) {
+                OutlinedButton(
+                    onClick = onLogout,
+                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.Logout,
-                        contentDescription = null,
+                        contentDescription = stringResource(R.string.kiyori_account_logout),
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -1061,6 +1081,7 @@ private fun MarketAccountCard(
                     Column {
                         Text(
                             text = stringResource(R.string.please_login_github_first),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1072,7 +1093,11 @@ private fun MarketAccountCard(
                     }
                 }
 
-                Button(onClick = onLogin) {
+                Button(
+                    onClick = onLogin,
+                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Outlined.Login,
                         contentDescription = null,
@@ -1095,11 +1120,11 @@ private fun MarketMineActionCard(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 48.dp)
             .clickable(onClick = onClick),
         shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        shadowElevation = 1.dp
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
         Row(
             modifier = Modifier
@@ -1145,31 +1170,19 @@ private fun MarketMineActionCard(
 @Composable
 private fun MarketEmptyCard(
     title: String,
-    description: String
+    description: String,
+    icon: ImageVector = Icons.Outlined.Notifications,
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
-        )
+        shape = KiyoriUiShapes.card,
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(28.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        KiyoriStateMessage(
+            title = title,
+            description = description,
+            icon = icon,
+        )
     }
 }

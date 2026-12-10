@@ -1,7 +1,6 @@
 package com.kiyori.feature.browser.chrome
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -56,8 +55,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserTab
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BROWSER_TAB_THUMBNAIL_ASPECT_RATIO
 import com.kiyori.runtime.browser.browser.WebSessionIncognitoAvailability
@@ -83,9 +84,10 @@ internal fun WebSessionBrowserTabOverview(
     onProfileChange: (WebSessionProfile) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LaunchedEffect(isVisible) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    LaunchedEffect(isVisible, reducedMotion) {
         if (!isVisible) {
-            delay(180)
+            if (!reducedMotion) delay(KiyoriMotion.DURATION_SHORT_MS.toLong())
             onHidden()
         }
     }
@@ -102,11 +104,11 @@ internal fun WebSessionBrowserTabOverview(
         visible = isVisible,
         modifier = modifier.fillMaxSize(),
         enter =
-            fadeIn(tween(180)) +
-                slideInVertically(tween(180)) { fullHeight -> fullHeight / 24 },
+            fadeIn(KiyoriMotion.standardEffectsSpec(reducedMotion)) +
+                slideInVertically(KiyoriMotion.standardEffectsSpec(reducedMotion)) { fullHeight -> fullHeight / 24 },
         exit =
-            fadeOut(tween(150)) +
-                slideOutVertically(tween(150)) { fullHeight -> fullHeight / 30 },
+            fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
+                slideOutVertically(KiyoriMotion.fastEffectsSpec(reducedMotion)) { fullHeight -> fullHeight / 30 },
     ) {
         Surface(
             modifier = Modifier.fillMaxSize(),

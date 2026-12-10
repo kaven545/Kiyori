@@ -1,6 +1,5 @@
 package com.kiyori.feature.chat.components.style.input.classic
 
-import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -51,7 +50,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
@@ -941,10 +939,9 @@ private fun SettingSliderItem(
                             KiyoriUiShapes.extraSmall
                         )
                         .padding(horizontal = 4.dp, vertical = 2.dp),
-                    textStyle = TextStyle(
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
                         color = MaterialTheme.colorScheme.primary,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     ),
                     keyboardOptions = KeyboardOptions(
@@ -1472,7 +1469,10 @@ private fun MemorySelectorItem(
                     .clearAndSetSemantics {}
             )
             // 详情按钮（左侧）
-            IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+            IconButton(
+                onClick = onInfoClick,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = stringResource(R.string.details),
@@ -1581,12 +1581,9 @@ private fun ModelSelectorItem(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    var autoGlmWarningMessage by remember(expanded) { mutableStateOf<String?>(null) }
     val showAutoGlmError: () -> Unit = {
-        Toast.makeText(
-            context,
-            localizedResources.getString(R.string.chat_autoglm_warning),
-            Toast.LENGTH_LONG
-        ).show()
+        autoGlmWarningMessage = localizedResources.getString(R.string.chat_autoglm_warning)
     }
 
     val currentConfig = configSummaries.find { it.id == currentConfigMapping.configId }
@@ -1624,7 +1621,10 @@ private fun ModelSelectorItem(
                     .clearAndSetSemantics {}
             )
             // 详情按钮（左侧）
-            IconButton(onClick = onInfoClick, modifier = Modifier.size(40.dp)) {
+            IconButton(
+                onClick = onInfoClick,
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Info,
                     contentDescription = stringResource(R.string.details),
@@ -1686,6 +1686,20 @@ private fun ModelSelectorItem(
                                     )
                     .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
+                if (!autoGlmWarningMessage.isNullOrBlank()) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = autoGlmWarningMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                        )
+                    }
+                }
                 configSummaries.forEach { config ->
                     val isSelected = config.id == currentConfigMapping.configId
                     val modelList = getModelList(config.modelName)

@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -30,7 +31,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -70,15 +70,14 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
@@ -90,15 +89,20 @@ import com.ai.assistance.operit.core.tools.ToolPackage
 import com.kiyori.app.ai.shell.BilibiliLoginDialog
 import com.kiyori.data.preferences.EnvironmentEditConflictException
 import com.kiyori.data.preferences.EnvironmentValueEdit
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.accounts.bilibili.accountErrorMessage
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriDraggableBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -207,11 +211,11 @@ internal fun PackageEnvironmentVariablesSheet(
                 decorFitsSystemWindows = false,
             ),
     ) {
-        val dialogWindow = (LocalView.current.parent as DialogWindowProvider).window
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         SideEffect {
             // 遮罩和动画由共享抽屉唯一持有；关闭 Dialog 默认 dim，避免两层暗化导致视觉漂移。
-            dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            dialogWindow.setBackgroundDrawable(AndroidColor.TRANSPARENT.toDrawable())
+            dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            dialogWindow?.setBackgroundDrawable(AndroidColor.TRANSPARENT.toDrawable())
         }
 
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -294,12 +298,17 @@ internal fun PackageEnvironmentVariablesSheet(
             title = { Text(stringResource(R.string.pkg_env_discard_title)) },
             text = { Text(stringResource(R.string.pkg_env_discard_message)) },
             confirmButton = {
-                TextButton(onClick = { val exit = pendingExit; pendingExit = null; exit?.invoke() }) {
-                    Text(stringResource(R.string.pkg_env_discard))
-                }
+                KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.pkg_env_discard),
+                    onClick = { val exit = pendingExit; pendingExit = null; exit?.invoke() },
+                    destructive = true,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { pendingExit = null }) { Text(stringResource(R.string.pkg_cancel)) }
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.pkg_cancel),
+                    onClick = { pendingExit = null },
+                )
             },
         )
     }
@@ -342,7 +351,7 @@ private fun PackageEnvironmentVariablesSheetContent(
             editableValues[variableKey].isNullOrBlank()
         }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(modifier = Modifier.fillMaxSize().imePadding()) {
         PackageEnvironmentVariablesHeader(
             packageCount = groups.size,
             variableCount = variableKeys.size,
@@ -424,17 +433,27 @@ private fun PackageEnvironmentVariablesSheetContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            TextButton(onClick = onOpenNetworkProxy, enabled = !isSaving) {
+            TextButton(
+                onClick = onOpenNetworkProxy,
+                enabled = !isSaving,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Icon(Icons.Outlined.VpnKey, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(text = stringResource(R.string.pkg_env_network_proxy))
             }
-            TextButton(onClick = onCancel, enabled = !isSaving) {
+            TextButton(
+                onClick = onCancel,
+                enabled = !isSaving,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(text = stringResource(R.string.pkg_cancel))
             }
             Button(
                 onClick = onSave,
                 enabled = groups.isNotEmpty() && hasChanges && !isSaving,
+                shape = KiyoriUiShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 if (isSaving) {
                     CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
@@ -467,7 +486,7 @@ private fun PackageEnvironmentVariablesHeader(
             contentDescription = null,
             containerSize = 36.dp,
             iconSize = 19.dp,
-            shape = RoundedCornerShape(11.dp),
+            shape = KiyoriUiShapes.control,
         )
         Column(
             modifier = Modifier.weight(1f).padding(start = 10.dp),
@@ -475,6 +494,7 @@ private fun PackageEnvironmentVariablesHeader(
         ) {
             Text(
                 text = stringResource(R.string.mcp_env_variables),
+                modifier = Modifier.semantics { heading() },
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleLarge,
                 fontWeight = FontWeight.SemiBold,
@@ -539,8 +559,10 @@ private fun PackageEnvironmentVariableGroupCard(
         group.variables.count { variable ->
             variable.required && values[variable.key].isNullOrBlank()
         }
+    val reducedMotion = rememberKiyoriReducedMotion()
     val chevronRotation by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
         label = "PackageEnvironmentGroupChevron",
     )
 
@@ -557,6 +579,7 @@ private fun PackageEnvironmentVariableGroupCard(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable(
                             enabled = toggleEnabled,
                             role = Role.Button,
@@ -570,7 +593,7 @@ private fun PackageEnvironmentVariableGroupCard(
                     contentDescription = null,
                     containerSize = 32.dp,
                     iconSize = 18.dp,
-                    shape = RoundedCornerShape(9.dp),
+                    shape = KiyoriUiShapes.small,
                 )
                 Column(
                     modifier = Modifier.weight(1f).padding(start = 8.dp),
@@ -669,7 +692,7 @@ private fun PackageEnvironmentVariableGroupCard(
                         Text(
                             text = if (english) listOf("Connection", "Search defaults", "Domains and location", "Timeouts and limits", "Advanced authentication")[section]
                                 else listOf("连接服务", "默认搜索参数", "域名与位置", "超时与限流", "高级认证")[section],
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp).semantics { heading() },
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -817,8 +840,8 @@ private fun PackageEnvironmentVariableEditor(
     }
 }
 
-/** 变量输入框与枚举选项的统一紧凑高度，避免两种输入形态在同一行高上互相错位。 */
-private val PACKAGE_ENV_FIELD_MIN_HEIGHT = 40.dp
+/** 变量输入框与枚举选项的统一最小触控高度，避免两种输入形态在同一行高上互相错位。 */
+private val PACKAGE_ENV_FIELD_MIN_HEIGHT = 48.dp
 
 @Composable
 private fun PackageEnvironmentValueField(
@@ -859,7 +882,7 @@ private fun PackageEnvironmentValueField(
         // 一屏内可能有几十个变量，56 dp 的默认输入框行高会把说明和下一条变量挤出视野；
         // 收窄到与抽屉内搜索框一致的紧凑高度，文字与光标仍垂直居中。
         modifier = Modifier.fillMaxWidth().heightIn(min = PACKAGE_ENV_FIELD_MIN_HEIGHT),
-        shape = RoundedCornerShape(9.dp),
+        shape = KiyoriUiShapes.small,
         color = MaterialTheme.colorScheme.surface,
         border =
             BorderStroke(
@@ -900,10 +923,8 @@ private fun PackageEnvironmentValueField(
                         VisualTransformation.None
                     },
                 textStyle =
-                    TextStyle(
+                    MaterialTheme.typography.bodySmall.copy(
                         color = MaterialTheme.colorScheme.onSurface,
-                        fontSize = 12.5.sp,
-                        lineHeight = 16.sp,
                     ),
                 cursorBrush = SolidColor(accentColor),
                 interactionSource = interactionSource,
@@ -975,7 +996,7 @@ private fun PackageEnvironmentChoiceField(
                         role = Role.RadioButton,
                         onClick = { onValueChange(choice) },
                     ),
-                shape = RoundedCornerShape(9.dp),
+                shape = KiyoriUiShapes.small,
                 color =
                     if (selected) {
                         accentColor.copy(alpha = 0.14f)
@@ -1051,23 +1072,18 @@ private fun PackageEnvironmentEmptyState(message: String) {
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
-        ) {
-            KiyoriSemanticIconBadge(
-                imageVector = Icons.Filled.Check,
-                tone = KiyoriSemanticTone.CYAN,
-                contentDescription = null,
-                containerSize = 46.dp,
-                iconSize = 24.dp,
-                shape = CircleShape,
-            )
-            Text(
-                text = message,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
+        KiyoriStateMessage(
+            title = message,
+            badge = {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Filled.Check,
+                    tone = KiyoriSemanticTone.CYAN,
+                    contentDescription = null,
+                    containerSize = 46.dp,
+                    iconSize = 24.dp,
+                    shape = CircleShape,
+                )
+            },
+        )
     }
 }

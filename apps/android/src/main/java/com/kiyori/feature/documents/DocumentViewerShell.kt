@@ -1,12 +1,10 @@
 package com.kiyori.feature.documents
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -36,14 +34,14 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import com.kiyori.ui.components.LocalKiyoriCompactTopBar
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.chrome.WebSessionBrowserWindowCountIcon
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
-
-/** chrome 收起动画时长；正文不参与这段动画，只有栏自身平移。 */
-private const val DOCUMENT_CHROME_ANIMATION_MILLIS = 240
 
 /**
  * 沉浸式查看页骨架。
@@ -67,8 +65,12 @@ internal fun DocumentViewerScaffold(
     var topHeight by remember { mutableIntStateOf(0) }
     var bottomHeight by remember { mutableIntStateOf(0) }
     val density = LocalDensity.current
-    val hiddenFraction by animateFloatAsState(if (chromeVisible) 0f else 1f,
-        tween(DOCUMENT_CHROME_ANIMATION_MILLIS), label = "documentChromeTop")
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val hiddenFraction by animateFloatAsState(
+        targetValue = if (chromeVisible) 0f else 1f,
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
+        label = "documentChromeTop",
+    )
     DocumentViewerSystemBars(chromeVisible, readingPaper, hideStatusBar, hideNavigationBar)
     Box(modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface).clipToBounds()
         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
@@ -159,7 +161,7 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                 Surface(
                     Modifier.weight(1f),
                     color = palette.card,
-                    shape = RoundedCornerShape(30.dp),
+                    shape = KiyoriUiShapes.pill,
                     shadowElevation = 6.dp,
                     border = BorderStroke(0.5.dp, palette.border),
                 ) {
@@ -174,7 +176,7 @@ internal fun DocumentViewerBottomChrome(items: List<DocumentViewerBarItem>, onAc
                                 Modifier
                                     .weight(1f)
                                     .padding(horizontal = 2.dp, vertical = 4.dp)
-                                    .background(if (item.selected) palette.selectedPill else Color.Transparent, RoundedCornerShape(22.dp))
+                                    .background(if (item.selected) palette.selectedPill else Color.Transparent, KiyoriUiShapes.pill)
                                     .clickable { item.blockedReason?.let(onBlocked) ?: onAction(item.action) }
                                     .padding(vertical = 6.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,

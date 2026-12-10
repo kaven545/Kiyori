@@ -2,14 +2,12 @@ package com.kiyori.feature.chat.components.part
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -17,7 +15,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 
 object DetailsTagRenderer {
@@ -34,18 +36,20 @@ object DetailsTagRenderer {
         val summary = extractSummary(inner)
         val body = removeSummary(inner).trim()
 
+        val reducedMotion = rememberKiyoriReducedMotion()
         val defaultExpanded = hasOpenAttribute(xmlContent, tagName)
         var expanded by remember { mutableStateOf(defaultExpanded) }
         val rotation by animateFloatAsState(
             targetValue = if (expanded) 90f else 0f,
-            animationSpec = tween(durationMillis = 300),
+            animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
             label = "detailsArrowRotation"
         )
 
         Column(modifier = modifier.fillMaxWidth().padding(vertical = 4.dp)) {
             CanvasExpandableHeaderRow(
                 title = if (summary.isNotBlank()) summary else "Details",
-                semanticDescription = if (expanded) "Collapse" else "Expand",
+                semanticDescription =
+                    if (expanded) stringResource(R.string.common_collapse) else stringResource(R.string.common_expand),
                 expanded = expanded,
                 titleColor = textColor.copy(alpha = 0.85f),
                 rotationDegrees = rotation,
@@ -54,8 +58,8 @@ object DetailsTagRenderer {
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = fadeIn(animationSpec = tween(200)),
-                exit = fadeOut(animationSpec = tween(200))
+                enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
+                exit = fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
             ) {
                 if (body.isNotBlank()) {
                     Box(

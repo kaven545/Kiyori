@@ -1,8 +1,6 @@
 package com.kiyori.feature.floating.ui.ball
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -18,6 +16,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.pow
@@ -93,18 +93,25 @@ class ParticleSystem(count: Int) {
     
     @Composable
     fun UpdateEffect(isPressed: Boolean) {
+        val reducedMotion = rememberKiyoriReducedMotion()
         // 状态管理
-        LaunchedEffect(isPressed) {
+        LaunchedEffect(isPressed, reducedMotion) {
+            if (reducedMotion) {
+                isActive = false
+                visibility.snapTo(0f)
+                particles.forEach { it.trail.clear() }
+                return@LaunchedEffect
+            }
             if (isPressed) {
                 isActive = true
                 visibility.animateTo(
                     targetValue = 1f,
-                    animationSpec = tween(400, easing = LinearEasing)
+                    animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion)
                 )
             } else {
                 visibility.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(300, easing = LinearEasing)
+                    animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)
                 )
                 isActive = false
                 // 清空拖尾，防止下次显示时有残留
@@ -112,8 +119,9 @@ class ParticleSystem(count: Int) {
             }
         }
 
-        // 粒子运动循环
-        LaunchedEffect(Unit) {
+        // 粒子运动循环（减弱动效时不运行）
+        LaunchedEffect(reducedMotion) {
+            if (reducedMotion) return@LaunchedEffect
             while (true) {
                 withFrameNanos { _ ->
                     if (visibility.value > 0f) {

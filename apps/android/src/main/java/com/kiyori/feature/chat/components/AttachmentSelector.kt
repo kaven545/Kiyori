@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -30,7 +29,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
@@ -47,7 +45,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -72,9 +69,11 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import com.ai.assistance.operit.R
 import com.kiyori.data.skill.SkillRepository
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.integration.camera.launchPhotoAttachmentWorkbench
 import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManager
 import com.kiyori.runtime.tools.AIToolHandler
@@ -150,24 +149,34 @@ fun AttachmentSelectorPanel(
         }
     }
 
+    val reducedMotion = rememberKiyoriReducedMotion()
+
     // 附件选择面板 - 使用展开动画，从下方向上展开
     AnimatedVisibility(
             visible = visible,
             enter =
-                    expandVertically(
-                            animationSpec = tween(200),
-                            expandFrom = androidx.compose.ui.Alignment.Bottom
-                    ) + fadeIn(),
+                    if (reducedMotion) {
+                        fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(true))
+                    } else {
+                        expandVertically(
+                                animationSpec = KiyoriMotion.standardEffectsSpec(false),
+                                expandFrom = androidx.compose.ui.Alignment.Bottom
+                        ) + fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(false))
+                    },
             exit =
-                    shrinkVertically(
-                            animationSpec = tween(200),
-                            shrinkTowards = androidx.compose.ui.Alignment.Bottom
-                    ) + fadeOut()
+                    if (reducedMotion) {
+                        fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                    } else {
+                        shrinkVertically(
+                                animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                                shrinkTowards = androidx.compose.ui.Alignment.Bottom
+                        ) + fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                    }
     ) {
         Surface(
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = 1.dp,
-                shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+                shape = KiyoriUiShapes.sheet,
                 modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) {
@@ -177,7 +186,7 @@ fun AttachmentSelectorPanel(
                             modifier =
                                     Modifier.width(32.dp)
                                             .height(3.dp)
-                                            .clip(RoundedCornerShape(1.5.dp)),
+                                            .clip(KiyoriUiShapes.pill),
                             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
                     )
                 }

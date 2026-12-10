@@ -6,7 +6,7 @@ import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.core.spring
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -59,10 +58,11 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -71,10 +71,15 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.SkillVisibilityPreferences
 import com.kiyori.data.skill.SkillRepository
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.feature.extensions.components.EmptyState
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.runtime.tools.skill.SkillPackage
 import com.kiyori.ui.common.displays.MarkdownTextComposable
@@ -108,6 +113,7 @@ fun SkillConfigScreen(
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     val skillVisibilityPreferences = remember { SkillVisibilityPreferences.getInstance(context) }
 
@@ -230,7 +236,11 @@ fun SkillConfigScreen(
         ) {
             if (skillsLoadFailed) {
                 Text(stringResource(R.string.pkg_details_load_failed), color = MaterialTheme.colorScheme.error)
-                TextButton(enabled = !isLoading, onClick = { scope.launch { refreshSkills() } }) {
+                TextButton(
+                    enabled = !isLoading,
+                    onClick = { scope.launch { refreshSkills() } },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                ) {
                     Text(stringResource(R.string.pkg_details_retry))
                 }
             }
@@ -262,6 +272,7 @@ fun SkillConfigScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.ai_extensions_tab_skill),
+                                modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -311,10 +322,8 @@ fun SkillConfigScreen(
                 }
 
             if (skills.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.skillmgr_no_skills_found, skillRepository.getSkillsDirectoryPath()),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                EmptyState(
+                    message = stringResource(R.string.skillmgr_no_skills_found, skillRepository.getSkillsDirectoryPath())
                 )
             } else {
                 var orderedSkills by remember(displayedSkills) {
@@ -337,11 +346,7 @@ fun SkillConfigScreen(
                 ) {
                     if (orderedSkills.isEmpty()) {
                         item(key = "empty_skill_search_state") {
-                            Text(
-                                text = stringResource(R.string.no_matching_skills_found),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            EmptyState(message = stringResource(R.string.no_matching_skills_found))
                         }
                     }
 
@@ -353,10 +358,10 @@ fun SkillConfigScreen(
                             reorderableState,
                             key = skill.name,
                             animateItemModifier = Modifier.animateItem(
-                            fadeInSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                            placementSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                            fadeOutSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
-                        )
+                                fadeInSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                                placementSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
+                                fadeOutSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)
+                            )
                         ) { isDragging ->
                             val elevation = if (isDragging) 8.dp else 0.dp
                             Surface(
@@ -840,6 +845,7 @@ private fun SkillDetailDialog(
     onDeleted: () -> Unit,
 ) {
     var showSkillMarkdown by remember(skill.directory.absolutePath) { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     val scope = rememberCoroutineScope()
     var deleting by remember { mutableStateOf(false) }
@@ -939,7 +945,8 @@ private fun SkillDetailDialog(
                     }
 
                     TextButton(
-                        onClick = { showSkillMarkdown = !showSkillMarkdown }
+                        onClick = { showSkillMarkdown = !showSkillMarkdown },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(
                             text = if (showSkillMarkdown) {
@@ -950,7 +957,11 @@ private fun SkillDetailDialog(
                         )
                     }
 
-                    if (showSkillMarkdown) {
+                    AnimatedVisibility(
+                        visible = showSkillMarkdown,
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion),
+                    ) {
                         SkillDetailSection(title = stringResource(R.string.skillmgr_detail_skill_md)) {
                             MarkdownTextComposable(
                                 text = detail.skillContent,
@@ -963,14 +974,19 @@ private fun SkillDetailDialog(
             }
         },
         confirmButton = {
-            TextButton(enabled = !deleting, onClick = { deleteFailed = false; confirmDelete = true }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
-                Text(text = stringResource(R.string.skillmgr_delete))
-            }
+            KiyoriDialogConfirmButton(
+                text = stringResource(R.string.skillmgr_delete),
+                enabled = !deleting,
+                destructive = true,
+                onClick = { deleteFailed = false; confirmDelete = true },
+            )
         },
         dismissButton = {
-            TextButton(enabled = !deleting, onClick = dismiss) {
-                Text(text = stringResource(R.string.skillmgr_close))
-            }
+            KiyoriDialogDismissButton(
+                text = stringResource(R.string.skillmgr_close),
+                enabled = !deleting,
+                onClick = dismiss,
+            )
         }
     )
     if (confirmDelete) {
@@ -984,25 +1000,35 @@ private fun SkillDetailDialog(
                 }
             },
             confirmButton = {
-                TextButton(enabled = !deleting, onClick = {
-                    if (!deleting) {
-                        deleting = true
-                        deleteFailed = false
-                        scope.launch {
-                            try {
-                                if (onDelete()) { confirmDelete = false; onDeleted() }
-                                else deleteFailed = true
-                            } catch (cancelled: CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                deleteFailed = true
-                            } finally { deleting = false }
+                KiyoriDialogConfirmButton(
+                    text = stringResource(if (deleting) R.string.pkg_details_deleting else R.string.skillmgr_delete),
+                    enabled = !deleting,
+                    destructive = true,
+                    busy = deleting,
+                    onClick = {
+                        if (!deleting) {
+                            deleting = true
+                            deleteFailed = false
+                            scope.launch {
+                                try {
+                                    if (onDelete()) { confirmDelete = false; onDeleted() }
+                                    else deleteFailed = true
+                                } catch (cancelled: CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    deleteFailed = true
+                                } finally { deleting = false }
+                            }
                         }
-                    }
-                }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(if (deleting) R.string.pkg_details_deleting else R.string.skillmgr_delete)) }
+                    },
+                )
             },
             dismissButton = {
-                TextButton(enabled = !deleting, onClick = { confirmDelete = false }) { Text(stringResource(R.string.cancel)) }
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.cancel),
+                    enabled = !deleting,
+                    onClick = { confirmDelete = false },
+                )
             },
         )
     }
@@ -1020,6 +1046,7 @@ private fun SkillDetailSection(
     ) {
         Text(
             text = title,
+            modifier = Modifier.semantics { heading() },
             style = MaterialTheme.typography.labelLarge,
             color = MaterialTheme.colorScheme.primary,
             fontWeight = FontWeight.Medium
@@ -1062,9 +1089,10 @@ private fun SkillLoadErrorsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(text = stringResource(R.string.ok))
-            }
+            KiyoriDialogConfirmButton(
+                text = stringResource(R.string.ok),
+                onClick = onDismiss,
+            )
         }
     )
 }
@@ -1082,7 +1110,7 @@ private fun SkillListItem(
 
     Surface(
         onClick = onClick,
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth().heightIn(min = 48.dp),
         shape = KiyoriUiShapes.card,
         color = androidx.compose.ui.graphics.Color.Transparent,
     ) {

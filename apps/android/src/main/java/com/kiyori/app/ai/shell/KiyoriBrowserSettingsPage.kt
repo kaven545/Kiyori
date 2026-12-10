@@ -1,6 +1,5 @@
 package com.kiyori.app.ai.shell
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,6 +43,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.RadioButtonDefaults
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,6 +94,7 @@ import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
 import com.kiyori.runtime.tools.builtin.standard.CookiePrivacyManager
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import java.net.URI
 import java.util.Locale
@@ -354,6 +355,7 @@ internal fun KiyoriBrowserSettingsPage(
         }
     val historyStore = remember(context) { WebSessionHistoryStore.getInstance(context) }
     val scope = rememberCoroutineScope()
+    val snackbar = rememberKiyoriSnackbarFeedback()
     val settings by coordinator.browserSettings.collectAsState()
     val credentialVaultState by coordinator.browserCredentialVaultState.collectAsState()
     val userscriptState by coordinator.userscriptState.collectAsState()
@@ -439,6 +441,7 @@ internal fun KiyoriBrowserSettingsPage(
                 },
                 onClearCookies = { showClearCookieConfirm = true },
                 credentialVaultState = credentialVaultState,
+                snackbarHostState = snackbar.hostState,
                 modifier = modifier,
             )
         KiyoriSettingsRoute.BROWSER_HOME_CUSTOMIZATION ->
@@ -448,38 +451,29 @@ internal fun KiyoriBrowserSettingsPage(
                 onBack = onBack,
                 onSelectMode = { mode ->
                     coordinator.setBrowserHomeMode(mode)
-                    Toast.makeText(
-                        context,
+                    snackbar.show(
                         when (mode) {
                             BrowserHomeMode.CUSTOM_URL -> "已切换为自定义网址"
                             BrowserHomeMode.BLANK -> "已切换为纯空白页"
                         },
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    )
                 },
                 onSaveCustomUrl = { value ->
                     val resolvedUrl = BrowserAddressResolver.resolve(value, searchEngine)
                     if (!isSupportedBrowserHomeUrl(resolvedUrl) ||
                         resolvedUrl.equals(DEFAULT_BROWSER_HOME_URL, ignoreCase = true)
                     ) {
-                        Toast.makeText(
-                            context,
-                            "请输入 HTTP/HTTPS 网址；纯空白页请直接选择对应模式",
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        snackbar.show("请输入 HTTP/HTTPS 网址；纯空白页请直接选择对应模式")
                         return@KiyoriBrowserHomepageCustomizationPage false
                     }
                     coordinator.setBrowserHomeSettings(
                         mode = BrowserHomeMode.CUSTOM_URL,
                         customUrl = resolvedUrl,
                     )
-                    Toast.makeText(
-                        context,
-                        "自定义网址已保存并启用",
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    snackbar.show("自定义网址已保存并启用")
                     true
                 },
+                snackbarHostState = snackbar.hostState,
                 modifier = modifier,
             )
         KiyoriSettingsRoute.BROWSER_PLUGIN_PERMISSIONS ->
@@ -529,22 +523,14 @@ internal fun KiyoriBrowserSettingsPage(
                         scope.launch {
                             try {
                                 CookiePrivacyManager.clearAllCookies()
-                                Toast.makeText(
-                                    context,
-                                    resources.getString(R.string.clear_cookies_success),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                snackbar.show(resources.getString(R.string.clear_cookies_success))
                             } catch (error: Exception) {
                                 AppLogger.e(
                                     "KiyoriBrowserSettings",
                                     "Failed to clear cookies",
                                     error,
                                 )
-                                Toast.makeText(
-                                    context,
-                                    resources.getString(R.string.clear_cookies_failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                snackbar.show(resources.getString(R.string.clear_cookies_failed))
                             }
                         }
                     },
@@ -653,12 +639,14 @@ private fun KiyoriBrowserSettingsDetailPage(
     onOpenPasswordManager: () -> Unit,
     onClearCookies: () -> Unit,
     credentialVaultState: BrowserCredentialVaultSnapshot,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier = Modifier,
 ) {
     KiyoriCollapsingSettingsPage(
         title = KIYORI_BROWSER_SETTINGS_PAGE_TITLE,
         onBack = onBack,
         modifier = modifier,
+        snackbarHostState = snackbarHostState,
     ) {
         items(kiyoriBrowserSettingsGroups, key = KiyoriBrowserSettingsGroupSpec::title) { group ->
             KiyoriSettingsGroupSection(
@@ -1141,6 +1129,7 @@ private fun KiyoriBrowserHomepageCustomizationPage(
     onBack: () -> Unit,
     onSelectMode: (BrowserHomeMode) -> Unit,
     onSaveCustomUrl: (String) -> Boolean,
+    snackbarHostState: SnackbarHostState,
     modifier: Modifier,
 ) {
     var showEditDialog by rememberSaveable { mutableStateOf(false) }
@@ -1149,6 +1138,7 @@ private fun KiyoriBrowserHomepageCustomizationPage(
         title = "网页主页",
         onBack = onBack,
         modifier = modifier,
+        snackbarHostState = snackbarHostState,
     ) {
         item {
             KiyoriSettingsGroupSection(

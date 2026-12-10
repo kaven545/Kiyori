@@ -2,13 +2,15 @@ package com.kiyori.feature.chat.components
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.OpenInBrowser
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -16,6 +18,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -23,6 +27,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.common.copyPlainTextToClipboard
 
 /**
  * 链接预览弹窗组件
@@ -36,10 +42,13 @@ fun LinkPreviewDialog(
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
+    val surfaceColors = kiyoriSurfaceColors()
     val dialogMetrics = rememberCompactDialogMetrics(compactWidthThreshold = 360)
     val scrollState = rememberCompactDialogScrollState()
+    var openErrorMessage by remember(url) { mutableStateOf<String?>(null) }
+    var copiedLink by remember(url) { mutableStateOf(false) }
     val surfaceModifier =
-        modifier.compactDialogHeight(dialogMetrics)
+        modifier.safeDrawingPadding().compactDialogHeight(dialogMetrics)
     val contentModifier =
         Modifier
             .padding(if (dialogMetrics.isCompactWidth) 16.dp else 24.dp)
@@ -55,8 +64,8 @@ fun LinkPreviewDialog(
     ) {
         Surface(
             modifier = surfaceModifier,
-            shape = KiyoriUiShapes.card,
-            color = MaterialTheme.colorScheme.surface,
+            shape = KiyoriUiShapes.dialog,
+            color = surfaceColors.popup,
             tonalElevation = 8.dp
         ) {
             Column(
@@ -68,7 +77,8 @@ fun LinkPreviewDialog(
                     text = localizedResources.getString(R.string.link_preview),
                     style = MaterialTheme.typography.headlineSmall,
                     color = MaterialTheme.colorScheme.onSurface,
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.semantics { heading() }
                 )
                 
                 Spacer(modifier = Modifier.height(16.dp))
@@ -88,20 +98,66 @@ fun LinkPreviewDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
+                        SelectionContainer {
+                            Text(
+                                text = url,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontFamily = FontFamily.Monospace
+                                ),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                        }
+                    }
+                }
+
+                if (!openErrorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
                         Text(
-                            text = url,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontFamily = FontFamily.Monospace
-                            ),
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = openErrorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
                         )
                     }
                 }
                 
-                Spacer(modifier = Modifier.height(24.dp))
+                Spacer(modifier = Modifier.height(16.dp))
+
+                TextButton(
+                    onClick = {
+                        context.copyPlainTextToClipboard(
+                            localizedResources.getString(R.string.link_address),
+                            url
+                        )
+                        copiedLink = true
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = if (copiedLink) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        if (copiedLink) {
+                            stringResource(R.string.web_session_network_log_copied)
+                        } else {
+                            stringResource(R.string.web_session_history_copy_link)
+                        }
+                    )
+                }
+
+                Spacer(modifier = Modifier.height(8.dp))
                 
                 // 按钮区域
                 val openLink = {
+                    openErrorMessage = null
                     try {
                         val intent = Intent(Intent.ACTION_VIEW).apply {
                             data = Uri.parse(url)
@@ -114,18 +170,13 @@ fun LinkPreviewDialog(
                             context.startActivity(intent)
                             onDismiss()
                         } else {
-                            Toast.makeText(
-                                context,
-                                localizedResources.getString(R.string.no_app_found),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            openErrorMessage = localizedResources.getString(R.string.no_app_found)
                         }
                     } catch (e: Exception) {
-                        Toast.makeText(
-                            context,
-                            localizedResources.getString(R.string.open_link_failed, e.message ?: localizedResources.getString(R.string.unknown_error)),
-                            Toast.LENGTH_LONG
-                        ).show()
+                        openErrorMessage = localizedResources.getString(
+                            R.string.open_link_failed,
+                            e.message ?: localizedResources.getString(R.string.unknown_error)
+                        )
                     }
                 }
 

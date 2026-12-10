@@ -1,28 +1,22 @@
 package com.kiyori.feature.extensions.dialogs
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.platform.util.AppLogger
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -30,16 +24,16 @@ fun AutomationFunctionExecutionDialog(
     onDismiss: () -> Unit,
     message: String? = null
 ) {
-    val context = LocalContext.current
     val displayMessage = message ?: stringResource(R.string.pkg_automation_func_removed)
 
-    Dialog(onDismissRequest = onDismiss) {
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
+                .widthIn(max = 560.dp)
                 .heightIn(max = 300.dp),
             shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surface
+            color = kiyoriSurfaceColors().popup
         ) {
             Column(
                 modifier = Modifier
@@ -60,6 +54,7 @@ fun AutomationFunctionExecutionDialog(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.pkg_automation_feature),
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleLarge,
                         fontWeight = FontWeight.Bold
                     )
@@ -75,9 +70,10 @@ fun AutomationFunctionExecutionDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) {
-                        Text(stringResource(R.string.pkg_close))
-                    }
+                    KiyoriDialogDismissButton(
+                        text = stringResource(R.string.pkg_close),
+                        onClick = onDismiss,
+                    )
                 }
             }
         }

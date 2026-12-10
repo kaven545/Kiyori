@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -46,7 +45,9 @@ import coil.compose.rememberAsyncImagePainter
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 private const val WORKSPACE_IMAGE_MIN_SCALE = 1f
 private const val WORKSPACE_IMAGE_DOUBLE_TAP_SCALE = 2.5f
@@ -163,10 +164,11 @@ internal fun WorkspaceImagePreview(
             }
         }
 
+        val reducedMotion = rememberKiyoriReducedMotion()
         AnimatedVisibility(
             visible = isSourceLoading || (!hasImageError && isImageLoading),
-            enter = fadeIn(),
-            exit = fadeOut(),
+            enter = fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
             modifier = Modifier.align(Alignment.Center)
         ) {
             WorkspaceImageLoadingBadge(fileName = fileName)
@@ -196,7 +198,7 @@ internal fun WorkspaceImagePreview(
 private fun WorkspaceImageLoadingBadge(fileName: String) {
     Surface(
         color = Color.Black.copy(alpha = 0.76f),
-        shape = RoundedCornerShape(18.dp)
+        shape = KiyoriUiShapes.card
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),

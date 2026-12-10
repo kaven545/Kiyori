@@ -16,18 +16,22 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.ToolboxSection
 import com.kiyori.ui.components.ToolboxTextOutput
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.DateFormat
 import java.util.Date
 
@@ -38,9 +42,20 @@ enum class ProcessLimitAction { REMOVE, RESTORE }
 fun ProcessLimitRemoverScreen(navController: NavController? = null) {
     val model: ProcessLimitViewModel = viewModel { ProcessLimitViewModel() }
     val active = LocalIsCurrentScreen.current
+    val feedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var pending by remember { mutableStateOf<ProcessLimitAction?>(null) }
     var clear by rememberSaveable { mutableStateOf(false) }
     var help by rememberSaveable { mutableStateOf(false) }
+    val latestRecord = model.history.firstOrNull()
+    var lastNotifiedTimestamp by remember { mutableLongStateOf(latestRecord?.timestamp ?: 0L) }
+    LaunchedEffect(latestRecord?.timestamp) {
+        if (latestRecord != null && latestRecord.timestamp != lastNotifiedTimestamp) {
+            lastNotifiedTimestamp = latestRecord.timestamp
+            val actionLabel = if (latestRecord.action == ProcessLimitAction.REMOVE) "解除进程限制" else "恢复默认限制"
+            feedback.show(if (latestRecord.result.success) "$actionLabel 执行成功" else "$actionLabel 执行失败")
+        }
+    }
     val raw = model.status
     val status = when {
         model.busy && raw == null -> stringResource(R.string.process_limit_status_checking)
@@ -49,6 +64,7 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         raw == "2147483647" -> stringResource(R.string.process_limit_status_removed, raw)
         else -> stringResource(R.string.process_limit_status_limited, raw)
     }
+    Box(Modifier.fillMaxSize()) {
     LazyColumn(Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally)
         .widthIn(max = com.kiyori.design.theme.KiyoriLayoutTokens.formMaxWidth),
         contentPadding = PaddingValues(com.kiyori.design.theme.KiyoriLayoutTokens.pagePadding),
@@ -95,7 +111,12 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
         item {
             ToolboxSection {
                 Row(
-                    modifier = Modifier.fillMaxWidth().clickable { help = !help }.padding(vertical = 2.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .clip(KiyoriUiShapes.control)
+                        .clickable { help = !help }
+                        .padding(horizontal = 4.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -111,7 +132,11 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                AnimatedVisibility(visible = help) {
+                AnimatedVisibility(
+                    visible = help,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                ) {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(stringResource(R.string.process_limit_what_is_desc), style = MaterialTheme.typography.bodySmall)
                         Text(stringResource(R.string.process_limit_benefits_desc), style = MaterialTheme.typography.bodySmall)
@@ -124,25 +149,52 @@ fun ProcessLimitRemoverScreen(navController: NavController? = null) {
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("操作记录 · ${model.history.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                    TextButton(onClick = { clear = true }, enabled = !model.busy) { Text(stringResource(R.string.clear)) }
+                    TextButton(
+                        onClick = { clear = true },
+                        enabled = !model.busy,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    ) { Text(stringResource(R.string.clear)) }
                 }
             }
-            itemsIndexed(model.history) { _, record -> OperationRecordCard(record) }
+            itemsIndexed(
+                items = model.history,
+                key = { _, record -> "${record.timestamp}:${record.action.name}" },
+            ) { _, record -> OperationRecordCard(record) }
         }
     }
-    if (active && pending != null) KiyoriAlertDialog(onDismissRequest = { pending = null }, title = {
-        Text(stringResource(if (pending == ProcessLimitAction.REMOVE) R.string.process_limit_action_remove else R.string.process_limit_action_restore))
-    }, text = { Text(stringResource(R.string.process_limit_warnings_desc)) },
-        confirmButton = { TextButton(onClick = { pending?.let(model::executeAction); pending = null }, enabled = !model.busy) { Text(stringResource(R.string.confirm)) } },
-        dismissButton = { TextButton(onClick = { pending = null }) { Text(stringResource(R.string.cancel)) } })
-    if (active && clear) KiyoriAlertDialog(onDismissRequest = { clear = false }, title = { Text("清空操作记录？") }, text = { Text("仅清空当前会话的记录，系统配置保持当前值。") },
-        confirmButton = { TextButton(onClick = { model.clearHistory(); clear = false }, enabled = !model.busy, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) { Text(stringResource(R.string.clear)) } },
-        dismissButton = { TextButton(onClick = { clear = false }) { Text(stringResource(R.string.cancel)) } })
+    SnackbarHost(
+        hostState = feedback.hostState,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+    )
+    }
+    if (active && pending != null) KiyoriConfirmDialog(
+        title = stringResource(if (pending == ProcessLimitAction.REMOVE) R.string.process_limit_action_remove else R.string.process_limit_action_restore),
+        message = stringResource(R.string.process_limit_warnings_desc),
+        confirmText = stringResource(R.string.confirm),
+        destructive = true,
+        confirmEnabled = !model.busy,
+        onConfirm = { pending?.let(model::executeAction); pending = null },
+        onDismiss = { pending = null },
+    )
+    if (active && clear) KiyoriConfirmDialog(
+        title = "清空操作记录？",
+        message = "仅清空当前会话的记录，系统配置保持当前值。",
+        confirmText = stringResource(R.string.clear),
+        destructive = true,
+        confirmEnabled = !model.busy,
+        onConfirm = {
+            model.clearHistory()
+            clear = false
+            feedback.show("已清空操作记录")
+        },
+        onDismiss = { clear = false },
+    )
 }
 
 @Composable
 fun OperationRecordCard(record: ProcessLimitRecord) {
     var expanded by rememberSaveable(record.timestamp, record.action) { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     val formatter = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
     ToolboxSection {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -157,6 +209,12 @@ fun OperationRecordCard(record: ProcessLimitRecord) {
             )
             TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "详情") }
         }
-        if (expanded) ToolboxTextOutput(listOf("退出码：${record.result.exitCode}", record.result.stdout, record.result.stderr).filter(String::isNotBlank).joinToString("\n"))
+        AnimatedVisibility(
+            visible = expanded,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
+            ToolboxTextOutput(listOf("退出码：${record.result.exitCode}", record.result.stdout, record.result.stderr).filter(String::isNotBlank).joinToString("\n"))
+        }
     }
 }

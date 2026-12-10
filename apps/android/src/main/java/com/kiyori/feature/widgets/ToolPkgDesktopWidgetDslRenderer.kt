@@ -9,7 +9,9 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
 import androidx.glance.action.Action
 import androidx.glance.action.clickable
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.background
+import androidx.glance.color.ColorProvider as DayNightColorProvider
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
 import androidx.glance.layout.Row
@@ -32,6 +34,17 @@ import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.common.composedsl.normalizeToken
 
 private const val WIDGET_DSL_TAG = "ToolPkgDesktopWidgetDsl"
+private val WIDGET_DSL_BUTTON_FONT_SIZE = 13.sp
+private val WIDGET_DSL_STATUS_FONT_SIZE = 12.sp
+
+private val WidgetDayNightPrimary = DayNightColorProvider(day = Color(0xFF1E88E5), night = Color(0xFF64B5F6))
+private val WidgetDayNightOnPrimary = DayNightColorProvider(day = Color.White, night = Color(0xFF0B1F33))
+private val WidgetDayNightSurface = DayNightColorProvider(day = Color(0xFFF6F4EE), night = Color(0xFF1F242B))
+private val WidgetDayNightOnSurface = DayNightColorProvider(day = Color(0xFF1E2A35), night = Color(0xFFF4F6F8))
+private val WidgetDayNightOnSurfaceVariant = DayNightColorProvider(day = Color(0xFF52606D), night = Color(0xFFD0D7DE))
+private val WidgetDayNightSecondary = DayNightColorProvider(day = Color(0xFF26A69A), night = Color(0xFF80CBC4))
+private val WidgetDayNightTertiary = DayNightColorProvider(day = Color(0xFFF59E0B), night = Color(0xFFFFD54F))
+private val WidgetDayNightError = DayNightColorProvider(day = Color(0xFFD32F2F), night = Color(0xFFEF9A9A))
 
 internal data class ToolPkgDesktopWidgetRenderData(
     val renderRouteId: String,
@@ -201,15 +214,16 @@ private fun renderToolPkgDesktopWidgetDslNode(
             Box(
                 modifier =
                     widgetModifierFromNode(node, routeClickAction, clickable = true)
-                        .background(ColorProvider(Color(0xFF1E88E5)))
+                        .background(WidgetDayNightPrimary)
+                        .cornerRadius(12.dp)
                         .padding(horizontal = 12.dp, vertical = 8.dp)
             ) {
                 Text(
                     text = extractNodeText(node),
                     style =
                         TextStyle(
-                            color = ColorProvider(Color.White),
-                            fontSize = 13.sp,
+                            color = WidgetDayNightOnPrimary,
+                            fontSize = WIDGET_DSL_BUTTON_FONT_SIZE,
                             fontWeight = FontWeight.Bold
                         )
                 )
@@ -230,8 +244,8 @@ private fun renderToolPkgDesktopWidgetDslNode(
                 modifier = widgetModifierFromNode(node, routeClickAction, defaultClickable),
                 style =
                     TextStyle(
-                        color = ColorProvider(Color(0xFF1E88E5)),
-                        fontSize = 12.sp,
+                        color = WidgetDayNightPrimary,
+                        fontSize = WIDGET_DSL_STATUS_FONT_SIZE,
                         fontWeight = FontWeight.Bold
                     )
             )
@@ -243,7 +257,7 @@ private fun renderToolPkgDesktopWidgetDslNode(
                 style =
                     TextStyle(
                         color = parseTextColor(node.props["color"]),
-                        fontSize = 12.sp
+                        fontSize = WIDGET_DSL_STATUS_FONT_SIZE
                     )
             )
         }
@@ -374,42 +388,40 @@ private fun hasClickableModifierOp(rawModifier: Any?): Boolean {
 }
 
 private fun parseTextColor(value: Any?): ColorProvider {
-    return parseColorProvider(value) ?: ColorProvider(Color(0xFF1E2A35))
+    return parseColorProvider(value) ?: WidgetDayNightOnSurface
 }
 
 private fun parseColorProvider(value: Any?): ColorProvider? {
-    val color =
-        when (value) {
-            is Number -> Color(value.toLong().toULong())
-            is Map<*, *> -> parseColorToken(value["__colorToken"]?.toString())
-            is String -> parseColorString(value)
-            else -> null
-        } ?: return null
-    return ColorProvider(color)
-}
-
-private fun parseColorToken(token: String?): Color? {
-    return when (normalizeToken(token.orEmpty())) {
-        "primary" -> Color(0xFF1E88E5)
-        "onprimary" -> Color.White
-        "surface" -> Color(0xFFF6F4EE)
-        "onsurface" -> Color(0xFF1E2A35)
-        "onsurfacevariant" -> Color(0xFF52606D)
-        "secondary" -> Color(0xFF26A69A)
-        "tertiary" -> Color(0xFFF59E0B)
-        "error" -> Color(0xFFD32F2F)
+    return when (value) {
+        is Number -> ColorProvider(Color(value.toLong().toULong()))
+        is Map<*, *> -> parseColorToken(value["__colorToken"]?.toString())
+        is String -> parseColorString(value)
         else -> null
     }
 }
 
-private fun parseColorString(raw: String): Color? {
+private fun parseColorToken(token: String?): ColorProvider? {
+    return when (normalizeToken(token.orEmpty())) {
+        "primary" -> WidgetDayNightPrimary
+        "onprimary" -> WidgetDayNightOnPrimary
+        "surface" -> WidgetDayNightSurface
+        "onsurface" -> WidgetDayNightOnSurface
+        "onsurfacevariant" -> WidgetDayNightOnSurfaceVariant
+        "secondary" -> WidgetDayNightSecondary
+        "tertiary" -> WidgetDayNightTertiary
+        "error" -> WidgetDayNightError
+        else -> null
+    }
+}
+
+private fun parseColorString(raw: String): ColorProvider? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) {
         return null
     }
     parseColorToken(trimmed)?.let { return it }
     return try {
-        Color(AndroidColor.parseColor(trimmed))
+        ColorProvider(Color(AndroidColor.parseColor(trimmed)))
     } catch (_: Exception) {
         null
     }

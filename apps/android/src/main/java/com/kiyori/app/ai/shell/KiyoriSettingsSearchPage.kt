@@ -40,6 +40,7 @@ import com.kiyori.ui.components.SearchHistoryTag
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSearchTopBar
+import com.kiyori.ui.components.KiyoriStateMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -172,10 +173,35 @@ internal fun KiyoriSettingsSearchPage(onBack: () -> Unit, onOpen: (KiyoriSetting
                         }
                     }
                     if (query.isNotBlank()) {
-                        item("result_count") {
-                            Text(if (results.isEmpty()) "未找到相关设置，试试其他名称或关键词" else "${results.size} 项相关设置",
-                                Modifier.padding(top = 12.dp, bottom = 2.dp), style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (results.isEmpty()) {
+                            item("result_empty") {
+                                KiyoriStateMessage(
+                                    title = "未找到相关设置",
+                                    description = "试试其他名称或关键词",
+                                    icon = Icons.Outlined.Search,
+                                    action = {
+                                        TextButton(
+                                            onClick = {
+                                                query = ""
+                                                requester.requestFocus()
+                                                keyboard?.show()
+                                            },
+                                            enabled = !saving,
+                                        ) {
+                                            Text("清空搜索")
+                                        }
+                                    },
+                                )
+                            }
+                        } else {
+                            item("result_count") {
+                                Text(
+                                    "${results.size} 项相关设置",
+                                    Modifier.padding(top = 12.dp, bottom = 2.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                         items(results, key = { "result:${it.id}" }) { entry ->
                             Column(Modifier.fillMaxWidth().clickable(enabled = !saving) {

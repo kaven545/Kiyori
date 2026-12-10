@@ -1,5 +1,6 @@
 package com.kiyori.feature.player
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -23,12 +24,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -52,6 +53,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.setProgress
@@ -60,8 +62,9 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.Anime4KMode
 import com.kiyori.runtime.player.PLAYER_SPEED_MENU_OPTIONS
 import com.kiyori.runtime.player.PlayerChapter
@@ -160,9 +163,28 @@ internal fun PlayerControls(
 @Composable
 internal fun Anime4KTextControl(mode: Anime4KMode, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val active = mode != Anime4KMode.OFF
+    val reducedMotion = rememberKiyoriReducedMotion()
     val shortMode = formatAnime4KControlMode(mode)
     val description =
         if (active) "超分画质，当前 ${formatAnime4KMode(mode).first}" else "超分画质，当前关闭"
+    val pillColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "anime4kPillColor",
+        )
+    val primaryColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent else Color.White,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "anime4kPrimaryColor",
+        )
+    val secondaryColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "anime4kSecondaryColor",
+        )
     Box(
         modifier
             .size(48.dp)
@@ -176,25 +198,23 @@ internal fun Anime4KTextControl(mode: Anime4KMode, onClick: () -> Unit, modifier
                 Modifier
                     .padding(horizontal = 1.dp)
                     .clip(KiyoriUiShapes.small)
-                    .background(if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(pillColor)
                     .padding(horizontal = 2.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = "超分",
-                color = if (active) PlayerAccent else Color.White,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                color = primaryColor,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 softWrap = false,
             )
             Text(
                 text = shortMode,
-                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                color = secondaryColor,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -209,6 +229,7 @@ internal fun PlayerFrameInterpolationControl(
     modifier: Modifier = Modifier,
 ) {
     val active = interpolation.enabled
+    val reducedMotion = rememberKiyoriReducedMotion()
     val subLabel = if (active) interpolation.multiplier.shortLabel else "关"
     val description =
         if (active) {
@@ -216,6 +237,24 @@ internal fun PlayerFrameInterpolationControl(
         } else {
             "GPU 光流插帧，当前关闭"
         }
+    val pillColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "interpolationPillColor",
+        )
+    val primaryColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent else Color.White,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "interpolationPrimaryColor",
+        )
+    val secondaryColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "interpolationSecondaryColor",
+        )
     Box(
         modifier
             .size(48.dp)
@@ -229,25 +268,23 @@ internal fun PlayerFrameInterpolationControl(
                 Modifier
                     .padding(horizontal = 1.dp)
                     .clip(KiyoriUiShapes.small)
-                    .background(if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(pillColor)
                     .padding(horizontal = 2.dp, vertical = 2.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 text = "插帧",
-                color = if (active) PlayerAccent else Color.White,
-                fontSize = 10.sp,
-                lineHeight = 12.sp,
+                color = primaryColor,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 softWrap = false,
             )
             Text(
                 text = subLabel,
-                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                color = secondaryColor,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -258,6 +295,25 @@ internal fun PlayerFrameInterpolationControl(
 @Composable
 internal fun PlayerSpeedControl(speed: Double, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val active = speed != 1.0
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val pillColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "speedPillColor",
+        )
+    val primaryColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent else Color.White,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "speedPrimaryColor",
+        )
+    val secondaryColor by
+        animateColorAsState(
+            targetValue = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "speedSecondaryColor",
+        )
     Box(
         modifier.size(48.dp).clip(KiyoriUiShapes.small).clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
@@ -266,25 +322,23 @@ internal fun PlayerSpeedControl(speed: Double, modifier: Modifier = Modifier, on
             modifier =
                 Modifier
                     .clip(KiyoriUiShapes.small)
-                    .background(if (active) PlayerAccent.copy(alpha = 0.18f) else Color.Transparent)
+                    .background(pillColor)
                     .padding(horizontal = 3.dp, vertical = 3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
             Text(
                 "倍速",
-                color = if (active) PlayerAccent else Color.White,
-                fontSize = 11.sp,
-                lineHeight = 13.sp,
+                color = primaryColor,
+                style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                 maxLines = 1,
                 softWrap = false,
             )
             Text(
                 formatPlayerSpeedLabel(speed),
-                color = if (active) PlayerAccent else Color.White.copy(alpha = 0.78f),
-                fontSize = 9.sp,
-                lineHeight = 11.sp,
+                color = secondaryColor,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
                 softWrap = false,
             )
@@ -298,7 +352,7 @@ internal fun PlayerSpeedMenu(
     session: PlayerSession,
     onInteraction: () -> Unit,
     onPopupVisibilityChanged: (Boolean) -> Unit,
-    size: androidx.compose.ui.unit.Dp = 38.dp,
+    size: androidx.compose.ui.unit.Dp = 48.dp,
 ) {
     var expanded by remember { mutableStateOf(false) }
     var customSpeedDialogVisible by remember { mutableStateOf(false) }
@@ -412,12 +466,13 @@ private fun PlayerCustomSpeedDialog(
             TextButton(
                 onClick = { parsedSpeed?.let(onConfirm) },
                 enabled = parsedSpeed != null,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Text("应用", color = PlayerAccent)
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text("取消", color = PlayerPopupMutedText)
             }
         },
@@ -440,7 +495,7 @@ private fun PlayerPopupMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.widthIn(min = 196.dp, max = 288.dp),
-        shape = RoundedCornerShape(20.dp),
+        shape = KiyoriUiShapes.card,
         containerColor = PlayerPopupBackground,
         tonalElevation = 0.dp,
         shadowElevation = 8.dp,
@@ -449,9 +504,13 @@ private fun PlayerPopupMenu(
             Text(
                 text = title,
                 color = PlayerPopupText,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 10.dp, vertical = 9.dp)
+                        .semantics { heading() },
             )
             HorizontalDivider(
                 color = Color.White.copy(alpha = 0.10f),
@@ -471,7 +530,7 @@ private fun PlayerPopupMenu(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .heightIn(min = if (compactItems) 36.dp else 52.dp)
+                                .heightIn(min = if (compactItems) 48.dp else 52.dp)
                                 .clip(KiyoriUiShapes.card)
                                 .background(
                                     if (item.selected) {
@@ -483,7 +542,7 @@ private fun PlayerPopupMenu(
                         contentPadding =
                             androidx.compose.foundation.layout.PaddingValues(
                                 horizontal = 12.dp,
-                                vertical = if (compactItems) 3.dp else 8.dp,
+                                vertical = if (compactItems) 4.dp else 8.dp,
                             ),
                     ) {
                         Row(
@@ -499,7 +558,7 @@ private fun PlayerPopupMenu(
                                         } else {
                                             PlayerPopupText
                                         },
-                                    fontSize = 14.sp,
+                                    style = MaterialTheme.typography.bodyMedium,
                                     fontWeight =
                                         if (item.selected) {
                                             FontWeight.SemiBold
@@ -513,8 +572,7 @@ private fun PlayerPopupMenu(
                                         Text(
                                             text = supportingText,
                                             color = PlayerPopupMutedText,
-                                            fontSize = 11.sp,
-                                            lineHeight = 15.sp,
+                                            style = MaterialTheme.typography.labelSmall,
                                             modifier = Modifier.padding(top = 2.dp),
                                         )
                                     }
@@ -538,7 +596,7 @@ private fun PlayerPopupMenu(
                                 Text(
                                     text = "✓",
                                     color = PlayerAccent,
-                                    fontSize = 16.sp,
+                                    style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
                                     modifier = Modifier.padding(start = 12.dp),
                                 )
@@ -551,7 +609,7 @@ private fun PlayerPopupMenu(
                 Text(
                     text = "上下滑动查看更多",
                     color = PlayerPopupMutedText,
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
                 )
@@ -728,7 +786,7 @@ internal fun PlayerSeekPreviewCard(
                 Modifier
                     .fillMaxWidth()
                     .height(94.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(KiyoriUiShapes.small)
                     .background(Color(0xFF08090B)),
             contentAlignment = Alignment.Center,
         ) {
@@ -750,7 +808,7 @@ internal fun PlayerSeekPreviewCard(
                 Text(
                     text = preview?.message ?: "此位置尚无预览",
                     color = Color.White.copy(alpha = 0.68f),
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                 )
             }
         }
@@ -761,7 +819,7 @@ internal fun PlayerSeekPreviewCard(
             Text(
                 text = formatPlayerTime(position),
                 color = Color.White,
-                fontSize = 12.sp,
+                style = MaterialTheme.typography.labelMedium,
                 fontWeight = FontWeight.SemiBold,
             )
             chapter?.let {
@@ -769,7 +827,7 @@ internal fun PlayerSeekPreviewCard(
                 Text(
                     text = it.title,
                     color = Color.White.copy(alpha = 0.72f),
-                    fontSize = 10.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),

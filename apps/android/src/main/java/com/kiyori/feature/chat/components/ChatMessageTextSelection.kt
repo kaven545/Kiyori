@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuDropdownProvider
 import androidx.compose.foundation.text.contextmenu.provider.LocalTextContextMenuToolbarProvider
@@ -71,6 +70,7 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.ProvideChatMessageTextLayout
 import com.kiyori.design.theme.chatMessageTextStyle
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.platform.util.LatexMathMlConverter
 import com.kiyori.ui.common.markdown.markdownToPlainTextForCopy
 import kotlin.math.roundToInt
@@ -323,10 +323,10 @@ internal fun ChatTextSelectionToolbar(
         modifier = modifier.fillMaxSize(),
         content = {
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = KiyoriUiShapes.pill,
                 shadowElevation = 8.dp,
                 tonalElevation = 0.dp,
-                color = MaterialTheme.colorScheme.background,
+                color = kiyoriSurfaceColors().popup,
                 contentColor = MaterialTheme.colorScheme.onSurface,
                 border =
                     BorderStroke(

@@ -6,12 +6,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -70,15 +64,16 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.InputProcessingState
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.isLiquidGlassSupported
 import com.kiyori.design.theme.isWaterGlassSupported
 import com.kiyori.design.theme.liquidGlass
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.waterGlass
 import com.kiyori.feature.chat.components.AttachmentChip
@@ -185,10 +180,11 @@ fun ClassicChatInputSection(
             }
         )
     }
-    val modernTextStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp)
-    val mentionVisualTransformation = rememberMentionVisualTransformation(modernTextStyle)
     val colorScheme = MaterialTheme.colorScheme
     val typography = MaterialTheme.typography
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val modernTextStyle = typography.bodySmall
+    val mentionVisualTransformation = rememberMentionVisualTransformation(modernTextStyle)
 
     val toolProgressEvent by ToolProgressBus.progress.collectAsState()
 
@@ -635,7 +631,7 @@ fun ClassicChatInputSection(
                     },
                 )
 
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(2.dp))
 
                 // 统一的圆形工具按钮风格：静默态同权中性圆底，展开/发送/取消平滑切换语义强调色。
                 val peerIdleContainerColor =
@@ -651,7 +647,7 @@ fun ClassicChatInputSection(
                         } else {
                             peerIdleContainerColor
                         },
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "classicAttachmentBg",
                 )
                 val attachmentTint by animateColorAsState(
@@ -661,40 +657,35 @@ fun ClassicChatInputSection(
                         } else {
                             MaterialTheme.colorScheme.onSurfaceVariant
                         },
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "classicAttachmentTint",
                 )
                 val attachmentRotation by animateFloatAsState(
                     targetValue = if (showAttachmentPanel) 45f else 0f,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "classicAttachmentRotation",
                 )
 
-                Box(
-                    modifier =
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(attachmentBg)
-                        .clickable(
-                            enabled = true,
-                            onClick = {
-                                setShowAttachmentPanel(
-                                    !showAttachmentPanel
-                                )
-                            }
-                        ),
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = { setShowAttachmentPanel(!showAttachmentPanel) },
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Add,
-                        contentDescription = localizedResources.getString(R.string.add_attachment),
-                        tint = attachmentTint,
-                        modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = attachmentRotation }
-                    )
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(attachmentBg),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.Add,
+                            contentDescription = localizedResources.getString(R.string.add_attachment),
+                            tint = attachmentTint,
+                            modifier = Modifier.size(20.dp).graphicsLayer { rotationZ = attachmentRotation }
+                        )
+                    }
                 }
-
-                Spacer(modifier = Modifier.width(6.dp))
 
                 val actionKey =
                     when {
@@ -714,7 +705,7 @@ fun ClassicChatInputSection(
                     }
                 val semanticActionBackground by animateColorAsState(
                     targetValue = targetActionBackground,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "classicActionBg",
                 )
                 val targetIconTint =
@@ -728,78 +719,77 @@ fun ClassicChatInputSection(
                     }
                 val iconTint by animateColorAsState(
                     targetValue = targetIconTint,
-                    animationSpec = tween(durationMillis = 180),
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "classicActionTint",
                 )
 
-                Box(
-                    modifier =
-                    Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(semanticActionBackground)
-                        .clickable(
-                            enabled = sendButtonEnabled,
-                            onClick = {
-                                when {
-                                    showCancelAction ->
-                                        onCancelMessage()
-                                    showQueueAction -> {
-                                        onQueueMessage()
-                                        setShowAttachmentPanel(false)
-                                    }
+                IconButton(
+                    onClick = {
+                        when {
+                            showCancelAction ->
+                                onCancelMessage()
+                            showQueueAction -> {
+                                onQueueMessage()
+                                setShowAttachmentPanel(false)
+                            }
 
-                                    canSendMessage -> {
-                                        if (isOverTokenLimit) {
-                                            showTokenLimitDialog.value = true
-                                        } else {
-                                            onSendMessage()
-                                            // 发送消息后关闭附件面板
-                                            setShowAttachmentPanel(
-                                                false
-                                            )
-                                        }
-                                    }
-
-                                    else -> {
-                                        actualViewModel.onFloatingButtonClick(
-                                            FloatingMode.FULLSCREEN,
-                                            voicePermissionLauncher,
-                                            colorScheme,
-                                            typography
-                                        )
-                                    }
+                            canSendMessage -> {
+                                if (isOverTokenLimit) {
+                                    showTokenLimitDialog.value = true
+                                } else {
+                                    onSendMessage()
+                                    // 发送消息后关闭附件面板
+                                    setShowAttachmentPanel(
+                                        false
+                                    )
                                 }
                             }
-                        ),
-                    contentAlignment = Alignment.Center
+
+                            else -> {
+                                actualViewModel.onFloatingButtonClick(
+                                    FloatingMode.FULLSCREEN,
+                                    voicePermissionLauncher,
+                                    colorScheme,
+                                    typography
+                                )
+                            }
+                        }
+                    },
+                    enabled = sendButtonEnabled,
+                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
                 ) {
-                    AnimatedContent(
-                        targetState = actionKey,
-                        transitionSpec = {
-                            (fadeIn(tween(140)) + scaleIn(initialScale = 0.82f, animationSpec = tween(140))) togetherWith
-                                (fadeOut(tween(110)) + scaleOut(targetScale = 0.82f, animationSpec = tween(110)))
-                        },
-                        label = "classicActionIcon",
-                    ) { key ->
-                        Icon(
-                            imageVector =
-                            when (key) {
-                                0 -> Icons.Outlined.Close
-                                1 -> Icons.Outlined.Add
-                                2 -> Icons.AutoMirrored.Outlined.Send
-                                else -> Icons.Outlined.Mic
-                            },
-                            contentDescription =
-                            when (key) {
-                                0 -> localizedResources.getString(R.string.cancel)
-                                1 -> localizedResources.getString(R.string.chat_queue_add_message)
-                                2 -> localizedResources.getString(R.string.send)
-                                else -> localizedResources.getString(R.string.voice_input)
-                            },
-                            tint = iconTint,
-                            modifier = Modifier.size(if (key == 3) 20.dp else 18.dp)
-                        )
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(semanticActionBackground),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AnimatedContent(
+                            targetState = actionKey,
+                            transitionSpec = { KiyoriMotion.badgeContentTransform(reducedMotion) },
+                            label = "classicActionIcon",
+                        ) { key ->
+                            Icon(
+                                imageVector =
+                                when (key) {
+                                    0 -> Icons.Outlined.Close
+                                    1 -> Icons.Outlined.Add
+                                    2 -> Icons.AutoMirrored.Outlined.Send
+                                    else -> Icons.Outlined.Mic
+                                },
+                                contentDescription =
+                                when (key) {
+                                    0 -> localizedResources.getString(R.string.cancel)
+                                    1 -> localizedResources.getString(R.string.chat_queue_add_message)
+                                    2 -> localizedResources.getString(R.string.send)
+                                    else -> localizedResources.getString(R.string.voice_input)
+                                },
+                                tint = iconTint,
+                                modifier = Modifier.size(if (key == 3) 20.dp else 18.dp)
+                            )
+                        }
                     }
                 }
 

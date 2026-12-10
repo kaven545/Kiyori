@@ -97,7 +97,6 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.FFmpegResultData
 import com.kiyori.design.theme.KiyoriSemanticTone
@@ -303,7 +302,7 @@ internal fun StudioInspectorPanel(
                 if (inBottomDrawer && onTogglePlay != null && state.activeProject.totalDurationMs > 0L) {
                     FilledTonalIconButton(
                         onClick = onTogglePlay,
-                        modifier = Modifier.size(40.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
                         Icon(
                             imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
@@ -980,7 +979,7 @@ private fun TextInspector(
             val selected = textItem.textColorArgb == argb
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clickable {
                         workspace.updateTextOverlay(textItem.id, summary = "更改文字颜色") { it.copy(textColorArgb = argb) }
                     },
@@ -1178,7 +1177,7 @@ private fun ColorAndFilterInspector(
                     )
                     Text(
                         text = preset.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -1512,7 +1511,7 @@ private fun CanvasInspector(
                     }
                     Text(
                         text = aspect.label,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        style = MaterialTheme.typography.labelSmall,
                         color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                     )
@@ -1538,7 +1537,7 @@ private fun CanvasInspector(
             val selected = project.canvasBackgroundColor == argb && !project.canvasBlurBackground
             Box(
                 modifier = Modifier
-                    .size(44.dp)
+                    .size(48.dp)
                     .clickable { workspace.updateCanvas(backgroundColor = argb, blurBackground = false) },
                 contentAlignment = Alignment.Center,
             ) {
@@ -1725,7 +1724,7 @@ private fun AiCopilotInspector(
                                 CollabActor.HUMAN -> "人工"
                                 CollabActor.SYSTEM -> "系统"
                             },
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                            style = MaterialTheme.typography.labelSmall,
                             color = if (evt.actor == CollabActor.AI) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
                         )
@@ -1927,6 +1926,7 @@ private fun SmallActionChip(
         enabled = enabled,
         shape = KiyoriUiShapes.control,
         color = container,
+        modifier = Modifier.heightIn(min = 48.dp),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
@@ -2009,7 +2009,7 @@ private fun UndoableLabeledSlider(
                     onValueChange((value - fineStep).coerceIn(range.start, range.endInclusive))
                     workspace.commitGestureEdit(commitSummary)
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Text("-", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }
@@ -2023,7 +2023,7 @@ private fun UndoableLabeledSlider(
                     workspace.commitGestureEdit(commitSummary)
                 },
                 valueRange = range,
-                modifier = Modifier.weight(1f).height(34.dp),
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
             )
             IconButton(
                 onClick = {
@@ -2031,7 +2031,7 @@ private fun UndoableLabeledSlider(
                     onValueChange((value + fineStep).coerceIn(range.start, range.endInclusive))
                     workspace.commitGestureEdit(commitSummary)
                 },
-                modifier = Modifier.size(36.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Text("+", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             }

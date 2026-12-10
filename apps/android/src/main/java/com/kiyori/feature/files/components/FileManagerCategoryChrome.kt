@@ -6,7 +6,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -25,6 +24,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -33,7 +33,6 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.capability.files.FileManagerCategory
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
@@ -64,7 +63,7 @@ internal fun FileManagerCategoryBrowseTopBar(category: FileManagerCategory, grid
     TopAppBar(
         windowInsets = WindowInsets.statusBars,
         expandedHeight = TopAppBarDefaults.TopAppBarExpandedHeight,
-        title = { Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1) },
+        title = { Text(label, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
         navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp)) } },
         actions = { com.kiyori.ui.components.KiyoriTopBarActions {
             KiyoriToolbarAction(Icons.Outlined.Search, "搜索${label}", KiyoriActionRole.NAVIGATE, badge = hasQuery, onClick = onSearch)
@@ -95,12 +94,12 @@ internal fun FileManagerCategorySelectionTopBar(count: Int, onSelectAll: () -> U
         // 与普通 TopAppBar 使用同一个高度和系统 inset，切换选择态时下方内容不移动。
         Box(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.statusBars)
             .height(TopAppBarDefaults.TopAppBarExpandedHeight).padding(horizontal = 4.dp)) {
-            TextButton(onClick = onSelectAll, enabled = canSelectAll, modifier = Modifier.align(Alignment.CenterStart)) {
+            TextButton(onClick = onSelectAll, enabled = canSelectAll, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterStart).heightIn(min = 48.dp)) {
                 Text("全选", color = accent.copy(alpha = if (canSelectAll) 1f else 0.38f), style = MaterialTheme.typography.bodyLarge)
             }
-            Text("已选择 $count 项", Modifier.align(Alignment.Center).padding(horizontal = 80.dp), style = MaterialTheme.typography.titleMedium,
-                fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            TextButton(onClick = onCancel, modifier = Modifier.align(Alignment.CenterEnd)) { Text("取消", color = accent, style = MaterialTheme.typography.bodyLarge) }
+            Text("已选择 $count 项", Modifier.align(Alignment.Center).padding(horizontal = 80.dp).semantics { heading() }, style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            TextButton(onClick = onCancel, shape = KiyoriUiShapes.control, modifier = Modifier.align(Alignment.CenterEnd).heightIn(min = 48.dp)) { Text("取消", color = accent, style = MaterialTheme.typography.bodyLarge) }
         }
     }
 }
@@ -114,16 +113,17 @@ internal fun FileManagerCategoryScopeTabs(category: FileManagerCategory, folders
             val active = folders == value
             val interaction = remember { MutableInteractionSource() }
             Column(
-                Modifier.weight(1f).semantics { selected = active; role = Role.Tab }
+                Modifier.weight(1f).heightIn(min = 48.dp).semantics { selected = active; role = Role.Tab }
                     .clickable(interactionSource = interaction, indication = null, onClickLabel = title) { if (!active) onSelect(value) }
                     .padding(top = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
             ) {
                 Text(title, style = MaterialTheme.typography.bodyMedium,
                     fontWeight = if (active) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (active) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(5.dp))
-                Box(Modifier.width(28.dp).height(2.5.dp).clip(CircleShape)
+                Spacer(Modifier.height(6.dp))
+                Box(Modifier.width(28.dp).height(2.5.dp).clip(KiyoriUiShapes.pill)
                     .background(if (active) indicator else androidx.compose.ui.graphics.Color.Transparent))
             }
         }
@@ -154,12 +154,18 @@ internal fun FileManagerCategoryPathBar(directory: String, countLabel: String, r
 
 @Composable
 private fun FileManagerCategoryCrumb(label: String, current: Boolean, onClick: () -> Unit) {
-    Text(label, Modifier.clip(KiyoriUiShapes.control)
-        .then(if (current) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "跳转到 $label", onClick = onClick))
-        .padding(horizontal = 6.dp, vertical = 4.dp),
-        style = MaterialTheme.typography.labelMedium, maxLines = 1,
-        fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
-        color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+    Box(
+        Modifier.clip(KiyoriUiShapes.control)
+            .then(if (current) Modifier else Modifier.clickable(role = Role.Button, onClickLabel = "跳转到 $label", onClick = onClick))
+            .heightIn(min = 48.dp)
+            .padding(horizontal = 8.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(label,
+            style = MaterialTheme.typography.labelMedium, maxLines = 1,
+            fontWeight = if (current) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (current) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.primary)
+    }
 }
 
 internal data class FileManagerCategoryBarAction(val label: String, val icon: ImageVector,
@@ -180,8 +186,8 @@ internal fun FileManagerCategorySearchDrawer(category: FileManagerCategory, quer
     var submit by remember { mutableStateOf<String?>(null) }
     FileManagerBrowseDrawer("搜索${label}", location, onDismiss = { onDismiss(); submit?.let(onApply) }, footer = { dismiss ->
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { draft = "" }, modifier = Modifier.weight(1f)) { Text("清空输入") }
-            Button(onClick = { submit = draft.trim(); dismiss() }, modifier = Modifier.weight(1f), enabled = submit == null) {
+            OutlinedButton(onClick = { draft = "" }, shape = KiyoriUiShapes.control, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("清空输入") }
+            Button(onClick = { submit = draft.trim(); dismiss() }, shape = KiyoriUiShapes.control, modifier = Modifier.weight(1f).heightIn(min = 48.dp), enabled = submit == null) {
                 Text(if (draft.isBlank() && query.isNotEmpty()) "清除搜索" else "应用搜索")
             }
         }
@@ -215,8 +221,8 @@ internal fun FileManagerCategorySortDrawer(category: FileManagerCategory, sort: 
     var submitted by remember { mutableStateOf<Pair<FileManagerSortMode, Boolean>?>(null) }
     FileManagerBrowseDrawer("排序${label}", "应用于全部${label}和文件夹视图中的${label}", onDismiss = { onDismiss(); submitted?.let { onApply(it.first, it.second) } },
         footer = { dismiss -> Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            OutlinedButton(onClick = { dismiss() }, modifier = Modifier.weight(1f)) { Text("取消") }
-            Button({ submitted = mode to order; dismiss() }, Modifier.weight(1f), enabled = submitted == null) { Text("应用排序") }
+            OutlinedButton(onClick = { dismiss() }, shape = KiyoriUiShapes.control, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) { Text("取消") }
+            Button({ submitted = mode to order; dismiss() }, Modifier.weight(1f).heightIn(min = 48.dp), enabled = submitted == null, shape = KiyoriUiShapes.control) { Text("应用排序") }
         } }) { _ ->
         FileManagerSortOptions(mode, order, { mode = it }, { order = it })
         FileManagerFormSection("保存范围", "记住${label}分类的排序偏好，不修改双栏文件管理器的排序。")

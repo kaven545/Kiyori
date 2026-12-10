@@ -331,7 +331,7 @@ internal fun QbSolutionSectionCard(
             ) {
                 Text(
                     text = title,
-                    fontSize = 14.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = titleColor,
                 )
@@ -359,11 +359,11 @@ internal fun QbMarkdownOrHighlightedText(
     bold: Boolean = false,
     baseFontSizeSp: Float? = null,
 ) {
-    val baseStyle = MaterialTheme.typography.bodyMedium
+    val baseStyle = MaterialTheme.typography.bodyLarge
     val scaledStyle = remember(baseStyle, fontMultiplier, bold, baseFontSizeSp) {
-        val baseSize = baseFontSizeSp ?: if (baseStyle.fontSize.value > 0f) baseStyle.fontSize.value else 15f
+        val baseSize = baseFontSizeSp ?: if (baseStyle.fontSize.value > 0f) baseStyle.fontSize.value else 16f
         val baseLine = if (baseFontSizeSp != null) baseFontSizeSp * 1.48f
-        else if (baseStyle.lineHeight.value > 0f) baseStyle.lineHeight.value else 23f
+        else if (baseStyle.lineHeight.value > 0f) baseStyle.lineHeight.value else 24f
         baseStyle.copy(
             fontSize = (baseSize * fontMultiplier).sp,
             lineHeight = (baseLine * fontMultiplier).sp,
@@ -473,7 +473,7 @@ internal fun QbFilterChipBox(
     onClick: () -> Unit,
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val unselectedBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerLow else Color.White
+    val unselectedBg = MaterialTheme.colorScheme.surface
     val bg = when {
         !enabled -> MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
         selected -> accentColor.copy(alpha = if (isDark) 0.22f else 0.10f)
@@ -500,7 +500,7 @@ internal fun QbFilterChipBox(
             modifier = Modifier
                 .clip(chipShape)
                 .clickable(onClick = onClick)
-                .height(38.dp)
+                .heightIn(min = 44.dp)
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(7.dp),
@@ -527,8 +527,7 @@ internal fun QbFilterChipBox(
             }
             Text(
                 text = label,
-                fontSize = 13.sp,
-                lineHeight = 16.sp,
+                style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
                 color = textColor,
                 maxLines = 1,
@@ -578,7 +577,8 @@ internal fun QbSearchIndexProgressBanner(
                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
                     TextButton(
                         onClick = if (status.building) onPause else onResume,
-                        modifier = Modifier.height(30.dp),
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text(
                             when {
@@ -586,15 +586,16 @@ internal fun QbSearchIndexProgressBanner(
                                 status.indexedCount > 0 -> "继续"
                                 else -> "构建"
                             },
-                            style = MaterialTheme.typography.labelSmall,
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
                     if (status.building || status.indexedCount > 0) {
                         TextButton(
                             onClick = onCancel,
-                            modifier = Modifier.height(30.dp),
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                         ) {
-                            Text("取消", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                            Text("取消", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.error)
                         }
                     }
                 }
@@ -771,10 +772,10 @@ internal fun QbOptionRow(
     onClick: () -> Unit = {},
 ) {
     val isDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
-    val neutralBg = if (isDark) MaterialTheme.colorScheme.surface else Color.White
-    val draftBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF1F2F5)
-    val draftBorder = if (isDark) MaterialTheme.colorScheme.outline else Color(0xFFB5BBC6)
-    val draftBadgeBg = if (isDark) MaterialTheme.colorScheme.onSurfaceVariant else Color(0xFF6B7280)
+    val neutralBg = MaterialTheme.colorScheme.surface
+    val draftBg = MaterialTheme.colorScheme.surfaceContainerHigh
+    val draftBorder = MaterialTheme.colorScheme.outline
+    val draftBadgeBg = MaterialTheme.colorScheme.onSurfaceVariant
 
     val (bg, border, badgeBg, badgeBorder, badgeText, bodyColor) = when (state) {
         QbOptionVisualState.CORRECT -> OptionColors(
@@ -791,7 +792,7 @@ internal fun QbOptionRow(
             badgeBg = QbSemanticPalette.wrongRed,
             badgeBorder = QbSemanticPalette.wrongRed,
             badgeText = Color.White,
-            bodyColor = Color(0xFF4A1313),
+            bodyColor = if (isDark) Color(0xFFFFDAD6) else Color(0xFF4A1313),
         )
         QbOptionVisualState.SELECTED -> OptionColors(
             bg = draftBg,
@@ -804,7 +805,7 @@ internal fun QbOptionRow(
         QbOptionVisualState.NEUTRAL -> OptionColors(
             bg = neutralBg,
             border = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.78f),
-            badgeBg = if (isDark) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFFAFAFC),
+            badgeBg = MaterialTheme.colorScheme.surfaceContainerLow,
             badgeBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.9f),
             badgeText = MaterialTheme.colorScheme.onSurface,
             bodyColor = MaterialTheme.colorScheme.onSurface,
@@ -812,13 +813,13 @@ internal fun QbOptionRow(
     }
 
     val optionShape = if (spacious) KiyoriUiShapes.card else KiyoriUiShapes.control
-    val minHeight = if (spacious) 56.dp else 44.dp
+    val minHeight = if (spacious) 56.dp else 48.dp
     val startPad = if (spacious) 13.dp else 10.dp
     val endPad = if (spacious) 12.dp else 10.dp
     val vPad = if (spacious) 13.dp else 9.dp
     val itemGap = if (spacious) 11.dp else 9.dp
     val badgeSize = if (spacious) 30.dp else 24.dp
-    val badgeFont = if (spacious) 14.sp else 12.5.sp
+    val badgeStyle = if (spacious) MaterialTheme.typography.labelLarge else MaterialTheme.typography.labelMedium
     val bodyFontSp = if (spacious) 16.5f else 14.5f
     val microBadgeSize = if (spacious) 14.dp else 12.dp
     val microIconSize = if (spacious) 9.dp else 8.dp
@@ -852,7 +853,7 @@ internal fun QbOptionRow(
                     Box(contentAlignment = Alignment.Center) {
                         Text(
                             text = label,
-                            fontSize = badgeFont,
+                            style = badgeStyle,
                             fontWeight = FontWeight.Bold,
                             color = badgeText,
                         )

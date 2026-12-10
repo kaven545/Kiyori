@@ -1,24 +1,13 @@
 package com.kiyori.feature.extensions.dialogs
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
-import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -26,11 +15,10 @@ fun AutomationPackageDetailsDialog(
     onDismiss: () -> Unit,
     message: String? = null
 ) {
-    val context = LocalContext.current
     val displayMessage = message ?: stringResource(R.string.pkg_automation_removed)
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-                title = { Text(stringResource(R.string.pkg_tip)) },
+        title = { Text(stringResource(R.string.pkg_tip)) },
         text = {
             Text(
                 text = displayMessage,
@@ -38,9 +26,10 @@ fun AutomationPackageDetailsDialog(
             )
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(id = android.R.string.ok))
-            }
+            KiyoriDialogConfirmButton(
+                text = stringResource(id = android.R.string.ok),
+                onClick = onDismiss,
+            )
         }
     )
 }

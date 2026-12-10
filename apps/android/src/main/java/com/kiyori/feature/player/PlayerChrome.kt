@@ -1,5 +1,8 @@
 package com.kiyori.feature.player
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,15 +22,14 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.path
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.*
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.*
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSessionState
@@ -47,14 +49,14 @@ internal fun PlayerTopControls(state: PlayerSessionState, networkSpeedBytesPerSe
         Row(verticalAlignment = Alignment.CenterVertically) {
             PlayerChromeButton(Icons.AutoMirrored.Outlined.ArrowBack, "返回", settings.controls.buttonBackground, onClick = onBack)
             Column(Modifier.weight(1f).padding(horizontal = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(state.request?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleMedium,
-                    fontSize = 13.sp, lineHeight = 17.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(state.request?.title.orEmpty(), color = Color.White, style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 val status = buildList {
                     if (settings.controls.showClock) add(clockText)
                     if (settings.controls.showBattery) add("电量 $batteryText")
                     if (settings.controls.showNetworkSpeed) { val speed = formatPlayerNetworkSpeed(networkSpeedBytesPerSecond); add(speed.first + " " + speed.second) }
                 }.joinToString("  ·  ")
-                if (status.isNotBlank()) Text(status, color = Color.White.copy(alpha = 0.68f), fontSize = 10.sp, lineHeight = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (status.isNotBlank()) Text(status, color = Color.White.copy(alpha = 0.68f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!isPortrait) PlayerPrimaryActions(onPanel, onInteraction, onListen, state, settings, onFloating)
         }
@@ -118,6 +120,7 @@ internal fun PlayerChromeButton(icon: ImageVector, label: String, background: Bo
 internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: PlayerSettings, session: PlayerSession,
     isPortrait: Boolean, onRotate: () -> Unit, onPanel: (PlayerPanel) -> Unit, onInteraction: () -> Unit,
     onSeekInteractionChanged: (Boolean) -> Unit, modifier: Modifier = Modifier, gestureSeekPreview: Double? = null) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     var draft by remember(state.loadGeneration) { mutableStateOf<Double?>(null) }
     val duration = state.durationSeconds.coerceAtLeast(0.0)
     val position = (draft ?: gestureSeekPreview ?: state.positionSeconds).coerceIn(0.0, duration.coerceAtLeast(0.01))
@@ -133,22 +136,33 @@ internal fun BoxScope.PlayerBottomControls(state: PlayerSessionState, settings: 
             }
         }
     }
-    if (draft != null && settings.seekbarThumbnailEnabled) PlayerSeekPreviewCard(state.seekPreview, position,
-        chapterAtPosition(chapters, position), Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp))
+    AnimatedVisibility(
+        visible = draft != null && settings.seekbarThumbnailEnabled,
+        enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+        exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 144.dp),
+    ) {
+        PlayerSeekPreviewCard(
+            state.seekPreview,
+            position,
+            chapterAtPosition(chapters, position),
+            Modifier,
+        )
+    }
     PlayerBottomBarContainer(Modifier.align(Alignment.BottomCenter).then(modifier),
         horizontalPadding = if (!isPortrait && with(androidx.compose.ui.platform.LocalDensity.current) {
             androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.height.toDp() < 340.dp
         }) 60.dp else 12.dp) {
         Row(Modifier.fillMaxWidth().heightIn(min = PlayerControlGeometry.timeRow.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("${formatPlayerTime(position)} / ${formatPlayerTime(duration)}", color = Color.White, fontSize = 11.sp, lineHeight = 14.sp, maxLines = 1)
+            Text("${formatPlayerTime(position)} / ${formatPlayerTime(duration)}", color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             Spacer(Modifier.width(8.dp))
             Text(chapterAtPosition(chapters, position)?.title.orEmpty(), Modifier.weight(1f), color = Color.White.copy(alpha = 0.72f),
-                fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.clip(KiyoriUiShapes.small).clickable(role = Role.Button) { onInteraction(); onPanel(PlayerPanel.QUEUE) }
                 .padding(horizontal = 8.dp, vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.AutoMirrored.Outlined.PlaylistPlay, null, Modifier.size(18.dp), tint = Color.White)
                 Spacer(Modifier.width(4.dp))
-                Text(if (state.queueSize > 0) "选集 ${state.queueIndex + 1}/${state.queueSize}" else "选集", color = Color.White, fontSize = 11.sp, maxLines = 1)
+                Text(if (state.queueSize > 0) "选集 ${state.queueIndex + 1}/${state.queueSize}" else "选集", color = Color.White, style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }
         }
         val abLoopRange =

@@ -2,6 +2,7 @@ package com.kiyori.feature.browser
 
 import android.os.SystemClock
 import android.webkit.WebView
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -9,14 +10,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Terminal
@@ -27,7 +25,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalClipboard
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -36,13 +33,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserConsoleEntry
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
-import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
@@ -80,7 +80,8 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
 ) {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    val context = LocalContext.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var source by remember { mutableStateOf("") }
     var oversizedInput by remember { mutableStateOf(false) }
     var mode by remember { mutableStateOf(BrowserConsoleMode.EXPRESSION) }
@@ -162,11 +163,11 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
         scope.launch {
             try {
                 clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText("控制台", text)))
-                android.widget.Toast.makeText(context, if (truncated) "内容较长，已复制前 100000 字符" else "已复制当前输出", android.widget.Toast.LENGTH_SHORT).show()
+                snackbarFeedback.show(if (truncated) "内容较长，已复制前 100000 字符" else "已复制当前输出")
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 com.kiyori.platform.logging.KiyoriLogger.w("BrowserConsole", "Clipboard failed: ${error.javaClass.simpleName}")
-                android.widget.Toast.makeText(context, "复制失败，请选择较少的输出后重试", android.widget.Toast.LENGTH_LONG).show()
+                snackbarFeedback.show("复制失败，请选择较少的输出后重试")
             }
         }
     }
@@ -174,11 +175,11 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
         scope.launch {
             try {
                 clipboard.setClipEntry(androidx.compose.ui.platform.ClipEntry(android.content.ClipData.newPlainText(label, text)))
-                android.widget.Toast.makeText(context, "已复制", android.widget.Toast.LENGTH_SHORT).show()
+                snackbarFeedback.show("已复制")
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (error: Exception) {
                 com.kiyori.platform.logging.KiyoriLogger.w("BrowserConsole", "Clipboard failed: ${error.javaClass.simpleName}")
-                android.widget.Toast.makeText(context, "复制失败", android.widget.Toast.LENGTH_SHORT).show()
+                snackbarFeedback.show("复制失败")
             }
         }
     }
@@ -201,23 +202,23 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
             if (!compact && tools.url.isNotBlank()) Text(tools.url, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 2.dp), maxLines = 1,
                 overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             SecondaryTabRow(selectedTabIndex = tab) {
-                Tab(selected = tab == 0, onClick = { tab = 0 }, modifier = Modifier.heightIn(min = 42.dp)) {
+                Tab(selected = tab == 0, onClick = { tab = 0 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(if (runs.isEmpty()) "执行" else "执行 (${runs.size})", Modifier.padding(vertical = 8.dp), maxLines = 1, style = MaterialTheme.typography.labelLarge)
                 }
-                Tab(selected = tab == 1, onClick = { tab = 1 }, modifier = Modifier.heightIn(min = 42.dp)) {
+                Tab(selected = tab == 1, onClick = { tab = 1 }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp), modifier = Modifier.padding(vertical = 8.dp)) {
                         Text(if (logs.isEmpty()) "日志" else "日志 (${logs.size})", maxLines = 1, style = MaterialTheme.typography.labelLarge)
                         if (errorLogCount > 0) {
                             val errColors = KiyoriSemanticTone.RED.resolveColors()
                             Text("$errorLogCount", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = errColors.content,
-                                modifier = Modifier.background(errColors.container, RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                                modifier = Modifier.background(errColors.container, KiyoriUiShapes.small).padding(horizontal = 5.dp, vertical = 1.dp))
                         }
                     }
                 }
             }
             if (tab == 0) {
                 LaunchedEffect(runs.lastOrNull()?.id, busy) {
-                    if (runs.isNotEmpty()) runListState.scrollToItem(if (busy) runs.size else runs.lastIndex)
+                    if (runs.isNotEmpty()) runListState.scrollToItem(runs.lastIndex)
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = runListState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (runs.isEmpty()) item {
@@ -239,12 +240,12 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                                         color = if (record.error) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary)
                                     Text("${record.elapsed}ms", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                     Spacer(Modifier.weight(1f))
-                                    IconButton(onClick = { copyText("控制台结果", record.text) }, modifier = Modifier.size(28.dp)) {
-                                        Icon(Icons.Outlined.ContentCopy, "复制结果", Modifier.size(15.dp))
+                                    IconButton(onClick = { copyText("控制台结果", record.text) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.ContentCopy, "复制结果", Modifier.size(16.dp))
                                     }
                                     TextButton(onClick = { source = record.source; mode = record.mode; oversizedInput = false }, enabled = !busy,
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp), modifier = Modifier.height(28.dp)) {
-                                        Text("复用", style = MaterialTheme.typography.labelSmall)
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp), modifier = Modifier.heightIn(min = 48.dp)) {
+                                        Text("复用", style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                                 SelectionContainer {
@@ -258,7 +259,13 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                             }
                         }
                     }
-                    if (busy) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                }
+                AnimatedVisibility(
+                    visible = busy,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                ) {
+                    LinearProgressIndicator(Modifier.fillMaxWidth())
                 }
                 HorizontalDivider()
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -336,9 +343,16 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 }
                 LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = logListState, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     if (filteredLogs.isEmpty()) item {
-                        Text(if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(12.dp))
+                        if (compact) {
+                            Text(if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp))
+                        } else {
+                            KiyoriStateMessage(
+                                title = if (logs.isEmpty()) "暂无控制台日志" else "无匹配日志",
+                                icon = Icons.Outlined.Terminal,
+                            )
+                        }
                     }
                     items(filteredLogs, key = { it.id }) { entry ->
                         val levelColors = when (entry.level) {
@@ -350,11 +364,11 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                             Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Text(entry.level.uppercase(), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = levelColors.content,
-                                        modifier = Modifier.background(levelColors.container, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+                                        modifier = Modifier.background(levelColors.container, KiyoriUiShapes.extraSmall).padding(horizontal = 5.dp, vertical = 1.dp))
                                     Text(java.text.DateFormat.getTimeInstance().format(java.util.Date(entry.timestamp)),
                                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { copyText("控制台日志", entry.message) }, modifier = Modifier.size(26.dp)) {
-                                        Icon(Icons.Outlined.ContentCopy, "复制日志", Modifier.size(14.dp))
+                                    IconButton(onClick = { copyText("控制台日志", entry.message) }, modifier = Modifier.size(48.dp)) {
+                                        Icon(Icons.Outlined.ContentCopy, "复制日志", Modifier.size(16.dp))
                                     }
                                 }
                                 SelectionContainer { Text(entry.message, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
@@ -367,6 +381,10 @@ internal fun BrowserConsoleContent(tools: BrowserPageTools, webView: WebView, do
                 }
             }
         }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 }
 

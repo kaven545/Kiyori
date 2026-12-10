@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -482,7 +481,7 @@ private fun ModelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(KiyoriUiShapes.pill)
                         )
                         
                         Spacer(modifier = Modifier.height(6.dp))
@@ -538,7 +537,7 @@ private fun ModelCard(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(3.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                                .clip(KiyoriUiShapes.pill)
                         )
                         
                         Spacer(modifier = Modifier.height(6.dp))

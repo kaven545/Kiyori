@@ -1,11 +1,6 @@
 package com.kiyori.feature.floating.ui.window.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -19,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Crop
@@ -46,7 +40,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.PackageSelectorDialog
 import com.kiyori.ui.components.kiyoriIconColor
 
@@ -97,11 +93,12 @@ fun FloatingAttachmentPanel(
         )
     )
 
-    // 附件选择面板 - 使用展开动画，从下方向上展开
+    // 附件选择面板 - 使用统一动效令牌
+    val reducedMotion = rememberKiyoriReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = expandVertically(animationSpec = tween(200), expandFrom = Alignment.Bottom) + fadeIn(),
-        exit = shrinkVertically(animationSpec = tween(200), shrinkTowards = Alignment.Bottom) + fadeOut()
+        enter = KiyoriMotion.panelEnter(reducedMotion),
+        exit = KiyoriMotion.panelExit(reducedMotion)
     ) {
         Surface(
             color = MaterialTheme.colorScheme.surface,
@@ -120,7 +117,7 @@ fun FloatingAttachmentPanel(
                         modifier = Modifier
                             .width(32.dp)
                             .height(3.dp)
-                            .clip(RoundedCornerShape(1.5.dp)),
+                            .clip(KiyoriUiShapes.pill),
                         color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.1f)
                     )
                 }

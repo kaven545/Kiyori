@@ -2,7 +2,6 @@ package com.kiyori.feature.chat.components.part
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
@@ -25,6 +24,8 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.ToolCollapseMode
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
@@ -195,13 +196,14 @@ class ThinkToolsXmlNodeGrouper(
         fillMaxWidth: Boolean,
         fontSize: TextUnit
     ) {
+        val reducedMotion = rememberKiyoriReducedMotion()
         val groupIdentity = "${group.stableKey}-${nodes.getOrNull(group.startIndex)?.stableId ?: group.startIndex}"
         val alpha = if (forceExpandGroups) {
             1f
         } else {
             animateFloatAsState(
                 targetValue = if (isVisible) 1f else 0f,
-                animationSpec = tween(durationMillis = 800),
+                animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
                 label = "fadeIn-think-tools-$rendererId-$groupIdentity"
             ).value
         }
@@ -292,14 +294,15 @@ class ThinkToolsXmlNodeGrouper(
             } else {
                 animateFloatAsState(
                     targetValue = if (expanded) 90f else 0f,
-                    animationSpec = tween(durationMillis = 300),
+                    animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
                     label = "arrowRotation-think-tools-$rendererId"
                 ).value
             }
 
             CanvasExpandableHeaderRow(
                 title = titleText,
-                semanticDescription = if (expanded) "Collapse" else "Expand",
+                semanticDescription =
+                    if (expanded) stringResource(R.string.common_collapse) else stringResource(R.string.common_expand),
                 expanded = expanded,
                 titleColor = textColor.copy(alpha = 0.7f),
                 rotationDegrees = rotation,
@@ -312,8 +315,8 @@ class ThinkToolsXmlNodeGrouper(
 
             AnimatedVisibility(
                 visible = expanded,
-                enter = if (forceExpandGroups) fadeIn(animationSpec = tween(0)) else fadeIn(animationSpec = tween(200)),
-                exit = if (forceExpandGroups) fadeOut(animationSpec = tween(0)) else fadeOut(animationSpec = tween(200))
+                enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(forceExpandGroups || reducedMotion)),
+                exit = fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(forceExpandGroups || reducedMotion))
             ) {
                 // 使用 Box + matchParentSize() 绘制左侧引导线，严禁改用 Row(Modifier.height(IntrinsicSize.Min))：
                 // 子节点中的 CanvasToolSummaryRow / StreamMarkdownRenderer 含 BoxWithConstraints 等 SubcomposeLayout，
@@ -358,7 +361,7 @@ class ThinkToolsXmlNodeGrouper(
 
                                         val itemAlpha by animateFloatAsState(
                                             targetValue = if (itemVisible) 1f else 0f,
-                                            animationSpec = tween(durationMillis = 800),
+                                            animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
                                             label = "fadeIn-$innerKey"
                                         )
 

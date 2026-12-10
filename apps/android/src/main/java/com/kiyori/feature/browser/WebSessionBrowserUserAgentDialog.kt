@@ -1,16 +1,18 @@
 package com.kiyori.feature.browser
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -30,16 +32,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.browser.browser.WebSessionSiteUserAgentRule
 import com.kiyori.runtime.browser.browser.WebSessionUserAgentMode
 import com.kiyori.runtime.browser.browser.extractWebSessionUserAgentHost
@@ -74,16 +78,16 @@ internal fun WebSessionBrowserUserAgentDialog(
     onSaveSiteUserAgentRule: (String, String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val context = LocalContext.current
     val currentHost = remember(currentUrl) { extractWebSessionUserAgentHost(currentUrl).orEmpty() }
-    var page by remember { mutableStateOf(UserAgentDialogPage.CHOOSER) }
-    var customGlobalDraft by remember(customGlobalUserAgent) {
+    var page by rememberSaveable { mutableStateOf(UserAgentDialogPage.CHOOSER) }
+    var siteUnavailableVisible by rememberSaveable { mutableStateOf(false) }
+    var customGlobalDraft by rememberSaveable(customGlobalUserAgent) {
         mutableStateOf(customGlobalUserAgent)
     }
-    var siteDomainDraft by remember(currentHost, activeSiteRule) {
+    var siteDomainDraft by rememberSaveable(currentHost, activeSiteRule?.domain) {
         mutableStateOf(activeSiteRule?.domain ?: currentHost)
     }
-    var siteUserAgentDraft by remember(currentHost, activeSiteRule) {
+    var siteUserAgentDraft by rememberSaveable(currentHost, activeSiteRule?.userAgent) {
         mutableStateOf(activeSiteRule?.userAgent.orEmpty())
     }
     val dismissCurrentPage = {
@@ -96,25 +100,34 @@ internal fun WebSessionBrowserUserAgentDialog(
                 selectedChoice =
                     activeSiteRule?.let { UserAgentChoice.CUSTOM_SITE }
                         ?: globalMode.toUserAgentChoice(),
+                siteUnavailableVisible = siteUnavailableVisible,
                 onSelect = { choice ->
                     when (choice) {
-                        UserAgentChoice.ANDROID ->
+                        UserAgentChoice.ANDROID -> {
+                            siteUnavailableVisible = false
                             onSelectGlobalMode(WebSessionUserAgentMode.ANDROID)
-                        UserAgentChoice.PC_DESKTOP ->
+                        }
+                        UserAgentChoice.PC_DESKTOP -> {
+                            siteUnavailableVisible = false
                             onSelectGlobalMode(WebSessionUserAgentMode.PC_DESKTOP)
-                        UserAgentChoice.IPHONE ->
+                        }
+                        UserAgentChoice.IPHONE -> {
+                            siteUnavailableVisible = false
                             onSelectGlobalMode(WebSessionUserAgentMode.IPHONE)
-                        UserAgentChoice.SYMBIAN_WAP ->
+                        }
+                        UserAgentChoice.SYMBIAN_WAP -> {
+                            siteUnavailableVisible = false
                             onSelectGlobalMode(WebSessionUserAgentMode.SYMBIAN_WAP)
-                        UserAgentChoice.CUSTOM_GLOBAL -> page = UserAgentDialogPage.CUSTOM_GLOBAL
+                        }
+                        UserAgentChoice.CUSTOM_GLOBAL -> {
+                            siteUnavailableVisible = false
+                            page = UserAgentDialogPage.CUSTOM_GLOBAL
+                        }
                         UserAgentChoice.CUSTOM_SITE -> {
                             if (currentHost.isBlank()) {
-                                Toast.makeText(
-                                    context,
-                                    R.string.web_session_user_agent_site_unavailable,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                siteUnavailableVisible = true
                             } else {
+                                siteUnavailableVisible = false
                                 page = UserAgentDialogPage.CUSTOM_SITE
                             }
                         }
@@ -150,11 +163,13 @@ internal fun WebSessionBrowserUserAgentDialog(
 @Composable
 private fun UserAgentChooserDialog(
     selectedChoice: UserAgentChoice,
+    siteUnavailableVisible: Boolean,
     onSelect: (UserAgentChoice) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val choices = UserAgentChoice.entries
     val identityColors = WebSessionBrowserMenuTone.USER_AGENT.resolveColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     WebSessionBrowserModalDialog(onDismissRequest = onDismiss) {
         WebSessionBrowserDialogSurface(
             icon = KiyoriActionIcons.userAgent,
@@ -169,6 +184,24 @@ private fun UserAgentChooserDialog(
                         .verticalScroll(rememberScrollState())
                         .padding(vertical = 10.dp),
             ) {
+                AnimatedVisibility(
+                    visible = siteUnavailableVisible,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.web_session_user_agent_site_unavailable),
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        )
+                    }
+                }
                 choices.forEachIndexed { index, choice ->
                     Row(
                         modifier =
@@ -223,6 +256,7 @@ private fun CustomGlobalUserAgentDialog(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
@@ -281,6 +315,7 @@ private fun CustomSiteUserAgentDialog(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .imePadding()
                         .verticalScroll(rememberScrollState())
                         .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -317,14 +352,18 @@ private fun CustomSiteUserAgentDialog(
                             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                             color = MaterialTheme.colorScheme.surface,
                             modifier = Modifier
-                                .height(36.dp)
+                                .heightIn(min = 48.dp)
                                 .clickable { onUserAgentChange(preset) },
                         ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.labelLarge,
+                            Box(
+                                contentAlignment = Alignment.Center,
                                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                            )
+                            ) {
+                                Text(
+                                    text = title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
                         }
                     }
                 }

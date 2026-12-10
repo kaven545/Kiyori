@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
@@ -414,14 +415,15 @@ internal fun BackupSystemTab(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
+                            val maxCountLabel = stringResource(R.string.backup_room_db_max_backup_count)
                             IconButton(
                                 onClick = onDecreaseMaxBackupCount,
                                 enabled = roomDbMaxBackupCount > 1 && !isCriticalOperationRunning,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Remove,
-                                    contentDescription = null,
+                                    contentDescription = "$maxCountLabel -1",
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
@@ -435,11 +437,11 @@ internal fun BackupSystemTab(
                             IconButton(
                                 onClick = onIncreaseMaxBackupCount,
                                 enabled = roomDbMaxBackupCount < 100 && !isCriticalOperationRunning,
-                                modifier = Modifier.size(36.dp),
+                                modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
                             ) {
                                 Icon(
                                     imageVector = Icons.Outlined.Add,
-                                    contentDescription = null,
+                                    contentDescription = "$maxCountLabel +1",
                                     modifier = Modifier.size(18.dp),
                                 )
                             }

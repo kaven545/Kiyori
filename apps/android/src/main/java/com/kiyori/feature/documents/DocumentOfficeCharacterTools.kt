@@ -7,7 +7,6 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
@@ -21,6 +20,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 internal val DocumentOfficeTextColors = listOf(
@@ -79,7 +79,7 @@ internal fun DocumentOfficeCharacterTools(
     var customSize by remember { mutableStateOf("") }
 
     Text("字体格式", Modifier.padding(start = 6.dp), color = palette.secondaryInk, style = MaterialTheme.typography.labelMedium)
-    Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
             // 1. 7 格字符修饰行：B / I / U / 删除线 / 上标 / 下标 / 清除格式
             Row(
@@ -100,7 +100,7 @@ internal fun DocumentOfficeCharacterTools(
                     Box(
                         Modifier
                             .size(42.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(KiyoriUiShapes.control)
                             .clickable(enabled = enabled) { execute(command, emptyMap()) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -119,10 +119,10 @@ internal fun DocumentOfficeCharacterTools(
                 DocumentOfficeStyleItems.forEach { (label, style, sp) ->
                     val isHeading = style.startsWith("Heading") || style == "Title"
                     Surface(
-                        shape = RoundedCornerShape(10.dp),
+                        shape = KiyoriUiShapes.control,
                         color = palette.panel,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(KiyoriUiShapes.control)
                             .clickable(enabled = enabled) {
                                 execute(
                                     ".uno:StyleApply",
@@ -197,11 +197,11 @@ internal fun DocumentOfficeCharacterTools(
                     modifier = Modifier.size(36.dp),
                 ) { Icon(Icons.Outlined.Remove, "减小字号", Modifier.size(18.dp), tint = if (enabled) palette.ink else palette.disabled) }
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = KiyoriUiShapes.control,
                     color = palette.panel,
                     modifier = Modifier
                         .padding(horizontal = 4.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(KiyoriUiShapes.control)
                         .clickable(enabled = enabled) { sizeExpanded = !sizeExpanded },
                 ) {
                     Row(Modifier.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -231,10 +231,10 @@ internal fun DocumentOfficeCharacterTools(
                         DocumentOfficeFontSizePresets.forEach { pt ->
                             val active = lastSize == pt
                             Surface(
-                                shape = RoundedCornerShape(8.dp),
+                                shape = KiyoriUiShapes.small,
                                 color = if (active) palette.accentSoft else palette.panel,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
+                                    .clip(KiyoriUiShapes.small)
                                     .clickable {
                                         lastSize = pt
                                         customSize = formatPointSize(pt).removeSuffix(" pt")
@@ -289,7 +289,7 @@ internal fun DocumentOfficeCharacterTools(
                     Column(
                         Modifier
                             .size(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(KiyoriUiShapes.control)
                             .background(if (active) palette.selectedPill else Color.Transparent)
                             .clickable(enabled = enabled) {
                                 onTextColorSelected(rgb)
@@ -300,12 +300,12 @@ internal fun DocumentOfficeCharacterTools(
                     ) {
                         Text(
                             "A",
-                            fontSize = 17.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold,
                             color = if (enabled) swatch else palette.disabled,
                         )
                         Spacer(Modifier.height(2.dp))
-                        Box(Modifier.width(16.dp).height(2.5.dp).background(if (enabled) swatch else palette.disabled, RoundedCornerShape(2.dp)))
+                        Box(Modifier.width(16.dp).height(2.5.dp).background(if (enabled) swatch else palette.disabled, KiyoriUiShapes.extraSmall))
                     }
                 }
             }
@@ -320,7 +320,7 @@ internal fun DocumentOfficeCharacterTools(
 
     // 6. WPS 风格高亮显示卡片
     Text("高亮显示", Modifier.padding(start = 6.dp, top = 2.dp), color = palette.secondaryInk, style = MaterialTheme.typography.labelMedium)
-    Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(14.dp),

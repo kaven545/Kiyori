@@ -1,7 +1,9 @@
 package com.kiyori.ui.components
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -48,6 +50,7 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -60,11 +63,15 @@ internal enum class KiyoriBottomDrawerValue {
 
 internal const val KIYORI_BOTTOM_DRAWER_HANDLE_HEIGHT_DP = 28
 
-private val KiyoriBottomDrawerAnimationSpec =
-    spring<Float>(
-        dampingRatio = Spring.DampingRatioNoBouncy,
-        stiffness = Spring.StiffnessMedium,
-    )
+private fun kiyoriBottomDrawerAnimationSpec(reducedMotion: Boolean): FiniteAnimationSpec<Float> =
+    if (reducedMotion) {
+        snap()
+    } else {
+        spring(
+            dampingRatio = Spring.DampingRatioNoBouncy,
+            stiffness = Spring.StiffnessMedium,
+        )
+    }
 
 @Composable
 internal fun KiyoriDraggableBottomDrawer(
@@ -84,6 +91,8 @@ internal fun KiyoriDraggableBottomDrawer(
     }
 
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val drawerAnimationSpec = remember(reducedMotion) { kiyoriBottomDrawerAnimationSpec(reducedMotion) }
     val scope = rememberCoroutineScope()
     val offsetFraction = remember { Animatable(1f) }
     var drawerValue by remember { mutableStateOf(KiyoriBottomDrawerValue.HIDDEN) }
@@ -117,11 +126,11 @@ internal fun KiyoriDraggableBottomDrawer(
                 }
                 offsetFraction.animateTo(
                     targetValue = drawerValue.offsetFraction(partialOffsetFraction),
-                    animationSpec = KiyoriBottomDrawerAnimationSpec,
+                    animationSpec = drawerAnimationSpec,
                 )
             } else {
                 drawerValue = KiyoriBottomDrawerValue.HIDDEN
-                offsetFraction.animateTo(1f, KiyoriBottomDrawerAnimationSpec)
+                offsetFraction.animateTo(1f, drawerAnimationSpec)
                 onHidden()
             }
         }
@@ -208,7 +217,7 @@ internal fun KiyoriDraggableBottomDrawer(
                         isDragging = false
                         offsetFraction.animateTo(
                             settledValue.offsetFraction(partialOffsetFraction),
-                            KiyoriBottomDrawerAnimationSpec,
+                            drawerAnimationSpec,
                         )
                         if (settledValue == KiyoriBottomDrawerValue.HIDDEN) onDismissRequest()
                     }
@@ -256,7 +265,7 @@ internal fun KiyoriDraggableBottomDrawer(
                                     offsetFraction.stop()
                                     offsetFraction.animateTo(
                                         targetValue.offsetFraction(partialOffsetFraction),
-                                        KiyoriBottomDrawerAnimationSpec,
+                                        drawerAnimationSpec,
                                     )
                                 }
                             }

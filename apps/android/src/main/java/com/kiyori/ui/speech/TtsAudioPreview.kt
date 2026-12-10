@@ -5,6 +5,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -37,6 +38,10 @@ internal fun TtsAudioPreview(artifact: TtsArtifact, enabled: Boolean, onExport: 
     DisposableEffect(player, lifecycle) {
         val listener = object : Player.Listener {
             override fun onIsPlayingChanged(isPlaying: Boolean) { playing = isPlaying }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                duration = player.duration.coerceAtLeast(0)
+                position = player.currentPosition.coerceAtLeast(0)
+            }
             override fun onPlayerError(failure: androidx.media3.common.PlaybackException) { error = true }
         }
         val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
@@ -44,13 +49,24 @@ internal fun TtsAudioPreview(artifact: TtsArtifact, enabled: Boolean, onExport: 
         onDispose { lifecycle.removeObserver(observer); player.removeListener(listener); player.release() }
     }
     LaunchedEffect(current, enabled) { if (!current || !enabled) player.pause() }
-    LaunchedEffect(player) { while (true) { position = player.currentPosition; duration = player.duration.coerceAtLeast(0); delay(250) } }
+    LaunchedEffect(player, playing) {
+        position = player.currentPosition.coerceAtLeast(0)
+        duration = player.duration.coerceAtLeast(0)
+        while (playing) {
+            delay(250)
+            position = player.currentPosition.coerceAtLeast(0)
+            duration = player.duration.coerceAtLeast(0)
+        }
+    }
     Text("${artifact.profileName} · ${artifact.characters} 字符 · ${artifact.file.extension.uppercase()} · ${artifact.file.length() / 1024} KiB",
         style = MaterialTheme.typography.bodySmall)
     if (error) Text("试听失败，音频文件仍可导出后检查", color = MaterialTheme.colorScheme.error)
     Slider(value = position.toFloat().coerceIn(0f, duration.coerceAtLeast(1).toFloat()),
-        onValueChange = { player.seekTo(it.toLong()) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = enabled && duration > 0)
-    Text("${position / 1000 / 60}:${(position / 1000 % 60).toString().padStart(2, '0')} / ${duration / 1000 / 60}:${(duration / 1000 % 60).toString().padStart(2, '0')}", style = MaterialTheme.typography.labelSmall)
+        onValueChange = { val target = it.toLong(); position = target; player.seekTo(target) }, valueRange = 0f..duration.coerceAtLeast(1).toFloat(), enabled = enabled && duration > 0)
+    Text(
+        "${position / 1000 / 60}:${(position / 1000 % 60).toString().padStart(2, '0')} / ${duration / 1000 / 60}:${(duration / 1000 % 60).toString().padStart(2, '0')}",
+        style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+    )
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         OutlinedButton(onClick = {
             if (playing) player.pause() else { if (player.playbackState == Player.STATE_ENDED) player.seekTo(0); player.play() }

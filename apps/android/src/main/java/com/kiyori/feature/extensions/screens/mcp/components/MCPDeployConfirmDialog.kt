@@ -3,7 +3,6 @@ package com.kiyori.feature.extensions.screens.mcp.components
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -12,14 +11,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 
 /** MCP插件部署确认对话框 提供直接部署和自定义部署两个选项 */
 @Composable
@@ -29,12 +30,9 @@ fun MCPDeployConfirmDialog(
         onConfirm: () -> Unit,
         onCustomize: () -> Unit
 ) {
-    Dialog(
-            onDismissRequest = onDismissRequest,
-            properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
-    ) {
+    KiyoriModalDialog(onDismissRequest = onDismissRequest) {
         Surface(
-                modifier = Modifier.fillMaxWidth().wrapContentHeight(),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).wrapContentHeight(),
                 shape = KiyoriUiShapes.dialog,
                 color = kiyoriSurfaceColors().popup,
                 tonalElevation = KiyoriSurfaceTokens.flatElevation
@@ -53,6 +51,7 @@ fun MCPDeployConfirmDialog(
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                             text = stringResource(R.string.mcp_deploy_confirm_title),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
@@ -86,9 +85,10 @@ fun MCPDeployConfirmDialog(
                         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically)
                 ) {
                     // 取消按钮
-                    TextButton(
+                    KiyoriDialogDismissButton(
+                            text = stringResource(R.string.mcp_cancel),
                             onClick = onDismissRequest,
-                    ) { Text(stringResource(R.string.mcp_cancel)) }
+                    )
 
                     // 自定义按钮 - 改为TextButton以节省空间
                     TextButton(
@@ -96,6 +96,7 @@ fun MCPDeployConfirmDialog(
                                 // 只调用自定义回调，由主程序负责处理确认对话框的关闭
                                 onCustomize()
                             },
+                            modifier = Modifier.heightIn(min = 48.dp),
                             colors =
                                     ButtonDefaults.textButtonColors(
                                             contentColor = MaterialTheme.colorScheme.primary
@@ -107,6 +108,8 @@ fun MCPDeployConfirmDialog(
                             onClick = {
                                 onConfirm()
                             },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                             colors =
                                     ButtonDefaults.buttonColors(
                                             containerColor = MaterialTheme.colorScheme.primary

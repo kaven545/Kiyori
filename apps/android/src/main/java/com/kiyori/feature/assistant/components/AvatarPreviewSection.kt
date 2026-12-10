@@ -3,16 +3,17 @@ package com.kiyori.feature.assistant.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Face
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -25,6 +26,7 @@ import com.kiyori.runtime.avatar.common.control.AvatarSettingKeys
 import com.kiyori.runtime.avatar.common.state.AvatarEmotion
 import com.kiyori.runtime.avatar.common.view.AvatarView
 import com.kiyori.runtime.avatar.impl.factory.AvatarRendererFactoryImpl
+import com.kiyori.ui.components.KiyoriStateMessage
 
 @Composable
 fun AvatarPreviewSection(
@@ -127,25 +129,27 @@ fun AvatarPreviewSection(
                         )
 
                     } else {
-                        Text(
-                            text =
+                        KiyoriStateMessage(
+                            title =
                                 stringResource(
                                     R.string.unsupported_model_type,
                                     currentModel.type.name
                                 ),
-                            style = MaterialTheme.typography.bodyLarge,
+                            icon = Icons.Outlined.WarningAmber,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.6f),
                             modifier = Modifier.align(Alignment.Center)
                         )
                     }
                 } else {
-                    Text(
-                        text =
+                    KiyoriStateMessage(
+                        title =
                             if (uiState.avatarConfigs.isEmpty()) {
                                 stringResource(R.string.no_models_available)
                             } else {
                                 stringResource(R.string.please_select_model)
                             },
-                        style = MaterialTheme.typography.bodyLarge,
+                        icon = Icons.Outlined.Face,
                         modifier = Modifier.align(Alignment.Center)
                     )
                 }

@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.os.StatFs
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -16,24 +15,21 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Chat
 import androidx.compose.material.icons.rounded.*
 import androidx.compose.material.icons.rounded.Language
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -45,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
@@ -63,6 +60,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.calculateKiyoriDrawerWidthDp
 import com.kiyori.feature.files.components.*
 import com.kiyori.feature.files.components.FileContextMenu
@@ -109,6 +107,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
@@ -188,6 +187,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         }
     }
     val scope = rememberCoroutineScope()
+    val feedback = rememberKiyoriSnackbarFeedback()
     var storageDrawerOpen by remember { mutableStateOf(false) }
     val leftListState = rememberLazyListState()
     val rightListState = rememberLazyListState()
@@ -287,7 +287,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             showBookmarkDialog = true
         } catch (e: Exception) {
             AppLogger.e(FILE_MANAGER_TAG, "持久化 SAF 书签权限失败", e)
-            Toast.makeText(context, R.string.file_manager_permission_denied, Toast.LENGTH_SHORT).show()
+            feedback.show(localizedResources.getString(R.string.file_manager_permission_denied))
         }
     }
 
@@ -328,7 +328,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
         drawerContent = {
             ModalDrawerSheet(
                 modifier = Modifier.width(storageDrawerWidth),
-                drawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+                drawerShape = KiyoriUiShapes.card,
                 drawerContainerColor = MaterialTheme.colorScheme.surface,
                 windowInsets = WindowInsets(0, 0, 0, 0),
             ) {
@@ -473,6 +473,10 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
                     canCreate = viewModel.canCreateHere,
                 )
             }
+            SnackbarHost(
+                hostState = feedback.hostState,
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 56.dp),
+            )
 
         }
     }
@@ -493,7 +497,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             "排序" -> { sortedCategory = entry.category; sortedNetworkGroup = entry.network?.group }
             "创建快捷方式" -> try {
                 requestFileManagerShortcut(context, entry)
-                Toast.makeText(context, "已请求创建，请在桌面提示中确认", Toast.LENGTH_LONG).show()
+                feedback.show("已请求创建，请在桌面提示中确认")
             } catch (failure: Exception) {
                 AppLogger.e(FILE_MANAGER_TAG, "创建存储快捷方式失败", failure)
                 bookmarkError = failure.message ?: "创建快捷方式失败"
@@ -633,7 +637,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             text = {
                 androidx.compose.foundation.layout.Column {
                 Text(storageBookmarkDisplayPath(pendingBookmarkUri.toString()), style = MaterialTheme.typography.bodySmall)
-                TextField(
+                KiyoriOutlinedTextField(
                     value = bookmarkName,
                     onValueChange = {
                         bookmarkName = it
@@ -691,7 +695,7 @@ private fun FileManagerContent(onBack: () -> Unit, onOpenSettings: () -> Unit, m
             onDismissRequest = { showPathDialog = false },
             title = { Text("跳转") },
             text = {
-                TextField(
+                KiyoriOutlinedTextField(
                     value = pathInput,
                     onValueChange = { pathInput = it },
                     singleLine = true,

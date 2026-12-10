@@ -12,7 +12,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -45,6 +44,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
@@ -70,7 +70,10 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ConversationAuditEventEntity
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.kiyori.design.theme.KiyoriAccentTheme
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.browser.WebSessionDrawerHeader
@@ -85,6 +88,8 @@ import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.common.markdown.StreamMarkdownRenderer
 import com.kiyori.ui.common.markdown.StreamMarkdownRendererState
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.collect
 
@@ -95,6 +100,7 @@ import kotlinx.coroutines.flow.collect
 @Composable
 internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Unit) {
     val context = LocalContext.current
+    val feedback = rememberKiyoriSnackbarFeedback()
     val currentMessages by vm.core.chatHistory.collectAsState()
     val selectedChatId by vm.core.currentChatId.collectAsState()
     // 异步选择历史期间只显示明确绑定的会话，不能短暂露出另一张题图的回答。
@@ -123,7 +129,7 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
     fun launchFloating() {
         try {
             PhotoQuestionFloatingService.start(context)
-            Toast.makeText(context, "搜题球已开启，点击球选择画面", Toast.LENGTH_SHORT).show()
+            feedback.show("搜题球已开启，点击球选择画面")
             onClose()
         } catch (failure: Exception) {
             KiyoriLogger.e("PhotoWorkbench", "无法启动悬浮搜题", failure)
@@ -179,9 +185,15 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
                     if (vm.tool == PhotoTool.QUESTION) { vm.selectKind(QuestionKind.AUTO); vm.send(); results = true }
                 },
                 onError = vm::reportError,
-                onCloseFloating = { PhotoQuestionFloatingService.stop(context); Toast.makeText(context, "搜题球已关闭", Toast.LENGTH_SHORT).show() },
+                onCloseFloating = { PhotoQuestionFloatingService.stop(context); feedback.show("搜题球已关闭") },
             )
-            showingResult && vm.tool == PhotoTool.ASK_AI -> PhotoAskPage(vm, busy, onBack = ::backFromResult, onShowAnswer = { results = true })
+            showingResult && vm.tool == PhotoTool.ASK_AI -> PhotoAskPage(
+                vm = vm,
+                busy = busy,
+                onBack = ::backFromResult,
+                onShowAnswer = { results = true },
+                onUnsupportedTool = { label -> feedback.show("「$label」功能暂未开放") },
+            )
             showingResult -> PhotoQuestionResultPage(vm, busy, onBack = ::backFromResult, onClose = ::close, onShowAnswer = { results = true },
                 onNext = { if (vm.floating) onClose() else vm.newImage() })
             else -> PhotoCameraScreen(
@@ -206,10 +218,24 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
         (vm.error ?: serviceError)?.takeIf { !results }?.let { message ->
             PhotoErrorBar(message, vm::clearError, Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp))
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 12.dp, vertical = 12.dp),
+        )
     }
     if (results) PhotoResultDrawer(vm, messages, busy, onDismiss = { results = false })
     if (history) PhotoHistoryDrawer(vm, onDismiss = { history = false }, onOpen = { id -> vm.openHistory(id); history = false; results = true })
-    if (closeConfirm) KiyoriAlertDialog(onDismissRequest = { closeConfirm = false }, title = { Text("停止回答并离开？") }, text = { Text("已经保存的图片和对话会保留在 AI 历史。") }, confirmButton = { TextButton(onClick = { vm.cancel(); onClose() }) { Text("停止并离开") } }, dismissButton = { TextButton(onClick = { closeConfirm = false }) { Text("继续查看") } })
+    if (closeConfirm) KiyoriAlertDialog(
+        onDismissRequest = { closeConfirm = false },
+        title = { Text("停止回答并离开？") },
+        text = { Text("已经保存的图片和对话会保留在 AI 历史。") },
+        confirmButton = { TextButton(onClick = { vm.cancel(); onClose() }, shape = KiyoriUiShapes.control) { Text("停止并离开") } },
+        dismissButton = { TextButton(onClick = { closeConfirm = false }, shape = KiyoriUiShapes.control) { Text("继续查看") } },
+    )
     if (overlayExplain) KiyoriAlertDialog(
         onDismissRequest = { overlayExplain = false },
         title = { Text("开启悬浮窗搜题") },
@@ -218,8 +244,8 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
             overlayExplain = false
             try { overlayPermission.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) }
             catch (failure: Exception) { KiyoriLogger.w("PhotoWorkbench", "无法打开悬浮窗权限设置", failure); vm.reportError("无法打开悬浮窗权限设置") }
-        }) { Text("去开启") } },
-        dismissButton = { TextButton(onClick = { overlayExplain = false }) { Text("取消") } },
+        }, shape = KiyoriUiShapes.control) { Text("去开启") } },
+        dismissButton = { TextButton(onClick = { overlayExplain = false }, shape = KiyoriUiShapes.control) { Text("取消") } },
     )
 }
 
@@ -227,10 +253,10 @@ internal fun PhotoWorkbenchScreen(vm: PhotoWorkbenchViewModel, onClose: () -> Un
 @Composable
 private fun PhotoPageTopBar(onBack: () -> Unit, onClose: () -> Unit) {
     Box(Modifier.fillMaxWidth().statusBarsPadding().height(56.dp)) {
-        Box(Modifier.align(Alignment.CenterStart).padding(start = 8.dp).size(44.dp).plainClick("返回", onClick = onBack), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterStart).padding(start = 4.dp).size(48.dp).plainClick("返回", onClick = onBack), contentAlignment = Alignment.Center) {
             PhotoGlyphIcon(PhotoGlyph.BACK, Modifier.size(18.dp), strokeWidth = 2.dp)
         }
-        Box(Modifier.align(Alignment.CenterEnd).padding(end = 8.dp).size(44.dp).plainClick("关闭", onClick = onClose), contentAlignment = Alignment.Center) {
+        Box(Modifier.align(Alignment.CenterEnd).padding(end = 4.dp).size(48.dp).plainClick("关闭", onClick = onClose), contentAlignment = Alignment.Center) {
             PhotoGlyphIcon(PhotoGlyph.CLOSE, Modifier.size(12.dp), strokeWidth = 2.dp)
         }
     }
@@ -260,7 +286,7 @@ private fun PhotoQuestionResultPage(vm: PhotoWorkbenchViewModel, busy: Boolean, 
 
 private data class PhotoAskTool(val label: String, val icon: ImageVector, val tint: Color)
 
-/** 参考图中的图片工具行；本轮未接入，空点击。 */
+/** 参考图中的图片工具行；点击给出暂未开放反馈。 */
 private val PHOTO_ASK_TOOLS = listOf(
     PhotoAskTool("找同款", Icons.Outlined.ViewInAr, Color(0xFF4C8DFF)),
     PhotoAskTool("一句话改图", Icons.Outlined.AutoFixHigh, Color(0xFF6E8BFF)),
@@ -278,7 +304,13 @@ private val PhotoAskCapsuleBorder = Color.White.copy(alpha = .16f)
  * 底部「返回」中心 x 74.5dp、确认实心蓝圆直径 63dp，二者中心距输入框底 42–53dp。
  */
 @Composable
-private fun PhotoAskPage(vm: PhotoWorkbenchViewModel, busy: Boolean, onBack: () -> Unit, onShowAnswer: () -> Unit) {
+private fun PhotoAskPage(
+    vm: PhotoWorkbenchViewModel,
+    busy: Boolean,
+    onBack: () -> Unit,
+    onShowAnswer: () -> Unit,
+    onUnsupportedTool: (String) -> Unit,
+) {
     val image = vm.cropped
     val keyboardVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
     fun sendNow(text: String? = null) {
@@ -309,7 +341,7 @@ private fun PhotoAskPage(vm: PhotoWorkbenchViewModel, busy: Boolean, onBack: () 
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 16.5.dp), horizontalArrangement = Arrangement.spacedBy(8.5.dp)) {
                             PHOTO_ASK_TOOLS.forEach { tool ->
                                 Row(Modifier.height(36.dp).background(PhotoAskCapsuleColor, PhotoAskCapsuleShape).border(1.dp, PhotoAskCapsuleBorder, PhotoAskCapsuleShape)
-                                    .plainClick(tool.label) { }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    .plainClick(tool.label) { onUnsupportedTool(tool.label) }.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                                     Icon(tool.icon, null, Modifier.size(18.dp), tint = tool.tint)
                                     Spacer(Modifier.width(8.dp))
                                     Text(tool.label, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
@@ -390,15 +422,19 @@ private fun PhotoHistoryDrawer(vm: PhotoWorkbenchViewModel, onDismiss: () -> Uni
     val chats by vm.core.chatHistories.collectAsState()
     val records = chats.filter { it.id == vm.boundChatId || it.group in setOf(FLOATING_QUESTION_HISTORY_GROUP, PHOTO_QUESTION_HISTORY_GROUP, PHOTO_AI_HISTORY_GROUP) }.sortedByDescending { it.updatedAt }
     PhotoDrawer("拍照与搜题历史", KiyoriActionIcons.history, WebSessionBrowserMenuTone.HISTORY, onDismiss, countText = if (records.isEmpty()) null else "${records.size} 条") {
-        if (records.isEmpty()) Text("还没有记录。确认发送图片后，对话会保存在这里和 AI 对话历史中。",
-            Modifier.padding(horizontal = 18.dp, vertical = 12.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+        if (records.isEmpty()) KiyoriStateMessage(
+            title = "还没有记录",
+            description = "确认发送图片后，对话会保存在这里和 AI 对话历史中。",
+            icon = KiyoriActionIcons.history,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
+        )
         else LazyColumn(Modifier.weight(1f).fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(records, key = { it.id }) { record ->
-                Surface(onClick = { onOpen(record.id) }, shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Surface(onClick = { onOpen(record.id) }, shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         val tone = when (record.group) { FLOATING_QUESTION_HISTORY_GROUP -> KiyoriSemanticTone.CYAN; PHOTO_QUESTION_HISTORY_GROUP -> KiyoriSemanticTone.BLUE; else -> KiyoriSemanticTone.PURPLE }
                         val colors = tone.resolveColors()
-                        Box(Modifier.size(36.dp).background(colors.container, RoundedCornerShape(10.dp)), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp).background(colors.container, KiyoriUiShapes.control), contentAlignment = Alignment.Center) {
                             Icon(if (record.group == PHOTO_AI_HISTORY_GROUP || record.id == vm.boundChatId) Icons.Outlined.AutoAwesome else Icons.AutoMirrored.Outlined.FactCheck, null, Modifier.size(18.dp), tint = colors.icon)
                         }
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -421,6 +457,7 @@ private fun visiblePhotoText(text: String): String = ChatUtils.removeThinkingCon
 @Composable
 private fun PhotoResultDrawer(vm: PhotoWorkbenchViewModel, messages: List<ChatMessage>, busy: Boolean, onDismiss: () -> Unit) {
     val clipboard = LocalClipboardManager.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val processing by vm.core.inputProcessingStateByChatId.collectAsState()
     val serviceError by vm.core.getUiStateDelegate().errorMessage.collectAsState()
     val latestUserTimestamp = messages.lastOrNull { it.sender == "user" }?.timestamp ?: Long.MIN_VALUE
@@ -468,10 +505,14 @@ private fun PhotoResultDrawer(vm: PhotoWorkbenchViewModel, messages: List<ChatMe
                     is InputProcessingState.Connecting -> "正在连接 AI…"; is InputProcessingState.Receiving -> "正在生成回答…"; is InputProcessingState.Error -> state.message; else -> "正在识别图片、思考与解答…"
                 }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-            failure?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }); if (!busy) TextButton(onClick = { vm.send() }) { Text("重试本次问题") } }
+            failure?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }); if (!busy) TextButton(onClick = { vm.send() }, shape = KiyoriUiShapes.control) { Text("重试本次问题") } }
             if (failure == null) terminalNotice?.let { Text(it, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall) }
             if (text.isBlank() && !busy && !streaming && failure == null) Text("尚未收到 AI 回答。可以关闭抽屉检查图片与问题后发送。", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Crossfade(targetState = parsed, label = "photo-answer-layout") { answer ->
+            Crossfade(
+                targetState = parsed,
+                animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
+                label = "photo-answer-layout",
+            ) { answer ->
                 if (answer != null) PhotoStructuredAnswer(answer, onCopyAnswer = { clipboard.setText(AnnotatedString(answer.answer)); copied = "答案已复制" })
                 else if (last != null && (streaming || raw.isNotBlank())) Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (!busy && question && raw.isNotBlank()) Text(if (terminalNotice != null) "AI 已保存原文" else "AI 原文 · 本次回答未按题型分区",
@@ -505,11 +546,11 @@ private fun PhotoResultDrawer(vm: PhotoWorkbenchViewModel, messages: List<ChatMe
             if (!busy && text.isNotBlank()) Text("AI 回答仅供参考，请核对题目识别、计算和结论。对话记录可在 AI 历史中查看。", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (busy) OutlinedButton(onClick = vm::cancel, modifier = Modifier.fillMaxWidth()) { Text("停止回答") }
+            if (busy) OutlinedButton(onClick = vm::cancel, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text("停止回答") }
             else {
                 if (!keyboardVisible) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (question) OutlinedButton(onClick = { parsed?.let { clipboard.setText(AnnotatedString(it.answer)); copied = "答案已复制" } }, enabled = parsed != null && failure == null, modifier = Modifier.weight(1f)) { Text("复制答案") }
-                    Button(onClick = { clipboard.setText(AnnotatedString(text)); copied = "回答内容已复制" }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f)) { Text(if (failure != null || terminalNotice != null) "复制已收到内容" else "复制完整回答") }
+                    if (question) OutlinedButton(onClick = { parsed?.let { clipboard.setText(AnnotatedString(it.answer)); copied = "答案已复制" } }, enabled = parsed != null && failure == null, modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text("复制答案") }
+                    Button(onClick = { clipboard.setText(AnnotatedString(text)); copied = "回答内容已复制" }, enabled = text.isNotBlank(), modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text(if (failure != null || terminalNotice != null) "复制已收到内容" else "复制完整回答") }
                 }
                 copied?.let { Text(it, modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall) }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -535,9 +576,10 @@ private fun PhotoSectionTitle(text: String, icon: ImageVector? = null, tint: Col
 @Composable
 private fun PhotoOptionLetter(label: String, highlighted: Boolean, tone: KiyoriSemanticTone = KiyoriSemanticTone.GREEN, size: Dp = 28.dp) {
     val colors = tone.resolveColors()
+    val highlightedInk = if (colors.icon.luminance() > 0.5f) Color.Black else Color.White
     Box(Modifier.size(size).then(if (highlighted) Modifier.background(colors.icon, CircleShape) else Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)),
         contentAlignment = Alignment.Center) {
-        Text(label, color = if (highlighted) Color.White else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        Text(label, color = if (highlighted) highlightedInk else MaterialTheme.colorScheme.onSurfaceVariant, fontWeight = FontWeight.Bold, style = MaterialTheme.typography.labelLarge)
     }
 }
 
@@ -555,7 +597,7 @@ private fun PhotoStructuredAnswer(answer: PhotoAnswer, onCopyAnswer: () -> Unit)
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         if (answer.kind.isNotBlank()) {
             val blue = KiyoriSemanticTone.BLUE.resolveColors()
-            Text(answer.kind, Modifier.background(blue.container, RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 4.dp),
+            Text(answer.kind, Modifier.background(blue.container, KiyoriUiShapes.small).padding(horizontal = 10.dp, vertical = 4.dp),
                 color = blue.content, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
         }
         if (answer.question.isNotBlank()) MarkdownTextComposable(answer.question, MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth(), fontSize = 16.sp)
@@ -564,7 +606,7 @@ private fun PhotoStructuredAnswer(answer: PhotoAnswer, onCopyAnswer: () -> Unit)
             else Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 options.forEach { option ->
                     val correct = option.label in selected
-                    Surface(shape = RoundedCornerShape(14.dp), color = if (correct) green.container else MaterialTheme.colorScheme.surfaceContainerLow,
+                    Surface(shape = KiyoriUiShapes.card, color = if (correct) green.container else MaterialTheme.colorScheme.surfaceContainerLow,
                         border = if (correct) BorderStroke(1.dp, green.icon.copy(alpha = .6f)) else null,
                         modifier = Modifier.semantics(mergeDescendants = true) { if (correct) contentDescription = "选项${option.label}，本题答案" }) {
                         Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 11.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
@@ -576,7 +618,7 @@ private fun PhotoStructuredAnswer(answer: PhotoAnswer, onCopyAnswer: () -> Unit)
                 }
             }
         }
-        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = RoundedCornerShape(18.dp)) {
+        Surface(color = MaterialTheme.colorScheme.primaryContainer, shape = KiyoriUiShapes.card) {
             Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 6.dp, top = 6.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(when { answer.kind.contains("填空") -> "逐空答案"; answer.kind.contains("名词") -> "定义与条件"; options.isNotEmpty() || answer.kind.contains("选") -> "正确答案"; else -> "参考答案" },
@@ -603,14 +645,14 @@ private fun PhotoStructuredAnswer(answer: PhotoAnswer, onCopyAnswer: () -> Unit)
             if (verdicts.isEmpty()) PhotoMarkdown(answer.optionAnalysis)
             else verdicts.forEach { verdict ->
                 val isAnswer = verdict.label in selected
-                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, RoundedCornerShape(14.dp)).padding(12.dp)
+                Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainerLow, KiyoriUiShapes.card).padding(12.dp)
                     .semantics(mergeDescendants = true) {}, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.Top) {
                     PhotoOptionLetter(verdict.label, isAnswer, size = 26.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             verdict.correct?.let { correct ->
                                 val colors = if (correct) green else red
-                                Text(if (correct) "表述正确" else "表述错误", Modifier.background(colors.container, RoundedCornerShape(6.dp)).padding(horizontal = 6.dp, vertical = 1.dp),
+                                Text(if (correct) "表述正确" else "表述错误", Modifier.background(colors.container, KiyoriUiShapes.small).padding(horizontal = 6.dp, vertical = 1.dp),
                                     color = colors.content, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
                             }
                             if (isAnswer) Text("本题答案", color = green.content, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
@@ -635,13 +677,15 @@ private fun PhotoStructuredAnswer(answer: PhotoAnswer, onCopyAnswer: () -> Unit)
 private fun PhotoNoteCard(title: String, body: String, icon: ImageVector, tone: KiyoriSemanticTone) {
     if (body.isBlank()) return
     val colors = tone.resolveColors()
-    Surface(shape = RoundedCornerShape(16.dp), color = colors.container) {
+    Surface(shape = KiyoriUiShapes.card, color = colors.container) {
         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             PhotoSectionTitle(title, icon, colors.content)
-            PhotoMarkdown(body)
+            PhotoMarkdown(body, color = colors.content)
         }
     }
 }
 
 @Composable
-private fun PhotoMarkdown(text: String) { MarkdownTextComposable(text, MaterialTheme.colorScheme.onSurface, modifier = Modifier.fillMaxWidth()) }
+private fun PhotoMarkdown(text: String, color: Color = MaterialTheme.colorScheme.onSurface) {
+    MarkdownTextComposable(text, color, modifier = Modifier.fillMaxWidth())
+}

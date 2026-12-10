@@ -19,20 +19,27 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathOperation
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlin.math.pow
 
 @Composable
 fun RainbowBorderOverlay() {
-    val infiniteTransition = rememberInfiniteTransition(label = "shared_rainbow_border")
-    val animatedProgress by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 4000, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "shared_rainbow_border_progress"
-    )
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val animatedProgress = if (reducedMotion) {
+        0.25f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "shared_rainbow_border")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 4000, easing = LinearEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "shared_rainbow_border_progress"
+        )
+        animated
+    }
 
     val rainbowColors = listOf(
         Color(0xFFFF5F6D),

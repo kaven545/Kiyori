@@ -11,9 +11,7 @@ import androidx.compose.animation.core.AnimationState
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateDecay
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.exponentialDecay
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +25,6 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -37,7 +34,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -52,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -72,6 +69,9 @@ import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import kotlin.math.abs
@@ -344,7 +344,8 @@ private fun DocumentOfficeCanvas(
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val context = LocalContext.current
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val reducedMotion = rememberKiyoriReducedMotion()
     val densityObj = LocalDensity.current
     val density = densityObj.density
     val wholePageBudgetBytes = remember(context) {
@@ -662,7 +663,7 @@ private fun DocumentOfficeCanvas(
         hudZoomVisible = true
         hudInteractionCounter++
         activeAnimJob = scope.launch {
-            animate(0f, 1f, animationSpec = tween(220)) { value, _ ->
+            animate(0f, 1f, animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)) { value, _ ->
                 move(documentOfficeRebound(from, target, value))
             }
         }
@@ -769,7 +770,7 @@ private fun DocumentOfficeCanvas(
             val to = bounded(cur.copy(top = targetTop))
             activeAnimJob?.cancel()
             activeAnimJob = scope.launch {
-                animate(0f, 1f, animationSpec = tween(140)) { value, _ ->
+                animate(0f, 1f, animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)) { value, _ ->
                     move(documentOfficeRebound(from, to, value))
                 }
             }
@@ -825,7 +826,7 @@ private fun DocumentOfficeCanvas(
         if (abs(from.left - target.left) > 0.5 || abs(from.top - target.top) > 0.5 || abs(from.scale - target.scale) > 1e-6) {
             activeAnimJob?.cancel()
             activeAnimJob = scope.launch {
-                animate(0f, 1f, animationSpec = tween(220)) { value, _ ->
+                animate(0f, 1f, animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)) { value, _ ->
                     move(documentOfficeRebound(from, target, value))
                 }
             }
@@ -1678,7 +1679,7 @@ private fun DocumentOfficeCanvas(
                 .coerceIn((8f * density).roundToInt(), (size.height - 56f * density).roundToInt().coerceAtLeast(8))
             val palette = rememberDocumentOfficePalette()
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = KiyoriUiShapes.pill,
                 color = palette.card,
                 shadowElevation = 6.dp,
                 border = BorderStroke(0.5.dp, palette.border),
@@ -1689,7 +1690,7 @@ private fun DocumentOfficeCanvas(
             ) {
                 Row(
                     Modifier
-                        .height(42.dp)
+                        .heightIn(min = 48.dp)
                         .horizontalScroll(rememberScrollState())
                         .padding(horizontal = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -1708,7 +1709,8 @@ private fun DocumentOfficeCanvas(
                     quickItems.forEach { (label, icon, action) ->
                         Row(
                             Modifier
-                                .clip(RoundedCornerShape(14.dp))
+                                .heightIn(min = 48.dp)
+                                .clip(KiyoriUiShapes.control)
                                 .clickable(enabled = enabled, onClick = action)
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -1725,12 +1727,12 @@ private fun DocumentOfficeCanvas(
         // ── WPS 风格浮动页码 / 缩放胶囊（点击可直达跳页） ──
         AnimatedVisibility(
             visible = hudVisible && (writer || slides || hudZoomVisible),
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(300)),
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.standardEffectsSpec(reducedMotion)),
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = if (showZipper) 38.dp else 14.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.pill,
                 color = Color(0xCC1E222B),
                 contentColor = Color.White,
                 shadowElevation = 2.dp,
@@ -1772,7 +1774,7 @@ private fun DocumentOfficeCanvas(
         problem?.let {
             Surface(
                 color = MaterialTheme.colorScheme.errorContainer,
-                shape = RoundedCornerShape(12.dp),
+                shape = KiyoriUiShapes.control,
                 modifier = Modifier.align(Alignment.TopCenter).padding(16.dp),
             ) {
                 Text(it, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onErrorContainer, style = MaterialTheme.typography.bodySmall)
@@ -1841,11 +1843,13 @@ internal fun DocumentOfficePresentationPlayer(
         }
     }
 
-    LaunchedEffect(autoPlay, pagerState.currentPage, slideCount) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    LaunchedEffect(autoPlay, pagerState.currentPage, slideCount, reducedMotion) {
         if (autoPlay && slideCount > 1) {
             delay(5000)
             val next = if (pagerState.currentPage + 1 < slideCount) pagerState.currentPage + 1 else 0
-            pagerState.animateScrollToPage(next)
+            if (reducedMotion) pagerState.scrollToPage(next)
+            else pagerState.animateScrollToPage(next, animationSpec = KiyoriMotion.standardEffectsSpec(false))
         }
     }
 
@@ -1883,8 +1887,8 @@ internal fun DocumentOfficePresentationPlayer(
         // 顶部半透明放映控制条
         AnimatedVisibility(
             visible = showHud,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(240)),
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.standardEffectsSpec(reducedMotion)),
             modifier = Modifier.align(Alignment.TopCenter),
         ) {
             Surface(color = Color(0xCC12151C), contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -1930,8 +1934,8 @@ internal fun DocumentOfficePresentationPlayer(
         // 底部缩略图胶片条 + 上一页 / 下一页按钮
         AnimatedVisibility(
             visible = showHud,
-            enter = fadeIn(tween(180)),
-            exit = fadeOut(tween(240)),
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.standardEffectsSpec(reducedMotion)),
             modifier = Modifier.align(Alignment.BottomCenter),
         ) {
             Surface(color = Color(0xD812151C), contentColor = Color.White, modifier = Modifier.fillMaxWidth()) {
@@ -1939,7 +1943,7 @@ internal fun DocumentOfficePresentationPlayer(
                     if (showNotes) {
                         Surface(
                             color = Color(0xFF1E232E),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
                         ) {
                             Column(Modifier.padding(12.dp)) {
@@ -1967,14 +1971,19 @@ internal fun DocumentOfficePresentationPlayer(
                                 Modifier
                                     .width(76.dp)
                                     .height(46.dp)
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(KiyoriUiShapes.small)
                                     .border(
                                         width = if (selected) 2.dp else 1.dp,
                                         color = if (selected) Color(0xFFFF7043) else Color.White.copy(alpha = 0.24f),
-                                        shape = RoundedCornerShape(6.dp),
+                                        shape = KiyoriUiShapes.small,
                                     )
                                     .background(Color(0xFF252A34))
-                                    .clickable { scope.launch { pagerState.animateScrollToPage(idx) } },
+                                    .clickable {
+                                        scope.launch {
+                                            if (reducedMotion) pagerState.scrollToPage(idx)
+                                            else pagerState.animateScrollToPage(idx, animationSpec = KiyoriMotion.standardEffectsSpec(false))
+                                        }
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (thumb != null) {
@@ -1990,7 +1999,7 @@ internal fun DocumentOfficePresentationPlayer(
                                     color = Color.White,
                                     modifier = Modifier
                                         .align(Alignment.BottomEnd)
-                                        .background(Color(0xAA000000), RoundedCornerShape(topStart = 4.dp))
+                                        .background(Color(0xAA000000), KiyoriUiShapes.extraSmall)
                                         .padding(horizontal = 4.dp, vertical = 1.dp),
                                 )
                             }
@@ -2002,7 +2011,13 @@ internal fun DocumentOfficePresentationPlayer(
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
                         TextButton(
-                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage - 1).coerceAtLeast(0)) } },
+                            onClick = {
+                                scope.launch {
+                                    val target = (pagerState.currentPage - 1).coerceAtLeast(0)
+                                    if (reducedMotion) pagerState.scrollToPage(target)
+                                    else pagerState.animateScrollToPage(target, animationSpec = KiyoriMotion.standardEffectsSpec(false))
+                                }
+                            },
                             enabled = pagerState.currentPage > 0,
                         ) { Text("上一页", color = if (pagerState.currentPage > 0) Color.White else Color.White.copy(alpha = 0.35f)) }
                         Text(
@@ -2011,7 +2026,13 @@ internal fun DocumentOfficePresentationPlayer(
                             color = Color.White,
                         )
                         TextButton(
-                            onClick = { scope.launch { pagerState.animateScrollToPage((pagerState.currentPage + 1).coerceAtMost(slideCount - 1)) } },
+                            onClick = {
+                                scope.launch {
+                                    val target = (pagerState.currentPage + 1).coerceAtMost(slideCount - 1)
+                                    if (reducedMotion) pagerState.scrollToPage(target)
+                                    else pagerState.animateScrollToPage(target, animationSpec = KiyoriMotion.standardEffectsSpec(false))
+                                }
+                            },
                             enabled = pagerState.currentPage < slideCount - 1,
                         ) { Text("下一页", color = if (pagerState.currentPage < slideCount - 1) Color.White else Color.White.copy(alpha = 0.35f)) }
                     }
@@ -2119,7 +2140,7 @@ internal fun DocumentOfficeSheetReaderView(
                             Row(
                                 Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(6.dp))
+                                    .clip(KiyoriUiShapes.small)
                                     .clickable { onJumpToCell(sheet.index, cell.ref) }
                                     .padding(vertical = 3.dp, horizontal = 4.dp),
                                 verticalAlignment = Alignment.Top,
@@ -2127,7 +2148,7 @@ internal fun DocumentOfficeSheetReaderView(
                             ) {
                                 Surface(
                                     color = MaterialTheme.colorScheme.secondaryContainer,
-                                    shape = RoundedCornerShape(4.dp),
+                                    shape = KiyoriUiShapes.extraSmall,
                                 ) {
                                     Text(
                                         cell.ref,

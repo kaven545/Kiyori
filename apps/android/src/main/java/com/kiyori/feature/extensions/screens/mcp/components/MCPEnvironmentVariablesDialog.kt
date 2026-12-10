@@ -1,10 +1,7 @@
 package com.kiyori.feature.extensions.screens.mcp.components
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -14,13 +11,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /**
@@ -45,23 +45,27 @@ fun MCPEnvironmentVariablesDialog(
     var newKey by remember { mutableStateOf("") }
     var newValue by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
         Surface(
                 shape = KiyoriUiShapes.dialog,
                 color = kiyoriSurfaceColors().popup,
                 tonalElevation = KiyoriSurfaceTokens.flatElevation,
                 shadowElevation = KiyoriSurfaceTokens.popupElevation,
-                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).imePadding()
         ) {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(16.dp).fillMaxWidth()) {
-                Text(text = stringResource(R.string.mcp_manage_env_variables), style = MaterialTheme.typography.headlineSmall)
+            Column(modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp).fillMaxWidth()) {
+                Text(
+                        text = stringResource(R.string.mcp_manage_env_variables),
+                        modifier = Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.headlineSmall
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
                 // 环境变量列表
                 if (envVarsList.isNotEmpty()) {
-                    LazyColumn(modifier = Modifier.heightIn(max = 240.dp).fillMaxWidth()) {
-                        items(items = envVarsList, key = { it.first }) { (key, value) ->
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        envVarsList.toList().forEachIndexed { listIndex, (key, value) ->
                             Row(
                                     modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically
@@ -80,14 +84,17 @@ fun MCPEnvironmentVariablesDialog(
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
-                                IconButton(onClick = { envVarsList.remove(Pair(key, value)) }) {
+                                IconButton(
+                                    onClick = { envVarsList.remove(Pair(key, value)) },
+                                    modifier = Modifier.size(48.dp),
+                                ) {
                                     Icon(
                                             imageVector = Icons.Outlined.Delete,
                                             contentDescription = stringResource(R.string.delete)
                                     )
                                 }
                             }
-                            if (key != envVarsList.last().first) {
+                            if (listIndex < envVarsList.lastIndex) {
                                 HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
                             }
                         }
@@ -127,9 +134,10 @@ fun MCPEnvironmentVariablesDialog(
                                 newValue = ""
                             }
                         },
-                        modifier = Modifier.align(Alignment.End)
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.align(Alignment.End).heightIn(min = 48.dp)
                 ) {
-                    Icon(imageVector = Icons.Outlined.Add, contentDescription = stringResource(R.string.add))
+                    Icon(imageVector = Icons.Outlined.Add, contentDescription = null)
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(stringResource(R.string.mcp_add_var))
                 }
@@ -139,14 +147,21 @@ fun MCPEnvironmentVariablesDialog(
                 if (newKey.isNotEmpty() || newValue.isNotEmpty()) Text(stringResource(R.string.mcp_env_pending), style = MaterialTheme.typography.bodySmall)
 
                 // 按钮行
-                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-
-                    Spacer(modifier = Modifier.width(8.dp))
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                ) {
+                    KiyoriDialogDismissButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = onDismiss,
+                    )
 
                     Button(
                             enabled = newKey.isEmpty() && newValue.isEmpty() && envVarsList.none { '\u0000' in it.second },
-                            onClick = { onConfirm(envVarsList.associate { it.first to it.second }) }
+                            onClick = { onConfirm(envVarsList.associate { it.first to it.second }) },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                     ) { Text(stringResource(R.string.mcp_confirm)) }
                 }
             }

@@ -17,14 +17,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.chat.components.compactDialogHeightWhenShort
 import com.kiyori.feature.chat.components.rememberCompactDialogMetrics
 import com.kiyori.ui.components.kiyoriIconColor
@@ -50,9 +52,11 @@ fun ContentDetailDialog(
     val isXmlContent = remember(content) { content.trim().startsWith("<") }
     val dialogMetrics = rememberCompactDialogMetrics()
     val contentMaxHeight = if (dialogMetrics.isCompactHeight) 160.dp else 400.dp
+    val surfaceColors = kiyoriSurfaceColors()
     val cardModifier =
         Modifier
             .fillMaxWidth()
+            .safeDrawingPadding()
             .padding(16.dp)
             .compactDialogHeightWhenShort(dialogMetrics)
 
@@ -62,9 +66,9 @@ fun ContentDetailDialog(
     ) {
         Card(
             modifier = cardModifier,
-            shape = KiyoriUiShapes.card,
+            shape = KiyoriUiShapes.dialog,
             elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
+            colors = CardDefaults.cardColors(containerColor = surfaceColors.popup)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 // 标题栏
@@ -83,7 +87,8 @@ fun ContentDetailDialog(
                         text = title,
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() }
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     // 视图切换和复制按钮
@@ -93,7 +98,7 @@ fun ContentDetailDialog(
                             IconButton(onClick = { isRawView = !isRawView }) {
                                 Icon(
                                     imageVector = if (isRawView) Icons.Default.Visibility else Icons.Default.Code,
-                                    contentDescription = if (isRawView) "Switch to Visual View" else "Switch to Raw View",
+                                    contentDescription = if (isRawView) "切换到可视化视图" else "切换到源码视图",
                                     tint = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -191,9 +196,8 @@ fun DiffContentLazyColumn(
                 Text(
                     text = line.trimEnd(),
                     color = textColor,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontFamily = FontFamily.Monospace,
-                        fontSize = 11.sp
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        fontFamily = FontFamily.Monospace
                     ),
                     softWrap = true
                 )

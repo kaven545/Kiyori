@@ -18,12 +18,15 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriModalDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.time.Instant
 import java.time.ZoneId
@@ -110,11 +113,11 @@ import java.time.ZoneId
 
 @Composable internal fun AnimeReviewDialog(subject: AnimeSubject,entry: AnimeLibraryEntry?,onClose: () -> Unit,error: String? = null,busy: Boolean = false,onSave: (String,AnimeReview,Boolean) -> Unit) {
     val initial = entry?.review ?: AnimeReview()
-    var score by remember { mutableIntStateOf(initial.score) }
-    var comment by remember { mutableStateOf(initial.comment) }
-    var tags by remember { mutableStateOf(initial.tags.joinToString("、")) }
-    var private by remember { mutableStateOf(initial.private) }
-    var status by remember { mutableStateOf(entry?.status ?: "在看") }
+    var score by rememberSaveable(subject.id, entry?.updated) { mutableIntStateOf(initial.score) }
+    var comment by rememberSaveable(subject.id, entry?.updated) { mutableStateOf(initial.comment) }
+    var tags by rememberSaveable(subject.id, entry?.updated) { mutableStateOf(initial.tags.joinToString("、")) }
+    var private by rememberSaveable(subject.id, entry?.updated) { mutableStateOf(initial.private) }
+    var status by rememberSaveable(subject.id, entry?.updated) { mutableStateOf(entry?.status ?: "在看") }
     var confirmPublish by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
     val parsedTags = tags.split(Regex("[、,，\\n]")).map(String::trim).filter(String::isNotEmpty).distinct()
@@ -122,11 +125,11 @@ import java.time.ZoneId
     val dirty = score != initial.score || comment != initial.comment || parsedTags != initial.tags || private != initial.private || status != (entry?.status ?: "在看")
     val close = { if(dirty) confirmDiscard = true else onClose() }
     fun save(publish: Boolean) = onSave(status,AnimeReview(score,comment,parsedTags,private),publish)
-    Dialog(close,properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().padding(12.dp),shape = MaterialTheme.shapes.medium) {
-            Column(Modifier.padding(12.dp).imePadding()) {
-                Text("评分与吐槽 · ${subject.name}",style = MaterialTheme.typography.titleMedium)
-                error?.let { AnimeMessage(it) }
+    KiyoriModalDialog(onDismissRequest = close) {
+        Surface(Modifier.fillMaxSize(), shape = KiyoriUiShapes.dialog, color = kiyoriSurfaceColors().popup) {
+            Column(Modifier.padding(16.dp).imePadding(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("评分与吐槽 · ${subject.name}", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                error?.let { AnimeErrorBanner(it) }
                 if(busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()),verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     AnimeChoiceMenu(status,collectionFilters.drop(1),{ status = it })
@@ -139,9 +142,9 @@ import java.time.ZoneId
                     Row(verticalAlignment = Alignment.CenterVertically) { Text("Bangumi 仅自己可见",Modifier.weight(1f)); Switch(private,{ private = it }) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(close) { Text("取消") }
-                    OutlinedButton({ save(false) },enabled = valid && !busy) { Text("保存到本地") }
-                    Button({ confirmPublish = true },enabled = valid && !busy) { Text("发布至 Bangumi") }
+                    TextButton(close, shape = KiyoriUiShapes.control) { Text("取消") }
+                    OutlinedButton({ save(false) }, enabled = valid && !busy, shape = KiyoriUiShapes.control) { Text("保存到本地") }
+                    Button({ confirmPublish = true }, enabled = valid && !busy, shape = KiyoriUiShapes.control) { Text("发布至 Bangumi") }
                 }
             }
         }

@@ -1,6 +1,9 @@
 package com.kiyori.feature.bilibili
 
 import android.content.ClipData
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -14,27 +17,63 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.bilibili.BiliItem
 import com.kiyori.ui.components.kiyoriIconColor
 import java.util.Locale
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** 用户参考图的双列卡片：封面无内边距，统计叠图，标题/作者区保持紧凑且不裁切大字体。 */
 @Composable
 internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
+    var copied by remember(item.target) { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboard.current
-    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.control,
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(1800)
+            copied = false
+        }
+    }
+    Card(onClick = onOpen, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
         Box(Modifier.fillMaxWidth().aspectRatio(4f / 3f).background(MaterialTheme.colorScheme.surfaceContainerHighest)) {
             if (item.cover.isNotBlank()) AsyncImage(item.cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             else Icon(if (item.folderId > 0) Icons.Outlined.Folder else Icons.Outlined.VideoLibrary, null,
                 Modifier.align(Alignment.Center).size(40.dp), tint = kiyoriIconColor(Icons.Outlined.VideoLibrary))
+            androidx.compose.animation.AnimatedVisibility(
+                visible = copied,
+                enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp),
+            ) {
+                Surface(
+                    shape = KiyoriUiShapes.pill,
+                    color = MaterialTheme.colorScheme.inverseSurface.copy(alpha = 0.88f),
+                    contentColor = MaterialTheme.colorScheme.inverseOnSurface,
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 8.dp, vertical = 3.dp).semantics { liveRegion = LiveRegionMode.Polite },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(Icons.Outlined.Check, null, Modifier.size(12.dp))
+                        Text("已复制", style = MaterialTheme.typography.labelSmall, maxLines = 1)
+                    }
+                }
+            }
             if (item.playCount != null || item.danmakuCount != null || item.duration.isNotBlank()) {
                 Row(Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                     .background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.72f))))
@@ -59,9 +98,19 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Box {
                 IconButton(onClick = { menu = true }, modifier = Modifier.size(48.dp)) {
-                    Icon(Icons.Outlined.MoreVert, "更多操作", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        if (copied) Icons.Outlined.Check else Icons.Outlined.MoreVert,
+                        if (copied) "已复制链接" else "更多操作",
+                        Modifier.size(18.dp),
+                        tint = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
-                DropdownMenu(menu, { menu = false }) {
+                DropdownMenu(
+                    expanded = menu,
+                    onDismissRequest = { menu = false },
+                    shape = KiyoriUiShapes.card,
+                    containerColor = kiyoriSurfaceColors().popup,
+                ) {
                     DropdownMenuItem(text = { Text(if (item.folderId > 0) "打开收藏夹" else "播放或下载") },
                         leadingIcon = { Icon(Icons.Outlined.PlayCircle, null, tint = kiyoriIconColor(Icons.Outlined.PlayCircle)) },
                         onClick = { menu = false; onOpen() })
@@ -70,7 +119,9 @@ internal fun BiliVideoCard(item: BiliItem, onOpen: () -> Unit) {
                         onClick = {
                             val link = if (item.target.startsWith("ep") || item.target.startsWith("ss"))
                                 "https://www.bilibili.com/bangumi/play/${item.target}" else "https://www.bilibili.com/video/${item.target}"
-                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", link))) }; menu = false
+                            scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Kiyori", link))) }
+                            copied = true
+                            menu = false
                         })
                 }
             }

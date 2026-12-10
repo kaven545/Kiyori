@@ -2,10 +2,7 @@ package com.kiyori.feature.extensions.dialogs
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -18,10 +15,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.PackageTool
 import com.ai.assistance.operit.core.tools.StringResultData
@@ -29,10 +27,14 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.javascript.JsToolManager
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
@@ -65,11 +67,15 @@ fun ScriptExecutionDialog(
         mutableStateOf(initialResult?.let { listOf(it) } ?: emptyList())
     }
 
-    Dialog(onDismissRequest = requestClose) {
+    KiyoriModalDialog(onDismissRequest = requestClose) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 600.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .heightIn(max = 640.dp)
+                .imePadding(),
             shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surface
+            color = kiyoriSurfaceColors().popup,
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                 // 紧凑的标题栏
@@ -88,6 +94,7 @@ fun ScriptExecutionDialog(
                         val fullToolId = "${packageName}:${tool.name}"
                         Text(
                             text = stringResource(R.string.script_execution),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -110,6 +117,7 @@ fun ScriptExecutionDialog(
                     // 脚本编辑器
                     Text(
                         text = stringResource(R.string.script_code),
+                        modifier = Modifier.semantics { heading() },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold
                     )
@@ -117,6 +125,7 @@ fun ScriptExecutionDialog(
                     Spacer(modifier = Modifier.height(8.dp))
 
                     Card(
+                        shape = KiyoriUiShapes.card,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
                         ),
@@ -153,6 +162,7 @@ fun ScriptExecutionDialog(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = stringResource(R.string.script_params_config),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -191,28 +201,30 @@ fun ScriptExecutionDialog(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             text = stringResource(R.string.execution_result),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
-                        LazyColumn(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 150.dp),
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
-                            items(executionResults) { result ->
+                            executionResults.forEach { result ->
                                 Card(
                                     modifier = Modifier.fillMaxWidth(),
+                                    shape = KiyoriUiShapes.control,
                                     colors = CardDefaults.cardColors(
-                                        containerColor = if (result.success) 
+                                        containerColor = if (result.success)
                                             MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.3f)
-                                        else 
+                                        else
                                             MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.3f)
                                     )
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(8.dp).fillMaxWidth(),
+                                        modifier = Modifier.padding(10.dp).fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -239,13 +251,15 @@ fun ScriptExecutionDialog(
                 // 操作按钮
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(onClick = requestClose) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
+                    KiyoriDialogDismissButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = requestClose,
+                    )
 
-                    FilledTonalButton(
+                    Button(
                         onClick = {
                             if (!executing) {
                                 // UI 线程冻结此次输入；后台执行不能读取用户后来输入的新版本。
@@ -295,7 +309,9 @@ fun ScriptExecutionDialog(
                                 }
                             }
                         },
-                        enabled = !executing
+                        enabled = !executing,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         if (executing) {
                             CircularProgressIndicator(
@@ -324,12 +340,17 @@ fun ScriptExecutionDialog(
             title = { Text(stringResource(R.string.pkg_script_close_title)) },
             text = { Text(stringResource(R.string.pkg_script_close_message)) },
             confirmButton = {
-                TextButton(onClick = { showCloseConfirm = false; onDismiss() }) {
-                    Text(stringResource(R.string.pkg_close))
-                }
+                KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.pkg_close),
+                    onClick = { showCloseConfirm = false; onDismiss() },
+                    destructive = true,
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showCloseConfirm = false }) { Text(stringResource(R.string.pkg_cancel)) }
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.pkg_cancel),
+                    onClick = { showCloseConfirm = false },
+                )
             },
         )
     }

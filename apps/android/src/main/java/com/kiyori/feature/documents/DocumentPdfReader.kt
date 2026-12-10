@@ -4,7 +4,6 @@ import android.graphics.Bitmap
 import android.graphics.pdf.PdfRenderer
 import android.os.ParcelFileDescriptor
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
@@ -12,12 +11,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -29,6 +26,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -37,6 +35,9 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import java.io.File
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
@@ -79,7 +80,8 @@ internal fun DocumentPdfReader(
     var eyeCareFilter by remember(file) { mutableStateOf(false) }
     var hudVisible by remember(file) { mutableStateOf(false) }
     var hudCounter by remember(file) { mutableIntStateOf(0) }
-    val darkTheme = isSystemInDarkTheme()
+    val darkTheme = MaterialTheme.colorScheme.background.luminance() < 0.5f
+    val reducedMotion = rememberKiyoriReducedMotion()
     val latestScroll by rememberUpdatedState(onScroll)
     val latestTap by rememberUpdatedState(onTap)
     val latestPageChanged by rememberUpdatedState(onPageChanged)
@@ -299,7 +301,7 @@ internal fun DocumentPdfReader(
                     Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 8.dp)
-                        .shadow(2.dp, RoundedCornerShape(2.dp))
+                        .shadow(2.dp, KiyoriUiShapes.extraSmall)
                         .background(Color.White)
                         .aspectRatio(size.width.toFloat() / size.height.coerceAtLeast(1)),
                     contentAlignment = Alignment.Center,
@@ -325,12 +327,12 @@ internal fun DocumentPdfReader(
 
         AnimatedVisibility(
             visible = hudVisible,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(300)),
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.standardEffectsSpec(reducedMotion)),
             modifier = Modifier.align(Alignment.TopEnd).padding(top = 12.dp, end = 14.dp),
         ) {
             Surface(
-                shape = RoundedCornerShape(16.dp),
+                shape = KiyoriUiShapes.pill,
                 color = Color(0xCC1E222B),
                 contentColor = Color.White,
                 modifier = Modifier.clickable(onClick = onRequestPageJump),

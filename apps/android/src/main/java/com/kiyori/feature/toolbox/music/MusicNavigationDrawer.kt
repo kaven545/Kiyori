@@ -5,8 +5,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.QueueMusic
-import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.automirrored.outlined.QueueMusic
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -27,6 +27,8 @@ import com.kiyori.ui.components.KiyoriDrawerStatusHeader
 import com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+
+private val MusicNavigationDrawerShape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
 
 /** 与 AI 共用展示组件，导航和计数仍来自音乐与下载的原状态所有者。 */
 @Composable
@@ -55,7 +57,7 @@ internal fun MusicNavigationDrawer(
     }
     Surface(
         modifier = Modifier.fillMaxSize(),
-        shape = RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp),
+        shape = MusicNavigationDrawerShape,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = 8.dp,
     ) {
@@ -68,19 +70,19 @@ internal fun MusicNavigationDrawer(
                 Spacer(Modifier.height(14.dp))
                 Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     KiyoriDrawerQuickAction(
-                        icon = Icons.Filled.Favorite, tone = KiyoriSemanticTone.PINK,
+                        icon = Icons.Outlined.FavoriteBorder, tone = KiyoriSemanticTone.PINK,
                         label = "收藏", badgeText = workspace.favorites.size.toString(),
                         selected = workspace.tab == "我的列表", enabled = isOpen,
                         onClick = { workspace.selectedList = ""; onSelect("我的列表") }, modifier = Modifier.weight(1f),
                     )
                     KiyoriDrawerQuickAction(
-                        icon = Icons.Filled.History, tone = KiyoriSemanticTone.PURPLE, toneIsAuthoritative = true,
+                        icon = Icons.Outlined.History, tone = KiyoriSemanticTone.PURPLE, toneIsAuthoritative = true,
                         label = "历史", badgeText = workspace.history.size.toString(),
                         selected = workspace.tab == "播放历史", enabled = isOpen,
                         onClick = { onSelect("播放历史") }, modifier = Modifier.weight(1f),
                     )
                     KiyoriDrawerQuickAction(
-                        icon = Icons.Filled.Download, tone = KiyoriSemanticTone.GREEN,
+                        icon = Icons.Outlined.Download, tone = KiyoriSemanticTone.GREEN,
                         label = "下载", badgeText = downloadCount.toString(),
                         selected = workspace.tab == "下载管理", enabled = isOpen,
                         onClick = { onSelect("下载管理") }, modifier = Modifier.weight(1f),
@@ -88,22 +90,22 @@ internal fun MusicNavigationDrawer(
                 }
                 Spacer(Modifier.height(14.dp))
                 KiyoriDrawerNavigationRow(
-                    icon = Icons.Filled.Language, tone = KiyoriSemanticTone.BLUE,
+                    icon = Icons.Outlined.Language, tone = KiyoriSemanticTone.BLUE,
                     label = "在线音乐", selected = workspace.tab == "搜索", enabled = isOpen,
                     onClick = { onSelect("搜索") },
                 )
                 KiyoriDrawerNavigationRow(
-                    icon = Icons.Filled.AudioFile, tone = KiyoriSemanticTone.GREEN, toneIsAuthoritative = true,
+                    icon = Icons.Outlined.AudioFile, tone = KiyoriSemanticTone.GREEN, toneIsAuthoritative = true,
                     label = "本地音乐", selected = workspace.tab == "本地音乐", enabled = isOpen,
                     onClick = { onSelect("本地音乐") },
                 )
                 KiyoriDrawerNavigationRow(
-                    icon = Icons.Filled.Leaderboard, tone = KiyoriSemanticTone.ORANGE,
+                    icon = Icons.Outlined.Leaderboard, tone = KiyoriSemanticTone.ORANGE,
                     label = "排行榜", selected = workspace.tab == "排行榜", enabled = isOpen,
                     onClick = { onSelect("排行榜") },
                 )
                 KiyoriDrawerNavigationRow(
-                    icon = Icons.AutoMirrored.Filled.QueueMusic, tone = KiyoriSemanticTone.CYAN, toneIsAuthoritative = true,
+                    icon = Icons.AutoMirrored.Outlined.QueueMusic, tone = KiyoriSemanticTone.CYAN, toneIsAuthoritative = true,
                     label = "歌单", selected = workspace.tab == "歌单", enabled = isOpen,
                     onClick = { onSelect("歌单") },
                 )

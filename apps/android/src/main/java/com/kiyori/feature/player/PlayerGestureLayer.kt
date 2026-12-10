@@ -3,6 +3,9 @@ package com.kiyori.feature.player
 import android.content.Context
 import android.media.AudioManager
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,7 +29,7 @@ import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.systemGestures
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -56,10 +59,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.player.PlayerActivity
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.LongPressSpeedBoostResult
 import com.kiyori.runtime.player.PlayerDoubleTapAction
 import com.kiyori.runtime.player.PlayerSession
@@ -101,6 +105,7 @@ internal fun PlayerGestureLayer(
 ) {
     val activity = LocalActivity.current as PlayerActivity
     val density = LocalDensity.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val minimumEdge = with(density) { 24.dp.toPx() }
     val topGuard by rememberUpdatedState(maxOf(minimumEdge,
         WindowInsets.statusBarsIgnoringVisibility.getTop(density).toFloat(),
@@ -516,24 +521,40 @@ internal fun PlayerGestureLayer(
                     }
                 },
     ) {
-        verticalProgress?.let { progress ->
+        var lastVerticalProgress by remember { mutableStateOf(0f) }
+        verticalProgress?.let { lastVerticalProgress = it }
+        AnimatedVisibility(
+            visible = verticalProgress != null,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier =
+                if (verticalOnRight) {
+                    Modifier.align(Alignment.CenterEnd).padding(end = 30.dp)
+                } else {
+                    Modifier.align(Alignment.CenterStart).padding(start = 30.dp)
+                },
+        ) {
             PlayerVerticalIndicator(
-                value = progress,
+                value = lastVerticalProgress,
                 percent = verticalPercent,
                 isBrightness = verticalIsBrightness,
-                modifier =
-                    if (verticalOnRight) {
-                        Modifier.align(Alignment.CenterEnd).padding(end = 30.dp)
-                    } else {
-                        Modifier.align(Alignment.CenterStart).padding(start = 30.dp)
-                    },
+                modifier = Modifier,
             )
         }
-        feedback?.let { current ->
-            PlayerCenterGestureFeedback(
-                feedback = current,
-                modifier = Modifier.align(Alignment.Center),
-            )
+        var lastFeedback by remember { mutableStateOf<PlayerGestureFeedback?>(null) }
+        feedback?.let { lastFeedback = it }
+        AnimatedVisibility(
+            visible = feedback != null,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            lastFeedback?.let { current ->
+                PlayerCenterGestureFeedback(
+                    feedback = current,
+                    modifier = Modifier,
+                )
+            }
         }
     }
 }
@@ -565,8 +586,7 @@ private fun PlayerCenterGestureFeedback(
         Text(
             text = feedback.title,
             color = Color.White,
-            fontSize = 17.sp,
-            lineHeight = 21.sp,
+            style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             textAlign = TextAlign.Center,
         )
@@ -574,8 +594,7 @@ private fun PlayerCenterGestureFeedback(
         Text(
             text = feedback.detail,
             color = Color.White.copy(alpha = 0.72f),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            style = MaterialTheme.typography.bodySmall,
             textAlign = TextAlign.Center,
         )
         feedback.progress?.let { progress ->
@@ -585,7 +604,7 @@ private fun PlayerCenterGestureFeedback(
                     Modifier
                         .fillMaxWidth()
                         .height(4.dp)
-                        .clip(RoundedCornerShape(2.dp))
+                        .clip(KiyoriUiShapes.pill)
                         .background(Color.White.copy(alpha = 0.16f)),
             ) {
                 Box(
@@ -624,12 +643,12 @@ internal fun PlayerVerticalIndicator(value: Float, percent: Int, icon: Painter, 
                 .widthIn(min = 64.dp)
                 .width(IntrinsicSize.Max)
                 .heightIn(min = 184.dp)
-                .clip(RoundedCornerShape(24.dp))
+                .clip(KiyoriUiShapes.card)
                 .background(Color(0xD91A1D25))
                 .border(
                     width = 1.dp,
                     color = Color.White.copy(alpha = 0.14f),
-                    shape = RoundedCornerShape(24.dp),
+                    shape = KiyoriUiShapes.card,
                 )
                 .padding(horizontal = 12.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -643,8 +662,7 @@ internal fun PlayerVerticalIndicator(value: Float, percent: Int, icon: Painter, 
         Text(
             text = "$percent%",
             color = Color.White,
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
@@ -657,7 +675,7 @@ internal fun PlayerVerticalIndicator(value: Float, percent: Int, icon: Painter, 
                     .padding(top = 9.dp)
                     .width(6.dp)
                     .height(104.dp)
-                    .clip(RoundedCornerShape(3.dp))
+                    .clip(KiyoriUiShapes.pill)
                     .background(Color.White.copy(alpha = 0.16f)),
             contentAlignment = Alignment.BottomCenter,
         ) {

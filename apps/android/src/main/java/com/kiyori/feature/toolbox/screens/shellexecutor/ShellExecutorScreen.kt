@@ -2,15 +2,14 @@ package com.kiyori.feature.toolbox.screens.shellexecutor
 
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriStateMessage
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -39,23 +38,26 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
-import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.design.theme.resolveColors
+import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.system.AndroidShellExecutor
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriFolderIcon
@@ -123,6 +125,7 @@ fun ShellExecutorScreen(navController: NavController? = null) {
     }
     val presetCommands = remember(commandManager) { commandManager.getPresetCommands() }
     val feedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     fun executeCommand(command: String) {
         if (isExecuting || command.isBlank()) return
@@ -261,7 +264,8 @@ fun ShellExecutorScreen(navController: NavController? = null) {
                                 showClearHistory = true
                             },
                             enabled = !isExecuting,
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.DeleteSweep,
@@ -316,8 +320,8 @@ fun ShellExecutorScreen(navController: NavController? = null) {
         // 预设命令区域
         AnimatedVisibility(
             visible = showPresets,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
         ) {
             Surface(
                 modifier = Modifier.fillMaxWidth(),
@@ -381,40 +385,17 @@ fun ShellExecutorScreen(navController: NavController? = null) {
         // 结果区域
         Box(modifier = Modifier.weight(1f)) {
             if (commandHistory.isEmpty()) {
-                // 空状态
-                Column(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Code,
-                        contentDescription = null,
-                        tint = kiyoriIconColor(Icons.Outlined.Code).copy(alpha = 0.6f),
-                        modifier = Modifier.size(40.dp)
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    KiyoriStateMessage(
+                        title = stringResource(R.string.shell_executor_input_command_hint),
+                        description = stringResource(R.string.shell_executor_view_results),
+                        icon = Icons.Outlined.Code,
+                        action = {
+                            TextButton(onClick = { showPresets = !showPresets }) {
+                                Text(stringResource(R.string.shell_executor_view_presets))
+                            }
+                        },
                     )
-                    
-                    Spacer(modifier = Modifier.height(16.dp))
-                    
-                    Text(
-                        text = stringResource(R.string.shell_executor_input_command_hint),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = stringResource(R.string.shell_executor_view_results),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                    )
-
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    TextButton(onClick = { showPresets = !showPresets }) {
-                        Text(stringResource(R.string.shell_executor_view_presets))
-                    }
                 }
             } else {
                 // 命令历史记录
@@ -445,15 +426,17 @@ fun ShellExecutorScreen(navController: NavController? = null) {
     }
 
     if (isCurrentScreen && showClearHistory) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showClearHistory = false },
-            title = { Text(stringResource(R.string.shell_executor_clear_history)) },
-            text = { Text(stringResource(R.string.shell_executor_clear_history_confirm)) },
-            confirmButton = { TextButton(onClick = {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.shell_executor_clear_history),
+            message = stringResource(R.string.shell_executor_clear_history_confirm),
+            confirmText = stringResource(R.string.shell_executor_confirm),
+            destructive = true,
+            confirmEnabled = !isExecuting,
+            onConfirm = {
                 state.clearHistory()
                 showClearHistory = false
-            }, enabled = !isExecuting) { Text(stringResource(R.string.shell_executor_confirm)) } },
-            dismissButton = { TextButton(onClick = { showClearHistory = false }) { Text(stringResource(R.string.cancel)) } }
+            },
+            onDismiss = { showClearHistory = false },
         )
     }
 
@@ -494,10 +477,13 @@ fun ShellExecutorScreen(navController: NavController? = null) {
 /** 预设命令芯片 */
 @Composable
 fun PresetCommandChip(presetCommand: PresetCommand, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
+        onClick = onClick,
+        interactionSource = interactionSource,
         modifier = modifier
             .heightIn(min = 48.dp)
-            .clickable { onClick() },
+            .kiyoriPressScale(interactionSource),
         shape = KiyoriUiShapes.control,
         color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
     ) {
@@ -537,6 +523,12 @@ fun CommandResultCard(
     val formattedDate = remember(record) { dateFormatter.format(Date(record.timestamp)) }
     
     var expanded by rememberSaveable(record.command, record.timestamp) { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "shellResultChevron",
+    )
     
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -553,7 +545,10 @@ fun CommandResultCard(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { expanded = !expanded }
+                    .semantics { stateDescription = if (expanded) "已展开" else "已折叠" }
+                    .clickable(
+                        onClickLabel = if (expanded) stringResource(R.string.shell_executor_collapse) else stringResource(R.string.shell_executor_expand),
+                    ) { expanded = !expanded }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -599,18 +594,25 @@ fun CommandResultCard(
                     containerColor = if (record.result.success) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.errorContainer,
                     contentColor = if (record.result.success) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onErrorContainer,
                 )
-                
-                // 展开/收起按钮
-                IconButton(onClick = { expanded = !expanded }) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                        contentDescription = if (expanded) stringResource(R.string.shell_executor_collapse) else stringResource(R.string.shell_executor_expand)
-                    )
-                }
+
+                Spacer(modifier = Modifier.width(6.dp))
+
+                Icon(
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .size(20.dp)
+                        .graphicsLayer { rotationZ = chevronRotation },
+                )
             }
 
             // 命令输出结果
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

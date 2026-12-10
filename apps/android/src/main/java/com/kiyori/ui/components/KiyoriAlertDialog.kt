@@ -1,5 +1,7 @@
 package com.kiyori.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,6 +23,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,6 +35,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -40,14 +44,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.common.copyPlainTextToClipboard
 
 /**
@@ -140,7 +148,9 @@ fun KiyoriConfirmDialog(
     KiyoriAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         icon = icon,
-        title = { Text(title) },
+        iconContentColor =
+            if (destructive) MaterialTheme.colorScheme.error else AlertDialogDefaults.iconContentColor,
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
             Column(
                 Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
@@ -237,26 +247,50 @@ fun <T> KiyoriChoiceDialog(
     optionDescription: (@Composable (T) -> String?)? = null,
     dismissText: String = stringResource(R.string.cancel),
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
-            Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).selectableGroup()) {
+            Column(
+                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()).selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 options.forEach { option ->
                     val isSelected = option == selected
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                            .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
-                            .padding(vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    val rowBg by animateColorAsState(
+                        targetValue =
+                            if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.42f)
+                            else Color.Transparent,
+                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                        label = "choiceRowBg",
+                    )
+                    Surface(
+                        color = rowBg,
+                        shape = KiyoriUiShapes.control,
                     ) {
-                        RadioButton(selected = isSelected, onClick = null)
-                        Column(Modifier.weight(1f)) {
-                            Text(optionLabel(option), style = MaterialTheme.typography.bodyLarge)
-                            optionDescription?.invoke(option)?.takeIf { it.isNotBlank() }?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                .clip(KiyoriUiShapes.control)
+                                .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(option) })
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            RadioButton(selected = isSelected, onClick = null)
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    optionLabel(option),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                    color =
+                                        if (isSelected) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.onSurface,
+                                )
+                                optionDescription?.invoke(option)?.takeIf { it.isNotBlank() }?.let {
+                                    Text(it, style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }
@@ -284,16 +318,33 @@ fun KiyoriDetailDialog(
     var copied by rememberSaveable(detail) { mutableStateOf(false) }
     KiyoriAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = { Text(title, fontWeight = FontWeight.SemiBold) },
         text = {
-            Box(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                SelectionContainer {
-                    Text(
-                        detail,
-                        style =
-                            if (monospace) MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-                            else MaterialTheme.typography.bodyMedium,
-                    )
+            if (monospace) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(KiyoriSurfaceTokens.outlineWidth, MaterialTheme.colorScheme.outlineVariant),
+                ) {
+                    Box(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState()).padding(12.dp)) {
+                        SelectionContainer {
+                            Text(
+                                detail,
+                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                        }
+                    }
+                }
+            } else {
+                Box(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                    SelectionContainer {
+                        Text(
+                            detail,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
                 }
             }
         },

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -18,9 +17,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionTextSelectionActionsState
 import com.kiyori.design.theme.KiyoriBrowserLightColorScheme
+import com.kiyori.design.theme.KiyoriUiShapes
 
 internal fun browserTextSelectionToolbarOffset(
     area: IntSize, menu: IntSize, anchor: IntOffset, margin: Int,
@@ -43,7 +42,7 @@ internal fun BrowserTextSelectionToolbar(
 ) {
     // 按实际测量尺寸一次定位；大字体和窄屏允许横向滚动，不截掉末尾动作。
     Layout(modifier = modifier.fillMaxSize(), content = {
-        Surface(shape = RoundedCornerShape(24.dp), shadowElevation = 6.dp,
+        Surface(shape = KiyoriUiShapes.pill, shadowElevation = 6.dp,
             color = KiyoriBrowserLightColorScheme.surface,
             contentColor = KiyoriBrowserLightColorScheme.onSurface) {
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 7.dp)) {

@@ -17,6 +17,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.text.font.FontWeight
@@ -31,10 +32,12 @@ import com.abrah.nightmare.ui.ShellLoad
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTheme
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.createCustomTypography
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriDrawerFooter
 import com.kiyori.ui.components.KiyoriDrawerQuickAction
 import com.kiyori.ui.components.KiyoriDrawerTitle
@@ -148,12 +151,51 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                         Section("当前工作流")
                         Text(flowName, Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
                             style = MaterialTheme.typography.bodyMedium)
-                        if (flowDirty) Text("有未保存的修改", Modifier.padding(horizontal = 28.dp),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.tertiary)
+                        if (flowDirty) {
+                            Surface(
+                                modifier = Modifier.padding(horizontal = 24.dp, vertical = 4.dp),
+                                shape = KiyoriUiShapes.pill,
+                                color = MaterialTheme.colorScheme.tertiaryContainer,
+                                contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(Icons.Outlined.Edit, null, Modifier.size(14.dp))
+                                    Text("有未保存的修改", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                                }
+                            }
+                        }
                         if (workflowError != null && workflowMenu == null) {
-                            Text(workflowError, Modifier.padding(horizontal = 28.dp, vertical = 6.dp),
-                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                            TextButton(onClick = onDismissWorkflowError, modifier = Modifier.padding(horizontal = 20.dp)) { Text("关闭提示") }
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 6.dp),
+                                shape = KiyoriUiShapes.card,
+                                color = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.Top,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(Icons.Outlined.ErrorOutline, null, Modifier.padding(top = 2.dp).size(16.dp))
+                                        Text(workflowError, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                                    }
+                                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                                        TextButton(
+                                            onClick = onDismissWorkflowError,
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                            shape = KiyoriUiShapes.control,
+                                            colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
+                                        ) { Text("关闭提示") }
+                                    }
+                                }
+                            }
                         }
                     }
                     if (workflows.isNotEmpty()) {
@@ -212,23 +254,26 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     @Composable override fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit) {
         Dialog(onDismissRequest = onDismiss,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            KiyoriDialogOwnsScrim()
             val view = androidx.compose.ui.platform.LocalView.current
-            val window = (view.parent as androidx.compose.ui.window.DialogWindowProvider).window
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
             // 这是独立的媒体窗口，不能改下面工作台/管理页的系统栏。关闭窗口即恢复原页外观。
             SideEffect {
-                androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
-                window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
-                @Suppress("DEPRECATION")
-                window.statusBarColor = android.graphics.Color.TRANSPARENT
-                @Suppress("DEPRECATION")
-                window.navigationBarColor = android.graphics.Color.TRANSPARENT
-                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                    window.isStatusBarContrastEnforced = false
-                    window.isNavigationBarContrastEnforced = false
-                }
-                androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = false
-                    isAppearanceLightNavigationBars = false
+                if (window != null) {
+                    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                    window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.BLACK))
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        window.isStatusBarContrastEnforced = false
+                        window.isNavigationBarContrastEnforced = false
+                    }
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = false
+                        isAppearanceLightNavigationBars = false
+                    }
                 }
             }
             Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Black,
@@ -262,8 +307,29 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
             }
             Unit
         }
+        val isLightSurface = MaterialTheme.colorScheme.background.luminance() > 0.5f
         Dialog(onDismissRequest = back,
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            KiyoriDialogOwnsScrim()
+            val view = androidx.compose.ui.platform.LocalView.current
+            val window = (view.parent as? androidx.compose.ui.window.DialogWindowProvider)?.window
+            SideEffect {
+                if (window != null) {
+                    androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+                    @Suppress("DEPRECATION")
+                    window.statusBarColor = android.graphics.Color.TRANSPARENT
+                    @Suppress("DEPRECATION")
+                    window.navigationBarColor = android.graphics.Color.TRANSPARENT
+                    if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        window.isStatusBarContrastEnforced = false
+                        window.isNavigationBarContrastEnforced = false
+                    }
+                    androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = isLightSurface
+                        isAppearanceLightNavigationBars = isLightSurface
+                    }
+                }
+            }
             Box(Modifier.fillMaxSize()) {
                 val pageContent: @Composable (PaddingValues) -> Unit = { padding ->
                     CompositionLocalProvider(LocalPageNavigation provides page,
@@ -283,7 +349,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                             } else {
                                 TopAppBar(windowInsets = WindowInsets.safeDrawing.only(
                                     WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                                    title = { Text(title, style = MaterialTheme.typography.bodyMedium,
+                                    title = { Text(title, style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.semantics { heading() }) },
                                     navigationIcon = { KiyoriTopBarIconButton(onClick = back) {
@@ -377,7 +443,11 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 }
             }
         } else Column(Modifier.fillMaxSize()) {
-            if (page == null) TextButton(onClick = closeCategory, modifier = Modifier.padding(horizontal = 8.dp)) {
+            if (page == null) TextButton(
+                onClick = closeCategory,
+                modifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp),
+                shape = KiyoriUiShapes.control,
+            ) {
                 Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp))
                 Text("全部设置 · ${labels[index]}", style = MaterialTheme.typography.labelLarge)
             }
@@ -389,7 +459,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         onDismiss: () -> Unit, capabilities: @Composable () -> Unit) {
         KiyoriModalBottomDrawer(onDismissRequest = onDismiss) { dismiss ->
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("设备信息", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                Text("设备信息", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 IconButton(onClick = dismiss) { Icon(Icons.Outlined.Close, "关闭设备信息") }
             }
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
@@ -427,7 +497,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
     }
 
     @Composable private fun Section(title: String) {
-        Text(title, Modifier.padding(start = 28.dp, end = 20.dp, bottom = 6.dp),
+        Text(title, Modifier.padding(start = 28.dp, end = 20.dp, bottom = 6.dp).semantics { heading() },
             style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 

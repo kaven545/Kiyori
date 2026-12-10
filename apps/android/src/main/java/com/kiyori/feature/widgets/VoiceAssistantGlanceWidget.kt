@@ -4,9 +4,9 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
@@ -14,9 +14,9 @@ import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
-import androidx.glance.color.ColorProvider
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
@@ -25,12 +25,15 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
 import androidx.glance.layout.size
+import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
-import androidx.glance.unit.ColorProvider
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.services.FloatingChatService
 import com.kiyori.feature.floating.FloatingMode
+
+private val VOICE_WIDGET_TITLE_FONT_SIZE = 16.sp
+private val VOICE_WIDGET_SUBTITLE_FONT_SIZE = 12.sp
 
 /**
  * Voice Assistant Widget using Glance (Jetpack Compose for Widgets)
@@ -53,16 +56,12 @@ class VoiceAssistantGlanceWidget : GlanceAppWidget() {
 @Composable
 fun VoiceAssistantWidgetContent(context: Context) {
     GlanceTheme {
+        val colors = GlanceTheme.colors
         Box(
             modifier = GlanceModifier
                 .fillMaxSize()
-                .background(
-                    // 使用半透明背景，适配深色/浅色主题
-                    ColorProvider(
-                        day = Color(0xCC2196F3), // 蓝色，70% 不透明度
-                        night = Color(0xCC1976D2)  // 深蓝色，70% 不透明度
-                    )
-                )
+                .background(colors.primaryContainer)
+                .cornerRadius(16.dp)
                 .padding(16.dp)
                 .clickable {
                     // 直接启动 FloatingChatService，不需要经过 MainActivity
@@ -91,6 +90,7 @@ fun VoiceAssistantWidgetContent(context: Context) {
                 Image(
                     provider = ImageProvider(R.drawable.ic_microphone),
                     contentDescription = context.getString(R.string.voice_assistant_widget_title),
+                    colorFilter = ColorFilter.tint(colors.primary),
                     modifier = GlanceModifier.size(48.dp)
                 )
 
@@ -100,8 +100,9 @@ fun VoiceAssistantWidgetContent(context: Context) {
                 Text(
                     text = "Kiyori",
                     style = TextStyle(
-                        fontSize = 16.sp,
-                        color = ColorProvider(Color.White)
+                        fontSize = VOICE_WIDGET_TITLE_FONT_SIZE,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onPrimaryContainer
                     )
                 )
 
@@ -111,8 +112,8 @@ fun VoiceAssistantWidgetContent(context: Context) {
                 Text(
                     text = context.getString(R.string.voice_assistant_widget_title),
                     style = TextStyle(
-                        fontSize = 12.sp,
-                        color = ColorProvider(Color.White.copy(alpha = 0.9f))
+                        fontSize = VOICE_WIDGET_SUBTITLE_FONT_SIZE,
+                        color = colors.onPrimaryContainer
                     )
                 )
             }

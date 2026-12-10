@@ -2,6 +2,7 @@ package com.kiyori.feature.knowledge.screens.dialogs
 
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
@@ -19,6 +20,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,6 +30,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.Memory
 import com.ai.assistance.operit.data.model.MemoryDiaryPolicy
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.knowledge.screens.DiaryStatusPill
 import com.kiyori.feature.knowledge.screens.diaryPhaseLabel
 import java.text.SimpleDateFormat
@@ -74,11 +77,20 @@ fun DiaryViewDialog(
 
     val canWrite = !isSaving && !memory.archived
     val requestDismiss = { if (!isSaving) { if (draft.isBlank()) onDismiss() else confirmDiscard = true } }
+    val isImeVisible = WindowInsets.ime.getBottom(LocalDensity.current) > 0
 
-    Dialog(onDismissRequest = requestDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = requestDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving,
+        ),
+    ) {
         Surface(
             Modifier.padding(16.dp).widthIn(max = 640.dp).fillMaxWidth().fillMaxHeight(0.92f).imePadding(),
             shape = KiyoriUiShapes.dialog,
+            color = kiyoriSurfaceColors().popup,
         ) {
             Column {
                 Row(
@@ -167,8 +179,13 @@ fun DiaryViewDialog(
 
                 HorizontalDivider()
                 Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(
+                            horizontal = if (isImeVisible) 16.dp else 20.dp,
+                            vertical = if (isImeVisible) 8.dp else 12.dp,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(if (isImeVisible) 6.dp else 8.dp),
                 ) {
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         items(MemoryDiaryPolicy.appendablePhases.size) { index ->
@@ -184,7 +201,12 @@ fun DiaryViewDialog(
                     KiyoriCompactTextField(
                         value = draft,
                         onValueChange = { draft = it },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 84.dp, max = 160.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(
+                                min = if (isImeVisible) 48.dp else 84.dp,
+                                max = if (isImeVisible) 96.dp else 160.dp,
+                            ),
                         enabled = canWrite,
                         placeholder = { Text(stringResource(R.string.library_diary_append_hint)) },
                         shape = KiyoriUiShapes.field,
@@ -201,6 +223,7 @@ fun DiaryViewDialog(
                         Button(
                             onClick = { onAppend(draft, phase) },
                             enabled = canWrite && draft.isNotBlank(),
+                            shape = KiyoriUiShapes.control,
                         ) {
                             Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -212,17 +235,21 @@ fun DiaryViewDialog(
         }
     }
 
-    if (confirmDelete) KiyoriAlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text(stringResource(R.string.memory_delete)) },
-        text = { Text(stringResource(R.string.library_delete_confirm)) },
-        confirmButton = {
-            TextButton(onClick = { confirmDelete = false; onDelete() }, enabled = !isSaving) {
-                Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.memory_cancel)) } },
-    )
+    if (confirmDelete) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.memory_delete),
+            message = stringResource(R.string.library_delete_confirm),
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false },
+            confirmText = stringResource(R.string.memory_delete),
+            dismissText = stringResource(R.string.memory_cancel),
+            destructive = true,
+            busy = isSaving,
+        )
+    }
 
     if (confirmClose) KiyoriAlertDialog(
         onDismissRequest = { confirmClose = false },
@@ -248,13 +275,20 @@ fun DiaryViewDialog(
         dismissButton = { TextButton(onClick = { confirmClose = false }) { Text(stringResource(R.string.memory_cancel)) } },
     )
 
-    if (confirmDiscard) KiyoriAlertDialog(
-        onDismissRequest = { confirmDiscard = false },
-        title = { Text(stringResource(R.string.library_discard_title)) },
-        text = { Text(stringResource(R.string.library_discard_message)) },
-        confirmButton = { TextButton(onClick = { confirmDiscard = false; onDismiss() }) { Text(stringResource(R.string.library_discard)) } },
-        dismissButton = { TextButton(onClick = { confirmDiscard = false }) { Text(stringResource(R.string.library_keep_editing)) } },
-    )
+    if (confirmDiscard) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.library_discard_title),
+            message = stringResource(R.string.library_discard_message),
+            onConfirm = {
+                confirmDiscard = false
+                onDismiss()
+            },
+            onDismiss = { confirmDiscard = false },
+            confirmText = stringResource(R.string.library_discard),
+            dismissText = stringResource(R.string.library_keep_editing),
+            destructive = true,
+        )
+    }
 }
 
 @Composable

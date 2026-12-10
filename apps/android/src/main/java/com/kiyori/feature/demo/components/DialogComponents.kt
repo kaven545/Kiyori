@@ -1,21 +1,36 @@
 package com.kiyori.feature.demo.components
 
 import android.content.Context
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 
 /** Command result dialog that shows command execution output with scrollable content */
 @Composable
@@ -30,16 +45,24 @@ fun CommandResultDialog(
         allowCopy: Boolean = true
 ) {
     if (showDialog) {
+        val reducedMotion = rememberKiyoriReducedMotion()
+        var copied by remember(content) { mutableStateOf(false) }
+        var copyError by remember(content) { mutableStateOf<String?>(null) }
+
         KiyoriAlertDialog(
-                onDismissRequest = onDismiss,
-                title = { 
-                    Column {
+                onDismissRequest = { if (showButtons && !isExecuting) onDismiss() },
+                title = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
                             text = title,
-                            style = MaterialTheme.typography.headlineSmall
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.SemiBold,
                         )
-                        if (isExecuting) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                        AnimatedVisibility(
+                            visible = isExecuting,
+                            enter = KiyoriMotion.panelEnter(reducedMotion),
+                            exit = KiyoriMotion.panelExit(reducedMotion),
+                        ) {
                             LinearProgressIndicator(
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -47,75 +70,102 @@ fun CommandResultDialog(
                     }
                 },
                 text = {
-                    Box(
-                        modifier = Modifier
-                            .heightIn(min = 150.dp, max = 350.dp)
-                            .fillMaxWidth()
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        // 使用lazyColumn替代简单的垂直滚动更流畅
-                        androidx.compose.foundation.lazy.LazyColumn(
-                            modifier = Modifier.fillMaxSize()
+                        Surface(
+                            modifier = Modifier
+                                .heightIn(min = 150.dp, max = 350.dp)
+                                .fillMaxWidth(),
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                KiyoriSurfaceTokens.outlineWidth,
+                                MaterialTheme.colorScheme.outlineVariant,
+                            ),
                         ) {
-                            item {
-                                if (allowCopy) {
-                                    SelectionContainer {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(12.dp),
+                            ) {
+                                item {
+                                    if (allowCopy) {
+                                        SelectionContainer {
+                                            Text(
+                                                text = content,
+                                                style = MaterialTheme.typography.bodySmall.copy(
+                                                    fontFamily = FontFamily.Monospace,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurface,
+                                            )
+                                        }
+                                    } else {
                                         Text(
                                             text = content,
-                                            fontFamily = FontFamily.Monospace,
-                                            style = MaterialTheme.typography.bodyMedium)
+                                            style = MaterialTheme.typography.bodySmall.copy(
+                                                fontFamily = FontFamily.Monospace,
+                                            ),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
                                     }
-                                } else {
-                                    Text(
-                                        text = content,
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodyMedium)
                                 }
+                            }
+                        }
+                        AnimatedVisibility(
+                            visible = copyError != null,
+                            enter = KiyoriMotion.panelEnter(reducedMotion),
+                            exit = KiyoriMotion.panelExit(reducedMotion),
+                        ) {
+                            copyError?.let { errorText ->
+                                Text(
+                                    text = errorText,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.error,
+                                )
                             }
                         }
                     }
                 },
                 confirmButton = {
                     if (showButtons && !isExecuting) {
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.dialog_confirm)) }
+                        KiyoriDialogConfirmButton(
+                            text = stringResource(R.string.dialog_confirm),
+                            onClick = onDismiss,
+                        )
                     }
                 },
                 dismissButton = {
                     if (showButtons && !isExecuting && allowCopy) {
-                        TextButton(
-                                onClick = {
-                                    try {
-                                        val clipboard =
-                                                context.getSystemService(
-                                                        Context.CLIPBOARD_SERVICE
-                                                ) as
-                                                        android.content.ClipboardManager
-                                        val clip =
-                                                android.content.ClipData.newPlainText(
-                                                        context.getString(R.string.dialog_command_result),
-                                                        content
-                                                )
-                                        clipboard.setPrimaryClip(clip)
-                                        Toast.makeText(context, context.getString(R.string.dialog_copied_to_clipboard), Toast.LENGTH_SHORT)
-                                                .show()
-                                    } catch (e: Exception) {
-                                        Toast.makeText(
-                                                        context,
-                                                        context.getString(R.string.dialog_copy_failed, e.message ?: ""),
-                                                        Toast.LENGTH_SHORT
-                                                )
-                                                .show()
-                                    }
+                        KiyoriDialogDismissButton(
+                            text = stringResource(
+                                if (copied) R.string.kiyori_dialog_copied else R.string.dialog_copy,
+                            ),
+                            onClick = {
+                                try {
+                                    context.copyPlainTextToClipboard(
+                                        context.getString(R.string.dialog_command_result),
+                                        content,
+                                    )
+                                    copied = true
+                                    copyError = null
+                                } catch (e: Exception) {
+                                    copyError = context.getString(R.string.dialog_copy_failed, e.message ?: "")
                                 }
-                        ) { Text(stringResource(R.string.dialog_copy)) }
+                            },
+                        )
                     }
                 },
                 properties =
                         DialogProperties(
                                 dismissOnBackPress = showButtons && !isExecuting,
                                 dismissOnClickOutside = showButtons && !isExecuting,
-                                usePlatformDefaultWidth = false
+                                usePlatformDefaultWidth = false,
                         ),
                 modifier = Modifier
+                    .safeDrawingPadding()
+                    .imePadding()
                     .padding(horizontal = 16.dp)
                     .fillMaxWidth(0.95f)
         )
@@ -127,6 +177,7 @@ fun CommandResultDialog(
 fun FeatureErrorCard(message: String) {
     Card(
             modifier = Modifier.fillMaxWidth(),
+            shape = KiyoriUiShapes.card,
             colors =
                     CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.errorContainer
@@ -144,28 +195,43 @@ fun FeatureErrorCard(message: String) {
 /** Sample commands card that displays a list of example commands the user can tap */
 @Composable
 fun SampleCommandsCard(commands: List<Pair<String, String>>, onCommandSelected: (String) -> Unit) {
+    val surfaces = kiyoriSurfaceColors()
     Card(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+            shape = KiyoriUiShapes.card,
             colors =
                     CardDefaults.cardColors(
-                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            containerColor = surfaces.card
                     )
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.dialog_select_sample_command), style = MaterialTheme.typography.titleSmall)
+            Text(
+                text = stringResource(R.string.dialog_select_sample_command),
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
+            )
             Spacer(modifier = Modifier.height(8.dp))
 
             commands.forEach { (command, description) ->
                 OutlinedButton(
                         onClick = { onCommandSelected(command) },
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 48.dp)
+                            .padding(vertical = 4.dp)
                 ) {
                     Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalAlignment = androidx.compose.ui.Alignment.Start
+                            horizontalAlignment = Alignment.Start
                     ) {
                         Text(description, style = MaterialTheme.typography.bodyMedium)
-                        Text(command, style = MaterialTheme.typography.bodySmall)
+                        Text(
+                            command,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
             }

@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -88,9 +89,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.main.MainActivity
 import com.kiyori.capability.entitlement.KiyoriActivationCodeFormatter
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.accounts.kiyori.AccountActivityEvent
 import com.kiyori.platform.accounts.kiyori.AccountCapabilities
 import com.kiyori.platform.accounts.kiyori.AccountDevice
@@ -479,21 +482,28 @@ internal fun KiyoriAccountSection() {
                 }
 
                 if (sheet == null) {
+                    val reducedMotion = rememberKiyoriReducedMotion()
                     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-                    result?.let { code ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = KiyoriUiShapes.control,
-                            color = if (isPositiveResult) scheme.primaryContainer else scheme.errorContainer,
-                            contentColor = if (isPositiveResult) scheme.onPrimaryContainer else scheme.onErrorContainer,
-                        ) {
-                            Text(
-                                text = stringResource(accountStatus(code)),
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier
-                                    .padding(horizontal = 12.dp, vertical = 9.dp)
-                                    .semantics { liveRegion = LiveRegionMode.Polite },
-                            )
+                    AnimatedVisibility(
+                        visible = result != null,
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion),
+                    ) {
+                        result?.let { code ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = KiyoriUiShapes.control,
+                                color = if (isPositiveResult) scheme.primaryContainer else scheme.errorContainer,
+                                contentColor = if (isPositiveResult) scheme.onPrimaryContainer else scheme.onErrorContainer,
+                            ) {
+                                Text(
+                                    text = stringResource(accountStatus(code)),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    modifier = Modifier
+                                        .padding(horizontal = 12.dp, vertical = 9.dp)
+                                        .semantics { liveRegion = LiveRegionMode.Polite },
+                                )
+                            }
                         }
                     }
                 }

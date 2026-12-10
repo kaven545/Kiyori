@@ -8,7 +8,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState as ComposeLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material3.Icon
@@ -22,7 +21,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.lazy.LazyListState as ChatLazyListState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -233,23 +237,24 @@ private fun ScrollToBottomButtonContent(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(),
-        exit = fadeOut()
+        enter = fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)),
+        exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion))
     ) {
         IconButton(
             onClick = onClick,
             modifier = Modifier
                 .background(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.75f),
-                    shape = RoundedCornerShape(50)
+                    shape = KiyoriUiShapes.pill
                 )
         ) {
             Icon(
                 imageVector = Icons.Default.KeyboardArrowDown,
-                contentDescription = "Scroll to bottom",
+                contentDescription = stringResource(R.string.history_scroll_to_bottom),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }

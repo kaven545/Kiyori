@@ -9,6 +9,8 @@ import android.os.PersistableBundle
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -37,6 +39,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -45,12 +49,15 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import com.kiyori.data.preferences.*
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
@@ -157,6 +164,8 @@ internal fun ArchivePasswordVaultDialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
+        KiyoriDialogOwnsScrim()
+        val reducedMotion = rememberKiyoriReducedMotion()
         // 密码管理属于敏感界面，禁止系统截图和最近任务缩略图暴露内容。
         val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window) {
@@ -205,6 +214,7 @@ internal fun ArchivePasswordVaultDialog(
                             if (selectionMode) {
                                 Text(
                                     "已选 ${selectedIds.size} 项",
+                                    modifier = Modifier.semantics { heading() },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.SemiBold,
                                 )
@@ -212,6 +222,7 @@ internal fun ArchivePasswordVaultDialog(
                                 Column {
                                     Text(
                                         if (onUsePassword != null) "选择压缩包密码" else "密码管理箱",
+                                        modifier = Modifier.semantics { heading() },
                                         style = MaterialTheme.typography.titleMedium,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -233,6 +244,7 @@ internal fun ArchivePasswordVaultDialog(
                                         selectedIds = if (allSelected) emptySet() else displayedRecords.map { it.id }.toSet()
                                     },
                                     enabled = !busy,
+                                    shape = KiyoriUiShapes.control,
                                 ) {
                                     Text(if (allSelected) "全不选" else "全选")
                                 }
@@ -282,6 +294,7 @@ internal fun ArchivePasswordVaultDialog(
                                 editing = ArchivePasswordRecord(label = "", password = "")
                             }
                         },
+                        shape = KiyoriUiShapes.card,
                         icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
                         text = { Text("添加密码") },
                     )
@@ -293,7 +306,11 @@ internal fun ArchivePasswordVaultDialog(
                     .fillMaxSize()
                     .padding(padding),
             ) {
-                AnimatedVisibility(visible = loading || busy) {
+                AnimatedVisibility(
+                    visible = loading || busy,
+                    enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                ) {
                     LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                 }
 
@@ -403,6 +420,8 @@ internal fun ArchivePasswordVaultDialog(
                                         DropdownMenu(
                                             expanded = sortMenuOpen,
                                             onDismissRequest = { sortMenuOpen = false },
+                                            shape = KiyoriUiShapes.card,
+                                            containerColor = kiyoriSurfaceColors().popup,
                                         ) {
                                             VaultSort.entries.forEach { option ->
                                                 DropdownMenuItem(
@@ -455,6 +474,7 @@ internal fun ArchivePasswordVaultDialog(
                                                 query = ""
                                                 filter = VaultFilter.ALL
                                             },
+                                            shape = KiyoriUiShapes.control,
                                         ) {
                                             Text("重置筛选")
                                         }
@@ -775,7 +795,7 @@ private fun VaultErrorCard(message: String, onRetry: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onErrorContainer,
             )
-            TextButton(onClick = onRetry) {
+            TextButton(onClick = onRetry, shape = KiyoriUiShapes.control) {
                 Text("重新读取", color = MaterialTheme.colorScheme.onErrorContainer)
             }
         }
@@ -816,6 +836,7 @@ private fun VaultEmptyStateCard(
             }
             Text(
                 "尚未保存压缩包密码",
+                modifier = Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold,
             )
@@ -826,12 +847,12 @@ private fun VaultEmptyStateCard(
             )
             Spacer(Modifier.height(4.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = onAdd) {
+                Button(onClick = onAdd, shape = KiyoriUiShapes.control) {
                     Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("添加密码")
                 }
-                OutlinedButton(onClick = onBatchImport) {
+                OutlinedButton(onClick = onBatchImport, shape = KiyoriUiShapes.control) {
                     Icon(Icons.AutoMirrored.Rounded.PlaylistAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("批量导入")
@@ -1004,6 +1025,8 @@ private fun ArchivePasswordRecordCard(
                         DropdownMenu(
                             expanded = menuExpanded,
                             onDismissRequest = { menuExpanded = false },
+                            shape = KiyoriUiShapes.card,
+                            containerColor = kiyoriSurfaceColors().popup,
                         ) {
                             if (onUsePassword != null) {
                                 DropdownMenuItem(
@@ -1086,6 +1109,7 @@ private fun ArchivePasswordRecordCard(
                         FilledTonalButton(
                             onClick = onUsePassword,
                             enabled = enabled,
+                            shape = KiyoriUiShapes.control,
                             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                             modifier = Modifier.padding(end = 4.dp),
                         ) {
@@ -1202,6 +1226,7 @@ private fun ArchivePasswordEditorDialog(
                         TextButton(
                             onClick = { password = generateStrongArchivePassword(16, includeSymbols = true) },
                             enabled = !submitted,
+                            shape = KiyoriUiShapes.control,
                             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
                         ) {
                             Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(16.dp))
@@ -1290,12 +1315,13 @@ private fun ArchivePasswordEditorDialog(
                     )
                 },
                 enabled = canSave,
+                shape = KiyoriUiShapes.control,
             ) {
                 Text(if (submitted) "保存中…" else "保存")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !submitted) { Text("取消") }
+            TextButton(onClick = onDismiss, enabled = !submitted, shape = KiyoriUiShapes.control) { Text("取消") }
         },
     )
 }
@@ -1350,12 +1376,13 @@ private fun ArchivePasswordBatchImportDialog(
             Button(
                 onClick = { onImport(parsed) },
                 enabled = !busy && parsed.isNotEmpty() && parsed.size <= remainingSlots,
+                shape = KiyoriUiShapes.control,
             ) {
                 Text(if (busy) "导入中…" else "导入 (${parsed.size})")
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !busy) { Text("取消") }
+            TextButton(onClick = onDismiss, enabled = !busy, shape = KiyoriUiShapes.control) { Text("取消") }
         },
     )
 }
@@ -1449,7 +1476,7 @@ private fun ArchivePasswordMatchTestDialog(
                 }
             }
         },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss, shape = KiyoriUiShapes.control) { Text("关闭") } },
     )
 }
 

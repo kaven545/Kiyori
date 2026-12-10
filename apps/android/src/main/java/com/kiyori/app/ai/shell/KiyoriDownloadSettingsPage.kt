@@ -4,7 +4,6 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -59,6 +58,7 @@ import com.kiyori.runtime.browser.browser.BrowserDownloadNetworkPolicy
 import com.kiyori.runtime.browser.browser.BrowserDownloadSettings
 import com.kiyori.runtime.browser.browser.BrowserDownloadSettingsStore
 import com.kiyori.runtime.browser.browser.resolveBrowserDownloadMaxConcurrentTasksLimit
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 
 internal enum class KiyoriDownloadSettingsDependency {
     ALWAYS,
@@ -258,6 +258,7 @@ internal fun KiyoriDownloadSettingsPage(
     val settingsStore = remember(context) { BrowserDownloadSettingsStore.getInstance(context) }
     val settings by settingsStore.state.collectAsState()
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
+    val snackbar = rememberKiyoriSnackbarFeedback()
     val folderPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocumentTree(),
@@ -280,11 +281,7 @@ internal fun KiyoriDownloadSettingsPage(
                     "Failed to persist custom download directory",
                     error,
                 )
-                Toast.makeText(
-                    context,
-                    error.message ?: "无法使用该目录",
-                    Toast.LENGTH_SHORT,
-                ).show()
+                snackbar.show(error.message ?: "无法使用该目录")
             }
         }
 
@@ -292,6 +289,7 @@ internal fun KiyoriDownloadSettingsPage(
         title = KIYORI_DOWNLOAD_SETTINGS_PAGE_TITLE,
         onBack = onBack,
         modifier = modifier,
+        snackbarHostState = snackbar.hostState,
     ) {
         if (settings.defaultEngine == BrowserDownloadEngine.SYSTEM) {
             item(key = "download_system_engine_notice") {
@@ -346,7 +344,7 @@ internal fun KiyoriDownloadSettingsPage(
                                         entry.action ==
                                             KiyoriDownloadSettingsAction.OPEN_NOTIFICATION_SETTINGS
                                     ) {
-                                        openDownloadNotificationSettings(context)
+                                        openDownloadNotificationSettings(context, snackbar::show)
                                     } else {
                                         selection =
                                             downloadSettingSelection(
@@ -654,7 +652,10 @@ internal fun downloadNetworkPolicyLabel(policy: BrowserDownloadNetworkPolicy): S
         BrowserDownloadNetworkPolicy.UNMETERED -> "仅非计费网络"
     }
 
-private fun openDownloadNotificationSettings(context: android.content.Context) {
+private fun openDownloadNotificationSettings(
+    context: android.content.Context,
+    onFailure: (String) -> Unit,
+) {
     runCatching {
         context.startActivity(
             Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
@@ -667,11 +668,7 @@ private fun openDownloadNotificationSettings(context: android.content.Context) {
             "Failed to open download notification settings",
             error,
         )
-        Toast.makeText(
-            context,
-            error.message ?: "无法打开系统通知设置",
-            Toast.LENGTH_SHORT,
-        ).show()
+        onFailure(error.message ?: "无法打开系统通知设置")
     }
 }
 

@@ -7,7 +7,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Edit
@@ -18,17 +17,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 import com.kiyori.ui.components.kiyoriIconColor
 
 /** MCP插件部署命令编辑对话框 允许用户在部署前编辑自动生成的部署命令 */
@@ -51,12 +50,9 @@ fun MCPCommandsEditDialog(
         }
     }
 
-    Dialog(
-            onDismissRequest = onDismissRequest,
-            properties = DialogProperties(dismissOnBackPress = true, dismissOnClickOutside = true)
-    ) {
+    KiyoriModalDialog(onDismissRequest = onDismissRequest) {
         Surface(
-                modifier = Modifier.fillMaxWidth().wrapContentHeight(),
+                modifier = Modifier.fillMaxWidth().widthIn(max = 560.dp).wrapContentHeight().imePadding(),
                 shape = KiyoriUiShapes.dialog,
                 color = kiyoriSurfaceColors().popup,
                 tonalElevation = KiyoriSurfaceTokens.flatElevation
@@ -74,14 +70,12 @@ fun MCPCommandsEditDialog(
                     )
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).semantics { heading() },
                             text = stringResource(R.string.mcp_edit_deploy_commands),
                             style = MaterialTheme.typography.titleLarge,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                     )
-
-                    Spacer(modifier = Modifier.weight(1f))
 
                     IconButton(onClick = onDismissRequest, modifier = Modifier.size(48.dp)) {
                         Icon(
@@ -138,7 +132,11 @@ fun MCPCommandsEditDialog(
 
                 if (loadError != null) {
                     Text(loadError, color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = onRetry, enabled = !isLoading) { Text(stringResource(R.string.mcp_retry)) }
+                    TextButton(
+                        onClick = onRetry,
+                        enabled = !isLoading,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) { Text(stringResource(R.string.mcp_retry)) }
                 }
 
                 // 命令编辑区
@@ -148,6 +146,7 @@ fun MCPCommandsEditDialog(
                 ) {
                     Text(
                             text = stringResource(R.string.mcp_deploy_commands),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleSmall,
                             color = MaterialTheme.colorScheme.onSurface
                     )
@@ -204,9 +203,8 @@ fun MCPCommandsEditDialog(
                                                 .padding(12.dp)
                                                 .verticalScroll(rememberScrollState()),
                                 textStyle =
-                                        TextStyle(
+                                        MaterialTheme.typography.bodySmall.copy(
                                                 fontFamily = FontFamily.Monospace,
-                                                fontSize = 13.sp,
                                                 color = MaterialTheme.colorScheme.onSurface
                                         ),
                                 cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
@@ -217,15 +215,15 @@ fun MCPCommandsEditDialog(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 // 底部按钮
-                FlowRow(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    OutlinedButton(
+                FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+                ) {
+                    KiyoriDialogDismissButton(
+                            text = stringResource(R.string.mcp_cancel),
                             onClick = onDismissRequest,
-                            colors =
-                                    ButtonDefaults.outlinedButtonColors(
-                                            contentColor = MaterialTheme.colorScheme.onSurface
-                                    ),
-                            modifier = Modifier.padding(end = 12.dp)
-                    ) { Text(stringResource(R.string.mcp_cancel)) }
+                    )
 
                     Button(
                             onClick = {
@@ -238,6 +236,8 @@ fun MCPCommandsEditDialog(
                                 onConfirm(finalCommands)
                             },
                             enabled = !isLoading && loadError == null && (commands.isEmpty() || editedCommands.isNotBlank()),
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                             colors =
                                     ButtonDefaults.buttonColors(
                                             containerColor = MaterialTheme.colorScheme.primary

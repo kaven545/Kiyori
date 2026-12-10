@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.AccessibilityNew
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Stop
@@ -30,6 +31,7 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.ToolboxForm
 import com.kiyori.ui.components.ToolboxSection
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.launch
 
 @Composable
@@ -37,6 +39,7 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
+    val feedback = rememberKiyoriSnackbarFeedback()
     val running by UIDebuggerService.isServiceRunning.collectAsState()
     var overlayAllowed by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     var accessibilityEnabled by remember { mutableStateOf(false) }
@@ -57,11 +60,16 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
         lifecycle.addObserver(observer)
         onDispose { lifecycle.removeObserver(observer) }
     }
-    fun perform(action: () -> Unit) {
-        try { action(); error = null }
-        catch (failure: Exception) {
+    fun perform(successMessage: String? = null, action: () -> Unit) {
+        try {
+            action()
+            error = null
+            successMessage?.let(feedback::show)
+        } catch (failure: Exception) {
             AppLogger.e("UIDebugger", "Unable to change debugger service state", failure)
-            error = "操作失败，请检查悬浮窗权限和系统服务限制后重试。"
+            val msg = "操作失败，请检查悬浮窗权限和系统服务限制后重试。"
+            error = msg
+            feedback.show(msg)
         }
     }
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -91,7 +99,7 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { perform { context.startService(Intent(context, UIDebuggerService::class.java)) } },
+                        onClick = { perform("悬浮检查器已启动") { context.startService(Intent(context, UIDebuggerService::class.java)) } },
                         enabled = overlayAllowed && !running,
                         shape = KiyoriUiShapes.control,
                     ) {
@@ -100,9 +108,10 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                         Text("启动检查器")
                     }
                     OutlinedButton(
-                        onClick = { perform { context.stopService(Intent(context, UIDebuggerService::class.java)) } },
+                        onClick = { perform("悬浮检查器已停止") { context.stopService(Intent(context, UIDebuggerService::class.java)) } },
                         enabled = running,
                         shape = KiyoriUiShapes.control,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -164,11 +173,24 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                     }
                 }
             }
-            error?.let {
+            error?.let { message ->
                 Surface(shape = KiyoriUiShapes.control, color = MaterialTheme.colorScheme.errorContainer, contentColor = MaterialTheme.colorScheme.onErrorContainer) {
-                    Text(it, Modifier.fillMaxWidth().padding(12.dp), style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(start = 12.dp, top = 4.dp, bottom = 4.dp, end = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(message, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                        IconButton(onClick = { error = null }) {
+                            Icon(Icons.Outlined.Close, contentDescription = "关闭错误提示", modifier = Modifier.size(18.dp))
+                        }
+                    }
                 }
             }
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
     }
 }

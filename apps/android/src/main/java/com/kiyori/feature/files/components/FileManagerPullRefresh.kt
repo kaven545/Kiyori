@@ -1,7 +1,6 @@
 package com.kiyori.feature.files.components
 
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -16,6 +15,11 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriSurfaceTokens
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 /** 只消费列表未消费的竖向距离，横向选择仍由文件行处理；惯性到顶不会触发。 */
 @Composable
@@ -27,6 +31,7 @@ internal fun FileManagerPullRefresh(listState: ScrollableState, refreshing: Bool
     var settling by remember { mutableStateOf(false) }
     val latestRefresh by rememberUpdatedState(onRefresh)
     val latestEnabled by rememberUpdatedState(enabled && !refreshing)
+    val latestReducedMotion by rememberUpdatedState(rememberKiyoriReducedMotion())
     val haptics = LocalHapticFeedback.current
     val armed = distance >= threshold
     LaunchedEffect(armed) {
@@ -49,7 +54,7 @@ internal fun FileManagerPullRefresh(listState: ScrollableState, refreshing: Bool
             settling = true
             try {
                 if (distance >= threshold && latestEnabled) latestRefresh()
-                Animatable(distance).animateTo(0f, spring(dampingRatio = 0.8f, stiffness = 380f)) { distance = value }
+                Animatable(distance).animateTo(0f, KiyoriMotion.tactileSpringSpec(latestReducedMotion)) { distance = value }
             } finally { distance = 0f; settling = false }
             return Velocity(0f, available.y)
         }
@@ -59,8 +64,9 @@ internal fun FileManagerPullRefresh(listState: ScrollableState, refreshing: Bool
         if (distance > 0 || refreshing) Surface(
             modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).size(32.dp)
                 .graphicsLayer { alpha = if (refreshing) 1f else (distance / (threshold * 0.4f)).coerceIn(0f, 1f) },
-            shape = androidx.compose.foundation.shape.CircleShape,
-            color = MaterialTheme.colorScheme.surface,
+            shape = KiyoriUiShapes.pill,
+            color = kiyoriSurfaceColors().popup,
+            shadowElevation = KiyoriSurfaceTokens.popupElevation,
             tonalElevation = 0.dp,
         ) {
             Box(contentAlignment = Alignment.Center) {

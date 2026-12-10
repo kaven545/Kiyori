@@ -4,6 +4,8 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.os.Build
 import android.view.Display
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -11,15 +13,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Bolt
@@ -34,7 +35,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,7 +49,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.core.player.PLAYER_FRAME_INTERPOLATION_MAX_FPS_OPTIONS
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationArtifactMasking
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMode
@@ -57,7 +56,9 @@ import com.ai.assistance.operit.core.player.PlayerFrameInterpolationMultiplier
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSceneChange
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationSettings
 import com.ai.assistance.operit.core.player.PlayerFrameInterpolationTelemetry
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.Anime4KMode
 import com.kiyori.runtime.player.PlayerDecoderBackend
 import com.kiyori.runtime.player.PlayerSession
@@ -101,6 +102,7 @@ internal fun PlayerFrameInterpolationPanelContent(
     onOpenAnime4K: () -> Unit,
 ) {
     val context = LocalContext.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val current = state.frameInterpolation
     val telemetry = state.frameInterpolationTelemetry
     val displayRefreshHz = remember(context) { detectDeviceDisplayRefreshHz(context) }
@@ -131,8 +133,12 @@ internal fun PlayerFrameInterpolationPanelContent(
     )
 
     // 2. 软解性能提示（当开启超分或插帧但仍为软件解码时，提供一键切硬解复制入口，绝不静默切换）
-    if (state.decoderBackend == PlayerDecoderBackend.SOFTWARE &&
-        (current.enabled || state.anime4KMode != Anime4KMode.OFF)
+    AnimatedVisibility(
+        visible =
+            state.decoderBackend == PlayerDecoderBackend.SOFTWARE &&
+                (current.enabled || state.anime4KMode != Anime4KMode.OFF),
+        enter = KiyoriMotion.panelEnter(reducedMotion),
+        exit = KiyoriMotion.panelExit(reducedMotion),
     ) {
         PlayerSoftwareDecoderAdvisoryCard(
             onSwitchToHardwareCopy = { store.setDecoderBackend(PlayerDecoderBackend.MEDIACODEC_COPY) },
@@ -168,6 +174,7 @@ internal fun PlayerFrameInterpolationPanelContent(
             val selected = activeLivePreset == preset
             FilterChip(
                 selected = selected,
+                modifier = Modifier.heightIn(min = 48.dp),
                 onClick = {
                     if (preset.vfiMode.enabled) {
                         lastSelectedActiveMode = preset.vfiMode
@@ -355,7 +362,8 @@ internal fun PlayerSoftwareDecoderAdvisoryCard(
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 AssistChip(
                     onClick = onSwitchToHardwareCopy,
-                    label = { Text("一键切换硬解复制", fontSize = 11.sp) },
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    label = { Text("一键切换硬解复制", style = MaterialTheme.typography.labelSmall) },
                     colors =
                         AssistChipDefaults.assistChipColors(
                             containerColor = Color(0xFFFFD166).copy(alpha = 0.18f),
@@ -374,13 +382,20 @@ private fun FrameInterpolationStatusCard(
     anime4KMode: Anime4KMode,
     telemetry: PlayerFrameInterpolationTelemetry,
 ) {
-    val activeAccent =
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val targetAccent =
         when {
             !mode.enabled -> Color.White.copy(alpha = 0.45f)
             telemetry.active -> Color(0xFF66E3A6)
             telemetry.bypassReasonId == "unsupported" -> Color(0xFFFF8A8A)
             else -> PlayerAccent
         }
+    val activeAccent by
+        animateColorAsState(
+            targetValue = targetAccent,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "vfiStatusAccent",
+        )
     val multBadge =
         if (telemetry.active && telemetry.effectiveMultiplier > 1.1f) {
             formatEffectiveMultiplier(telemetry.effectiveMultiplier)
@@ -434,19 +449,23 @@ private fun FrameInterpolationStatusCard(
                     Text(
                         text = "+超分协同 ${formatAnime4KControlMode(anime4KMode)}",
                         color = MaterialTheme.colorScheme.primary,
-                        fontSize = 10.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         softWrap = false,
                         modifier =
                             Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(KiyoriUiShapes.small)
                                 .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.18f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                 }
             }
-            if (mode.enabled) {
+            AnimatedVisibility(
+                visible = mode.enabled,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -489,14 +508,14 @@ private fun TelemetryMetric(
         Text(
             text = label,
             color = Color.White.copy(alpha = 0.62f),
-            fontSize = 10.sp,
+            style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             text = value,
             color = valueColor,
-            fontSize = 11.sp,
+            style = MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -512,12 +531,19 @@ internal fun PlayerInterpolationFpsHud(
     val cfg = state.frameInterpolation
     if (!cfg.enabled || !cfg.showFpsHud) return
     val telemetry = state.frameInterpolationTelemetry
-    val dotColor =
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val targetDotColor =
         when {
             telemetry.active -> Color(0xFF66E3A6)
             telemetry.bypassReasonId == "unsupported" -> Color(0xFFFF8A8A)
             else -> PlayerAccent
         }
+    val dotColor by
+        animateColorAsState(
+            targetValue = targetDotColor,
+            animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+            label = "fpsHudDotColor",
+        )
     val multLabel =
         if (telemetry.active && telemetry.effectiveMultiplier > 1.1f) {
             formatEffectiveMultiplier(telemetry.effectiveMultiplier)
@@ -549,9 +575,9 @@ internal fun PlayerInterpolationFpsHud(
     Row(
         modifier =
             modifier
-                .clip(RoundedCornerShape(10.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(Color(0xA610131A))
-                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                .border(1.dp, Color.White.copy(alpha = 0.14f), KiyoriUiShapes.control)
                 .padding(horizontal = 9.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -566,8 +592,7 @@ internal fun PlayerInterpolationFpsHud(
         Text(
             text = text,
             color = Color.White.copy(alpha = 0.92f),
-            fontSize = 11.sp,
-            lineHeight = 14.sp,
+            style = MaterialTheme.typography.labelSmall,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

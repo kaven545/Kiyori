@@ -3,7 +3,7 @@ package com.kiyori.feature.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -43,6 +42,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -75,8 +77,10 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.Use
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageRuntimeState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageRuntimeStatus
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptUnsafeWindowMode
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserPluginCenterFacade
 import com.kiyori.runtime.browser.userscript.UserscriptMetadataEditorPolicy
@@ -87,6 +91,8 @@ import com.kiyori.runtime.browser.userscript.buildUserscriptLogReport
 import com.kiyori.runtime.browser.userscript.isUserscriptRuntimePermissionActionEnabled
 import com.kiyori.runtime.browser.userscript.ui.WebSessionUserscriptUiState
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private enum class UserscriptLogFilter {
@@ -128,6 +134,8 @@ internal fun WebSessionUserscriptSheet(
     val context = LocalContext.current
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var selectedTab by rememberSaveable { mutableStateOf(initialTab) }
     var searchQuery by rememberSaveable { mutableStateOf(initialSearchQuery) }
     var settingsMenuExpanded by remember { mutableStateOf(false) }
@@ -196,11 +204,14 @@ internal fun WebSessionUserscriptSheet(
         }
     }
 
-    Column(
+    Box(
         modifier =
             modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface),
+    ) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
     ) {
         if (selectedScriptIds.isEmpty()) {
             WebSessionDrawerHeader(
@@ -326,15 +337,19 @@ internal fun WebSessionUserscriptSheet(
                     .weight(1f)
                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
                     .verticalScroll(rememberScrollState())
+                    .animateContentSize(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
                     .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            if (
-                !state.userScriptsAllowed &&
-                    isUserscriptRuntimePermissionActionEnabled(
-                        runtimeSupported = state.supportState.isSupported,
-                        userScriptsAllowed = state.userScriptsAllowed,
-                    )
+            AnimatedVisibility(
+                visible =
+                    !state.userScriptsAllowed &&
+                        isUserscriptRuntimePermissionActionEnabled(
+                            runtimeSupported = state.supportState.isSupported,
+                            userScriptsAllowed = state.userScriptsAllowed,
+                        ),
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
             ) {
                 UserscriptPermissionBanner(onEnable = { onSetUserScriptsAllowed(true) })
             }
@@ -498,15 +513,13 @@ internal fun WebSessionUserscriptSheet(
                                     scripts = state.installedScripts,
                                 )
                             copyUserscriptText(context, "Kiyori 用户脚本日志", report)
-                            Toast.makeText(
-                                context,
+                            snackbarFeedback.show(
                                 resources.getQuantityString(
                                     R.plurals.web_session_userscript_logs_copied,
                                     state.recentLogs.size,
                                     state.recentLogs.size,
                                 ),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            )
                         },
                         onExportAll = {
                             val report =
@@ -518,24 +531,20 @@ internal fun WebSessionUserscriptSheet(
                             coroutineScope.launch {
                                 UserscriptLogExportHelper.export(context, report)
                                     .onSuccess { path ->
-                                        Toast.makeText(
-                                            context,
+                                        snackbarFeedback.show(
                                             resources.getString(
                                                 R.string.web_session_userscript_logs_exported,
                                                 path,
                                             ),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
+                                        )
                                     }
                                     .onFailure { error ->
-                                        Toast.makeText(
-                                            context,
+                                        snackbarFeedback.show(
                                             resources.getString(
                                                 R.string.web_session_userscript_logs_export_failed,
                                                 error.message ?: error.javaClass.simpleName,
                                             ),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
+                                        )
                                     }
                                 exportingLogs = false
                             }
@@ -561,12 +570,18 @@ internal fun WebSessionUserscriptSheet(
                                             .firstOrNull { script -> script.id == scriptId }
                                             ?.name
                                     },
+                                onFeedback = snackbarFeedback::show,
                             )
                         }
                     }
                 }
             }
         }
+    }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 
     if (installUrlDialogVisible) {
@@ -1113,6 +1128,7 @@ private fun UserscriptPendingInstallCard(
                 text = preview.metadata.name,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.semantics { heading() },
             )
             Text(
                 text =
@@ -1362,21 +1378,30 @@ private fun UserscriptLogFilters(
 internal fun UserscriptLogCard(
     log: UserscriptLogItem,
     scriptName: String?,
+    onFeedback: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val logsTitle = stringResource(R.string.web_session_userscript_logs)
+    val copiedMessage = stringResource(R.string.web_session_userscript_log_copied)
     var detailVisible by remember(log.id) { mutableStateOf(false) }
+    var copiedInline by remember(log.id) { mutableStateOf(false) }
+    LaunchedEffect(copiedInline) {
+        if (copiedInline) {
+            delay(1_800L)
+            copiedInline = false
+        }
+    }
     val copyLog = {
         copyUserscriptText(
             context,
             scriptName ?: logsTitle,
             buildUserscriptLogEntryReport(log, scriptName),
         )
-        Toast.makeText(
-            context,
-            R.string.web_session_userscript_log_copied,
-            Toast.LENGTH_SHORT,
-        ).show()
+        if (onFeedback != null) {
+            onFeedback(copiedMessage)
+        } else {
+            copiedInline = true
+        }
     }
     val tone =
         when {
@@ -1480,13 +1505,13 @@ internal fun UserscriptLogCard(
                         TextButton(onClick = { detailVisible = false }) {
                             Text(stringResource(R.string.close))
                         }
-                        TextButton(onClick = copyLog) {
+                        TextButton(onClick = copyLog, modifier = Modifier.heightIn(min = 48.dp)) {
                             Icon(
-                                imageVector = Icons.Outlined.ContentCopy,
+                                imageVector = if (copiedInline) Icons.Filled.Check else Icons.Outlined.ContentCopy,
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Text(stringResource(R.string.copy))
+                            Text(if (copiedInline) copiedMessage else stringResource(R.string.copy))
                         }
                     }
                 }

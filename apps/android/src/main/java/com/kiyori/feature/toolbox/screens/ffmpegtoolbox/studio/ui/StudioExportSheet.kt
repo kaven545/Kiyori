@@ -51,11 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportPhase
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportProgressState
@@ -87,6 +91,7 @@ internal fun StudioExportDialog(
 ) {
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var showLog by remember { mutableStateOf(false) }
 
     val effectiveSpec = remember(project, settings) {
@@ -140,6 +145,7 @@ internal fun StudioExportDialog(
                     text = headerTitle,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     text = effectiveSpec.summaryLine,
@@ -346,6 +352,7 @@ internal fun StudioExportDialog(
                 ExportPhase.PREPARING, ExportPhase.RENDERING, ExportPhase.FINALIZING, ExportPhase.CANCELLING -> {
                     val animatedProgress by animateFloatAsState(
                         targetValue = exportState.progress.coerceIn(0f, 1f),
+                        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
                         label = "export_progress",
                     )
                     val etaText = remember(exportState.progress, exportState.elapsedMs) {
@@ -458,7 +465,7 @@ internal fun StudioExportDialog(
                                 }
                             },
                             shape = KiyoriUiShapes.control,
-                            modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         ) {
                             Icon(Icons.Outlined.ContentCopy, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(6.dp))
@@ -467,7 +474,11 @@ internal fun StudioExportDialog(
                     }
 
                     if (exportState.logTail.isNotBlank()) {
-                        TextButton(onClick = { showLog = !showLog }) {
+                        TextButton(
+                            onClick = { showLog = !showLog },
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
                             Text(if (showLog) "隐藏渲染日志" else "查看渲染日志")
                         }
                         if (showLog) {

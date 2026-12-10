@@ -5,18 +5,19 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,11 +53,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.LocalizedText
 import com.ai.assistance.operit.core.tools.PackageTool
@@ -67,10 +69,15 @@ import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.data.mcp.plugins.MCPBridgeClient
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -116,11 +123,15 @@ fun MCPPackageDetailsDialog(
         }
     }
 
-    Dialog(onDismissRequest = onDismiss) {
+    KiyoriModalDialog(onDismissRequest = onDismiss) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .heightIn(max = 620.dp)
+                .imePadding(),
             shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surface
+            color = kiyoriSurfaceColors().popup,
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(
@@ -137,6 +148,7 @@ fun MCPPackageDetailsDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = server.name,
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -156,6 +168,7 @@ fun MCPPackageDetailsDialog(
                 ) {
                     item {
                         Card(
+                            shape = KiyoriUiShapes.card,
                             colors = CardDefaults.cardColors(
                                 containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.28f)
                             )
@@ -173,6 +186,7 @@ fun MCPPackageDetailsDialog(
                     item {
                         Text(
                             text = stringResource(R.string.pkg_tool_list),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
@@ -193,6 +207,7 @@ fun MCPPackageDetailsDialog(
                         !loadError.isNullOrBlank() -> {
                             item {
                                 Card(
+                                    shape = KiyoriUiShapes.card,
                                     colors = CardDefaults.cardColors(
                                         containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.28f)
                                     )
@@ -213,7 +228,10 @@ fun MCPPackageDetailsDialog(
                                             style = MaterialTheme.typography.bodyMedium,
                                             color = MaterialTheme.colorScheme.onErrorContainer
                                         )
-                                        TextButton(onClick = { reloadVersion++ }) { Text(stringResource(R.string.mcp_retry)) }
+                                        TextButton(
+                                            onClick = { reloadVersion++ },
+                                            modifier = Modifier.heightIn(min = 48.dp),
+                                        ) { Text(stringResource(R.string.mcp_retry)) }
                                     }
                                 }
                             }
@@ -243,7 +261,11 @@ fun MCPPackageDetailsDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    FilledTonalButton(onClick = onDismiss) {
+                    FilledTonalButton(
+                        onClick = onDismiss,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
                         Text(stringResource(R.string.pkg_close))
                     }
                 }
@@ -260,7 +282,6 @@ fun MCPPackageDetailsDialog(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MCPPackageToolCard(
     serverId: String,
@@ -272,6 +293,7 @@ private fun MCPPackageToolCard(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(
             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
         )
@@ -309,7 +331,9 @@ private fun MCPPackageToolCard(
                 }
                 FilledTonalButton(
                     onClick = { onExecute(tool) },
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.heightIn(min = 48.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.run),
@@ -386,11 +410,15 @@ private fun MCPToolExecutionDialog(
 
     var closeRequested by remember { mutableStateOf(false) }
     val requestDismiss: () -> Unit = { if (executing) closeRequested = true else onDismiss() }
-    Dialog(onDismissRequest = requestDismiss) {
+    KiyoriModalDialog(onDismissRequest = requestDismiss) {
         Surface(
-            modifier = Modifier.fillMaxWidth().heightIn(max = 620.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .widthIn(max = 560.dp)
+                .heightIn(max = 620.dp)
+                .imePadding(),
             shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surface
+            color = kiyoriSurfaceColors().popup,
         ) {
             Column(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
                 Row(
@@ -407,6 +435,7 @@ private fun MCPToolExecutionDialog(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.script_execution),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleLarge,
                             fontWeight = FontWeight.Bold
                         )
@@ -430,6 +459,7 @@ private fun MCPToolExecutionDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Card(
+                        shape = KiyoriUiShapes.card,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.22f)
                         )
@@ -447,51 +477,76 @@ private fun MCPToolExecutionDialog(
                     if (tool.parameters.isNotEmpty()) {
                         Text(
                             text = stringResource(R.string.script_params_config),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
 
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            tool.parameters.forEach { param ->
-                                val expectsStructuredValue =
-                                    param.type.equals("object", ignoreCase = true) ||
-                                        param.type.equals("array", ignoreCase = true)
-                                KiyoriOutlinedTextField(
-                                    value = paramValues[param.name].orEmpty(),
-                                    enabled = !executing,
-                                    onValueChange = { value ->
-                                        paramValues = paramValues.toMutableMap().apply {
-                                            put(param.name, value)
+                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                            val useTwoColumns = maxWidth >= 420.dp
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                var index = 0
+                                while (index < tool.parameters.size) {
+                                    val param = tool.parameters[index]
+                                    val expectsStructuredValue =
+                                        param.type.equals("object", ignoreCase = true) ||
+                                            param.type.equals("array", ignoreCase = true)
+                                    val nextParam = tool.parameters.getOrNull(index + 1)
+                                    val nextExpectsStructuredValue =
+                                        nextParam != null && (
+                                            nextParam.type.equals("object", ignoreCase = true) ||
+                                                nextParam.type.equals("array", ignoreCase = true)
+                                            )
+                                    if (useTwoColumns && !expectsStructuredValue && nextParam != null && !nextExpectsStructuredValue) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        ) {
+                                            MCPToolParameterField(
+                                                param = param,
+                                                value = paramValues[param.name].orEmpty(),
+                                                enabled = !executing,
+                                                expectsStructuredValue = false,
+                                                modifier = Modifier.weight(1f),
+                                                onValueChange = { value ->
+                                                    paramValues = paramValues.toMutableMap().apply {
+                                                        put(param.name, value)
+                                                    }
+                                                }
+                                            )
+                                            MCPToolParameterField(
+                                                param = nextParam,
+                                                value = paramValues[nextParam.name].orEmpty(),
+                                                enabled = !executing,
+                                                expectsStructuredValue = false,
+                                                modifier = Modifier.weight(1f),
+                                                onValueChange = { value ->
+                                                    paramValues = paramValues.toMutableMap().apply {
+                                                        put(nextParam.name, value)
+                                                    }
+                                                }
+                                            )
                                         }
-                                    },
-                                    label = {
-                                        Text(
-                                            buildString {
-                                                append(param.name)
-                                                append(" [")
-                                                append(param.type)
-                                                append(']')
-                                                if (param.required) {
-                                                    append(" *")
+                                        index += 2
+                                    } else {
+                                        MCPToolParameterField(
+                                            param = param,
+                                            value = paramValues[param.name].orEmpty(),
+                                            enabled = !executing,
+                                            expectsStructuredValue = expectsStructuredValue,
+                                            modifier = Modifier.fillMaxWidth(),
+                                            onValueChange = { value ->
+                                                paramValues = paramValues.toMutableMap().apply {
+                                                    put(param.name, value)
                                                 }
                                             }
                                         )
-                                    },
-                                    modifier =
-                                        if (expectsStructuredValue) {
-                                            Modifier.fillMaxWidth()
-                                        } else {
-                                            Modifier.fillMaxWidth(0.48f)
-                                        },
-                                    singleLine = !expectsStructuredValue,
-                                    minLines = if (expectsStructuredValue) 3 else 1,
-                                    maxLines = if (expectsStructuredValue) 6 else 1,
-                                    placeholder = { Text(param.description.resolve(context)) }
-                                )
+                                        index += 1
+                                    }
+                                }
                             }
                         }
                     }
@@ -499,11 +554,13 @@ private fun MCPToolExecutionDialog(
                     executionResult?.let { result ->
                         Text(
                             text = stringResource(R.string.execution_result),
+                            modifier = Modifier.semantics { heading() },
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
 
                         Card(
+                            shape = KiyoriUiShapes.card,
                             colors = CardDefaults.cardColors(
                                 containerColor = if (result.success) {
                                     MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
@@ -575,15 +632,17 @@ private fun MCPToolExecutionDialog(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = requestDismiss) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
+                    KiyoriDialogDismissButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = requestDismiss,
+                    )
 
-                    FilledTonalButton(
+                    Button(
                         onClick = {
-                            if (executing) return@FilledTonalButton
+                            if (executing) return@Button
                             val submittedParameters = paramValues.toMap()
                             executing = true
                             scope.launch {
@@ -650,7 +709,9 @@ private fun MCPToolExecutionDialog(
                                 }
                             }
                         },
-                        enabled = !executing
+                        enabled = !executing,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         if (executing) {
                             CircularProgressIndicator(
@@ -673,41 +734,74 @@ private fun MCPToolExecutionDialog(
         }
     }
     if (closeRequested) {
-        KiyoriAlertDialog(onDismissRequest = { closeRequested = false },
+        KiyoriAlertDialog(
+            onDismissRequest = { closeRequested = false },
             title = { Text(stringResource(R.string.pkg_script_close_title)) },
             text = { Text(stringResource(R.string.pkg_script_close_message)) },
-            confirmButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.confirm)) } },
-            dismissButton = { TextButton(onClick = { closeRequested = false }) { Text(stringResource(R.string.cancel)) } })
+            confirmButton = {
+                KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.confirm),
+                    onClick = onDismiss,
+                    destructive = true,
+                )
+            },
+            dismissButton = {
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { closeRequested = false },
+                )
+            },
+        )
     }
 
 }
 
 @Composable
-private fun MCPEmptyToolsCard(message: String) {
-    Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
-        )
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = Icons.Default.Apps,
-                contentDescription = null,
-                modifier = Modifier.size(40.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+private fun MCPToolParameterField(
+    param: PackageToolParameter,
+    value: String,
+    enabled: Boolean,
+    expectsStructuredValue: Boolean,
+    modifier: Modifier = Modifier,
+    onValueChange: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    KiyoriOutlinedTextField(
+        value = value,
+        enabled = enabled,
+        onValueChange = onValueChange,
+        label = {
             Text(
-                text = message,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                buildString {
+                    append(param.name)
+                    append(" [")
+                    append(param.type)
+                    append(']')
+                    if (param.required) {
+                        append(" *")
+                    }
+                }
             )
-        }
+        },
+        modifier = modifier,
+        singleLine = !expectsStructuredValue,
+        minLines = if (expectsStructuredValue) 3 else 1,
+        maxLines = if (expectsStructuredValue) 6 else 1,
+        placeholder = { Text(param.description.resolve(context)) }
+    )
+}
+
+@Composable
+private fun MCPEmptyToolsCard(message: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.32f)
+    ) {
+        KiyoriStateMessage(
+            title = message,
+            icon = Icons.Default.Apps,
+        )
     }
 }
 

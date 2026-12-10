@@ -6,36 +6,37 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.extensions.components.dialogs.actions.MCPServerDetailsActions
 import com.kiyori.feature.extensions.components.dialogs.content.MCPServerConfigContent
 import com.kiyori.feature.extensions.components.dialogs.content.MCPServerDetailsContent
 import com.kiyori.feature.extensions.components.dialogs.header.MCPServerDetailsHeader
 import com.kiyori.feature.extensions.components.dialogs.tabs.MCPServerDetailsTabs
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriModalDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 
@@ -83,21 +84,20 @@ fun MCPServerDetailsDialog(
             if (localPluginConfig != savedConfig) discardRequested = true else onDismiss()
         }
     }
-    Dialog(onDismissRequest = requestDismiss) {
+    KiyoriModalDialog(onDismissRequest = requestDismiss) {
         Surface(
                 modifier =
-                        Modifier.fillMaxWidth(0.95f) // Take 95% of the screen width
-                                .fillMaxHeight(
-                                        0.7f
-                                ) // Take 70% of the screen height (reduced from 0.85f)
+                        Modifier.fillMaxWidth()
+                                .widthIn(max = 560.dp)
+                                .fillMaxHeight(0.75f)
                                 .heightIn(
                                         min = minOf(400.dp, screenHeight * 0.7f),
-                                        max = screenHeight * 0.7f // Reduced maximum height
-                                ) // Responsive height
-                                .padding(vertical = 8.dp), // Reduced vertical padding
-                shape = KiyoriUiShapes.card,
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 2.dp
+                                        max = screenHeight * 0.75f
+                                )
+                                .imePadding(),
+                shape = KiyoriUiShapes.dialog,
+                color = kiyoriSurfaceColors().popup,
+                tonalElevation = 0.dp
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                     // Header (Logo, title, badges, etc.)
@@ -177,13 +177,22 @@ fun MCPServerDetailsDialog(
             title = { Text(stringResource(if (uninstallRequested) R.string.uninstall else R.string.mcp_unsaved_config)) },
             text = { Text(if (uninstallRequested) server.name else stringResource(R.string.mcp_discard_config)) },
             confirmButton = {
-                TextButton(onClick = {
-                    if (uninstallRequested) onUninstall(server) else onDismiss()
-                    discardRequested = false
-                    uninstallRequested = false
-                }) { Text(stringResource(R.string.confirm)) }
+                KiyoriDialogConfirmButton(
+                    text = stringResource(R.string.confirm),
+                    destructive = uninstallRequested,
+                    onClick = {
+                        if (uninstallRequested) onUninstall(server) else onDismiss()
+                        discardRequested = false
+                        uninstallRequested = false
+                    },
+                )
             },
-            dismissButton = { TextButton(onClick = { discardRequested = false; uninstallRequested = false }) { Text(stringResource(R.string.cancel)) } }
+            dismissButton = {
+                KiyoriDialogDismissButton(
+                    text = stringResource(R.string.cancel),
+                    onClick = { discardRequested = false; uninstallRequested = false },
+                )
+            }
         )
     }
 

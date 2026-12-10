@@ -5,20 +5,22 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -30,9 +32,12 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.CustomEmoji
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
 import com.kiyori.data.preferences.CustomEmojiPreferences
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.settings.viewmodels.CustomEmojiViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -272,94 +277,106 @@ fun CustomEmojiManagementScreen(
 
     // 删除类别确认对话框
     if (showDeleteCategoryDialog) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showDeleteCategoryDialog = false },
-            title = { Text(stringResource(R.string.delete_category)) },
-            text = { Text(stringResource(R.string.confirm_delete_category, selectedCategory)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        if (canDeleteSelectedCategory) {
-                            viewModel.deleteCategory(selectedCategory)
-                            showDeleteCategoryDialog = false
-                        }
-                    },
-                    enabled = canDeleteSelectedCategory, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
-                    Text(stringResource(R.string.delete))
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.delete_category),
+            message = stringResource(R.string.confirm_delete_category, selectedCategory),
+            confirmText = stringResource(R.string.delete),
+            destructive = true,
+            confirmEnabled = canDeleteSelectedCategory,
+            onConfirm = {
+                if (canDeleteSelectedCategory) {
+                    viewModel.deleteCategory(selectedCategory)
+                    showDeleteCategoryDialog = false
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteCategoryDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
+            onDismiss = { showDeleteCategoryDialog = false },
         )
     }
 
     // 删除表情确认对话框
     showDeleteEmojiDialog?.let { emoji ->
-        KiyoriAlertDialog(
-            onDismissRequest = { showDeleteEmojiDialog = null },
-            title = { Text(stringResource(R.string.delete_emoji)) },
-            text = { Text(stringResource(R.string.confirm_delete_emoji)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.deleteEmoji(emoji.id)
-                        showDeleteEmojiDialog = null
-                    }, colors = androidx.compose.material3.ButtonDefaults.textButtonColors(contentColor = androidx.compose.material3.MaterialTheme.colorScheme.error)) {
-                    Text(stringResource(R.string.delete))
-                }
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.delete_emoji),
+            message = stringResource(R.string.confirm_delete_emoji),
+            confirmText = stringResource(R.string.delete),
+            destructive = true,
+            onConfirm = {
+                viewModel.deleteEmoji(emoji.id)
+                showDeleteEmojiDialog = null
             },
-            dismissButton = {
-                TextButton(onClick = { showDeleteEmojiDialog = null }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
+            onDismiss = { showDeleteEmojiDialog = null },
         )
     }
 
     // 重置确认对话框
     if (showResetDialog) {
-        KiyoriAlertDialog(
-            onDismissRequest = { showResetDialog = false },
-            title = { Text(stringResource(R.string.reset_to_default_emoji)) },
-            text = { Text(stringResource(R.string.reset_emoji_warning)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.resetToDefault()
-                        showResetDialog = false
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
-                ) {
-                    Text(stringResource(R.string.confirm_reset_emoji))
-                }
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.reset_to_default_emoji),
+            message = stringResource(R.string.reset_emoji_warning),
+            confirmText = stringResource(R.string.confirm_reset_emoji),
+            destructive = true,
+            onConfirm = {
+                viewModel.resetToDefault()
+                showResetDialog = false
             },
-            dismissButton = {
-                TextButton(onClick = { showResetDialog = false }) {
-                    Text(stringResource(R.string.cancel))
-                }
-            }
+            onDismiss = { showResetDialog = false },
         )
     }
 
     // 图片预览对话框
     showImagePreview?.let { uri ->
         Dialog(onDismissRequest = { showImagePreview = null }) {
-            Card(
+            Surface(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(1f)
+                    .widthIn(max = 420.dp)
+                    .fillMaxWidth(),
+                shape = KiyoriUiShapes.dialog,
+                color = kiyoriSurfaceColors().popup,
+                tonalElevation = 0.dp,
             ) {
-                AsyncImage(
-                    model = uri,
-                    contentDescription = stringResource(R.string.emoji_preview),
-                    modifier = Modifier.fillMaxSize(),
-                    contentScale = ContentScale.Fit
-                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.emoji_preview),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        IconButton(
+                            onClick = { showImagePreview = null },
+                            modifier = Modifier.size(48.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.close),
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .clip(KiyoriUiShapes.card)
+                            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                            .padding(16.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        AsyncImage(
+                            model = uri,
+                            contentDescription = stringResource(R.string.emoji_preview),
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                }
             }
         }
     }

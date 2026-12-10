@@ -1,5 +1,42 @@
 # 全软件 UI 风格统一优化
 
+## 2026-12-10 全应用产品美学与交互深度优化
+
+状态：源码全量优化、编译、定向单测、静态门禁与标准 Debug APK 构建已完成；设备像素、手势、高刷动效、TalkBack、IME 与 OEM 系统栏现场验收保持 `verification_pending`。起点 `main@ef6fa0798`，用户授权本轮全应用深度优化及最终提交推送 `main`；未改动 `versionName = "0.1.0"` / `versionCode = 1`、包名、持久化格式、依赖版本、`libraries/terminal` 子模块及根 `README.md` / `README.en.md`。
+
+### 本轮覆盖范围（260 个源码文件）
+
+1. **共享设计系统与基础组件（11 个文件）**：强化 `KiyoriAlertDialog` 家族（破坏性操作语义、选中高亮过渡与等宽代码详情容器）、`KiyoriModalDialog` / `KiyoriDraggableBottomDrawer`（接入 `KiyoriMotion` 与 `rememberKiyoriReducedMotion()`）、`KiyoriSearchField` 聚焦边框过渡、`KiyoriStateMessage` 图标徽章、`KiyoriStatusBadge`、`ToolboxWorkbench`、`KiyoriSettingsUi` 选择器搜索清除与空态、以及负一屏按压微交互。
+2. **工具箱与语音（45 个文件）**：覆盖工具箱主页/列表/迁移抽屉、音乐播放器与桌面歌词、语音组件、AutoGLM、Shell、Logcat、SQL 查看器、UI 调试器、权限/性能/HTML 打包、图片编辑器、媒体工作室与题库全套界面；收敛硬编码字号/亮色底色/圆角，补齐 48dp 触控热区、动效与破坏性确认。
+3. **设置、账号、引导、启动、恢复、帮助、关于、协议、Demo、Token、GitHub（38 个文件）**：统一设置子页/账号抽屉/备份与模型配置、修复 `PermissionLevelCard` 36dp 标签栏与裁切顺序、补齐 GitHub/Token 忙态防误关与安全区、保留 `KiyoriOnboardingScreen` 启动页契约并迁移 Toast 与动效。
+4. **浏览器、文档、播放器、文件管理、番剧、哔哩哔哩、相机、扫码、阅读宿主与生图壳层（76 个文件）**：全量清理 Compose 层 `Toast.makeText` 与零散圆角/字号，补齐 `KiyoriDialogOwnsScrim()`、安全 `as? DialogWindowProvider`、播放器错误叠层深色主题、`PhotoOptionLetter` 深色对比度、阅读 TTS 设置返回拦截、扫码缩放读数及生图脏态徽章。
+5. **AI 对话、悬浮窗、知识库、工作流、扩展市场、小组件、Markdown 与覆盖层（90 个文件）**：统一 `KiyoriMotion` 与系统减弱动效（减弱动效下停用微光与弹跳动画）、修复嵌套滚动冲突与拥挤表单布局、本地化英文控件标签、保留气泡非对称圆角/`ThinkToolsXmlNodeGrouper` 布局与 `PackageEnvironmentVariablesSheet` 抽屉契约。
+
+### 本轮静态指标对照（`ef6fa0798` → 当前源码）
+
+扫描范围：`apps/android/src/main/java/com/kiyori/**/*.kt`，格式为命中数 / 文件数。
+
+| 模式 | 基线 `ef6fa0798` | 本轮当前 | 审查边界 |
+| --- | --- | --- | --- |
+| 直接 `AlertDialog(` | 2 / 2 | 2 / 2 | 仅 `KiyoriAlertDialog` 与生图壳层豁免重载 |
+| 直接 `OutlinedTextField(` | 9 / 5 | 9 / 5 | 仅共享重载、提示词/角色卡编辑器、DSL 与相机追问豁免 |
+| `RoundedCornerShape(` | 319 / 86 | 82 / 29 | 保留非对称气泡、相机参考几何、画布预览、悬浮窗与令牌定义 |
+| `Toast.makeText(` | 179 / 60 | 64 / 24 | 保留非 Compose 服务、WebView/ViewModel 与系统窗口宿主 |
+| `fontSize =` | 330 / 87 | 140 / 49 | 保留阅读正文、字幕预览、画布叠加、代码编辑器与可缩放题干 |
+| 数字 `.sp` | 347 / 67 | 99 / 25 | 仅限上述内容/字阶定义例外 |
+| `KiyoriStateMessage(` | 20 / 15 | 72 / 49 | 统一空态/错误态层次与语义 |
+| `KiyoriMotion` / `rememberKiyoriReducedMotion` | 36 / 7 | 850 / 126 | 全应用统一动效规范与系统减弱动效 |
+| `KiyoriUiShapes.` | 1425 / 291 | 1867 / 341 | 全应用形状令牌收敛 |
+| `rememberKiyoriSnackbarFeedback(` | 31 / 31 | 62 / 61 | Compose 宿主内联反馈替代全局 Toast |
+| `heading()` 无障碍语义 | 23 / 19 | 111 / 72 | 补齐页面、弹窗与分区标题读屏层级 |
+
+### 本轮验证与实包证据（2026-12-10）
+
+- 静态与准备度门禁：`check_formal_readiness.py --repository . --require-main` 通过；`check_builtin_accessibility.py --repository .` 通过；`git diff --check` 通过；零个架构 SHA 锁定文件被改动。
+- 定向 UI/设计/契约单测（`:app:testDebugUnitTest`，覆盖共享组件、主题动效、设置、账号、工具箱、浏览器、文档、播放器、番剧、哔哩哔哩、AI 对话、引导、GitHub、崩溃页与文件模块）：首轮 1720 项中 1702 通过、4 跳过、18 失败；修复本轮新增空态图标引起的 `WebSessionEntryIdentityTest` 后单独复验 6/6 通过。其余 17 项为既有基线差异（`dcfe66f70` 对应的 `BrowserConsoleLayoutTest`、`BrowserModalUiTest`、`ToolboxToolListLayoutTest` 共 4 项，以及未改动文件 `DocumentOfficeInputTest` / `FileManagerArchivePaneTest` 在 Robolectric 下的 `KiyoriActivityLifecycle` 13 项）。
+- 串行标准构建：`./gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（2 分 8 秒），通过 `:app:verifySingleDebugLauncher`、`:app:verifyDebugScriptProxyRuntimePackaging` 与 `:app:verifyDebugPlayerRuntimePackaging`。
+- 实际 Debug APK：`build/android/app/outputs/apk/debug/app-debug.apk`，`688,523,356` 字节，SHA-256：`36200368cbbdb8c3c8c439822cce0cdb55442c09c27db8997ba541a4657d2843`。本轮未操作真机或 MuMu 模拟器，所有设备视觉与现场交互保持 `verification_pending`。
+
 ## 2026-11-22 中断恢复与离线收尾
 
 恢复时本地与远端 `main` 均在 `3b86387c9`。工作树包含本轮此前 342 个跟踪文件的修改

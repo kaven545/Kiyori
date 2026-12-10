@@ -7,44 +7,40 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.material3.FilterChip
 import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.automirrored.outlined.OpenInNew
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.flow.catch
-import com.kiyori.ui.components.RegisterRouteBackGuard
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -60,28 +56,40 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.token.model.NavDestination
 import com.ai.assistance.operit.ui.features.token.model.getIconForIndex
-import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.app.ai.components.LocalAppBarContentColor
-import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.app.ai.navigation.LocalTopBarActions
+import com.kiyori.data.serviceconsole.serviceConsoleIdentity
+import com.kiyori.data.serviceconsole.serviceConsoleOptions
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSemanticToneForStableId
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.token.components.UrlConfigDialog
 import com.kiyori.feature.token.preferences.UrlConfigManager
-import com.kiyori.data.serviceconsole.serviceConsoleIdentity
-import com.kiyori.data.serviceconsole.serviceConsoleOptions
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
+import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriBottomBarItem
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriTopBarIconButton
+import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.RegisterRouteBackGuard
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.launch
 
 /** Token配置屏幕 */
@@ -90,7 +98,9 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
-    val snackbarHostState = remember { SnackbarHostState() }
+    val feedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val surfaces = kiyoriSurfaceColors()
     val urlConfigManager = remember { UrlConfigManager(context) }
     val uriHandler = LocalUriHandler.current
     
@@ -140,7 +150,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
             } catch (cancelled: CancellationException) { throw cancelled }
             catch (failure: Exception) {
                 AppLogger.e("TokenConfigWebView", "Unable to select provider", failure)
-                snackbarHostState.showSnackbar("切换服务商失败，请重试。")
+                feedback.show("切换服务商失败，请重试。")
             } finally { saving = false }
         }
     }
@@ -166,7 +176,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     }
 
     // 简化的WebViewClient
-    val webViewClient = remember(context, resources, navDestinations, snackbarHostState) {
+    val webViewClient = remember(context, resources, navDestinations, feedback) {
         object : RenderProcessSafeWebViewClient("TokenConfigWebView") {
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 super.onPageStarted(view, url, favicon)
@@ -197,14 +207,12 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                             return true
                         } catch (e: Exception) {
                             AppLogger.e("TokenConfigWebView", "Unable to open external application", e)
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    resources.getString(
-                                        R.string.web_session_external_open_failed,
-                                        url,
-                                    ),
-                                )
-                            }
+                            feedback.show(
+                                resources.getString(
+                                    R.string.web_session_external_open_failed,
+                                    url,
+                                ),
+                            )
                             return true
                         }
                     }
@@ -343,9 +351,9 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
     }
 
     // UI布局（顶栏由工具路由宿主绘制，不再嵌套 CustomScaffold）
-    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+    Box(modifier = Modifier.fillMaxSize().background(surfaces.groupedPage)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            Surface(color = MaterialTheme.colorScheme.surface) {
+            Surface(color = surfaces.card) {
                 Row(
                     Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -359,25 +367,26 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                             selected = urlConfig?.let(::serviceConsoleIdentity) == serviceConsoleIdentity(provider),
                             enabled = !saving,
                             onClick = { selectProvider(provider) },
+                            shape = KiyoriUiShapes.control,
                             label = { Text(provider.name, style = MaterialTheme.typography.labelMedium, maxLines = 1) },
                         )
                     }
                 }
             }
-            Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
                 val displayHost = remember(currentPageUrl, urlConfig?.name) {
                     val host = runCatching { android.net.Uri.parse(currentPageUrl).host }.getOrNull().orEmpty()
                     if (host.isNotBlank()) host else urlConfig?.name ?: "正在加载…"
                 }
                 Row(
-                    Modifier.fillMaxWidth().height(38.dp).padding(horizontal = 6.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canWebGoBack, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "后退", Modifier.size(18.dp))
+                    IconButton(onClick = { if (webView.canGoBack()) webView.goBack() }, enabled = canWebGoBack, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, "后退", Modifier.size(20.dp))
                     }
-                    IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }, enabled = canWebGoForward, modifier = Modifier.size(34.dp)) {
-                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, "前进", Modifier.size(18.dp))
+                    IconButton(onClick = { if (webView.canGoForward()) webView.goForward() }, enabled = canWebGoForward, modifier = Modifier.size(48.dp)) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowForward, "前进", Modifier.size(20.dp))
                     }
                     Text(
                         displayHost,
@@ -392,15 +401,14 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                         onClick = {
                             val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
                             if (url != null) {
-                                val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("服务商网址", url))
-                                scope.launch { snackbarHostState.showSnackbar("已复制当前网址") }
+                                context.copyPlainTextToClipboard("服务商网址", url)
+                                feedback.show("已复制当前网址")
                             }
                         },
                         enabled = urlConfig != null,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        Icon(Icons.Outlined.ContentCopy, "复制网址", Modifier.size(16.dp))
+                        Icon(Icons.Outlined.ContentCopy, "复制网址", Modifier.size(18.dp))
                     }
                     IconButton(
                         onClick = {
@@ -408,24 +416,24 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                             else { pageFailure = false; isLoading = true; webView.reload() }
                         },
                         enabled = urlConfig != null,
-                        modifier = Modifier.size(34.dp),
+                        modifier = Modifier.size(48.dp),
                     ) {
-                        Icon(if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh, if (isLoading) "停止" else "刷新", Modifier.size(18.dp))
+                        Icon(if (isLoading) Icons.Outlined.Close else Icons.Outlined.Refresh, if (isLoading) "停止" else "刷新", Modifier.size(20.dp))
                     }
                     IconButton(
                         onClick = {
                             val url = webView.url?.takeIf(::isServiceWebsiteUrl) ?: urlConfig?.signInUrl
-                            if (url != null) scope.launch {
+                            if (url != null) {
                                 try { uriHandler.openUri(url) }
                                 catch (failure: Exception) {
                                     AppLogger.e("TokenConfigWebView", "Unable to open console externally", failure)
-                                    snackbarHostState.showSnackbar("无法打开外部浏览器")
+                                    feedback.show("无法打开外部浏览器")
                                 }
                             }
                         },
                         enabled = urlConfig != null,
-                        modifier = Modifier.size(34.dp),
-                    ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "外部打开", Modifier.size(17.dp)) }
+                        modifier = Modifier.size(48.dp),
+                    ) { Icon(Icons.AutoMirrored.Outlined.OpenInNew, "外部打开", Modifier.size(19.dp)) }
                 }
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
@@ -434,9 +442,14 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                     factory = { webView },
                     modifier = Modifier.fillMaxSize(),
                 )
-                if (configFailure != null || pageFailure) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = configFailure != null || pageFailure,
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                ) {
                     Surface(
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.errorContainer,
                         contentColor = MaterialTheme.colorScheme.onErrorContainer,
                     ) {
@@ -457,9 +470,14 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                     }
                 }
                 // 加载指示器
-                if (isLoading && configFailure == null && !pageFailure) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = isLoading && configFailure == null && !pageFailure,
+                    enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                ) {
                     LinearProgressIndicator(
-                        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth(),
                         color = MaterialTheme.colorScheme.primary,
                         trackColor = Color.Transparent,
                     )
@@ -469,7 +487,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = MaterialTheme.colorScheme.surface,
+                    color = surfaces.card,
                 ) {
                     KiyoriBottomBarRow {
                         navDestinations.forEachIndexed { index, destination ->
@@ -495,7 +513,7 @@ fun TokenConfigWebViewScreen(onNavigateBack: () -> Unit) {
             }
         }
         SnackbarHost(
-            hostState = snackbarHostState,
+            hostState = feedback.hostState,
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
         )
     }

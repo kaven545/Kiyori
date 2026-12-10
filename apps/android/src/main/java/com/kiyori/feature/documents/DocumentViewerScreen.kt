@@ -10,7 +10,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -18,7 +17,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -67,6 +66,7 @@ import com.kiyori.feature.files.models.FileManagerActionKind
 import com.kiyori.feature.files.models.FileManagerLocation
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
@@ -509,7 +509,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
         },
     )
 
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     val paper = remember(workspace.editorPreferences.paper, workspace.editorPreferences.novel, systemDark, mode, novel) {
         if (mode != DocumentViewerMode.READ) null else if (novel) workspace.editorPreferences.novel.colors()
         else documentPaperColors(documentPaperThemeFor(workspace.editorPreferences.paper, systemDark))
@@ -819,6 +819,7 @@ internal fun DocumentViewerScreen(workspace: DocumentWorkspace, onHome: () -> Un
     if (panel == DocumentViewerPanel.OUTLINE && novel) Dialog(
         onDismissRequest = { panel = DocumentViewerPanel.NONE },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        KiyoriDialogOwnsScrim()
         DocumentReaderTheme(paper) {
             DocumentReaderDialogStyle(workspace)
             Surface(Modifier.fillMaxSize()) {
@@ -1272,10 +1273,10 @@ private fun DocumentOfficeFindBar(
                     val selected = idx == matchIndex.coerceIn(0, matches.lastIndex)
                     Surface(
                         color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHigh,
-                        shape = RoundedCornerShape(10.dp),
+                        shape = KiyoriUiShapes.control,
                         modifier = Modifier
                             .widthIn(max = 220.dp)
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(KiyoriUiShapes.control)
                             .clickable { onSelect(idx) },
                     ) {
                         Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {

@@ -35,12 +35,13 @@ import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.ui.features.toolbox.screens.filemanager.models.*
 import com.kiyori.design.theme.KIYORI_DRAWER_HEADER_TOP_SPACING_DP
@@ -50,6 +51,7 @@ import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.browser.chrome.*
@@ -107,7 +109,7 @@ fun FileManagerTopBar(
                 Column {
                     TopAppBar(
                         windowInsets = WindowInsets.statusBars,
-                        title = { Text(title, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                        title = { Text(title, Modifier.semantics { heading() }, style = titleStyle, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                         navigationIcon = {
                             IconButton(onClick = onExitFileManager) {
                                 Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回文件管理首页", Modifier.size(KiyoriSearchGeometry.icon.dp))
@@ -242,7 +244,12 @@ fun FileManagerStorageDrawer(
                 // 操作按钮保留完整触摸区，但不撑高标题行、改变标题的顶部基线。
                 Box(Modifier.size(28.dp), contentAlignment = Alignment.Center) {
                     IconButton(onClick = { showAdd = true }, modifier = Modifier.requiredSize(48.dp)) { Icon(Icons.Outlined.MoreVert, "添加存储或分组") }
-                    DropdownMenu(expanded = showAdd, onDismissRequest = { showAdd = false }) {
+                    DropdownMenu(
+                        expanded = showAdd,
+                        onDismissRequest = { showAdd = false },
+                        shape = KiyoriUiShapes.card,
+                        containerColor = kiyoriSurfaceColors().popup,
+                    ) {
                         DropdownMenuItem(text = { Text("本地存储") }, onClick = { showAdd = false; onAddBookmark() })
                         DropdownMenuItem(text = { Text("网络存储") }, onClick = { showAdd = false; onAddNetwork() })
                         DropdownMenuItem(text = { Text("网络分组") }, onClick = { showAdd = false; onAddNetworkGroup() })
@@ -304,7 +311,7 @@ fun FileManagerStorageDrawer(
                             ),
                         ) }
                     }
-                    if (items.isEmpty()) TextButton(onClick = onAddNetwork, modifier = Modifier.padding(start = 16.dp)) { Text("添加网络存储") }
+                    if (items.isEmpty()) TextButton(onClick = onAddNetwork, shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 16.dp)) { Text("添加网络存储") }
                 }
                 if (category == "书签" && items.isEmpty()) Text("长按项目 → 加书签", Modifier.padding(start = 28.dp, bottom = 12.dp), style = MaterialTheme.typography.bodySmall)
                 if (category == "工具") CompactStorageRow(
@@ -342,13 +349,14 @@ private fun CompactStorageRow(
     selected: Boolean = false,
 ) {
     Row(modifier.fillMaxWidth()
+        .clip(KiyoriUiShapes.control)
         .background(if (selected) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.surface)
         .heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         if (leadingContent != null) Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) { leadingContent() }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             headlineContent()
-            if (supportingContent != null) ProvideTextStyle(MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp, lineHeight = 13.sp)) { supportingContent() }
+            if (supportingContent != null) ProvideTextStyle(MaterialTheme.typography.labelSmall) { supportingContent() }
         }
         trailingContent?.invoke()
     }
@@ -373,7 +381,7 @@ private fun StorageUsageIndicator(path: String) {
         val fraction = if (total > 0) (used.toFloat() / total).coerceIn(0f, 1f) else 0f
         Column(Modifier.fillMaxWidth().padding(top = 4.dp)) {
             Text("已用 ${compactStorageSize(used)} / ${compactStorageSize(total)} · ${(fraction * 100).toInt()}%", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LinearProgressIndicator(progress = { fraction }, Modifier.fillMaxWidth().height(3.dp))
+            LinearProgressIndicator(progress = { fraction }, Modifier.fillMaxWidth().height(3.dp).clip(KiyoriUiShapes.extraSmall))
         }
     } ?: Text("容量暂不可用", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 }

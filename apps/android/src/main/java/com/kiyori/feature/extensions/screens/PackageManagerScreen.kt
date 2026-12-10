@@ -6,7 +6,6 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.AutoMode
@@ -48,6 +47,7 @@ import com.kiyori.data.preferences.EnvPreferences
 import com.kiyori.data.preferences.ToolPkgHostEnvironmentRepository
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.feature.extensions.components.PackageTab
@@ -1248,7 +1248,7 @@ private fun PackageManagerTabLabel(
             contentDescription = null,
             containerSize = 28.dp,
             iconSize = 15.dp,
-            shape = RoundedCornerShape(9.dp),
+            shape = KiyoriUiShapes.small,
             enabled = true,
             toneIsAuthoritative = true,
         )

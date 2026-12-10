@@ -200,7 +200,7 @@ internal fun EditorActiveToolPanel(
                         onClick = onCollapseToCanvas,
                         shape = KiyoriUiShapes.pill,
                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                        modifier = Modifier.heightIn(min = 38.dp),
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.TouchApp, null, Modifier.size(16.dp))
                         Spacer(Modifier.width(4.dp))
@@ -326,7 +326,7 @@ internal fun EditorActiveToolPanel(
                         enabled = !busy,
                         onClick = vm::cancelToolDraft,
                         shape = KiyoriUiShapes.control,
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.image_editor_action_cancel))
                     }
@@ -334,7 +334,7 @@ internal fun EditorActiveToolPanel(
                         enabled = !busy,
                         onClick = { vm.applyToolDraft("应用${tool.title}") },
                         shape = KiyoriUiShapes.control,
-                        modifier = Modifier.weight(1f).heightIn(min = 46.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
                         Spacer(Modifier.width(6.dp))
@@ -1163,47 +1163,57 @@ private fun LayersPanel(
                 .clip(KiyoriUiShapes.control)
                 .selectable(selected = isSelected, role = Role.RadioButton) { vm.selectLayer(layer.id) },
         ) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton(
-                    enabled = !busy,
-                    onClick = { vm.updateLayer(layer.id, "切换可见", allowWhenLocked = true) { it.withVisibility(!it.visible) } },
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(if (layer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (layer.visible) "隐藏图层 ${layer.name}" else "显示图层 ${layer.name}")
-                }
-                Column(Modifier.weight(1f)) {
-                    Text(layer.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    val blendLabel = if (layer.supportsBlendMode) " · ${layer.blendMode.title}" else ""
-                    val lockLabel = if (layer.locked) " · 已锁定" else ""
-                    Text(
-                        "不透明度 ${(layer.opacity * 100).roundToInt()}%$blendLabel$lockLabel",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                if (layer.supportsReorder) {
-                    IconButton(enabled = !busy && !layer.locked && realIdx < doc.layers.lastIndex, onClick = { vm.moveLayerOrder(layer.id, 1) }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.KeyboardArrowUp, "上移图层 ${layer.name}")
+            Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        enabled = !busy,
+                        onClick = { vm.updateLayer(layer.id, "切换可见", allowWhenLocked = true) { it.withVisibility(!it.visible) } },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(if (layer.visible) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff, if (layer.visible) "隐藏图层 ${layer.name}" else "显示图层 ${layer.name}")
                     }
-                    IconButton(enabled = !busy && !layer.locked && realIdx > minReorderIndex, onClick = { vm.moveLayerOrder(layer.id, -1) }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.KeyboardArrowDown, "下移图层 ${layer.name}")
+                    Column(Modifier.weight(1f)) {
+                        Text(layer.name, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val blendLabel = if (layer.supportsBlendMode) " · ${layer.blendMode.title}" else ""
+                        val lockLabel = if (layer.locked) " · 已锁定" else ""
+                        Text(
+                            "不透明度 ${(layer.opacity * 100).roundToInt()}%$blendLabel$lockLabel",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    IconButton(
+                        enabled = !busy,
+                        onClick = { vm.updateLayer(layer.id, "切换锁定", allowWhenLocked = true) { it.withLocked(!it.locked) } },
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (layer.locked) "解锁图层 ${layer.name}" else "锁定图层 ${layer.name}")
                     }
                 }
-                IconButton(
-                    enabled = !busy,
-                    onClick = { vm.updateLayer(layer.id, "切换锁定", allowWhenLocked = true) { it.withLocked(!it.locked) } },
-                    modifier = Modifier.size(44.dp),
-                ) {
-                    Icon(if (layer.locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen, if (layer.locked) "解锁图层 ${layer.name}" else "锁定图层 ${layer.name}")
-                }
-                if (layer !is EditorLayer.BaseImageLayer) {
-                    IconButton(enabled = !busy, onClick = { vm.duplicateLayer(layer.id) }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.ContentCopy, "复制图层 ${layer.name}")
-                    }
-                    IconButton(enabled = !busy && !layer.locked, onClick = { vm.deleteLayer(layer.id) }, modifier = Modifier.size(40.dp)) {
-                        Icon(Icons.Outlined.DeleteOutline, "删除图层 ${layer.name}")
+                if (layer.supportsReorder || layer !is EditorLayer.BaseImageLayer) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (layer.supportsReorder) {
+                            IconButton(enabled = !busy && !layer.locked && realIdx < doc.layers.lastIndex, onClick = { vm.moveLayerOrder(layer.id, 1) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Outlined.KeyboardArrowUp, "上移图层 ${layer.name}")
+                            }
+                            IconButton(enabled = !busy && !layer.locked && realIdx > minReorderIndex, onClick = { vm.moveLayerOrder(layer.id, -1) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Outlined.KeyboardArrowDown, "下移图层 ${layer.name}")
+                            }
+                        }
+                        if (layer !is EditorLayer.BaseImageLayer) {
+                            IconButton(enabled = !busy, onClick = { vm.duplicateLayer(layer.id) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Outlined.ContentCopy, "复制图层 ${layer.name}")
+                            }
+                            IconButton(enabled = !busy && !layer.locked, onClick = { vm.deleteLayer(layer.id) }, modifier = Modifier.size(48.dp)) {
+                                Icon(Icons.Outlined.DeleteOutline, "删除图层 ${layer.name}")
+                            }
+                        }
                     }
                 }
             }
@@ -1367,7 +1377,8 @@ private fun WatermarkPanel(
                         OutlinedButton(
                             enabled = !busy,
                             onClick = { vm.applyWatermarkPreset(preset) },
-                            modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         ) {
                             Text(
                                 "${preset.name}（${if (preset.spec.mode == WatermarkMode.IMAGE) "图片" else "文字"}）",
@@ -1450,14 +1461,14 @@ private fun CollageToolPanel(
         val asset = doc.assets[cell.assetId]
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("${idx + 1}. ${asset?.displayName ?: cell.assetId}", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            IconButton(enabled = !busy && idx > 0, onClick = { vm.moveCollageCell(idx, -1) }, modifier = Modifier.size(44.dp)) {
+            IconButton(enabled = !busy && idx > 0, onClick = { vm.moveCollageCell(idx, -1) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.KeyboardArrowUp, "上移第 ${idx + 1} 张")
             }
-            IconButton(enabled = !busy && idx < collage.cells.lastIndex, onClick = { vm.moveCollageCell(idx, 1) }, modifier = Modifier.size(44.dp)) {
+            IconButton(enabled = !busy && idx < collage.cells.lastIndex, onClick = { vm.moveCollageCell(idx, 1) }, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.KeyboardArrowDown, "下移第 ${idx + 1} 张")
             }
             if (collage.cells.size > 2) {
-                IconButton(enabled = !busy, onClick = { vm.removeCollageCell(idx) }, modifier = Modifier.size(44.dp)) {
+                IconButton(enabled = !busy, onClick = { vm.removeCollageCell(idx) }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.Close, "移除第 ${idx + 1} 张")
                 }
             }
@@ -1865,7 +1876,7 @@ internal fun BatchProcessingPanel(
                 if (item.outputFile?.isFile == true) {
                     TextButton(enabled = !busy, onClick = { onSaveBatchItemSaf(item) }) { Text("另存") }
                 }
-                IconButton(enabled = !busy, onClick = { vm.removeBatchItem(item.id) }, modifier = Modifier.size(44.dp)) {
+                IconButton(enabled = !busy, onClick = { vm.removeBatchItem(item.id) }, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.Close, "移除批量项 ${idx + 1}")
                 }
             }
@@ -2045,7 +2056,7 @@ private fun ColorSwatchRow(
             onClick = { showHexDialog = true },
             shape = KiyoriUiShapes.control,
             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-            modifier = Modifier.heightIn(min = 40.dp),
+            modifier = Modifier.heightIn(min = 48.dp),
         ) {
             Text(
                 text = hexLabel,
@@ -2083,10 +2094,10 @@ private fun LayerTransformAccessibleControls(layer: EditorLayer, vm: ImageEditor
     val editable = !busy && !layer.locked
     Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
         Text("微调", style = MaterialTheme.typography.labelSmall)
-        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "左移") { it.withTransform(t.copy(x = t.x - 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowLeft, "左移图层") }
-        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "右移") { it.withTransform(t.copy(x = t.x + 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowRight, "右移图层") }
-        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "上移") { it.withTransform(t.copy(y = t.y - 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowUp, "上移图层") }
-        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "下移") { it.withTransform(t.copy(y = t.y + 16f)) } }, modifier = Modifier.size(44.dp)) { Icon(Icons.Outlined.KeyboardArrowDown, "下移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "左移") { it.withTransform(t.copy(x = t.x - 16f)) } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.KeyboardArrowLeft, "左移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "右移") { it.withTransform(t.copy(x = t.x + 16f)) } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.KeyboardArrowRight, "右移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "上移") { it.withTransform(t.copy(y = t.y - 16f)) } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.KeyboardArrowUp, "上移图层") }
+        IconButton(enabled = editable, onClick = { vm.updateLayer(layer.id, "下移") { it.withTransform(t.copy(y = t.y + 16f)) } }, modifier = Modifier.size(48.dp)) { Icon(Icons.Outlined.KeyboardArrowDown, "下移图层") }
     }
     NumericSliderRow("缩放", t.scaleX, 0.2f..4f, "×", 1f, editable) { s ->
         vm.updateLayer(layer.id, "缩放图层", liveDraft = true) { it.withTransform(t.copy(scaleX = s, scaleY = s)) }

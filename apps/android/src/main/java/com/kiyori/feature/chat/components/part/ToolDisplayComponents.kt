@@ -31,7 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.resolveColors
@@ -169,9 +168,8 @@ internal fun CodeContentWithLineNumbers(
                     Text(
                             text = "${index + 1}",
                             style =
-                                    MaterialTheme.typography.bodySmall.copy(
-                                            fontFamily = FontFamily.Monospace,
-                                            fontSize = 10.sp
+                                    MaterialTheme.typography.labelSmall.copy(
+                                            fontFamily = FontFamily.Monospace
                                     ),
                             color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
                     )
@@ -204,9 +202,8 @@ internal fun CodeContentWithLineNumbers(
                         Text(
                                 text = line,
                                 style =
-                                        MaterialTheme.typography.bodySmall.copy(
-                                                fontFamily = FontFamily.Monospace,
-                                                fontSize = 11.sp
+                                        MaterialTheme.typography.labelSmall.copy(
+                                                fontFamily = FontFamily.Monospace
                                         ),
                                 color = textColor.copy(alpha = 0.8f),
                                 softWrap = true
@@ -307,9 +304,8 @@ internal fun FormattedXmlText(text: String, textColor: Color, modifier: Modifier
     Text(
             text = formattedText ?: AnnotatedString(text.trimEnd()),
             style =
-                    MaterialTheme.typography.bodySmall.copy(
+                    MaterialTheme.typography.labelSmall.copy(
                             fontFamily = FontFamily.Monospace,
-                            fontSize = 11.sp,
                             color = textColor
                     ),
             softWrap = true,

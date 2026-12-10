@@ -56,10 +56,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.ViewModelStoreOwner
 import com.ai.assistance.operit.R
@@ -272,7 +270,7 @@ fun UIDebuggerOverlay(
                         MaterialTheme.colorScheme.primary 
                     else 
                         MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Outlined.Build,
@@ -305,7 +303,7 @@ fun UIDebuggerOverlay(
                         uiState.isActivityListening -> MaterialTheme.colorScheme.errorContainer
                         else -> MaterialTheme.colorScheme.secondaryContainer
                     },
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         imageVector = when {
@@ -327,7 +325,7 @@ fun UIDebuggerOverlay(
                     FloatingActionButton(
                         onClick = minimizeCallback,
                         containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             Icons.Outlined.Remove,
@@ -342,7 +340,7 @@ fun UIDebuggerOverlay(
                 FloatingActionButton(
                     onClick = onClose,
                     containerColor = MaterialTheme.colorScheme.errorContainer,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
                         Icons.Outlined.Close,

@@ -87,7 +87,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -100,9 +99,10 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.knowledge.viewmodel.MemoryFolderBrowsePolicy
 import com.kiyori.feature.knowledge.viewmodel.MemoryUiState
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberDelayedLoading
 import java.text.DateFormat
@@ -531,19 +531,18 @@ internal fun MemoryLibraryContent(
         )
     }
     if (confirmBatchListDelete && isCurrentScreen) {
-        KiyoriAlertDialog(
-            onDismissRequest = { confirmBatchListDelete = false },
-            title = { Text(stringResource(R.string.confirm_delete)) },
-            text = { Text(stringResource(R.string.memory_delete_confirmation, state.selectedMemoryIds.size)) },
-            confirmButton = {
-                TextButton(
-                    onClick = { confirmBatchListDelete = false; viewModel.batchDeleteSelectedMemories() },
-                    enabled = !busy,
-                ) { Text(stringResource(R.string.confirm_delete), color = MaterialTheme.colorScheme.error) }
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.confirm_delete),
+            message = stringResource(R.string.memory_delete_confirmation, state.selectedMemoryIds.size),
+            onConfirm = {
+                confirmBatchListDelete = false
+                viewModel.batchDeleteSelectedMemories()
             },
-            dismissButton = {
-                TextButton(onClick = { confirmBatchListDelete = false }) { Text(stringResource(R.string.memory_cancel)) }
-            },
+            onDismiss = { confirmBatchListDelete = false },
+            confirmText = stringResource(R.string.confirm_delete),
+            dismissText = stringResource(R.string.memory_cancel),
+            destructive = true,
+            busy = busy,
         )
     }
 }
@@ -665,39 +664,33 @@ private fun ColumnScope.LibraryEmptyState(
     kind: String? = null, search: Boolean = false, error: Boolean = false,
     actions: @Composable ColumnScope.() -> Unit = {}
 ) {
-    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Column(
-            Modifier
-                .widthIn(max = 400.dp)
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 32.dp, vertical = 24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Surface(shape = MaterialTheme.shapes.extraLarge, color = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer) {
-                Icon(
-                    when {
-                        error -> Icons.Outlined.ErrorOutline
-                        search -> Icons.Outlined.Search
-                        kind == MemoryLibraryPolicy.KNOWLEDGE -> Icons.AutoMirrored.Outlined.MenuBook
-                        kind == MemoryLibraryPolicy.DIARY -> Icons.AutoMirrored.Outlined.EventNote
-                        else -> Icons.Outlined.Psychology
-                    },
-                    null,
-                    Modifier.padding(18.dp).size(28.dp),
-                    tint = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+    Box(
+        Modifier
+            .weight(1f)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState()),
+        contentAlignment = Alignment.Center,
+    ) {
+        KiyoriStateMessage(
+            title = stringResource(title),
+            description = message ?: hint?.let { stringResource(it) }.orEmpty(),
+            icon = when {
+                error -> Icons.Outlined.ErrorOutline
+                search -> Icons.Outlined.Search
+                kind == MemoryLibraryPolicy.KNOWLEDGE -> Icons.AutoMirrored.Outlined.MenuBook
+                kind == MemoryLibraryPolicy.DIARY -> Icons.AutoMirrored.Outlined.EventNote
+                else -> Icons.Outlined.Psychology
+            },
+            iconTint = if (error) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer,
+            iconContainerColor = if (error) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer,
+            action = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    content = actions,
                 )
-            }
-            Text(stringResource(title), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            Text(
-                message ?: hint?.let { stringResource(it) }.orEmpty(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center,
-            )
-            actions()
-        }
+            },
+        )
     }
 }
 

@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,11 +47,15 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.extensions.market.MarketReviewReason
 import com.kiyori.feature.extensions.market.MarketReviewState
 import com.kiyori.feature.extensions.market.labelResId
 import com.kiyori.ui.components.CustomScaffold
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.kiyoriIconColor
 
 @Composable
@@ -491,14 +496,19 @@ fun MarketManageDeleteDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onConfirm, enabled = !isSaving && canConfirm) {
-                Text(confirmText)
-            }
+            KiyoriDialogConfirmButton(
+                text = confirmText,
+                onClick = onConfirm,
+                enabled = !isSaving && canConfirm,
+                busy = isSaving,
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !isSaving) {
-                Text(dismissText)
-            }
+            KiyoriDialogDismissButton(
+                text = dismissText,
+                onClick = onDismiss,
+                enabled = !isSaving,
+            )
         }
     )
 }
@@ -512,6 +522,7 @@ private fun MarketManageLoginRequiredCard(
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
     ) {
         Column(
@@ -537,7 +548,11 @@ private fun MarketManageLoginRequiredCard(
                 color = MaterialTheme.colorScheme.onErrorContainer
             )
             Spacer(modifier = Modifier.height(16.dp))
-            Button(onClick = onLogin) {
+            Button(
+                onClick = onLogin,
+                shape = KiyoriUiShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp),
+            ) {
                 Text(stringResource(R.string.login_github))
             }
         }
@@ -550,6 +565,7 @@ private fun MarketManageErrorCard(message: String) {
         modifier = Modifier
             .fillMaxWidth()
             .padding(bottom = 16.dp),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)
     ) {
         Row(
@@ -588,41 +604,28 @@ private fun MarketManageEmptyState(
     actionLabel: String?,
     onAction: () -> Unit
 ) {
-    Card(
+    Surface(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)
+        shape = KiyoriUiShapes.card,
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                modifier = Modifier.size(64.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            actionLabel?.let { label ->
-                Spacer(modifier = Modifier.height(16.dp))
-                OutlinedButton(onClick = onAction) {
-                    Text(label)
+        KiyoriStateMessage(
+            title = title,
+            description = description,
+            icon = icon,
+            action = actionLabel?.let { label ->
+                {
+                    OutlinedButton(
+                        onClick = onAction,
+                        shape = KiyoriUiShapes.control,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                    ) {
+                        Text(label)
+                    }
                 }
-            }
-        }
+            },
+        )
     }
 }
 

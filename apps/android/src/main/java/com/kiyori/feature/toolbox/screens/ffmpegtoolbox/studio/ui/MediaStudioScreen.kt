@@ -4,6 +4,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -70,13 +71,14 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegWorkbenchViewModel
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaExportEngine
@@ -120,6 +122,7 @@ internal fun MediaStudioScreen(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val scope = rememberCoroutineScope()
     val snackbar = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     // 默认收起工具抽屉，进入剪辑即拥有宽敞的无遮挡预览舞台与多轨时间轴；点击底栏任一项平滑弹出浏览器同款三态抽屉
     var activeDockTab by rememberSaveable { mutableStateOf<StudioDockTab?>(null) }
@@ -249,7 +252,17 @@ internal fun MediaStudioScreen(
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        if (!state.inEditor) {
+        AnimatedContent(
+            targetState = state.inEditor,
+            transitionSpec = {
+                KiyoriMotion.sharedHorizontalTransition(
+                    forward = targetState,
+                    reducedMotion = reducedMotion,
+                )
+            },
+            label = "media_studio_mode",
+        ) { inEditor ->
+        if (!inEditor) {
             StudioHubView(
                 state = state,
                 onBack = onBack,
@@ -425,7 +438,7 @@ internal fun MediaStudioScreen(
                             }
                             IconButton(
                                 onClick = { activeDockTab = StudioDockTab.AI_COPILOT },
-                                modifier = Modifier.size(44.dp),
+                                modifier = Modifier.size(48.dp),
                             ) {
                                 Icon(Icons.Outlined.AutoAwesome, contentDescription = "AI 协同剪辑", tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(20.dp))
                             }
@@ -437,7 +450,7 @@ internal fun MediaStudioScreen(
                                 enabled = state.activeProject.totalDurationMs > 0L,
                                 shape = KiyoriUiShapes.pill,
                                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
-                                modifier = Modifier.padding(end = 6.dp).heightIn(min = 38.dp),
+                                modifier = Modifier.padding(end = 6.dp).heightIn(min = 48.dp),
                             ) {
                                 Text("导出", style = MaterialTheme.typography.labelLarge)
                             }
@@ -694,6 +707,7 @@ internal fun MediaStudioScreen(
                 }
             }
         }
+        }
 
         SnackbarHost(
             hostState = snackbar.hostState,
@@ -927,7 +941,7 @@ private fun StudioTransportStrip(
             ) {
                 Text(
                     text = "$curStr / $durStr",
-                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace, fontSize = 11.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -936,7 +950,7 @@ private fun StudioTransportStrip(
             IconButton(
                 onClick = onOpenJumpTimecode,
                 enabled = state.activeProject.totalDurationMs > 0L,
-                modifier = Modifier.size(40.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.Outlined.Schedule, contentDescription = "精确输入时间码跳转", modifier = Modifier.size(18.dp))
             }
@@ -944,14 +958,14 @@ private fun StudioTransportStrip(
             IconButton(
                 onClick = { workspace.stepFrames(-1) },
                 enabled = state.activeProject.totalDurationMs > 0L,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.Outlined.ChevronLeft, contentDescription = "上一帧", modifier = Modifier.size(22.dp))
             }
             FilledIconButton(
                 onClick = { workspace.setPlaying(!state.isPlaying) },
                 enabled = state.activeProject.totalDurationMs > 0L,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(
                     imageVector = if (state.isPlaying) Icons.Outlined.Pause else Icons.Outlined.PlayArrow,
@@ -962,7 +976,7 @@ private fun StudioTransportStrip(
             IconButton(
                 onClick = { workspace.stepFrames(1) },
                 enabled = state.activeProject.totalDurationMs > 0L,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.Outlined.ChevronRight, contentDescription = "下一帧", modifier = Modifier.size(22.dp))
             }
@@ -977,7 +991,7 @@ private fun StudioTransportStrip(
                     }
                 },
                 enabled = state.activeProject.totalDurationMs > 0L,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.Outlined.ContentCut, contentDescription = "在播放头分割", modifier = Modifier.size(20.dp))
             }
@@ -987,21 +1001,21 @@ private fun StudioTransportStrip(
                     workspace.addMarker(positionMs = state.playheadMs, label = "标记 ${state.activeProject.markers.size + 1}")
                 },
                 enabled = state.activeProject.totalDurationMs > 0L,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.Outlined.BookmarkAdd, contentDescription = "在此处打点标记", modifier = Modifier.size(20.dp))
             }
             IconButton(
                 onClick = { workspace.undo() },
                 enabled = state.canUndo,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Undo, contentDescription = "撤销", modifier = Modifier.size(20.dp))
             }
             IconButton(
                 onClick = { workspace.redo() },
                 enabled = state.canRedo,
-                modifier = Modifier.size(42.dp),
+                modifier = Modifier.size(48.dp),
             ) {
                 Icon(Icons.AutoMirrored.Outlined.Redo, contentDescription = "重做", modifier = Modifier.size(20.dp))
             }

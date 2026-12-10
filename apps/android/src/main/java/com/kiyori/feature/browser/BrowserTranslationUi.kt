@@ -7,7 +7,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
@@ -31,6 +30,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveKiyoriIconColors
 import com.kiyori.runtime.browser.browser.*
 import kotlinx.coroutines.CancellationException
@@ -245,7 +245,7 @@ private fun BrowserTranslationBar(
     } }
     // 此窗口始终不抢焦点，语言菜单另开窗口；打开菜单不会改动横条尺寸、属性或动画。
     Popup(popupPositionProvider = barPosition, properties = PopupProperties(focusable = false)) {
-        if (collapsed) Surface(shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp),
+        if (collapsed) Surface(shape = KiyoriUiShapes.pill,
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f), shadowElevation = 5.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant)) {
             Box(Modifier.size(48.dp).clickable(onClick = onExpand), contentAlignment = Alignment.Center) {
@@ -253,7 +253,7 @@ private fun BrowserTranslationBar(
                 if (running) CircularProgressIndicator(progress = { progress }, modifier = Modifier.size(37.dp), strokeWidth = 2.dp, color = accent.icon)
             }
         } else Surface(Modifier.width((windowWidth - 24.dp).coerceIn(0.dp, 560.dp)).onSizeChanged { barSize = it },
-            shape = RoundedCornerShape(22.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
+            shape = KiyoriUiShapes.pill, color = MaterialTheme.colorScheme.surface, shadowElevation = 7.dp,
             border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                 Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -278,7 +278,7 @@ private fun BrowserTranslationBar(
                     }
                     Button(onClick = onToggle, enabled = canChoose, modifier = Modifier.width(actionWidth).heightIn(min = 34.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = accent.icon, contentColor = MaterialTheme.colorScheme.surface),
-                        contentPadding = PaddingValues(horizontal = 8.dp), shape = RoundedCornerShape(18.dp)) {
+                        contentPadding = PaddingValues(horizontal = 8.dp), shape = KiyoriUiShapes.pill) {
                         Text(
                             when {
                                 running && progress > 0f -> "${(progress * 100).toInt()}%"
@@ -327,7 +327,7 @@ private fun BrowserTranslationBar(
         } }
         Popup(popupPositionProvider = position, onDismissRequest = onDismissMenu, properties = PopupProperties(focusable = true)) {
             Surface(Modifier.width(172.dp).heightIn(max = minOf(260.dp, windowHeight * 0.34f)),
-                shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp,
+                shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surface, shadowElevation = 6.dp,
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))) {
                 Column(Modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
                     val source = menu == BrowserTranslationLanguageMenu.SOURCE

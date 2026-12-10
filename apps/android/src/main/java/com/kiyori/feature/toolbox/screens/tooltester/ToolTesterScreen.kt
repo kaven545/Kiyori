@@ -2,17 +2,17 @@ package com.kiyori.feature.toolbox.screens.tooltester
 
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriDetailDialog
 
 import android.content.ClipData
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +45,7 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriDrawerScaffold
@@ -220,14 +221,23 @@ private fun statusLabel(status: TestStatus?): String = stringResource(when (stat
 @Composable
 fun ToolTestGridItem(toolTest: ToolTest, testResult: ToolTestResult?, onClick: (ToolTest) -> Unit) {
     val status = testResult?.status
+    val interactionSource = remember { MutableInteractionSource() }
     val container = when (status) {
         TestStatus.FAILED, TestStatus.INTERRUPTED -> MaterialTheme.colorScheme.errorContainer
         TestStatus.SUCCESS -> MaterialTheme.colorScheme.primaryContainer
         TestStatus.RUNNING -> MaterialTheme.colorScheme.tertiaryContainer
         else -> MaterialTheme.colorScheme.surfaceContainerLow
     }
-    Card(onClick = { onClick(toolTest) }, modifier = Modifier.fillMaxWidth().heightIn(min = 88.dp),
-        shape = KiyoriUiShapes.card, colors = CardDefaults.cardColors(containerColor = container)) {
+    Card(
+        onClick = { onClick(toolTest) },
+        interactionSource = interactionSource,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 88.dp)
+            .kiyoriPressScale(interactionSource),
+        shape = KiyoriUiShapes.card,
+        colors = CardDefaults.cardColors(containerColor = container),
+    ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
             horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
@@ -237,13 +247,24 @@ fun ToolTestGridItem(toolTest: ToolTest, testResult: ToolTestResult?, onClick: (
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                statusLabel(status),
-                style = MaterialTheme.typography.labelSmall,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (status == TestStatus.RUNNING) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(12.dp),
+                        strokeWidth = 1.8.dp,
+                    )
+                }
+                Text(
+                    statusLabel(status),
+                    style = MaterialTheme.typography.labelSmall,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
     }
 }
@@ -330,25 +351,12 @@ private fun ToolTestTextPanel(title: String, text: String, onCopied: (String) ->
             Text(stringResource(R.string.tool_tester_full_text, text.length))
         }
     }
-    if (showFull) KiyoriAlertDialog(
-        onDismissRequest = { showFull = false },
-        title = { Text(title) },
-        text = {
-            // 大写入用例包含数十万字符；分块展示避免一个 Text 测量出超高布局。
-            val chunks = remember(text) { text.chunked(4000) }
-            SelectionContainer(Modifier.fillMaxWidth().heightIn(max = 360.dp)) {
-                LazyColumn { items(chunks) { Text(it, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) } }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                scope.launch {
-                    clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(title, text)))
-                    onCopied(title)
-                }
-            }) { Text(stringResource(R.string.copy)) }
-        },
-        dismissButton = { TextButton(onClick = { showFull = false }) { Text(stringResource(R.string.close)) } },
+    if (showFull) KiyoriDetailDialog(
+        title = title,
+        detail = text,
+        onDismiss = { showFull = false },
+        monospace = true,
+        copyLabel = title,
     )
 }
 

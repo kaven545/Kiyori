@@ -2,7 +2,6 @@ package com.kiyori.feature.chat.components
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.StartOffset
@@ -36,7 +35,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -63,6 +61,7 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -97,6 +96,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -119,6 +119,8 @@ import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.navigation.LocalSearchWebText
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.BrowserSelectedTextTranslationDialog
 import com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig
 import com.kiyori.feature.chat.components.style.bubble.BubbleStyleChatMessage
@@ -140,6 +142,7 @@ import com.kiyori.ui.common.icons.MaterialIconNameResolver
 import com.kiyori.ui.common.markdown.markdownToPlainTextForCopy
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -290,10 +293,19 @@ fun ChatArea(
     bubbleAiContentPaddingLeft: Float = 12f,
     bubbleAiContentPaddingRight: Float = 12f,
     showChatFloatingDotsAnimation: Boolean = true,
+    onShowToast: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val density = LocalDensity.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val notifyMessage: (String) -> Unit = { messageText ->
+        if (onShowToast != null) {
+            onShowToast(messageText)
+        } else {
+            snackbarFeedback.show(messageText)
+        }
+    }
     val aiHostSystemBackEnabled = LocalKiyoriAiHostSystemBackEnabled.current
     val searchWebText = LocalSearchWebText.current
     val visibleLoadFailure = loadFailure?.takeIf { it.chatId == currentChatId }
@@ -625,6 +637,7 @@ fun ChatArea(
                             bubbleUserContentPaddingRight = bubbleUserContentPaddingRight,
                             bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
                             bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
+                            onShowMessage = notifyMessage,
                         )
                     }
                 }
@@ -804,11 +817,7 @@ fun ChatArea(
                     val selected = currentSelectionSnapshot.selectedText
                     if (selected.isNotEmpty()) {
                         context.copyPlainTextToClipboard("Kiyori message selection", selected)
-                        Toast.makeText(
-                            context,
-                            localizedResources.getString(R.string.message_copied_to_clipboard),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        notifyMessage(localizedResources.getString(R.string.message_copied_to_clipboard))
                         exitTextSelection()
                     }
                 },
@@ -829,11 +838,7 @@ fun ChatArea(
                                 context.startActivity(intent)
                             }.onFailure {
                                 AppLogger.w("ChatArea", "Open web search fallback failed", it)
-                                Toast.makeText(
-                                    context,
-                                    localizedResources.getString(R.string.operation_failed),
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                notifyMessage(localizedResources.getString(R.string.operation_failed))
                             }
                         }
                     }
@@ -862,11 +867,7 @@ fun ChatArea(
                             )
                         }.onFailure {
                             AppLogger.w("ChatArea", "Share selected text failed", it)
-                            Toast.makeText(
-                                context,
-                                localizedResources.getString(R.string.share_failed),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            notifyMessage(localizedResources.getString(R.string.share_failed))
                         }
                     }
                 },
@@ -877,6 +878,16 @@ fun ChatArea(
             BrowserSelectedTextTranslationDialog(
                 text = pendingTranslate,
                 onDismiss = { translateSelectedText = null },
+            )
+        }
+
+        if (onShowToast == null) {
+            SnackbarHost(
+                hostState = snackbarFeedback.hostState,
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(horizontal = 16.dp, vertical = bottomPadding + 12.dp),
             )
         }
     }
@@ -944,6 +955,7 @@ private fun MessageItem(
     bubbleUserContentPaddingRight: Float = 12f,
     bubbleAiContentPaddingLeft: Float = 12f,
     bubbleAiContentPaddingRight: Float = 12f,
+    onShowMessage: (String) -> Unit = {},
 ) {
     var showContextMenu by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
     var showMessageInfoDialog by remember(currentChatId, message.timestamp) { mutableStateOf(false) }
@@ -1156,8 +1168,8 @@ private fun MessageItem(
             expanded = showContextMenu,
             onDismissRequest = { showContextMenu = false },
             modifier = Modifier.widthIn(min = 148.dp, max = 200.dp),
-            shape = RoundedCornerShape(14.dp),
-            containerColor = MaterialTheme.colorScheme.background,
+            shape = KiyoriUiShapes.control,
+            containerColor = kiyoriSurfaceColors().popup,
             tonalElevation = 0.dp,
             shadowElevation = 6.dp,
             properties = PopupProperties(
@@ -1264,11 +1276,7 @@ private fun MessageItem(
                                         "chat message menu item failed: ${pluginMenuItem.id}",
                                         error
                                     )
-                                    Toast.makeText(
-                                        context,
-                                        localizedResources.getString(R.string.operation_failed),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    onShowMessage(localizedResources.getString(R.string.operation_failed))
                                 } finally {
                                     pluginMenuBusy = false
                                 }
@@ -1375,6 +1383,7 @@ private fun MessageItem(
         copyPreviewText?.let { previewText ->
             MessageCopyPreviewBottomSheet(
                 text = previewText,
+                onShowMessage = onShowMessage,
                 onDismiss = { copyPreviewText = null }
             )
         }
@@ -1449,6 +1458,7 @@ private fun MessageActionMenuDivider() {
 @Composable
 private fun MessageCopyPreviewBottomSheet(
     text: String,
+    onShowMessage: (String) -> Unit = {},
     onDismiss: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -1502,7 +1512,7 @@ private fun MessageCopyPreviewBottomSheet(
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).semantics { heading() },
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 FilledTonalButton(
@@ -1511,11 +1521,7 @@ private fun MessageCopyPreviewBottomSheet(
                     onClick = {
                         val textToCopy = if (hasPartialSelection) selectedSlice else displayedText
                         context.copyPlainTextToClipboard("Kiyori message", textToCopy)
-                        Toast.makeText(
-                            context,
-                            localizedResources.getString(R.string.message_copied_to_clipboard),
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        onShowMessage(localizedResources.getString(R.string.message_copied_to_clipboard))
                         dismissDrawer()
                     },
                 ) {
@@ -1798,50 +1804,66 @@ private fun MessageFooterBar(
 
 @Composable
 private fun LoadingDotsIndicator(textColor: Color) {
-    val infiniteTransition = rememberInfiniteTransition()
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     Row(
         modifier = Modifier.padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val jumpHeight = -5f
-        val animationDelay = 160
+        if (reducedMotion) {
+            (0..2).forEach { index ->
+                val dotAlpha = 0.4f + index * 0.2f
+                Box(
+                    modifier =
+                        Modifier
+                            .size(6.dp)
+                            .background(
+                                color = textColor.copy(alpha = dotAlpha),
+                                shape = CircleShape,
+                            ),
+                )
+            }
+        } else {
+            val infiniteTransition = rememberInfiniteTransition(label = "loading_dots")
+            val jumpHeight = -5f
+            val animationDelay = 160
 
-        (0..2).forEach { index ->
-            val offsetY by
-            infiniteTransition.animateFloat(
-                initialValue = 0f,
-                targetValue = jumpHeight,
-                animationSpec =
-                infiniteRepeatable(
-                    animation =
-                    keyframes {
-                        durationMillis = 600
-                        0f at 0
-                        jumpHeight * 0.4f at 100
-                        jumpHeight * 0.8f at 200
-                        jumpHeight at 300
-                        jumpHeight * 0.8f at 400
-                        jumpHeight * 0.4f at 500
-                        0f at 600
-                    },
-                    repeatMode = RepeatMode.Restart,
-                    initialStartOffset = StartOffset(index * animationDelay),
-                ),
-                label = "",
-            )
-
-            Box(
-                modifier =
-                Modifier
-                    .size(6.dp)
-                    .offset { IntOffset(0, offsetY.dp.roundToPx()) }
-                    .background(
-                        color = textColor.copy(alpha = 0.6f),
-                        shape = CircleShape,
+            (0..2).forEach { index ->
+                val offsetY by
+                infiniteTransition.animateFloat(
+                    initialValue = 0f,
+                    targetValue = jumpHeight,
+                    animationSpec =
+                    infiniteRepeatable(
+                        animation =
+                        keyframes {
+                            durationMillis = 600
+                            0f at 0
+                            jumpHeight * 0.4f at 100
+                            jumpHeight * 0.8f at 200
+                            jumpHeight at 300
+                            jumpHeight * 0.8f at 400
+                            jumpHeight * 0.4f at 500
+                            0f at 600
+                        },
+                        repeatMode = RepeatMode.Restart,
+                        initialStartOffset = StartOffset(index * animationDelay),
                     ),
-            )
+                    label = "loading_dot_$index",
+                )
+
+                Box(
+                    modifier =
+                    Modifier
+                        .size(6.dp)
+                        .offset { IntOffset(0, offsetY.dp.roundToPx()) }
+                        .background(
+                            color = textColor.copy(alpha = 0.6f),
+                            shape = CircleShape,
+                        ),
+                )
+            }
         }
     }
 }

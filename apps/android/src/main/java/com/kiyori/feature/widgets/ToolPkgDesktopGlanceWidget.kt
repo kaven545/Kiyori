@@ -13,6 +13,7 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.action.actionStartActivity
+import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.color.ColorProvider
@@ -28,6 +29,10 @@ import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import com.ai.assistance.operit.R
+
+private val DESKTOP_WIDGET_TITLE_FONT_SIZE = 16.sp
+private val DESKTOP_WIDGET_BODY_FONT_SIZE = 12.sp
+private val DESKTOP_WIDGET_CAPTION_FONT_SIZE = 11.sp
 
 class ToolPkgDesktopGlanceWidget : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
@@ -97,6 +102,7 @@ private fun ToolPkgDesktopWidgetContent(
                 GlanceModifier
                     .fillMaxSize()
                     .background(background)
+                    .cornerRadius(16.dp)
                     .padding(14.dp)
                     .clickable(clickAction),
             contentAlignment = Alignment.CenterStart
@@ -107,7 +113,7 @@ private fun ToolPkgDesktopWidgetContent(
                         text = context.getString(R.string.toolpkg_widget_unconfigured_title),
                         style = TextStyle(
                             color = titleColor,
-                            fontSize = 16.sp,
+                            fontSize = DESKTOP_WIDGET_TITLE_FONT_SIZE,
                             fontWeight = FontWeight.Bold
                         )
                     )
@@ -116,7 +122,7 @@ private fun ToolPkgDesktopWidgetContent(
                         text = context.getString(R.string.toolpkg_widget_unconfigured_subtitle),
                         style = TextStyle(
                             color = bodyColor,
-                            fontSize = 12.sp
+                            fontSize = DESKTOP_WIDGET_BODY_FONT_SIZE
                         )
                     )
                 }
@@ -138,7 +144,7 @@ private fun ToolPkgDesktopWidgetContent(
                     text = widget.title,
                     style = TextStyle(
                         color = titleColor,
-                        fontSize = 16.sp,
+                        fontSize = DESKTOP_WIDGET_TITLE_FONT_SIZE,
                         fontWeight = FontWeight.Bold
                     )
                 )
@@ -148,7 +154,7 @@ private fun ToolPkgDesktopWidgetContent(
                         text = renderData.errorMessage.orEmpty(),
                         style = TextStyle(
                             color = bodyColor,
-                            fontSize = 11.sp
+                            fontSize = DESKTOP_WIDGET_CAPTION_FONT_SIZE
                         )
                     )
                 } else if (widget.subtitle.isNotBlank()) {
@@ -157,7 +163,7 @@ private fun ToolPkgDesktopWidgetContent(
                         text = widget.subtitle,
                         style = TextStyle(
                             color = bodyColor,
-                            fontSize = 12.sp
+                            fontSize = DESKTOP_WIDGET_BODY_FONT_SIZE
                         )
                     )
                 }
@@ -166,7 +172,7 @@ private fun ToolPkgDesktopWidgetContent(
                     text = context.getString(R.string.toolpkg_widget_open_label),
                     style = TextStyle(
                         color = accentColor,
-                        fontSize = 11.sp,
+                        fontSize = DESKTOP_WIDGET_CAPTION_FONT_SIZE,
                         fontWeight = FontWeight.Medium
                     )
                 )

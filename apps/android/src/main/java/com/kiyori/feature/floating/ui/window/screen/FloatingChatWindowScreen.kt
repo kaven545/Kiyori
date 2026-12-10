@@ -69,7 +69,9 @@ import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.AttachmentChip
 import com.kiyori.feature.chat.components.ChatMessageHeightMemory
 import com.kiyori.feature.chat.components.ScrollToBottomButton
@@ -433,9 +435,10 @@ private fun CloseButtonEffect(
     floatContext: FloatContext,
     viewModel: FloatingChatWindowModeViewModel
 ) {
-    LaunchedEffect(viewModel.closeButtonPressed) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    LaunchedEffect(viewModel.closeButtonPressed, reducedMotion) {
         if (viewModel.closeButtonPressed) {
-            floatContext.animatedAlpha.animateTo(0f, animationSpec = tween(200))
+            floatContext.animatedAlpha.animateTo(0f, animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion))
             floatContext.onClose()
             viewModel.closeButtonPressed = false
         }

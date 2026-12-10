@@ -36,6 +36,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.ChatUtils
@@ -367,12 +369,13 @@ class CustomXmlRenderer(
         // 把 `>` 误当成起始标签边界并丢失搜索正文。
         val searchText = extractContentFromXml(content, "search").trim()
 
+        val reducedMotion = rememberKiyoriReducedMotion()
         var expanded by remember { mutableStateOf(false) }  // 默认收起
 
         val rotation by
             animateFloatAsState(
                 targetValue = if (expanded) 90f else 0f,
-                animationSpec = tween(durationMillis = 300),
+                animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
                 label = "arrowRotation"
             )
 
@@ -389,8 +392,8 @@ class CustomXmlRenderer(
 
             AnimatedVisibility(
                     visible = expanded,
-                    enter = androidx.compose.animation.fadeIn(animationSpec = tween(200)),
-                    exit = androidx.compose.animation.fadeOut(animationSpec = tween(200))
+                    enter = androidx.compose.animation.fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
+                    exit = androidx.compose.animation.fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
             ) {
                 if (searchText.isNotBlank()) {
                     Box(
@@ -426,9 +429,10 @@ class CustomXmlRenderer(
         // 仅在"流仍然存在"且标签未闭合时，才判定为进行中。
         // 这样用户取消后（最终消息 contentStream = null）会自动按完成态折叠。
         val isThinkingInProgress = (xmlStream != null) && !isXmlFullyClosed(content)
+        val reducedMotion = rememberKiyoriReducedMotion()
         val thinkingTitleBaseColor = textColor.copy(alpha = 0.7f)
         val thinkingTitleShimmerShiftPx =
-            if (isThinkingInProgress) {
+            if (isThinkingInProgress && !reducedMotion) {
                 val titleHighlightTransition =
                     rememberInfiniteTransition(label = "thinkingTitleHighlight")
                 val highlightShift by
@@ -568,8 +572,9 @@ class CustomXmlRenderer(
                     animateFloatAsState(
                         targetValue = if (expanded) 90f else 0f,
                         animationSpec =
-                            if (skipCollapseAnimationOnce && !expanded) snap()
-                            else tween(durationMillis = 300),
+                            KiyoriMotion.standardEffectsSpec(
+                                reducedMotion || (skipCollapseAnimationOnce && !expanded)
+                            ),
                         label = "arrowRotation"
                     )
 
@@ -597,21 +602,27 @@ class CustomXmlRenderer(
                 AnimatedVisibility(
                     visibleState = thinkVisibilityState,
                     enter =
-                        androidx.compose.animation.expandVertically(
-                            animationSpec = tween(durationMillis = 220),
-                            expandFrom = Alignment.Top
-                        ) + androidx.compose.animation.fadeIn(
-                            animationSpec = tween(durationMillis = 220)
-                        ),
+                        if (reducedMotion) {
+                            androidx.compose.animation.fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(true))
+                        } else {
+                            androidx.compose.animation.expandVertically(
+                                animationSpec = KiyoriMotion.standardEffectsSpec(false),
+                                expandFrom = Alignment.Top
+                            ) + androidx.compose.animation.fadeIn(
+                                animationSpec = KiyoriMotion.standardEffectsSpec(false)
+                            )
+                        },
                     exit =
                         if (skipCollapseAnimationOnce && !expanded) {
                             ExitTransition.None
+                        } else if (reducedMotion) {
+                            androidx.compose.animation.fadeOut(animationSpec = KiyoriMotion.standardEffectsSpec(true))
                         } else {
                             androidx.compose.animation.shrinkVertically(
-                                animationSpec = tween(durationMillis = 220),
+                                animationSpec = KiyoriMotion.standardEffectsSpec(false),
                                 shrinkTowards = Alignment.Top
                             ) + androidx.compose.animation.fadeOut(
-                                animationSpec = tween(durationMillis = 220)
+                                animationSpec = KiyoriMotion.standardEffectsSpec(false)
                             )
                         }
                 ) {
@@ -621,7 +632,7 @@ class CustomXmlRenderer(
                                 Modifier.fillMaxWidth()
                                     .padding(top = 2.dp, bottom = 4.dp)
                                     .animateContentSize(
-                                        animationSpec = tween(durationMillis = 240)
+                                        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)
                                     )
                                     .then(
                                         if (renderExpandedThinkWithFullHeight) {

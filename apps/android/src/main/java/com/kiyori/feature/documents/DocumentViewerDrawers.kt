@@ -3,12 +3,10 @@ package com.kiyori.feature.documents
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -26,12 +24,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlin.math.roundToInt
@@ -122,7 +122,7 @@ internal fun DocumentFileActionsDrawer(
             // ── 文档身份状态条 ──
             Surface(
                 color = palette.card,
-                shape = RoundedCornerShape(14.dp),
+                shape = KiyoriUiShapes.card,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Row(
@@ -133,7 +133,7 @@ internal fun DocumentFileActionsDrawer(
                     Box(
                         Modifier
                             .size(32.dp)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(KiyoriUiShapes.small)
                             .background(accent),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -183,7 +183,7 @@ internal fun DocumentFileActionsDrawer(
         // ── 文件管理与收藏分组卡片 ──
         Surface(
             color = palette.card,
-            shape = RoundedCornerShape(16.dp),
+            shape = KiyoriUiShapes.card,
             modifier = Modifier.fillMaxWidth(),
         ) {
             Column(Modifier.fillMaxWidth()) {
@@ -224,7 +224,7 @@ internal fun DocumentFileActionsDrawer(
             }
         }
 
-        if (document.kind.office || document.kind == DocumentKind.PDF) Surface(color = palette.card, shape = RoundedCornerShape(16.dp)) {
+        if (document.kind.office || document.kind == DocumentKind.PDF) Surface(color = palette.card, shape = KiyoriUiShapes.card) {
             Column(Modifier.fillMaxWidth()) {
                 val pageBlock = if (document.kind == DocumentKind.XLSX) "连续表格网格没有固定纸张页" else if (busy) "当前文档正在操作" else null
                 DocumentDrawerAction("输出为 PDF（页面图像）", Icons.Outlined.PictureAsPdf, pageBlock) { pageBlock?.let(onBlocked) ?: onPdf() }
@@ -236,14 +236,14 @@ internal fun DocumentFileActionsDrawer(
                 DocumentDrawerAction("AI 生成提纲 / 摘要 / 脑图", Icons.Outlined.AutoAwesome, null) { onAi("根据本文生成提纲与摘要，并给出可复制的 Mermaid 脑图。所有节点必须有原文依据。") }
             }
         }
-        Surface(color = palette.card, shape = RoundedCornerShape(16.dp)) {
+        Surface(color = palette.card, shape = KiyoriUiShapes.card) {
             Column(Modifier.fillMaxWidth()) {
                 DocumentDrawerAction("中文校对与润色建议", Icons.Outlined.Spellcheck, null) { onAi("校对本文错别字、语病与术语不一致，逐条引用短原文并给出修改建议，不直接改写全文。") }
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = palette.divider)
                 DocumentDrawerAction("全部服务与工具", Icons.Outlined.GridView, null, onTools)
             }
         }
-        Surface(color = palette.card, shape = RoundedCornerShape(16.dp)) {
+        Surface(color = palette.card, shape = KiyoriUiShapes.card) {
             Column(Modifier.fillMaxWidth()) {
                 val tailActions = listOf(DocumentFileAction.LOCATION, DocumentFileAction.INFO, DocumentFileAction.OPEN_WITH)
                 tailActions.forEachIndexed { idx, action ->
@@ -259,7 +259,7 @@ internal fun DocumentFileActionsDrawer(
         OutlinedButton(
             onClick = { closeBlocked?.let(onBlocked) ?: onAction(DocumentFileAction.CLOSE) },
             modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(12.dp),
+            shape = KiyoriUiShapes.control,
             colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
         ) {
             Icon(Icons.Outlined.Close, null, Modifier.size(18.dp))
@@ -471,7 +471,7 @@ internal fun DocumentToolsDrawer(
                 // ── 2. 视图与缩放调节卡片 ──
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -542,7 +542,7 @@ internal fun DocumentToolsDrawer(
                 if (document.kind == DocumentKind.DOCX && canSelectOfficeText) {
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = KiyoriUiShapes.card,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -581,7 +581,7 @@ internal fun DocumentToolsDrawer(
                 // ── 4. 显示偏好开关卡片 ──
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -604,7 +604,7 @@ internal fun DocumentToolsDrawer(
                 // ── 5. 办公处理与导出卡片 ──
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -642,7 +642,7 @@ internal fun DocumentToolsDrawer(
             mode == DocumentViewerMode.EDIT -> {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -659,7 +659,7 @@ internal fun DocumentToolsDrawer(
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -672,7 +672,7 @@ internal fun DocumentToolsDrawer(
             else -> {
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -687,7 +687,7 @@ internal fun DocumentToolsDrawer(
                 }
                 Surface(
                     color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    shape = RoundedCornerShape(16.dp),
+                    shape = KiyoriUiShapes.card,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Column(Modifier.fillMaxWidth()) {
@@ -754,7 +754,7 @@ internal fun DocumentOfficeOutlineDrawer(
                 listOf("目录 (${index?.outline?.size ?: 0})", "书签 (${docBookmarks.size})").forEachIndexed { idx, label ->
                     val active = tab == idx
                     Column(
-                        Modifier.clip(RoundedCornerShape(8.dp)).clickable { tab = idx }.padding(horizontal = 6.dp, vertical = 4.dp),
+                        Modifier.clip(KiyoriUiShapes.small).clickable { tab = idx }.padding(horizontal = 6.dp, vertical = 4.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                     ) {
                         Text(
@@ -764,7 +764,7 @@ internal fun DocumentOfficeOutlineDrawer(
                             color = if (active) palette.accent else palette.secondaryInk,
                         )
                         Spacer(Modifier.height(5.dp))
-                        Box(Modifier.width(24.dp).height(3.dp).background(if (active) palette.accent else Color.Transparent, RoundedCornerShape(2.dp)))
+                        Box(Modifier.width(24.dp).height(3.dp).background(if (active) palette.accent else Color.Transparent, KiyoriUiShapes.extraSmall))
                     }
                 }
             }
@@ -788,8 +788,8 @@ internal fun DocumentOfficeOutlineDrawer(
                     itemsIndexed(docBookmarks) { idx, bookmark ->
                         Surface(
                             color = palette.card,
-                            shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable {
+                            shape = KiyoriUiShapes.card,
+                            modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.card).clickable {
                                 onSelectBookmark(bookmark)
                                 onDismiss()
                             },
@@ -848,17 +848,17 @@ internal fun DocumentOfficeOutlineDrawer(
                         val isCurrent = (document.kind != DocumentKind.DOCX && item.partIndex == activeIndex)
                         Surface(
                             color = if (isCurrent) palette.accentSoft else palette.card,
-                            shape = RoundedCornerShape(12.dp),
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(start = (item.depth.coerceAtMost(3) * 14).dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(KiyoriUiShapes.control)
                                 .clickable { onSelectOutline(item); onDismiss() },
                         ) {
                             Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Surface(
                                     color = if (isCurrent) palette.accent else palette.panel,
-                                    shape = RoundedCornerShape(6.dp),
+                                    shape = KiyoriUiShapes.small,
                                 ) {
                                     Text(
                                         if (document.kind == DocumentKind.DOCX) "H${item.depth + 1}" else "${idx + 1}",
@@ -996,7 +996,7 @@ internal fun DocumentReadingLayoutDrawer(workspace: DocumentWorkspace, onExitRea
 /** 纸色选择。跟随系统在深色下解析为夜间；选项本身显示各自的纸色，不靠文字描述颜色。 */
 @Composable
 private fun DocumentPaperThemeRow(selected: DocumentPaperTheme, onSelect: (DocumentPaperTheme) -> Unit) {
-    val systemDark = isSystemInDarkTheme()
+    val systemDark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     ListItem(headlineContent = { Text("纸色") },
         supportingContent = {
             Row(Modifier.padding(top = 6.dp).horizontalScroll(rememberScrollState()),
@@ -1092,9 +1092,9 @@ private fun DocumentDrawerGridTile(
 ) {
     Surface(
         color = containerColor,
-        shape = RoundedCornerShape(14.dp),
+        shape = KiyoriUiShapes.control,
         modifier = modifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(KiyoriUiShapes.control)
             .clickable(onClick = onClick),
     ) {
         Column(
@@ -1105,7 +1105,7 @@ private fun DocumentDrawerGridTile(
             Box(
                 Modifier
                     .size(38.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .clip(KiyoriUiShapes.control)
                     .background(accent.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center,
             ) {

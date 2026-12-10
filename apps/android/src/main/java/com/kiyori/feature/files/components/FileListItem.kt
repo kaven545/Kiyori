@@ -2,7 +2,6 @@ package com.kiyori.feature.files.components
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.combinedClickable
@@ -31,7 +30,8 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.files.models.FileItem
 import com.kiyori.feature.files.utils.formatFileSize
 import java.text.SimpleDateFormat
@@ -74,9 +74,14 @@ fun FileListItem(
     var clickPending by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var dragDistance by remember(file.name) { mutableFloatStateOf(0f) }
     var dragging by remember(file.name) { mutableStateOf(false) }
-    val rowOffset by animateFloatAsState(dragDistance, animationSpec = if (dragging) snap() else spring(), label = "fileRowReturn")
+    val rowOffset by animateFloatAsState(
+        dragDistance,
+        animationSpec = if (dragging) snap() else KiyoriMotion.tactileSpringSpec(reducedMotion),
+        label = "fileRowReturn",
+    )
     val showPress = (pressed || clickPending) && !dragging
     // 固定窗格裁切整行位移，图标、名称、元信息与背景同步移动，不侵入另一栏。
     Box(Modifier.fillMaxWidth().clipToBounds()) {
@@ -158,8 +163,10 @@ fun FileListItem(
             FileManagerFileBadge(file, iconSize, thumbnailPath = thumbnailPath)
             Spacer(Modifier.width(iconGap))
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                val titleStyle = MaterialTheme.typography.bodySmall
+                val metaStyle = MaterialTheme.typography.labelSmall
                 Text(if (file.name == "..") "上一级" else file.displayName,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp * scale, lineHeight = 16.sp * scale),
+                    style = titleStyle.copy(fontSize = titleStyle.fontSize * scale, lineHeight = titleStyle.lineHeight * scale),
                     maxLines = displaySettings.filenameLines, overflow = TextOverflow.Ellipsis)
                 file.recycledOriginalPath?.let { original ->
                     Text(original, style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.StartEllipsis,
@@ -173,7 +180,7 @@ fun FileListItem(
                         else file.directoryContentSize?.let(::formatFileSize)
                             ?: if (file.directorySizeUnavailable) "大小不可用" else "大小 —").joinToString(" "),
                     modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp * scale, lineHeight = 13.sp * scale),
+                    style = metaStyle.copy(fontSize = metaStyle.fontSize * scale, lineHeight = metaStyle.lineHeight * scale),
                 )
             }
         }

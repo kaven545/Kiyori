@@ -15,8 +15,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.material.icons.Icons
@@ -30,6 +32,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +70,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -273,6 +277,13 @@ private fun FullScreenImageDialog(
     var isSaving by remember { mutableStateOf(false) }
     var savedSuccess by remember { mutableStateOf<Boolean?>(null) }
 
+    LaunchedEffect(savedSuccess) {
+        if (savedSuccess != null) {
+            delay(2500)
+            savedSuccess = null
+        }
+    }
+
     // 缩放和平移状态
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
@@ -357,11 +368,17 @@ private fun FullScreenImageDialog(
                                     modifier = Modifier.fillMaxSize(),
                                     contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                        stringResource(R.string.common_load_failed),
-                                        color = Color.Red,
-                                        style = MaterialTheme.typography.titleMedium
-                                )
+                                Surface(
+                                    color = MaterialTheme.colorScheme.errorContainer,
+                                    shape = KiyoriUiShapes.control
+                                ) {
+                                    Text(
+                                            stringResource(R.string.common_load_failed),
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            style = MaterialTheme.typography.titleMedium,
+                                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                                    )
+                                }
                             }
                         }
                 )
@@ -371,12 +388,13 @@ private fun FullScreenImageDialog(
                         modifier =
                                 Modifier.fillMaxWidth()
                                         .background(Color.Black.copy(alpha = 0.6f))
-                                        .padding(8.dp)
+                                        .statusBarsPadding()
+                                        .padding(horizontal = 8.dp, vertical = 6.dp)
                                         .align(Alignment.TopCenter)
                 ) {
                     IconButton(
                             onClick = onDismiss,
-                            modifier = Modifier.align(Alignment.TopStart).size(40.dp),
+                            modifier = Modifier.align(Alignment.CenterStart).size(48.dp),
                     ) {
                         Icon(
                                 imageVector = Icons.Outlined.Close,
@@ -389,7 +407,9 @@ private fun FullScreenImageDialog(
                             text = imageAlt,
                             color = Color.White,
                             style = MaterialTheme.typography.bodyMedium,
-                            modifier = Modifier.align(Alignment.TopCenter),
+                            modifier = Modifier
+                                .align(Alignment.Center)
+                                .padding(horizontal = 56.dp),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                     )
@@ -407,7 +427,7 @@ private fun FullScreenImageDialog(
                                     }
                                 }
                             },
-                            modifier = Modifier.align(Alignment.TopEnd).size(40.dp)
+                            modifier = Modifier.align(Alignment.CenterEnd).size(48.dp)
                     ) {
                         if (isSaving) {
                             CircularProgressIndicator(
@@ -430,13 +450,14 @@ private fun FullScreenImageDialog(
                             modifier =
                                     Modifier.align(Alignment.BottomCenter)
                                             .fillMaxWidth()
-                                            .background(Color.Black.copy(alpha = 0.6f))
-                                            .padding(vertical = 8.dp),
+                                            .background(Color.Black.copy(alpha = 0.72f))
+                                            .navigationBarsPadding()
+                                            .padding(horizontal = 16.dp, vertical = 10.dp),
                             contentAlignment = Alignment.Center
                     ) {
                         Text(
                                 text = if (success) stringResource(R.string.image_saved) else stringResource(R.string.save_failed),
-                                color = Color.White,
+                                color = if (success) Color.White else Color(0xFFFF8A80),
                                 style = MaterialTheme.typography.bodyMedium
                         )
                     }
@@ -449,7 +470,11 @@ private fun FullScreenImageDialog(
                                 scale = 1f
                                 offset = Offset.Zero
                             },
-                            modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp).size(40.dp)
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .navigationBarsPadding()
+                                .padding(12.dp)
+                                .size(48.dp)
                     ) {
                         Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,

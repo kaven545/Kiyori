@@ -80,7 +80,10 @@ import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriTopBarGeometry
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.runtime.browser.browser.BROWSER_READER_EXTRACTION_SCRIPT
 import com.kiyori.runtime.browser.browser.BROWSER_READER_FONT_SCALES
 import com.kiyori.runtime.browser.browser.BROWSER_READER_MAX_CHARACTERS
@@ -211,15 +214,18 @@ internal fun BrowserReaderScreen(
             decorFitsSystemWindows = false,
         ),
     ) {
-        val dialogWindow = (LocalView.current.parent as DialogWindowProvider).window
+        KiyoriDialogOwnsScrim()
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
         val background = READER_BACKGROUND
         SideEffect {
-            // 整页不透明底色覆盖系统栏，平台 dim 会额外压出灰边。
-            dialogWindow.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            dialogWindow.setBackgroundDrawable(background.toArgb().toDrawable())
-            val insetsController = WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView)
-            insetsController.isAppearanceLightStatusBars = background.luminance() > 0.5f
-            insetsController.isAppearanceLightNavigationBars = background.luminance() > 0.5f
+            dialogWindow?.let { window ->
+                // 整页不透明底色覆盖系统栏，平台 dim 会额外压出灰边。
+                window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                window.setBackgroundDrawable(background.toArgb().toDrawable())
+                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = background.luminance() > 0.5f
+                insetsController.isAppearanceLightNavigationBars = background.luminance() > 0.5f
+            }
         }
         BackHandler {
             stopSpeech()
@@ -246,8 +252,10 @@ internal fun BrowserReaderScreen(
                     }
                 }
             }
+            val reducedMotion = rememberKiyoriReducedMotion()
             val animatedProgress by animateFloatAsState(
                 targetValue = readProgress,
+                animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                 label = "reader-progress",
             )
             val readingProgressDescription = stringResource(
@@ -287,8 +295,8 @@ internal fun BrowserReaderScreen(
 
             AnimatedVisibility(
                 visible = fontPanelVisible,
-                enter = expandVertically(),
-                exit = shrinkVertically(),
+                enter = expandVertically(KiyoriMotion.standardEffectsSpec(reducedMotion)),
+                exit = shrinkVertically(KiyoriMotion.fastEffectsSpec(reducedMotion)),
             ) {
                 BrowserReaderFontPanel(
                     scale = fontScale,

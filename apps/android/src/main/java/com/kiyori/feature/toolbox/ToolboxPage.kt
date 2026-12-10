@@ -1,6 +1,8 @@
 package com.kiyori.feature.toolbox
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -44,17 +47,20 @@ import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.data.preferences.ToolboxDisplayPreferences
 import com.kiyori.data.preferences.ToolboxPreferences
 import com.kiyori.data.preferences.ToolboxViewMode
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriTopBarGeometry
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveSettingsHomeIconColors
 import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSearchTopBar
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsHeader
@@ -143,6 +149,7 @@ internal fun ToolboxPage(
     val searchState = rememberLazyListState()
     val focus = LocalFocusManager.current
     val requester = remember { FocusRequester() }
+    val reducedMotion = rememberKiyoriReducedMotion()
     fun showMenu(tool: ToolboxItem, group: String) {
         focus.clearFocus()
         menuGroup = group
@@ -230,7 +237,9 @@ internal fun ToolboxPage(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }))
                 }
-                ToolboxPreferenceNotice(preferences)
+                if (preferences.value != null || preferences.error == null) {
+                    ToolboxPreferenceNotice(preferences)
+                }
                 // DataStore 的首个值到达前没有可展示的布局。不能把默认 LIST 当作
                 // 已加载偏好绘制，否则胶囊用户每次重进组合都会看到一帧列表。
                 if (preferences.value != null) {
@@ -245,7 +254,7 @@ internal fun ToolboxPage(
                             item("search") {
                                 Text(if (query.isBlank()) "全部工具 · ${tools.size}" else "找到 ${matches.size} 个工具", Modifier.padding(vertical = 16.dp), style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                if (matches.isEmpty()) com.kiyori.ui.components.KiyoriStateMessage(
+                                if (matches.isEmpty()) KiyoriStateMessage(
                                     "未找到相关工具", "试试更短的名称，或输入 PDF、朗读等用途。",
                                     badge = { Icon(Icons.Outlined.SearchOff, null, Modifier.size(32.dp), tint = kiyoriIconColor(Icons.Outlined.SearchOff)) },
                                     action = { TextButton(onClick = { query = ""; requester.requestFocus() }) { Text("查看全部工具") } },
@@ -256,16 +265,23 @@ internal fun ToolboxPage(
                             item("favorites") {
                                 ToolboxGroupCard {
                                     val favorites = orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
-                                    ToolboxSectionTitle("常用工具", preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true,
+                                    val favCollapsed = preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) == true
+                                    ToolboxSectionTitle("常用工具", favCollapsed,
                                         count = favorites.size,
                                         enabled = preferences.value != null && !preferences.saving,
                                         onToggle = { scope.launch { preferences.save { toggleCategory(TOOLBOX_FAVORITES_GROUP) } } },
                                         onManage = { editingGroup = TOOLBOX_FAVORITES_GROUP })
-                                    if (preferences.value?.collapsed?.contains(TOOLBOX_FAVORITES_GROUP) != true) {
-                                        if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
-                                            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                                    AnimatedVisibility(
+                                        visible = !favCollapsed,
+                                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                                        exit = KiyoriMotion.panelExit(reducedMotion),
+                                    ) {
+                                        Column {
+                                            if (preferences.value != null && favorites.isEmpty()) OutlinedButton(onClick = { editingGroup = TOOLBOX_FAVORITES_GROUP }, enabled = !preferences.saving) {
+                                                Icon(Icons.Outlined.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("添加常用工具")
+                                            }
+                                            ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                         }
-                                        ToolboxToolCollection(favorites, palette, display.viewMode, open, { showMenu(it, TOOLBOX_FAVORITES_GROUP) })
                                     }
                                 }
                             }
@@ -273,17 +289,39 @@ internal fun ToolboxPage(
                                 val items = orderedToolboxGroup(tools, category.id, display)
                                 if (items.isNotEmpty()) item(category.id) {
                                     ToolboxGroupCard {
-                                        ToolboxSectionTitle(category.title, preferences.value?.collapsed?.contains(category.id) == true,
+                                        val catCollapsed = preferences.value?.collapsed?.contains(category.id) == true
+                                        ToolboxSectionTitle(category.title, catCollapsed,
                                             count = items.size,
                                             enabled = preferences.value != null && !preferences.saving,
                                             onToggle = { scope.launch { preferences.save { toggleCategory(category.id) } } },
                                             onManage = { editingGroup = category.id })
-                                        if (preferences.value?.collapsed?.contains(category.id) != true) ToolboxToolCollection(items, palette, display.viewMode, open,
-                                            { showMenu(it, category.id) })
+                                        AnimatedVisibility(
+                                            visible = !catCollapsed,
+                                            enter = KiyoriMotion.panelEnter(reducedMotion),
+                                            exit = KiyoriMotion.panelExit(reducedMotion),
+                                        ) {
+                                            ToolboxToolCollection(items, palette, display.viewMode, open,
+                                                { showMenu(it, category.id) })
+                                        }
                                     }
                                 }
                             }
                         }
+                    }
+                } else if (preferences.error != null) {
+                    Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        KiyoriStateMessage(
+                            title = "无法读取工具箱设置",
+                            description = preferences.error.orEmpty(),
+                            icon = Icons.Outlined.ErrorOutline,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                            action = {
+                                Button(onClick = { preferences.error = null; preferences.reload++ }) {
+                                    Text("重新读取")
+                                }
+                            },
+                        )
                     }
                 } else Spacer(Modifier.weight(1f))
             }
@@ -300,7 +338,7 @@ internal fun ToolboxPage(
         tools.firstOrNull { it.id == menuId }?.takeIf { active }?.let { tool ->
             val inFavorites = menuGroup == TOOLBOX_FAVORITES_GROUP
             val actualGroup = toolboxGroupId(tool, display)
-            val groupTitle = if (inFavorites) "常用工具" else display.layout.orderedGroups().first { it.id == actualGroup }.title
+            val groupTitle = if (inFavorites) "常用工具" else display.layout.orderedGroups().firstOrNull { it.id == actualGroup }?.title ?: "未分组"
             val groupItems = if (inFavorites) orderedToolboxFavorites(tools, preferences.value?.favorites.orEmpty())
                 else orderedToolboxGroup(tools, actualGroup, display)
             val groupIds = groupItems.map { it.id }
@@ -384,6 +422,12 @@ private fun ToolboxGroupCard(content: @Composable ColumnScope.() -> Unit) {
 @Composable
 private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, enabled: Boolean,
     onToggle: () -> Unit, onManage: () -> Unit) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (collapsed) 0f else 180f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "toolboxGroupChevron",
+    )
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .semantics { heading(); stateDescription = if (collapsed) "已折叠，$count 个工具" else "已展开" }
         .combinedClickable(interactionSource = remember { MutableInteractionSource() }, indication = null,
@@ -399,8 +443,9 @@ private fun ToolboxSectionTitle(title: String, collapsed: Boolean, count: Int, e
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         // 箭头只表示状态；标题、空白和箭头共用父行唯一的点击与长按语义。
-        Icon(if (collapsed) Icons.Outlined.ExpandMore else Icons.Outlined.ExpandLess, null,
-            Modifier.padding(horizontal = 12.dp).size(20.dp), tint = LocalKiyoriSettingsColors.current.mutedIcon)
+        Icon(Icons.Outlined.ExpandMore, null,
+            Modifier.padding(horizontal = 12.dp).size(20.dp).graphicsLayer { rotationZ = chevronRotation },
+            tint = LocalKiyoriSettingsColors.current.mutedIcon)
     }
 }
 

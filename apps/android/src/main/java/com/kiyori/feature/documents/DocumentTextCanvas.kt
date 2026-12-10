@@ -51,6 +51,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.webview.workspace.editor.CodeEditor
 import com.kiyori.feature.chat.webview.workspace.editor.EditorInteractionState
 import com.kiyori.feature.chat.webview.workspace.editor.LanguageDetector
@@ -112,6 +114,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
     val latestPageTurn by rememberUpdatedState(onPageTurn)
     val tapToTurn by rememberUpdatedState(workspace.editorPreferences.tapToTurn && paper != null)
     val pageAnimation by rememberUpdatedState(workspace.editorPreferences.novel.pageAnimation)
+    val reducedMotion by rememberUpdatedState(rememberKiyoriReducedMotion())
     val scope = rememberCoroutineScope()
     val turnFraction = remember(scroll) { Animatable(0f) }
     val outgoingPage = rememberGraphicsLayer()
@@ -325,7 +328,7 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                 val animation = if (novel) pageAnimation else 3
                 val available = (height - topInset - bottomInset).coerceAtLeast(lineHeight)
                 if (animation == 3) {
-                    scroll.animateScrollBy(direction * available)
+                    scroll.animateScrollBy(direction * available, KiyoriMotion.standardEffectsSpec(reducedMotion))
                     committed = true
                     return@launch
                 }
@@ -370,7 +373,15 @@ internal fun DocumentReadingCanvas(workspace: DocumentWorkspace, document: Works
                     turnFraction.snapTo(start)
                     drag?.settling = true
                     val end = if (complete) 1f else 0f
-                    turnFraction.animateTo(end, tween((220 * kotlin.math.abs(end - start)).toInt().coerceAtLeast(80)))
+                    val turnSpec = if (reducedMotion) {
+                        KiyoriMotion.fastEffectsSpec<Float>(reducedMotion = true)
+                    } else {
+                        tween(
+                            durationMillis = (KiyoriMotion.DURATION_MEDIUM_MS * kotlin.math.abs(end - start)).toInt().coerceAtLeast(80),
+                            easing = KiyoriMotion.EmphasizedDecelerateEasing,
+                        )
+                    }
+                    turnFraction.animateTo(end, turnSpec)
                     if (!complete) return@launch
                 }
                 pageHistory.record(original, destination, direction)

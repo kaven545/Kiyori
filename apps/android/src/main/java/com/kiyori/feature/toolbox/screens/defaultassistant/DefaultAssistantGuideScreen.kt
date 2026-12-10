@@ -4,39 +4,41 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.HelpOutline
 import androidx.compose.material.icons.automirrored.outlined.Launch
 import androidx.compose.material.icons.outlined.Assistant
 import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.TouchApp
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation.NavController
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.kiyoriIconColor
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 
 /**
  * 默认助手设置引导屏幕
@@ -56,13 +58,13 @@ fun DefaultAssistantGuideScreen(navController: NavController) {
 @Composable
 private fun DefaultAssistantGuideContent() {
     val context = LocalContext.current
-    var actionError by remember { mutableStateOf<String?>(null) }
-    var expandedStepIndex by remember { mutableStateOf<Int?>(0) }
+    val feedback = rememberKiyoriSnackbarFeedback()
+    var expandedStepIndex by rememberSaveable { mutableStateOf<Int?>(0) }
 
+    Box(Modifier.fillMaxSize()) {
     com.kiyori.ui.components.ToolboxForm {
         // 顶部标题区域
         HeaderSection()
-        actionError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -101,7 +103,7 @@ private fun DefaultAssistantGuideContent() {
                         context.startActivity(intent)
                     } catch (ex: Exception) {
                         com.kiyori.platform.util.AppLogger.e("DefaultAssistantGuide", "Unable to open assistant settings", ex)
-                        actionError = "无法打开默认助手设置，请在系统设置中手动选择。"
+                        feedback.show("无法打开默认助手设置，请在系统设置中手动选择。")
                     }
                 }
             },
@@ -162,7 +164,7 @@ private fun DefaultAssistantGuideContent() {
                     }
                 } catch (e: Exception) {
                     com.kiyori.platform.util.AppLogger.e("DefaultAssistantGuide", "Unable to open system settings", e)
-                    actionError = "无法打开系统设置，请检查系统支持情况后重试。"
+                    feedback.show("无法打开系统设置，请检查系统支持情况后重试。")
                 }
             },
             detailsContent = {
@@ -235,6 +237,11 @@ private fun DefaultAssistantGuideContent() {
 
         Spacer(modifier = Modifier.height(16.dp))
     }
+    SnackbarHost(
+        hostState = feedback.hostState,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+    )
+    }
 }
 
 @Composable
@@ -291,11 +298,22 @@ private fun GuideStepCard(
     onActionClick: (() -> Unit)? = null,
     detailsContent: (@Composable () -> Unit)? = null
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val interactionSource = remember { MutableInteractionSource() }
+    val chevronRotation by animateFloatAsState(
+        targetValue = if (isExpanded) 180f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "assistantGuideChevron",
+    )
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .kiyoriPressScale(interactionSource)
+            .semantics { stateDescription = if (isExpanded) "已展开" else "已折叠" },
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        interactionSource = interactionSource,
         onClick = onToggleExpanded
     ) {
         Column(
@@ -341,17 +359,18 @@ private fun GuideStepCard(
 
                 // 展开/收起图标
                 Icon(
-                    imageVector = if (isExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                    contentDescription = if (isExpanded) stringResource(R.string.default_assist_collapse) else stringResource(R.string.default_assist_expand),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    imageVector = Icons.Outlined.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.graphicsLayer { rotationZ = chevronRotation },
                 )
             }
 
             // 可展开的内容
             AnimatedVisibility(
                 visible = isExpanded,
-                enter = fadeIn() + expandVertically(),
-                exit = fadeOut() + shrinkVertically()
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
             ) {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp)

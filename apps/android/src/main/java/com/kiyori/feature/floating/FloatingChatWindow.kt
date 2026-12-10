@@ -1,9 +1,6 @@
 package com.kiyori.feature.floating
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -23,6 +20,8 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.services.FloatingChatService
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.ChatToastHost
 import com.kiyori.feature.chat.viewmodel.ChatToastEvent
 import com.kiyori.feature.floating.ui.ball.FloatingChatBallMode
@@ -145,51 +144,50 @@ fun FloatingChatWindow(
         // 收起只改变呈现；草稿由发送或用户编辑处理，避免模式切换丢失输入。
     }
 
-    // 根据currentMode参数渲染对应界面，使用AnimatedContent添加炫酷过渡动画
+    // 根据currentMode参数渲染对应界面，使用AnimatedContent添加过渡动画并尊重减速偏好
+    val reducedMotion = rememberKiyoriReducedMotion()
     Box {
         AnimatedContent(
             targetState = currentMode, // 只监听 currentMode，避免消息更新时触发动画
             transitionSpec = {
-                val targetMode = targetState
-                val initialMode = initialState
-
-                // 判断是否从球模式切换到其他模式，或从其他模式切换到球模式
-                val isToBall = targetMode == FloatingMode.BALL || targetMode == FloatingMode.VOICE_BALL
-                val isFromBall = initialMode == FloatingMode.BALL || initialMode == FloatingMode.VOICE_BALL
-
-                // 判断是否是窗口和全屏之间的切换
-                val isWindowFullscreenTransition =
-                    (initialMode == FloatingMode.WINDOW && (targetMode == FloatingMode.FULLSCREEN || targetMode == FloatingMode.SCREEN_OCR)) ||
-                    ((initialMode == FloatingMode.FULLSCREEN || initialMode == FloatingMode.SCREEN_OCR) && targetMode == FloatingMode.WINDOW)
-
-                if (isWindowFullscreenTransition) {
-                    // 窗口 ↔ 全屏：使用简洁的缩放 + 淡入淡出动画
-                    (fadeIn(animationSpec = tween(220, easing = FastOutSlowInEasing)) +
-                     scaleIn(initialScale = 0.92f, animationSpec = tween(220, easing = FastOutSlowInEasing)))
-                        .togetherWith(
-                            fadeOut(animationSpec = tween(160)) +
-                            scaleOut(targetScale = 1.03f, animationSpec = tween(160))
-                        )
-                } else if (isToBall && !isFromBall) {
-                    // 其他模式 -> 球模式：窗口快速缩小消失，球从极小爆炸式出现
-                    (fadeIn(animationSpec = tween(350, delayMillis = 150, easing = FastOutSlowInEasing)) +
-                     scaleIn(initialScale = 0.0f, animationSpec = tween(350, delayMillis = 150, easing = FastOutSlowInEasing)))
-                        .togetherWith(
-                            fadeOut(animationSpec = tween(150)) +
-                            scaleOut(targetScale = 0.0f, animationSpec = tween(150))
-                        )
-                } else if (isFromBall && !isToBall) {
-                    // 球模式 -> 其他模式：球瞬间消失，窗口从中心炸开展现
-                    (fadeIn(animationSpec = tween(400, delayMillis = 100, easing = FastOutSlowInEasing)) +
-                     scaleIn(initialScale = 0.0f, animationSpec = tween(400, delayMillis = 100, easing = FastOutSlowInEasing)))
-                        .togetherWith(
-                            fadeOut(animationSpec = tween(100)) +
-                            scaleOut(targetScale = 0.0f, animationSpec = tween(100))
-                        )
+                if (reducedMotion) {
+                    fadeIn(snap()).togetherWith(fadeOut(snap()))
                 } else {
-                    // 球模式之间切换：快速交叉淡入淡出
-                    fadeIn(animationSpec = tween(250, delayMillis = 100))
-                        .togetherWith(fadeOut(animationSpec = tween(100)))
+                    val targetMode = targetState
+                    val initialMode = initialState
+
+                    val isToBall = targetMode == FloatingMode.BALL || targetMode == FloatingMode.VOICE_BALL
+                    val isFromBall = initialMode == FloatingMode.BALL || initialMode == FloatingMode.VOICE_BALL
+
+                    val isWindowFullscreenTransition =
+                        (initialMode == FloatingMode.WINDOW && (targetMode == FloatingMode.FULLSCREEN || targetMode == FloatingMode.SCREEN_OCR)) ||
+                        ((initialMode == FloatingMode.FULLSCREEN || initialMode == FloatingMode.SCREEN_OCR) && targetMode == FloatingMode.WINDOW)
+
+                    if (isWindowFullscreenTransition) {
+                        (fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(false)) +
+                         scaleIn(initialScale = 0.92f, animationSpec = KiyoriMotion.standardEffectsSpec(false)))
+                            .togetherWith(
+                                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                                scaleOut(targetScale = 1.03f, animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                            )
+                    } else if (isToBall && !isFromBall) {
+                        (fadeIn(animationSpec = tween(KiyoriMotion.DURATION_LONG_MS, delayMillis = 120, easing = KiyoriMotion.EmphasizedDecelerateEasing)) +
+                         scaleIn(initialScale = 0.0f, animationSpec = tween(KiyoriMotion.DURATION_LONG_MS, delayMillis = 120, easing = KiyoriMotion.EmphasizedDecelerateEasing)))
+                            .togetherWith(
+                                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                                scaleOut(targetScale = 0.0f, animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                            )
+                    } else if (isFromBall && !isToBall) {
+                        (fadeIn(animationSpec = tween(KiyoriMotion.DURATION_LONG_MS, delayMillis = 80, easing = KiyoriMotion.EmphasizedDecelerateEasing)) +
+                         scaleIn(initialScale = 0.0f, animationSpec = tween(KiyoriMotion.DURATION_LONG_MS, delayMillis = 80, easing = KiyoriMotion.EmphasizedDecelerateEasing)))
+                            .togetherWith(
+                                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                                scaleOut(targetScale = 0.0f, animationSpec = KiyoriMotion.fastEffectsSpec(false))
+                            )
+                    } else {
+                        fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(false))
+                            .togetherWith(fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)))
+                    }
                 }
             },
             label = "mode_transition"

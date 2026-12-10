@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -66,11 +67,14 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CorruptedProjectInfo
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType
@@ -156,7 +160,7 @@ internal fun StudioHubView(
                     )
                     FilledTonalIconButton(
                         onClick = { onQuickAction(StudioQuickAction.FFMPEG_PRO) },
-                        modifier = Modifier.padding(end = 6.dp).size(42.dp),
+                        modifier = Modifier.padding(end = 6.dp).size(48.dp),
                     ) {
                         Icon(Icons.Outlined.Terminal, contentDescription = "高级 FFmpeg 终端", modifier = Modifier.size(20.dp))
                     }
@@ -259,6 +263,7 @@ internal fun StudioHubView(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
                     )
                     val rows = StudioQuickAction.entries.chunked(3)
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -303,6 +308,7 @@ internal fun StudioHubView(
                         text = "本地草稿箱 (${state.projects.size})",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
                     )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         if (state.projects.size > 1) {
@@ -476,12 +482,14 @@ private fun QuickToolTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = onClick,
+        interactionSource = interactionSource,
         shape = KiyoriUiShapes.card,
         color = kiyoriSurfaceColors().card,
         border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
-        modifier = modifier,
+        modifier = modifier.kiyoriPressScale(interactionSource),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -547,15 +555,17 @@ private fun DraftProjectCard(
         SimpleDateFormat("MM-dd HH:mm", Locale.getDefault()).format(Date(summary.updatedAtMs))
     }
 
+    val interactionSource = remember { MutableInteractionSource() }
     Surface(
         onClick = { if (batchMode) onToggleBatchSelect() else onOpen() },
+        interactionSource = interactionSource,
         shape = KiyoriUiShapes.card,
         color = kiyoriSurfaceColors().card,
         border = BorderStroke(
             width = if (isActive || batchSelected) 1.5.dp else 0.5.dp,
             color = if (isActive || batchSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
         ),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth().kiyoriPressScale(interactionSource),
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(12.dp),

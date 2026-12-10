@@ -5,7 +5,6 @@ import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
@@ -28,6 +27,7 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.data.preferences.DisplayPreferencesManager
 import com.kiyori.data.preferences.ToolCollapseMode
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.ProvideChatMessageTextLayout
 import com.kiyori.design.theme.applyFontFamilyAndScaleToTypography
 import com.kiyori.design.theme.chatMessageTextStyle
@@ -220,7 +220,7 @@ fun AiMessageComposable(
                 }
                 if (modelBadgeText.isNotEmpty()) {
                     Surface(
-                        shape = RoundedCornerShape(6.dp),
+                        shape = KiyoriUiShapes.small,
                         color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
                     ) {
                         Text(

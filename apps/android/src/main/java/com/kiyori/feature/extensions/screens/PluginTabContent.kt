@@ -1,6 +1,5 @@
 package com.kiyori.feature.extensions.screens
 
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -14,12 +13,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.rounded.DragIndicator
@@ -44,9 +43,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
@@ -71,6 +72,7 @@ fun PluginTabContent(
     onSavePluginOrder: (List<String>) -> Unit = {},
 ) {
     val pluginColors = KiyoriSemanticTone.PURPLE.resolveColors()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val orderedPluginList = remember(plugins, pluginOrder) {
         val entries = plugins.entries.toList()
         if (pluginOrder.isNotEmpty()) {
@@ -156,9 +158,9 @@ fun PluginTabContent(
                         reorderableState,
                         key = packageName,
                         animateItemModifier = Modifier.animateItem(
-                            fadeInSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                            placementSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                            fadeOutSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+                            fadeInSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                            placementSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
+                            fadeOutSpec = KiyoriMotion.fastEffectsSpec(reducedMotion)
                         )
                     ) { isDragging ->
                         val elevation = if (isDragging) 8.dp else 0.dp
@@ -166,6 +168,7 @@ fun PluginTabContent(
                             onClick = { onPluginClick(packageName) },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 48.dp)
                                 .longPressDraggableHandle()
                                 .then(
                                     if (isDragging) {
@@ -314,7 +317,7 @@ private fun PluginMetaChip(
     contentColor: androidx.compose.ui.graphics.Color
 ) {
     Surface(
-        shape = RoundedCornerShape(6.dp),
+        shape = KiyoriUiShapes.small,
         color = containerColor
     ) {
         Text(

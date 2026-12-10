@@ -1,6 +1,5 @@
 package com.kiyori.feature.chat.components.style.input.common
 
-import androidx.compose.animation.core.spring
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,11 +27,14 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.SystemToolPrompts
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -52,6 +54,7 @@ fun ToolPromptManagerDialog(
     if (!visible) return
 
     val context = LocalContext.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     val useEnglish = remember(context) {
         LocaleUtils.getCurrentLanguage(context).lowercase().startsWith("en")
     }
@@ -89,6 +92,7 @@ fun ToolPromptManagerDialog(
                 text = stringResource(R.string.tool_prompt_manager_title),
                 style = MaterialTheme.typography.bodyLarge,
                 fontWeight = FontWeight.Bold,
+                modifier = Modifier.semantics { heading() },
             )
         },
         text = {
@@ -106,9 +110,9 @@ fun ToolPromptManagerDialog(
                         reorderableState,
                         key = tool.name,
                         animateItemModifier = Modifier.animateItem(
-                            fadeInSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                            placementSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow),
-                            fadeOutSpec = spring(stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow)
+                            fadeInSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                            placementSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
+                            fadeOutSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                         )
                     ) { isDragging ->
                         val isVisible = localToolPromptVisibility[tool.name] ?: true
@@ -175,7 +179,7 @@ fun ToolPromptManagerDialog(
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 40.dp)
+                            .heightIn(min = 48.dp)
                             .clickable(onClick = onManagePackagesClick),
                         contentAlignment = Alignment.Center,
                     ) {

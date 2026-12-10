@@ -3,7 +3,6 @@ package com.kiyori.feature.toolbox.screens.autoglm
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -211,15 +210,27 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
             ToolboxSection("权限与执行通道", Icons.Outlined.VerifiedUser) {
                 channels.forEach { item ->
                     val onChannelClick: (() -> Unit)? = when (item.title) {
-                        "内置无障碍" -> { { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) } }
-                        "悬浮窗权限" -> { { context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))) } }
+                        "内置无障碍" -> {
+                            {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                                }.onFailure {
+                                    feedback.show("无法打开无障碍设置，请手动前往系统设置")
+                                }
+                            }
+                        }
+                        "悬浮窗权限" -> {
+                            {
+                                runCatching {
+                                    context.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+                                }.onFailure {
+                                    feedback.show("无法打开悬浮窗设置，请手动前往系统设置")
+                                }
+                            }
+                        }
                         else -> null
                     }
-                    Surface(
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        modifier = Modifier.fillMaxWidth().then(if (onChannelClick != null) Modifier.clickable(enabled = !busy, onClick = onChannelClick) else Modifier),
-                    ) {
+                    val rowContent: @Composable () -> Unit = {
                         Row(
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -235,6 +246,23 @@ internal fun AutoGlmConfiguration(onNavigateToModelConfig: () -> Unit, onBusyCha
                                 contentColor = if (item.ready) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
+                    }
+                    if (onChannelClick != null) {
+                        Surface(
+                            onClick = onChannelClick,
+                            enabled = !busy,
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            modifier = Modifier.fillMaxWidth(),
+                            content = rowContent,
+                        )
+                    } else {
+                        Surface(
+                            shape = KiyoriUiShapes.control,
+                            color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                            modifier = Modifier.fillMaxWidth(),
+                            content = rowContent,
+                        )
                     }
                 }
                 OutlinedButton(onClick = { refresh++ }, enabled = !busy, shape = KiyoriUiShapes.control) {

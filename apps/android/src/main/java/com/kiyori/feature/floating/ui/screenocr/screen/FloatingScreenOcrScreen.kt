@@ -70,7 +70,9 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.AttachmentInfo
 import com.ai.assistance.operit.util.OCRUtils
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.runtime.tools.AIToolHandler
 import java.io.File
@@ -303,30 +305,40 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
 
     val rippleProgress = remember { Animatable(0f) }
     var showRipple by remember { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
 
-    val fxTransition = rememberInfiniteTransition(label = "screen_ocr_fx")
-    val hueShift by
-        fxTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 360f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 5200, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-            label = "hueShift"
-        )
-    val glowPulse by
-        fxTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-            label = "glowPulse"
-        )
+    val hueShift: Float
+    val glowPulse: Float
+    if (reducedMotion) {
+        hueShift = 200f
+        glowPulse = 0.5f
+    } else {
+        val fxTransition = rememberInfiniteTransition(label = "screen_ocr_fx")
+        val animatedHue by
+            fxTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 360f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 5200, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart
+                    ),
+                label = "hueShift"
+            )
+        val animatedPulse by
+            fxTransition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 820, easing = FastOutSlowInEasing),
+                        repeatMode = RepeatMode.Reverse
+                    ),
+                label = "glowPulse"
+            )
+        hueShift = animatedHue
+        glowPulse = animatedPulse
+    }
 
     LaunchedEffect(Unit) {
         captureError = null
@@ -360,16 +372,22 @@ fun FloatingScreenOcrScreen(floatContext: FloatContext) {
         screenshotBitmap = bitmap
     }
 
-    LaunchedEffect(screenshotBitmap, overlaySize) {
+    LaunchedEffect(screenshotBitmap, overlaySize, reducedMotion) {
         val bitmap = screenshotBitmap ?: return@LaunchedEffect
         if (overlaySize.width <= 0 || overlaySize.height <= 0) return@LaunchedEffect
+
+        if (reducedMotion) {
+            rippleProgress.snapTo(1f)
+            showRipple = false
+            return@LaunchedEffect
+        }
 
         // A simple one-shot ripple to indicate "进入圈选模式".
         showRipple = true
         rippleProgress.snapTo(0f)
         rippleProgress.animateTo(
             targetValue = 1f,
-            animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
+            animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion)
         )
         showRipple = false
     }

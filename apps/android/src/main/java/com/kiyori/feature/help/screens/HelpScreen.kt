@@ -5,9 +5,12 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CloudOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -19,13 +22,19 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.token.webview.WebViewConfig
 import com.kiyori.platform.util.RenderProcessSafeWebViewClient
+import com.kiyori.ui.components.KiyoriStateMessage
 
 @Composable
 fun HelpScreen(onBackPressed: () -> Unit = {}) {
     val context = LocalContext.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var isLoading by remember { mutableStateOf(true) }
+    var loadError by remember { mutableStateOf<String?>(null) }
     val helpUrl = "https://github.com/Kiyori-CN/Kiyori"
     val focusRequester = remember { FocusRequester() }
 
@@ -36,6 +45,7 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
                 override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                     super.onPageStarted(view, url, favicon)
                     isLoading = true
+                    loadError = null
                 }
                 
                 override fun onPageFinished(view: WebView?, url: String?) {
@@ -51,6 +61,7 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
                     super.onReceivedError(view, request, error)
                     if (request?.isForMainFrame == true) {
                         isLoading = false
+                        loadError = error?.description?.toString()?.takeIf { it.isNotBlank() } ?: helpUrl
                     }
                 }
 
@@ -72,6 +83,7 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
         }
         onDispose {
             webView.stopLoading()
+            webView.webViewClient = WebViewClient()
             webView.removeAllViews()
             webView.destroy()
         }
@@ -98,9 +110,44 @@ fun HelpScreen(onBackPressed: () -> Unit = {}) {
                 .focusRequester(focusRequester)
                 .focusable()
         )
+
+        AnimatedVisibility(
+            visible = loadError != null && !isLoading,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background),
+                contentAlignment = Alignment.Center,
+            ) {
+                KiyoriStateMessage(
+                    title = stringResource(R.string.common_load_failed),
+                    description = loadError.orEmpty(),
+                    icon = Icons.Outlined.CloudOff,
+                    action = {
+                        FilledTonalButton(
+                            onClick = {
+                                loadError = null
+                                isLoading = true
+                                webView.reload()
+                            },
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Text(stringResource(R.string.toolbox_retry))
+                        }
+                    },
+                )
+            }
+        }
         
         // 加载指示器
-        if (isLoading) {
+        AnimatedVisibility(
+            visible = isLoading,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

@@ -1,5 +1,6 @@
 package com.kiyori.app.ai.shell
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -23,12 +24,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
@@ -50,13 +52,16 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
 
 internal const val KIYORI_SETTINGS_ROW_VERTICAL_PADDING_DP = 10
@@ -261,6 +266,7 @@ private fun KiyoriSettingsSelectionSheetContent(
     searchable: Boolean,
 ) {
     val colors = LocalKiyoriSettingsColors.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var searchQuery by remember(selection.title) { mutableStateOf("") }
     val visibleOptions =
         if (!searchable || searchQuery.isBlank()) {
@@ -313,6 +319,16 @@ private fun KiyoriSettingsSelectionSheetContent(
                     singleLine = true,
                     placeholder = { Text("搜索名称") },
                     leadingIcon = { Icon(Icons.Outlined.Search, contentDescription = null) },
+                    trailingIcon =
+                        if (searchQuery.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { searchQuery = "" }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "清除搜索")
+                                }
+                            }
+                        } else {
+                            null
+                        },
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp),
                 )
             }
@@ -322,15 +338,19 @@ private fun KiyoriSettingsSelectionSheetContent(
                 contentPadding = PaddingValues(vertical = 4.dp),
             ) {
                 itemsIndexed(visibleOptions) { index, option ->
+                    val optionBackground by animateColorAsState(
+                        targetValue =
+                            if (option.selected) colors.accent.copy(alpha = 0.08f)
+                            else Color.Transparent,
+                        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                        label = "settingsOptionBg",
+                    )
                     Row(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
                                 .heightIn(min = KIYORI_SETTINGS_SELECTION_OPTION_MIN_HEIGHT_DP.dp)
-                                .background(
-                                    if (option.selected) colors.accent.copy(alpha = 0.08f)
-                                    else Color.Transparent,
-                                )
+                                .background(optionBackground)
                                 .selectable(selected = option.selected, role = Role.RadioButton) {
                                     onSelect(option)
                                     dismissDrawer()
@@ -382,12 +402,10 @@ private fun KiyoriSettingsSelectionSheetContent(
                 }
                 if (visibleOptions.isEmpty()) {
                     item {
-                        Text(
-                            text = "没有匹配项",
-                            color = colors.secondaryText,
-                            style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center,
-                            modifier = Modifier.fillMaxWidth().padding(24.dp),
+                        KiyoriStateMessage(
+                            title = "没有匹配项",
+                            icon = Icons.Outlined.Search,
+                            modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 }

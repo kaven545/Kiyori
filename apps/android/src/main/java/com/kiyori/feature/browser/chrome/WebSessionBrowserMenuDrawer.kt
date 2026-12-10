@@ -1,13 +1,13 @@
 package com.kiyori.feature.browser.chrome
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -25,28 +24,27 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Fullscreen
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.Share
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.ui.layout.Layout
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import java.net.URI
 import java.util.Locale
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -60,7 +58,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -107,28 +104,35 @@ internal fun WebSessionBrowserMenuDrawer(
     onShareCurrentPage: (() -> Unit)? = null,
 ) {
     val menuTitle = stringResource(R.string.web_session_browser_menu_title)
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val availableHeight = maxHeight
         AnimatedVisibility(
             visible = isVisible,
             modifier = Modifier.fillMaxSize(),
-            enter = fadeIn(tween(140)),
-            exit = fadeOut(tween(120)),
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(kiyoriSurfaceColors().modalScrim)
-                    .clickable(onClick = onCollapse),
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onCollapse,
+                    ),
             )
         }
 
         AnimatedVisibility(
             visible = isVisible,
             modifier = Modifier.align(Alignment.BottomCenter),
-            enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 4 },
-            exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 4 },
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
+                slideInVertically(KiyoriMotion.standardEffectsSpec(reducedMotion)) { it / 4 },
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
+                slideOutVertically(KiyoriMotion.fastEffectsSpec(reducedMotion)) { it / 4 },
         ) {
             Surface(
                 modifier = Modifier
@@ -405,8 +409,6 @@ private fun RowScope.MenuCell(action: MenuAction) {
                         text = label,
                         color = MaterialTheme.colorScheme.surface,
                         style = MaterialTheme.typography.labelSmall,
-                        fontSize = 9.sp,
-                        lineHeight = 10.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
@@ -417,8 +419,6 @@ private fun RowScope.MenuCell(action: MenuAction) {
         Text(
             text = action.title,
             style = MaterialTheme.typography.labelSmall,
-            fontSize = WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP.sp,
-            lineHeight = 12.sp,
             fontWeight = FontWeight.Normal,
             textAlign = TextAlign.Center,
             maxLines = 2,

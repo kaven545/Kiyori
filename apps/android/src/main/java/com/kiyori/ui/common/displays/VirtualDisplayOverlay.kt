@@ -17,10 +17,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -37,9 +33,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -96,20 +92,22 @@ import androidx.compose.ui.input.pointer.pointerInteropFilter
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
-import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.agent.BackgroundAppTaskManager
@@ -227,9 +225,9 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
     private var automationOnExit: (() -> Unit)? = null
 
     private val density: Float get() = context.resources.displayMetrics.density
-    private val topBarHeightPx: Int get() = (36 * density).roundToInt()
-    private val bottomBarHeightPx: Int get() = (42 * density).roundToInt()
-    private val supplementBarHeightPx: Int get() = (48 * density).roundToInt()
+    private val topBarHeightPx: Int get() = (42 * density).roundToInt()
+    private val bottomBarHeightPx: Int get() = (48 * density).roundToInt()
+    private val supplementBarHeightPx: Int get() = (56 * density).roundToInt()
 
     private fun screenDimensions(): Pair<Int, Int> {
         val wm = windowManager ?: context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
@@ -827,9 +825,9 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                     }
                 }
                 val pillShape = if (snappedToRight) {
-                    RoundedCornerShape(topStart = 18.dp, bottomStart = 18.dp)
+                    RoundedCornerShape(topStart = 16.dp, bottomStart = 16.dp)
                 } else {
-                    RoundedCornerShape(topEnd = 18.dp, bottomEnd = 18.dp)
+                    RoundedCornerShape(topEnd = 16.dp, bottomEnd = 16.dp)
                 }
                 Surface(
                     modifier = Modifier.fillMaxSize(),
@@ -847,7 +845,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                             Image(
                                 bitmap = appIconBitmap!!,
                                 contentDescription = "展开虚拟屏",
-                                modifier = Modifier.size(24.dp).clip(RoundedCornerShape(6.dp)),
+                                modifier = Modifier.size(24.dp).clip(KiyoriUiShapes.small),
                             )
                         } else {
                             Icon(
@@ -863,7 +861,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                             Spacer(Modifier.height(2.dp))
                             Text(
                                 text = "$step/$total",
-                                fontSize = 9.sp,
+                                style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
                                 color = borderColor,
                                 maxLines = 1,
@@ -875,7 +873,9 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
             return
         }
 
-        val cardShape = if (isFullscreen) RoundedCornerShape(0.dp) else RoundedCornerShape(18.dp)
+        val reducedMotion = rememberKiyoriReducedMotion()
+        val cardShape = if (isFullscreen) RoundedCornerShape(0.dp) else KiyoriUiShapes.card
+        val headerActionSize = if (isFullscreen) 48.dp else 32.dp
         Surface(
             modifier = Modifier.fillMaxSize(),
             shape = cardShape,
@@ -888,7 +888,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(36.dp)
+                        .heightIn(min = if (isFullscreen) 48.dp else 42.dp)
                         .background(if (darkTheme) Color(0xFF1D2230) else Color(0xFFF2F4FA))
                         .then(
                             if (!isFullscreen) {
@@ -902,13 +902,13 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                         )
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     if (appIconBitmap != null) {
                         Image(
                             bitmap = appIconBitmap!!,
                             contentDescription = null,
-                            modifier = Modifier.size(18.dp).clip(RoundedCornerShape(4.dp)),
+                            modifier = Modifier.size(18.dp).clip(KiyoriUiShapes.extraSmall),
                         )
                     } else {
                         Icon(
@@ -938,7 +938,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                     Text(
                         text = headerText,
                         modifier = Modifier.weight(1f),
-                        fontSize = 11.sp,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium,
                         color = contentPrimary,
                         maxLines = 1,
@@ -950,6 +950,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                             icon = Icons.AutoMirrored.Rounded.OpenInNew,
                             description = "移回主屏",
                             tint = contentSecondary,
+                            targetSize = headerActionSize,
                             onClick = {
                                 val targetDisplay = displayId ?: return@TinyHeaderAction
                                 val pkg = currentAppPackageName
@@ -970,18 +971,21 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                         icon = Icons.Outlined.Minimize,
                         description = "贴边收起",
                         tint = contentSecondary,
+                        targetSize = headerActionSize,
                         onClick = { snapToEdge() },
                     )
                     TinyHeaderAction(
                         icon = if (isFullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
                         description = if (isFullscreen) "退出全屏" else "全屏查看",
                         tint = contentSecondary,
+                        targetSize = headerActionSize,
                         onClick = { toggleFullScreen() },
                     )
                     TinyHeaderAction(
                         icon = Icons.Outlined.Close,
                         description = "关闭虚拟屏",
                         tint = Color(0xFFEF4444),
+                        targetSize = headerActionSize,
                         onClick = { hide(cancelAutomation = true) },
                     )
                 }
@@ -1004,7 +1008,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                     } else {
                         Text(
                             text = "虚拟屏连接中…",
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f),
                         )
                     }
@@ -1062,8 +1066,8 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                 // 3. 底部实时补充输入框（仅在用户展开“补充”时临时获取焦点）
                 AnimatedVisibility(
                     visible = automationVisible && isSupplementOpen,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
                 ) {
                     val focusRequester = remember { FocusRequester() }
                     LaunchedEffect(isSupplementOpen) {
@@ -1075,16 +1079,17 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(46.dp)
+                            .heightIn(min = 52.dp)
                             .background(if (darkTheme) Color(0xFF1A1F2D) else Color(0xFFF5F7FC))
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Box(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
+                                .heightIn(min = 40.dp)
+                                .clip(KiyoriUiShapes.control)
                                 .background(if (darkTheme) Color(0xFF262D40) else Color.White)
                                 .padding(horizontal = 10.dp, vertical = 7.dp),
                             contentAlignment = Alignment.CenterStart,
@@ -1092,7 +1097,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                             if (supplementDraft.isEmpty()) {
                                 Text(
                                     text = "补充指令…",
-                                    fontSize = 12.sp,
+                                    style = MaterialTheme.typography.bodySmall,
                                     color = contentSecondary,
                                     maxLines = 1,
                                 )
@@ -1102,7 +1107,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                                 onValueChange = { supplementDraft = it },
                                 modifier = Modifier.fillMaxWidth().focusRequester(focusRequester),
                                 singleLine = true,
-                                textStyle = TextStyle(fontSize = 12.sp, color = contentPrimary),
+                                textStyle = MaterialTheme.typography.bodySmall.copy(color = contentPrimary),
                                 cursorBrush = SolidColor(borderColor),
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                                 keyboardActions = KeyboardActions(onSend = { submitSupplement() }),
@@ -1110,18 +1115,25 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                         }
                         Box(
                             modifier = Modifier
-                                .size(30.dp)
+                                .size(48.dp)
                                 .clip(CircleShape)
-                                .background(borderColor)
                                 .clickable { submitSupplement() },
                             contentAlignment = Alignment.Center,
                         ) {
-                            Icon(
-                                imageVector = Icons.AutoMirrored.Rounded.Send,
-                                contentDescription = "发送补充",
-                                tint = Color.White,
-                                modifier = Modifier.size(15.dp),
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(34.dp)
+                                    .clip(CircleShape)
+                                    .background(borderColor),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Send,
+                                    contentDescription = "发送补充",
+                                    tint = Color.White,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
                         }
                     }
                 }
@@ -1131,7 +1143,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(40.dp)
+                            .heightIn(min = 48.dp)
                             .background(if (darkTheme) Color(0xFF191E2B) else Color(0xFFF2F4FA))
                             .padding(horizontal = 6.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -1153,7 +1165,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                         )
                         CompactFooterAction(
                             icon = if (automationPauseState == AutomationPauseState.RUNNING) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                            label = if (automationPauseState == AutomationPauseState.RUNNING) "暂停" else "继续",
+                            label = if (automationPauseState == AutomationPauseState.RUNNING) stringResource(R.string.pause) else stringResource(R.string.stream_markdown_resume),
                             tint = if (automationPauseState == AutomationPauseState.PAUSED) Color(0xFFF59E0B) else contentSecondary,
                             onClick = { handlePauseClick() },
                         )
@@ -1297,11 +1309,12 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
         icon: ImageVector,
         description: String,
         tint: Color,
+        targetSize: androidx.compose.ui.unit.Dp = 32.dp,
         onClick: () -> Unit,
     ) {
         Box(
             modifier = Modifier
-                .size(26.dp)
+                .size(targetSize)
                 .clip(CircleShape)
                 .clickable(onClick = onClick),
             contentAlignment = Alignment.Center,
@@ -1310,7 +1323,7 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                 imageVector = icon,
                 contentDescription = description,
                 tint = tint,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
             )
         }
     }
@@ -1324,9 +1337,10 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
     ) {
         Column(
             modifier = Modifier
+                .heightIn(min = 48.dp)
                 .clip(KiyoriUiShapes.extraSmall)
                 .clickable(onClick = onClick)
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -1334,11 +1348,11 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
                 imageVector = icon,
                 contentDescription = label,
                 tint = tint,
-                modifier = Modifier.size(14.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = label,
-                fontSize = 9.sp,
+                style = MaterialTheme.typography.labelSmall,
                 color = tint,
                 maxLines = 1,
             )
@@ -1392,16 +1406,22 @@ class VirtualDisplayOverlay private constructor(private val context: Context, pr
 
     @Composable
     private fun VirtualStatusGlowOverlay(color: Color) {
-        val transition = rememberInfiniteTransition(label = "virtual_glow")
-        val pulse by transition.animateFloat(
-            initialValue = 0.35f,
-            targetValue = 0.85f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(1400, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse,
-            ),
-            label = "virtual_glow_alpha",
-        )
+        val reducedMotion = rememberKiyoriReducedMotion()
+        val pulse = if (reducedMotion) {
+            0.65f
+        } else {
+            val transition = rememberInfiniteTransition(label = "virtual_glow")
+            val animated by transition.animateFloat(
+                initialValue = 0.35f,
+                targetValue = 0.85f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(1400, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse,
+                ),
+                label = "virtual_glow_alpha",
+            )
+            animated
+        }
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawRect(
                 color = color.copy(alpha = pulse),

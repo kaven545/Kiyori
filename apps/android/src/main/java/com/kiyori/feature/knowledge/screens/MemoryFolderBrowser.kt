@@ -26,6 +26,7 @@ import com.kiyori.feature.knowledge.viewmodel.MemoryFolderBrowsePolicy
 import com.kiyori.feature.knowledge.viewmodel.MemoryUiState
 import com.kiyori.feature.knowledge.viewmodel.MemoryViewModel
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.text.DateFormat
 
 /**
@@ -236,24 +237,16 @@ private fun FolderRow(path: String, count: Int, onOpen: () -> Unit) {
 
 @Composable
 private fun EmptyFolderNotice(searching: Boolean, onCreateFolder: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        KiyoriFolderIcon(
-            if (searching) Icons.Outlined.Home else Icons.Outlined.Folder, null,
-            Modifier.size(28.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            stringResource(if (searching) R.string.library_no_results else R.string.library_folder_empty),
-            style = MaterialTheme.typography.titleSmall,
-        )
-        Text(
-            stringResource(if (searching) R.string.library_filter_hint else R.string.library_folder_empty_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        if (!searching) TextButton(onClick = onCreateFolder) { Text(stringResource(R.string.foldernav_new_folder)) }
-    }
+    KiyoriStateMessage(
+        title = stringResource(if (searching) R.string.library_no_results else R.string.library_folder_empty),
+        description = stringResource(if (searching) R.string.library_filter_hint else R.string.library_folder_empty_hint),
+        icon = if (searching) Icons.Outlined.Home else Icons.Outlined.Folder,
+        iconTint = MaterialTheme.colorScheme.onSurfaceVariant,
+        iconContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+        action = if (!searching) {
+            { TextButton(onClick = onCreateFolder) { Text(stringResource(R.string.foldernav_new_folder)) } }
+        } else {
+            null
+        },
+    )
 }

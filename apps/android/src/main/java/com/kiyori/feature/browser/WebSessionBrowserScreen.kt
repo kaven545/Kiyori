@@ -4,7 +4,6 @@ import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -26,7 +25,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.FullscreenExit
@@ -83,6 +81,8 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.popBro
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.pushBrowserPluginRoute
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.design.theme.KiyoriBrowserTheme
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.browser.WebSessionBrowserNetworkLog
 import com.kiyori.feature.browser.WebSessionBrowserSearchScreen
@@ -1057,14 +1057,18 @@ internal fun WebSessionBrowserScreen(
                         }
                     },
                 ) {
+                    val drawerReducedMotion = rememberKiyoriReducedMotion()
                     AnimatedContent(
                         targetState = mountedDrawerRoute,
                         modifier = Modifier.fillMaxSize(),
                         transitionSpec = {
-                            (fadeIn(tween(150)) + slideInVertically(tween(150)) { it / 24 })
+                            (
+                                fadeIn(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) +
+                                    slideInVertically(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) { it / 24 }
+                            )
                                 .togetherWith(
-                                    fadeOut(tween(110)) +
-                                        slideOutVertically(tween(110)) { -it / 30 },
+                                    fadeOut(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) +
+                                        slideOutVertically(KiyoriMotion.fastEffectsSpec(drawerReducedMotion)) { -it / 30 },
                                 )
                         },
                         label = "WebSessionBrowserDrawerRoute",

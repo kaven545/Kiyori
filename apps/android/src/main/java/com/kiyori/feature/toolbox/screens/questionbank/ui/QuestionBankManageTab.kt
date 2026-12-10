@@ -493,7 +493,7 @@ private fun QbBankFolderManagerSubPage(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .height(38.dp)
+                .height(48.dp)
                 .clip(KiyoriUiShapes.control)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .padding(3.dp),
@@ -612,10 +612,10 @@ private fun QbBankFolderManagerSubPage(
                                         Text("${entry.collectionCount} 份题集 · ${entry.questionCount} 题", style = MaterialTheme.typography.labelSmall, color = colors.secondaryText)
                                     }
                                     if (!multiSelectMode) {
-                                        IconButton(onClick = { renamingFolder = entry }, modifier = Modifier.size(36.dp)) {
+                                        IconButton(onClick = { renamingFolder = entry }, modifier = Modifier.size(48.dp)) {
                                             Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "重命名文件夹", modifier = Modifier.size(18.dp), tint = colors.secondaryText)
                                         }
-                                        IconButton(onClick = { deletingFolder = entry }, modifier = Modifier.size(36.dp)) {
+                                        IconButton(onClick = { deletingFolder = entry }, modifier = Modifier.size(48.dp)) {
                                             Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除文件夹", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                                         }
                                         Icon(Icons.Outlined.ChevronRight, null, tint = colors.mutedIcon, modifier = Modifier.size(18.dp))
@@ -990,10 +990,10 @@ private fun ManageCollectionRowCard(
                 Text(subtitle, style = MaterialTheme.typography.labelSmall, color = colors.secondaryText, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (!multiSelectMode) {
-                IconButton(onClick = onRename, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onRename, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = "重命名或移动", modifier = Modifier.size(18.dp), tint = colors.secondaryText)
                 }
-                IconButton(onClick = onDelete, modifier = Modifier.size(36.dp)) {
+                IconButton(onClick = onDelete, modifier = Modifier.size(48.dp)) {
                     Icon(Icons.Outlined.DeleteOutline, contentDescription = "删除题集", modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.error)
                 }
             }
@@ -2246,7 +2246,7 @@ internal fun QuestionBankBuilderSubPage(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp)
+                        .height(48.dp)
                         .clip(KiyoriUiShapes.control)
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
                         .padding(3.dp),

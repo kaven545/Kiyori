@@ -15,6 +15,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -124,6 +126,7 @@ internal fun EditorExportSheet(
                     stringResource(R.string.image_editor_export_title),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() },
                 )
                 Text(
                     stringResource(R.string.image_editor_export_subtitle),
@@ -136,7 +139,7 @@ internal fun EditorExportSheet(
                 onClick = onOneTapCompress,
                 shape = KiyoriUiShapes.pill,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.heightIn(min = 36.dp),
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Icon(Icons.Outlined.Bolt, null, Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
@@ -344,6 +347,7 @@ internal fun EditorExportSheet(
                 Button(
                     onClick = { scheduleAction(DeferredExportAction.ReturnCopy) },
                     enabled = canExport,
+                    shape = KiyoriUiShapes.control,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Outlined.Check, null, Modifier.size(18.dp))
@@ -354,6 +358,7 @@ internal fun EditorExportSheet(
                 Button(
                     onClick = { scheduleAction(DeferredExportAction.SaveGallery) },
                     enabled = canExport,
+                    shape = KiyoriUiShapes.control,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Outlined.SaveAlt, null, Modifier.size(18.dp))
@@ -367,6 +372,7 @@ internal fun EditorExportSheet(
                     OutlinedButton(
                         onClick = { scheduleAction(DeferredExportAction.SaveGallery) },
                         enabled = canExport,
+                        shape = KiyoriUiShapes.control,
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     ) {
                         Text(stringResource(R.string.image_editor_export_save_gallery))
@@ -378,6 +384,7 @@ internal fun EditorExportSheet(
                         scheduleAction(DeferredExportAction.SaveSaf(settings.format, fileName))
                     },
                     enabled = canExport,
+                    shape = KiyoriUiShapes.control,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Outlined.FolderOpen, null, Modifier.size(18.dp))
@@ -387,6 +394,7 @@ internal fun EditorExportSheet(
                 FilledTonalButton(
                     onClick = { scheduleAction(DeferredExportAction.Share) },
                     enabled = canExport,
+                    shape = KiyoriUiShapes.control,
                     modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Outlined.Share, null, Modifier.size(18.dp))
@@ -399,7 +407,8 @@ internal fun EditorExportSheet(
                 TextButton(
                     onClick = { scheduleAction(DeferredExportAction.WriteCaller) },
                     enabled = canExport,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp),
+                    shape = KiyoriUiShapes.control,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 ) {
                     Icon(Icons.Outlined.Save, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))

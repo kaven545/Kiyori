@@ -1,6 +1,7 @@
 package com.kiyori.feature.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -9,6 +10,7 @@ import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
@@ -19,11 +21,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.core.player.PlayerDanmakuSettings
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.*
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
@@ -33,8 +38,9 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 /** 番剧、全局设置和播放面板消费同一偏好；预览也使用实际播放器的弹幕绘制层。 */
 @Composable internal fun PlayerDanmakuSettingsUi(settings: PlayerSettings, store: PlayerSettingsStore, settingsPage: Boolean) {
     val value = settings.danmaku
-    var shield by remember { mutableStateOf(false) }
-    var reset by remember { mutableStateOf(false) }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    var shield by rememberSaveable { mutableStateOf(false) }
+    var reset by rememberSaveable { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(if (settingsPage) 4.dp else 6.dp)) {
         DanmakuSettingsGroup("弹幕预览", settingsPage) {
             val entries = remember {
@@ -71,8 +77,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
             DanmakuToggle("BiliBili", "", value.sourceBilibili, settingsPage) { store.setDanmaku(value.copy(sourceBilibili = it)) }
             DanmakuToggle("Gamer", "", value.sourceGamer, settingsPage) { store.setDanmaku(value.copy(sourceGamer = it)) }
             DanmakuToggle("弹弹Play 与其他来源", "", value.sourceDandan, settingsPage) { store.setDanmaku(value.copy(sourceDandan = it)) }
-            var configure by remember { mutableStateOf(false) }
-            TextButton({ configure = !configure }) {
+            var configure by rememberSaveable { mutableStateOf(false) }
+            TextButton({ configure = !configure }, modifier = Modifier.heightIn(min = 48.dp)) {
                 Text(if (configure) "收起服务配置" else "服务与凭据")
                 Icon(
                     if (configure) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
@@ -80,7 +86,15 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                     Modifier.size(18.dp),
                 )
             }
-            if (configure) DanmakuServiceSettings(value, store)
+            AnimatedVisibility(
+                visible = configure,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    DanmakuServiceSettings(value, store)
+                }
+            }
         }
         DanmakuSettingsGroup("弹幕显示", settingsPage) {
             PlayerSettingSliderRow("显示区域", value.areaPercent, 0..100, "%", settingsPage) {
@@ -135,6 +149,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                 onClick = { shield = true },
                 color = if (settingsPage) LocalKiyoriSettingsColors.current.pageBackground else MaterialTheme.colorScheme.surfaceContainerLow,
                 shape = KiyoriUiShapes.control,
+                modifier = Modifier.heightIn(min = 48.dp),
             ) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -157,7 +172,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                     Icon(Icons.Outlined.ChevronRight, null, Modifier.size(20.dp))
                 }
             }
-            TextButton({ reset = true }, Modifier.fillMaxWidth()) { Text("恢复默认弹幕设置") }
+            TextButton({ reset = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) { Text("恢复默认弹幕设置") }
         }
     }
     if (shield) DanmakuShieldDialog(store, { shield = false })
@@ -201,7 +216,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
         }
     } else {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, Modifier.padding(start = 4.dp, top = 2.dp), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+            Text(title, Modifier.padding(start = 4.dp, top = 2.dp).semantics { heading() }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
             Surface(shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.surfaceContainerLow) {
                 Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp), content = content)
             }
@@ -214,10 +229,11 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 }
 
 @Composable private fun DanmakuServiceSettings(value: PlayerDanmakuSettings, store: PlayerSettingsStore) {
-    var server by remember(value.server) { mutableStateOf(value.server.ifBlank { "https://api.dandanplay.net" }) }
-    var appId by remember { mutableStateOf("") }
-    var secret by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf<String?>(null) }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    var server by rememberSaveable(value.server) { mutableStateOf(value.server.ifBlank { "https://api.dandanplay.net" }) }
+    var appId by rememberSaveable { mutableStateOf("") }
+    var secret by rememberSaveable { mutableStateOf("") }
+    var message by rememberSaveable { mutableStateOf<String?>(null) }
     Text(
         "兼容服务使用 HTTPS；官方服务需要你为 Kiyori 申请的 AppId / AppSecret，凭据仅加密保存在本机。",
         style = MaterialTheme.typography.bodySmall,
@@ -266,27 +282,35 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
             modifier = Modifier.weight(1f),
         ) { Text("清除凭据") }
     }
-    message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+    AnimatedVisibility(
+        visible = message != null,
+        enter = KiyoriMotion.panelEnter(reducedMotion),
+        exit = KiyoriMotion.panelExit(reducedMotion),
+    ) {
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary) }
+    }
 }
 
 @Composable private fun DanmakuShieldDialog(store: PlayerSettingsStore, onClose: () -> Unit) {
     val settings by store.state.collectAsState()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val rules = settings.danmaku.blockedWords.lines().map(String::trim).filter(String::isNotEmpty).distinct()
-    var draft by remember { mutableStateOf("") }
-    var query by remember { mutableStateOf("") }
-    var error by remember { mutableStateOf<String?>(null) }
-    var discard by remember { mutableStateOf(false) }
+    var draft by rememberSaveable { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var discard by rememberSaveable { mutableStateOf(false) }
     val close = { if (draft.isNotBlank()) discard = true else onClose() }
     Dialog(close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        KiyoriDialogOwnsScrim()
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            // 全面屏边到边必须避让状态栏与导航栏，防止顶部返回栏被状态栏和挖孔遮挡。
-            Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+            // 全面屏边到边必须避让状态栏、导航栏与挖孔区域，防止顶部返回栏被遮挡。
+            Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding()) {
                 Row(
                     Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(close) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回屏蔽设置") }
-                    Text("屏蔽规则", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("屏蔽规则", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, modifier = Modifier.semantics { heading() })
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.6.dp)
                 Column(
@@ -320,7 +344,13 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        AnimatedVisibility(
+                            visible = error != null,
+                            enter = KiyoriMotion.panelEnter(reducedMotion),
+                            exit = KiyoriMotion.panelExit(reducedMotion),
+                        ) {
+                            error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        }
                     }
                     KiyoriSearchField(query, { query = it }, Modifier.fillMaxWidth(), placeholder = { Text("搜索已添加的屏蔽规则") })
                     DanmakuSettingsGroup("已添加 · ${rules.size}", false) {
@@ -334,7 +364,7 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
                             )
                         }
                         visible.forEachIndexed { index, rule ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                                 Column(Modifier.weight(1f)) {
                                     Text(rule, style = MaterialTheme.typography.bodyMedium)
                                     if (rule.startsWith('/') && rule.endsWith('/')) {

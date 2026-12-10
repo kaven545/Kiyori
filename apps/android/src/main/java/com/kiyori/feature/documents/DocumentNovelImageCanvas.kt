@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -69,7 +70,8 @@ internal fun DocumentNovelImageCanvas(image: DocumentNovelImage, workspace: Docu
                 .then(if (zoomEnabled) Modifier.clickable(onClickLabel = "放大图片") { enlarged = true } else Modifier), contentScale = ContentScale.Fit)
         }
         if (enlarged && zoomEnabled) Dialog(onDismissRequest = { enlarged = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+            KiyoriDialogOwnsScrim()
             var scale by remember(image) { mutableFloatStateOf(1f) }
             var offset by remember(image) { mutableStateOf(Offset.Zero) }
             var size by remember { mutableStateOf(IntSize.Zero) }

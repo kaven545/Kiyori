@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -52,7 +51,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -198,6 +199,15 @@ internal fun LogConsoleScreen() {
     val modules = remember(moduleFacets) { moduleFacets.map(LogModuleFacet::name) }
     val filtered = remember(records, query, module, level) {
         filterLogConsoleRecords(records, query, module, level)
+    }
+    val keyedFiltered = remember(filtered) {
+        val seen = HashMap<String, Int>(filtered.size)
+        filtered.map { record ->
+            val base = "${record.time}|${record.level}|${record.module}|${record.text.hashCode()}"
+            val seq = seen.getOrDefault(base, 0)
+            seen[base] = seq + 1
+            "$base#$seq" to record
+        }
     }
     val filteredCrashes = remember(crashLogs, query) {
         val q = query.trim()
@@ -407,30 +417,24 @@ internal fun LogConsoleScreen() {
                                     overflow = TextOverflow.Ellipsis,
                                 )
                                 if (source != LogConsoleSource.READER_CRASH && live) {
-                                    Surface(
-                                        shape = KiyoriUiShapes.extraSmall,
-                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                    KiyoriStatusBadge(
+                                        label = "实时",
+                                        containerColor = MaterialTheme.colorScheme.primaryContainer,
                                         contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                    ) {
-                                        Text(
-                                            text = "实时",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
-                                        )
-                                    }
+                                    )
                                 }
                             }
                             if (source != LogConsoleSource.READER_CRASH && hasActiveFilter) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(KiyoriUiShapes.extraSmall)
-                                        .clickable {
+                                        .heightIn(min = 48.dp)
+                                        .clip(KiyoriUiShapes.small)
+                                        .clickable(role = Role.Button) {
                                             query = ""
                                             level = "全部"
                                             module = null
                                         }
-                                        .padding(vertical = 1.dp),
+                                        .padding(horizontal = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(3.dp),
                                 ) {
@@ -520,7 +524,6 @@ internal fun LogConsoleScreen() {
                                 )
                                 IconButton(
                                     onClick = model::dismissResult,
-                                    modifier = Modifier.size(28.dp),
                                 ) {
                                     Icon(Icons.Outlined.Close, "收起提示", Modifier.size(16.dp))
                                 }
@@ -611,10 +614,10 @@ internal fun LogConsoleScreen() {
                             }
                         }
                     }
-                    itemsIndexed(
-                        items = filtered,
-                        key = { index, record -> "$index:${record.time}:${record.module}" },
-                    ) { _, record ->
+                    items(
+                        items = keyedFiltered,
+                        key = { it.first },
+                    ) { (_, record) ->
                         LogConsoleRecordCard(
                             record = record,
                             isDark = isDark,
@@ -811,6 +814,7 @@ private fun LogSourceSegmentedBar(
 ) {
     val trackShape = KiyoriUiShapes.control
     val itemShape = KiyoriUiShapes.small
+    val reducedMotion = rememberKiyoriReducedMotion()
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = trackShape,
@@ -828,16 +832,18 @@ private fun LogSourceSegmentedBar(
                 val isSelected = selected == item
                 val bg by animateColorAsState(
                     targetValue = if (isSelected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "logSourceBg",
                 )
                 val fg by animateColorAsState(
                     targetValue = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                    animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
                     label = "logSourceFg",
                 )
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .heightIn(min = 34.dp)
+                        .heightIn(min = 48.dp)
                         .clip(itemShape)
                         .background(bg, itemShape)
                         .then(
@@ -900,22 +906,28 @@ private fun ConsoleToolbarIcon(
         destructive -> MaterialTheme.colorScheme.error
         else -> MaterialTheme.colorScheme.onSurfaceVariant
     }
-    Surface(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(38.dp),
-        shape = KiyoriUiShapes.control,
-        color = containerColor,
-        contentColor = contentColor,
-        tonalElevation = 0.dp,
+    Box(
+        modifier = Modifier
+            .size(48.dp)
+            .clip(KiyoriUiShapes.control)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center,
     ) {
-        Box(contentAlignment = Alignment.Center) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = contentColor,
-                modifier = Modifier.size(19.dp),
-            )
+        Surface(
+            modifier = Modifier.size(38.dp),
+            shape = KiyoriUiShapes.control,
+            color = containerColor,
+            contentColor = contentColor,
+            tonalElevation = 0.dp,
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = contentDescription,
+                    tint = contentColor,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
         }
     }
 }

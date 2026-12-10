@@ -10,13 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.FormatIndentDecrease
@@ -32,6 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -40,7 +39,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -66,7 +67,7 @@ internal data class DocumentOfficePalette(
 
 @Composable
 internal fun rememberDocumentOfficePalette(): DocumentOfficePalette {
-    val dark = isSystemInDarkTheme()
+    val dark = MaterialTheme.colorScheme.background.luminance() < 0.5f
     return remember(dark) {
         if (dark) DocumentOfficePalette(
             panel = Color(0xFF14161B),
@@ -128,6 +129,7 @@ internal fun DocumentOfficeEditBar(
     layoutBusy: Boolean,
 ) {
     val palette = rememberDocumentOfficePalette()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var secondary by remember { mutableStateOf(OfficeSecondaryBar.NONE) }
     var activeTextColor by remember { mutableIntStateOf(0x25272B) }
     var activeHighlightColor by remember { mutableIntStateOf(0xFFF176) }
@@ -141,10 +143,10 @@ internal fun DocumentOfficeEditBar(
             // WPS 编辑态左下角实时字数浮标（点击直达字数统计）
             if (wordCountLabel != null && secondary == OfficeSecondaryBar.NONE) {
                 Surface(
-                    shape = RoundedCornerShape(8.dp),
+                    shape = KiyoriUiShapes.small,
                     color = palette.badgeBg,
                     border = BorderStroke(0.5.dp, palette.border),
-                    modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable(onClick = onStats),
+                    modifier = Modifier.clip(KiyoriUiShapes.small).clickable(onClick = onStats),
                 ) {
                     Text(
                         wordCountLabel,
@@ -158,11 +160,13 @@ internal fun DocumentOfficeEditBar(
             // 二级情景浮条（格式 / 段落 / 插入 / 颜色 / 标题样式）
             AnimatedVisibility(
                 visible = secondary != OfficeSecondaryBar.NONE,
-                enter = fadeIn() + expandVertically(expandFrom = Alignment.Bottom),
-                exit = fadeOut() + shrinkVertically(shrinkTowards = Alignment.Bottom),
+                enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
+                    expandVertically(KiyoriMotion.standardEffectsSpec(reducedMotion), expandFrom = Alignment.Bottom),
+                exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)) +
+                    shrinkVertically(KiyoriMotion.fastEffectsSpec(reducedMotion), shrinkTowards = Alignment.Bottom),
             ) {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = KiyoriUiShapes.pill,
                     color = palette.card,
                     shadowElevation = 6.dp,
                     border = BorderStroke(0.5.dp, palette.border),
@@ -324,7 +328,7 @@ internal fun DocumentOfficeEditBar(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Surface(
                     Modifier.weight(1f),
-                    shape = RoundedCornerShape(30.dp),
+                    shape = KiyoriUiShapes.pill,
                     color = palette.card,
                     shadowElevation = 6.dp,
                     border = BorderStroke(0.5.dp, palette.border),
@@ -341,7 +345,7 @@ internal fun DocumentOfficeEditBar(
                             Box(
                                 Modifier
                                     .padding(vertical = 4.dp)
-                                    .background(if (mobileLayout) palette.accentSoft else Color.Transparent, RoundedCornerShape(22.dp))
+                                    .background(if (mobileLayout) palette.accentSoft else Color.Transparent, KiyoriUiShapes.pill)
                                     .semantics(mergeDescendants = true) {
                                         selected = mobileLayout
                                         stateDescription = if (layoutBusy) "正在等待原生版式确认" else if (mobileLayout) "手机流式布局" else "原始分页版式"
@@ -415,7 +419,7 @@ private fun EditBarSelectableSlot(active: Boolean, palette: DocumentOfficePalett
     Box(
         Modifier
             .padding(vertical = 4.dp)
-            .background(if (active) palette.selectedPill else Color.Transparent, RoundedCornerShape(22.dp)),
+            .background(if (active) palette.selectedPill else Color.Transparent, KiyoriUiShapes.pill),
     ) {
         CompositionLocalProvider(LocalOfficeBarTint provides if (active) palette.accent else palette.ink) {
             content()
@@ -428,7 +432,7 @@ private fun SecondaryIconButton(label: String, icon: ImageVector, enabled: Boole
     Box(
         Modifier
             .size(40.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(KiyoriUiShapes.control)
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
@@ -441,14 +445,14 @@ private fun SecondaryColorTrigger(label: String, icon: ImageVector, indicatorCol
     Row(
         Modifier
             .height(40.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .clip(KiyoriUiShapes.control)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Icon(icon, label, Modifier.size(18.dp), tint = if (enabled) palette.ink else palette.disabled)
-            Box(Modifier.width(16.dp).height(2.5.dp).background(if (enabled) indicatorColor else palette.disabled, RoundedCornerShape(2.dp)))
+            Box(Modifier.width(16.dp).height(2.5.dp).background(if (enabled) indicatorColor else palette.disabled, KiyoriUiShapes.extraSmall))
         }
         Icon(Icons.Outlined.ArrowDropDown, null, Modifier.size(14.dp), tint = if (enabled) palette.secondaryInk else palette.disabled)
     }
@@ -459,7 +463,7 @@ private fun SecondaryChipAction(label: String, icon: ImageVector, enabled: Boole
     Row(
         Modifier
             .height(38.dp)
-            .clip(RoundedCornerShape(12.dp))
+            .clip(KiyoriUiShapes.control)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -479,7 +483,7 @@ internal fun OfficeBarAction(label: String, icon: ImageVector, enabled: Boolean 
         Modifier
             .widthIn(min = if (labels) 50.dp else 42.dp)
             .heightIn(min = if (labels) 52.dp else 42.dp)
-            .clip(RoundedCornerShape(14.dp))
+            .clip(KiyoriUiShapes.control)
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -521,7 +525,7 @@ internal fun DocumentOfficeDrawerHeader(
         Box(
             Modifier
                 .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
+                .clip(KiyoriUiShapes.control)
                 .background(badgeColor),
             contentAlignment = Alignment.Center,
         ) {
@@ -634,6 +638,7 @@ internal fun DocumentOfficeToolsDrawer(
             },
             onDismiss = onDismiss,
         )
+        val reducedMotion = rememberKiyoriReducedMotion()
         // 顶部 6 标签横向切换条（与浏览器下载页同款贴顶吸盘结构）
         Row(
             Modifier
@@ -647,8 +652,13 @@ internal fun DocumentOfficeToolsDrawer(
                 val selected = pagerState.currentPage == idx
                 Column(
                     Modifier
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable { scope.launch { pagerState.animateScrollToPage(idx) } }
+                        .clip(KiyoriUiShapes.control)
+                        .clickable {
+                            scope.launch {
+                                if (reducedMotion) pagerState.scrollToPage(idx)
+                                else pagerState.animateScrollToPage(idx, animationSpec = KiyoriMotion.standardEffectsSpec(false))
+                            }
+                        }
                         .padding(horizontal = 12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -663,7 +673,7 @@ internal fun DocumentOfficeToolsDrawer(
                         Modifier
                             .width(24.dp)
                             .height(3.dp)
-                            .background(if (selected) palette.accent else Color.Transparent, RoundedCornerShape(2.dp)),
+                            .background(if (selected) palette.accent else Color.Transparent, KiyoriUiShapes.extraSmall),
                     )
                 }
             }
@@ -687,9 +697,9 @@ internal fun DocumentOfficeToolsDrawer(
                 tab in setOf(DocumentOfficeToolTab.START, DocumentOfficeToolTab.INSERT, DocumentOfficeToolTab.REVIEW)
             ) {
                 Surface(
-                    shape = RoundedCornerShape(14.dp),
+                    shape = KiyoriUiShapes.control,
                     color = palette.accentSoft,
-                    modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).clickable { onDismiss(); onEnterEdit() },
+                    modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.control).clickable { onDismiss(); onEnterEdit() },
                 ) {
                     Row(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Outlined.Edit, null, Modifier.size(18.dp), tint = palette.accent)
@@ -734,7 +744,7 @@ internal fun DocumentOfficeToolsDrawer(
 
                     // 段落卡片：对齐 + 缩进 + 行距（真实图标！）
                     OfficeSectionLabel("段落", palette)
-                    Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                         Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 2.dp),
@@ -751,7 +761,7 @@ internal fun DocumentOfficeToolsDrawer(
                                     Box(
                                         Modifier
                                             .size(44.dp)
-                                            .clip(RoundedCornerShape(10.dp))
+                                            .clip(KiyoriUiShapes.control)
                                             .clickable(enabled = editable) { workspace.executeOfficeCommand(command) },
                                         contentAlignment = Alignment.Center,
                                     ) {
@@ -770,9 +780,9 @@ internal fun DocumentOfficeToolsDrawer(
                                 Spacer(Modifier.weight(1f))
                                 listOf("单倍" to ".uno:SpacePara1", "1.5 倍" to ".uno:SpacePara15", "双倍" to ".uno:SpacePara2").forEach { (label, cmd) ->
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = KiyoriUiShapes.control,
                                         color = palette.panel,
-                                        modifier = Modifier.clip(RoundedCornerShape(10.dp)).clickable(enabled = editable) { workspace.executeOfficeCommand(cmd) },
+                                        modifier = Modifier.clip(KiyoriUiShapes.control).clickable(enabled = editable) { workspace.executeOfficeCommand(cmd) },
                                     ) {
                                         Text(
                                             label,
@@ -788,7 +798,7 @@ internal fun DocumentOfficeToolsDrawer(
 
                     // 项目编号卡片
                     OfficeSectionLabel("项目编号", palette)
-                    Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                         Row(
                             Modifier.fillMaxWidth().padding(10.dp),
                             horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -798,8 +808,8 @@ internal fun DocumentOfficeToolsDrawer(
                                 Triple("数字编号", Icons.Outlined.FormatListNumbered, ".uno:DefaultNumbering"),
                             ).forEach { (label, icon, cmd) ->
                                 Surface(
-                                    Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = editable) { workspace.executeOfficeCommand(cmd) },
-                                    shape = RoundedCornerShape(12.dp),
+                                    Modifier.weight(1f).clip(KiyoriUiShapes.control).clickable(enabled = editable) { workspace.executeOfficeCommand(cmd) },
+                                    shape = KiyoriUiShapes.control,
                                     color = palette.panel,
                                 ) {
                                     Row(
@@ -900,7 +910,7 @@ internal fun DocumentOfficeToolsDrawer(
                         val total = navigation.facts.count
                         var sliderPage by remember(navigation.facts.index, total) { mutableFloatStateOf(navigation.facts.index.toFloat()) }
                         OfficeSectionLabel("阅读进度", palette)
-                        Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                        Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                             Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text(
@@ -908,7 +918,7 @@ internal fun DocumentOfficeToolsDrawer(
                                         style = MaterialTheme.typography.labelLarge,
                                         fontWeight = FontWeight.SemiBold,
                                         color = palette.accent,
-                                        modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable(onClick = onPageJump).padding(vertical = 2.dp),
+                                        modifier = Modifier.clip(KiyoriUiShapes.small).clickable(onClick = onPageJump).padding(vertical = 2.dp),
                                     )
                                     Spacer(Modifier.weight(1f))
                                     val percent = ((sliderPage / (total - 1).coerceAtLeast(1)) * 100f).roundToInt()
@@ -928,7 +938,7 @@ internal fun DocumentOfficeToolsDrawer(
                     // 视图缩放调节卡
                     if (navigation.facts.ready) {
                         OfficeSectionLabel("视图缩放", palette)
-                        Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                        Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("缩放比例", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = palette.ink)
@@ -953,9 +963,9 @@ internal fun DocumentOfficeToolsDrawer(
                                     listOf("适宽" to 1.0, "125%" to 1.25, "150%" to 1.5, "200%" to 2.0).forEach { (label, ratio) ->
                                         val active = abs(navigation.zoomPercent - (ratio * 100).roundToInt()) <= 4
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = KiyoriUiShapes.control,
                                             color = if (active) palette.accentSoft else palette.panel,
-                                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).clickable { navigation.setZoomRatio(ratio) },
+                                            modifier = Modifier.weight(1f).clip(KiyoriUiShapes.control).clickable { navigation.setZoomRatio(ratio) },
                                         ) {
                                             Text(
                                                 label,
@@ -974,7 +984,7 @@ internal fun DocumentOfficeToolsDrawer(
 
                     // 阅读背景 / 护眼滤镜色板（WPS 经典 5 色圆点）
                     OfficeSectionLabel("阅读背景滤镜", palette)
-                    Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                         Row(
                             Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
@@ -983,7 +993,7 @@ internal fun DocumentOfficeToolsDrawer(
                             DocumentCanvasTint.entries.forEach { tint ->
                                 val active = navigation.canvasTint == tint
                                 Column(
-                                    Modifier.clip(RoundedCornerShape(10.dp)).clickable { navigation.setCanvasTint(tint) }.padding(4.dp),
+                                    Modifier.clip(KiyoriUiShapes.control).clickable { navigation.setCanvasTint(tint) }.padding(4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
@@ -1070,7 +1080,7 @@ internal fun DocumentOfficeToolsDrawer(
                         OfficeListRow("插入批注", Icons.Outlined.Comment, subtitle = "在原生光标处添加文字批注", enabled = editable, palette = palette, onClick = onAnnotation)
                     }
                     OfficeSectionLabel("文本选区与精确定位", palette)
-                    Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                    Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(
@@ -1086,9 +1096,9 @@ internal fun DocumentOfficeToolsDrawer(
                                         else -> false
                                     }
                                     Surface(
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = KiyoriUiShapes.control,
                                         color = if (selected) palette.accentSoft else palette.panel,
-                                        modifier = Modifier.weight(1f).clip(RoundedCornerShape(12.dp)).clickable(enabled = itemEnabled) {
+                                        modifier = Modifier.weight(1f).clip(KiyoriUiShapes.control).clickable(enabled = itemEnabled) {
                                             when (idx) {
                                                 0 -> workspace.executeOfficeCommand(".uno:SelectAll")
                                                 1 -> { navigation.selectTextMode(DocumentOfficeSelectionEdge.RESET); onDismiss() }
@@ -1118,7 +1128,7 @@ internal fun DocumentOfficeToolsDrawer(
                         Text("表格使用连续单元格网格。页坐标画笔适用于 Word、演示和 PDF 页面。", color = palette.secondaryInk, style = MaterialTheme.typography.bodyMedium)
                     } else {
                         val prefs = workspace.inkPreferences
-                        Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                        Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                             Column(Modifier.padding(horizontal = 14.dp)) {
                                 OfficeToolSwitch("启用画笔", prefs.enabled, palette) {
                                     workspace.updateInkPreferences(prefs.copy(enabled = it))
@@ -1131,7 +1141,7 @@ internal fun DocumentOfficeToolsDrawer(
                             }
                         }
                         // 三段画笔类型选择（钢笔 / 荧光笔 / 橡皮擦）
-                        Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                        Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                             Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf(
                                     Triple("钢笔", Icons.Outlined.Edit, DocumentInkTool.PEN),
@@ -1142,12 +1152,12 @@ internal fun DocumentOfficeToolsDrawer(
                                     Surface(
                                         Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
+                                            .clip(KiyoriUiShapes.control)
                                             .clickable {
                                                 workspace.updateInkPreferences(prefs.copy(tool = tool, enabled = true))
                                                 if (workspace.inkPreferences.enabled) onDismiss()
                                             },
-                                        shape = RoundedCornerShape(12.dp),
+                                        shape = KiyoriUiShapes.control,
                                         color = if (active) palette.accentSoft else palette.panel,
                                     ) {
                                         Column(Modifier.padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -1159,7 +1169,7 @@ internal fun DocumentOfficeToolsDrawer(
                             }
                         }
                         // 6 色画笔色板
-                        Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                        Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                             Row(
                                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -1181,7 +1191,7 @@ internal fun DocumentOfficeToolsDrawer(
                             }
                         }
                         // 4 档视觉笔宽预设 + 细调滑块 + 撤销/重做/清除
-                        Surface(shape = RoundedCornerShape(16.dp), color = palette.card) {
+                        Surface(shape = KiyoriUiShapes.card, color = palette.card) {
                             Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     listOf(0.0025f to 1.5.dp, 0.0055f to 3.dp, 0.010f to 5.dp, 0.016f to 7.dp).forEach { (preset, heightDp) ->
@@ -1190,7 +1200,7 @@ internal fun DocumentOfficeToolsDrawer(
                                             Modifier
                                                 .weight(1f)
                                                 .height(38.dp)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .clip(KiyoriUiShapes.control)
                                                 .background(if (active) palette.accentSoft else palette.panel)
                                                 .clickable { workspace.updateInkPreferences(prefs.copy(width = preset)) },
                                             contentAlignment = Alignment.Center,
@@ -1199,7 +1209,7 @@ internal fun DocumentOfficeToolsDrawer(
                                                 Modifier
                                                     .fillMaxWidth(0.55f)
                                                     .height(heightDp)
-                                                    .background(if (active) palette.accent else palette.ink, RoundedCornerShape(4.dp)),
+                                                    .background(if (active) palette.accent else palette.ink, KiyoriUiShapes.extraSmall),
                                             )
                                         }
                                     }
@@ -1222,7 +1232,7 @@ internal fun DocumentOfficeToolsDrawer(
                             onClick = onExportInk,
                             enabled = workspace.inkState.strokes.isNotEmpty() && !workspace.busy,
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(14.dp),
+                            shape = KiyoriUiShapes.control,
                         ) {
                             Icon(Icons.Outlined.PictureAsPdf, null, Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
@@ -1258,8 +1268,8 @@ private fun OfficeHeroTile(
     onClick: () -> Unit,
 ) {
     Surface(
-        modifier = modifier.clip(RoundedCornerShape(14.dp)).clickable(enabled = enabled, onClick = onClick),
-        shape = RoundedCornerShape(14.dp),
+        modifier = modifier.clip(KiyoriUiShapes.control).clickable(enabled = enabled, onClick = onClick),
+        shape = KiyoriUiShapes.control,
         color = if (active) palette.accentSoft else palette.card,
     ) {
         Column(
@@ -1295,7 +1305,7 @@ private fun OfficeHeroTile(
 
 @Composable
 private fun OfficeListCard(palette: DocumentOfficePalette, content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(16.dp), color = palette.card) {
+    Surface(Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card, color = palette.card) {
         Column(Modifier.fillMaxWidth(), content = content)
     }
 }

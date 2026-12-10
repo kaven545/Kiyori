@@ -31,7 +31,6 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
@@ -83,7 +82,9 @@ import com.kiyori.platform.util.ReferentialKey
 import com.kiyori.platform.window.KiyoriStatusBarAppearanceOverride
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriBottomBarRow
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -197,12 +198,23 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                     if (catalog.query.isNotEmpty()) FileManagerCategoryScopeChip("搜索：${catalog.query}") { catalog.query = ""; leaveSelection() }
                     if (catalog.hasFilter) FileManagerCategoryScopeChip("已筛选") { catalog.applyFilter(FileManagerFilterDraft()) }
                 }
-                catalog.error?.let { error ->
-                    Text(error, Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall)
-                    Row(Modifier.padding(horizontal = 4.dp)) {
-                        TextButton(onClick = catalog::refresh) { Text("重试") }
-                        TextButton(onClick = onSettings) { Text("设置与权限") }
+                val isEmptyContent = content?.files.isNullOrEmpty() && content?.folders.isNullOrEmpty()
+                if (catalog.error != null && !isEmptyContent) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+                        shape = KiyoriUiShapes.card,
+                        color = MaterialTheme.colorScheme.errorContainer,
+                        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+                    ) {
+                        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(catalog.error.orEmpty(), style = MaterialTheme.typography.bodySmall)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = catalog::refresh, shape = KiyoriUiShapes.control,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)) { Text("重试") }
+                                TextButton(onClick = onSettings, shape = KiyoriUiShapes.control,
+                                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)) { Text("设置与权限") }
+                            }
+                        }
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
@@ -238,14 +250,37 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                                         query = catalog.query,
                                         onLocation = { manager.locateIndexedFile(file.name) })
                                 }
-                                if (content?.files.isNullOrEmpty() && content?.folders.isNullOrEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
-                                    Box(Modifier.fillMaxWidth().padding(vertical = 96.dp), contentAlignment = Alignment.Center) {
-                                        Text(when {
-                                            catalog.error != null -> "未取得可用${label}索引"
-                                            content == null || catalog.loading && !catalog.loaded -> "正在整理内部存储的${label}…"
-                                            catalog.query.isNotBlank() || catalog.hasFilter -> "没有符合当前搜索或筛选条件的${label}"
-                                            else -> "此范围没有可访问的${label}，下拉可重新扫描"
-                                        }, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                if (isEmptyContent) item(span = { GridItemSpan(maxLineSpan) }) {
+                                    Box(Modifier.fillMaxWidth().padding(vertical = 48.dp), contentAlignment = Alignment.Center) {
+                                        when {
+                                            catalog.error != null -> KiyoriStateMessage(
+                                                title = "未取得可用${label}索引",
+                                                description = catalog.error.orEmpty(),
+                                                icon = Icons.Rounded.ErrorOutline,
+                                                iconTint = MaterialTheme.colorScheme.error,
+                                                iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                                                action = {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                        OutlinedButton(onClick = onSettings, shape = KiyoriUiShapes.control) { Text("设置与权限") }
+                                                        Button(onClick = catalog::refresh, shape = KiyoriUiShapes.control) { Text("重试") }
+                                                    }
+                                                },
+                                            )
+                                            content == null || catalog.loading && !catalog.loaded -> KiyoriStateMessage(
+                                                title = "正在整理内部存储的${label}…",
+                                                badge = { CircularProgressIndicator(Modifier.size(32.dp), strokeWidth = 3.dp) },
+                                            )
+                                            catalog.query.isNotBlank() || catalog.hasFilter -> KiyoriStateMessage(
+                                                title = "没有符合当前条件的${label}",
+                                                description = "没有符合当前搜索或筛选条件的${label}",
+                                                icon = Icons.Rounded.SearchOff,
+                                            )
+                                            else -> KiyoriStateMessage(
+                                                title = "此范围暂无${label}",
+                                                description = "此范围没有可访问的${label}，下拉可重新扫描",
+                                                icon = Icons.Rounded.FolderOpen,
+                                            )
+                                        }
                                     }
                                 }
                             }
@@ -256,7 +291,7 @@ internal fun FileManagerCategoryScreen(manager: FileManagerViewModel, onBack: ()
                 if (manager.transferState.running || manager.actionState?.running == true)
                     Text("文件操作进行中，请等待结果", Modifier.padding(horizontal = 12.dp, vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
                 else if (manager.transferState.results.isNotEmpty()) TextButton(onClick = { manager.showTransferDetails = true },
-                    modifier = Modifier.padding(start = 4.dp)) { Text("查看最近复制 / 移动结果") }
+                    shape = KiyoriUiShapes.control, modifier = Modifier.padding(start = 4.dp)) { Text("查看最近复制 / 移动结果") }
             }
         }
         folderMenu?.let { folder ->
@@ -444,22 +479,40 @@ internal fun CategoryDestinationPicker(root: String, move: Boolean, onDismiss: (
     fun up() { if (path == root) onDismiss() else path = File(path).parent?.takeIf { it.length >= root.length } ?: root }
     Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = false, decorFitsSystemWindows = false)) {
+        KiyoriDialogOwnsScrim()
         BackHandler(onBack = ::up)
         Surface(Modifier.fillMaxSize()) {
             Scaffold(contentWindowInsets = WindowInsets.safeDrawing, topBar = {
-                TopAppBar(title = { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }, navigationIcon = {
+                TopAppBar(title = {
+                    Text(
+                        title,
+                        Modifier.semantics { heading() },
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }, navigationIcon = {
                     IconButton(onClick = ::up) { Icon(Icons.AutoMirrored.Filled.ArrowBack, if (path == root) "取消选择目标" else "返回上一级", Modifier.size(KiyoriSearchGeometry.icon.dp), tint = MaterialTheme.colorScheme.onSurface) }
                 })
-            }, bottomBar = { KiyoriBottomBarRow(horizontalArrangement = Arrangement.End) {
-                TextButton(onClick = onDismiss) { Text("取消") }
-                Button(enabled = !loading && error == null, onClick = { onChoose(path) }) { Text(confirmLabel) }
+            }, bottomBar = { KiyoriBottomBarRow(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
+                TextButton(onClick = onDismiss, shape = KiyoriUiShapes.control) { Text("取消") }
+                Button(enabled = !loading && error == null, onClick = { onChoose(path) }, shape = KiyoriUiShapes.control) { Text(confirmLabel) }
             } }) { padding ->
                 Column(Modifier.fillMaxSize().padding(padding)) {
                     FileManagerCategoryPathBar(path.removePrefix(root).trim('/'),
                         if (loading) "读取中" else "${directories.size} 个文件夹", rootLabel = if (root == "/") "设备目录" else "内部存储") { target ->
                         path = if (target.isEmpty()) root else File(root, target).path
                     }
-                    error?.let { Text(it, Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error) }
+                    error?.let {
+                        KiyoriStateMessage(
+                            title = "无法读取目录",
+                            description = it,
+                            icon = Icons.Rounded.ErrorOutline,
+                            iconTint = MaterialTheme.colorScheme.error,
+                            iconContainerColor = MaterialTheme.colorScheme.errorContainer,
+                        )
+                    }
                     LazyColumn { items(if (loading) emptyList() else directories, key = { it.path }) { directory ->
                         ListItem(headlineContent = { Text(directory.name) }, leadingContent = { FileManagerIconBadge(Icons.Rounded.Folder, com.kiyori.design.theme.KiyoriSemanticTone.ORANGE) },
                             modifier = Modifier.clip(KiyoriUiShapes.control).combinedClickable(onClick = { path = directory.path }))

@@ -29,6 +29,7 @@ import com.kiyori.app.ai.navigation.NavigationEntrySpec
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import kotlinx.coroutines.delay
 
 /** Shell 只挂载一个窗口；页面/面板是呈现状态，正文与事务仍由 Workspace 独占。 */
@@ -69,6 +70,7 @@ internal fun DocumentWorkbenchHost(onOpenOffice: (NavigationEntrySpec) -> Unit, 
     DocumentOfficePreviewEffect(workspace)
     Dialog(onDismissRequest = {}, properties = DialogProperties(usePlatformDefaultWidth = false,
         dismissOnBackPress = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
+        KiyoriDialogOwnsScrim()
         KiyoriSettingsTheme {
             val window = (LocalView.current.parent as? DialogWindowProvider)?.window
             val appearance = remember(window) { DocumentWindowAppearance(window) }

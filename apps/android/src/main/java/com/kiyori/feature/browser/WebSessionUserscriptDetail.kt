@@ -1,13 +1,18 @@
 package com.kiyori.feature.browser
 
-import android.widget.Toast
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +31,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -37,10 +43,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -50,11 +59,14 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.Use
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageRuntimeState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptPageRuntimeStatus
 import com.ai.assistance.operit.core.tools.defaultTool.websession.userscript.UserscriptUnsafeWindowMode
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.userscript.UserscriptPageStatusPolicy
 import com.kiyori.runtime.browser.userscript.ui.UserscriptDetailUiState
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.launch
@@ -84,6 +96,8 @@ internal fun WebSessionUserscriptDetail(
     val context = LocalContext.current
     val resources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val script = state.installedScripts.firstOrNull { item -> item.id == scriptId }
     val detail = state.details[scriptId]
     var selectedTab by rememberSaveable(scriptId) { mutableStateOf(UserscriptDetailTab.OVERVIEW) }
@@ -94,11 +108,14 @@ internal fun WebSessionUserscriptDetail(
         onLoad(scriptId)
     }
 
-    Column(
+    Box(
         modifier =
             modifier
                 .fillMaxSize()
                 .background(MaterialTheme.colorScheme.surface),
+    ) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
     ) {
         WebSessionDrawerHeader(
             title = script?.name ?: stringResource(R.string.web_session_userscript_detail),
@@ -186,62 +203,78 @@ internal fun WebSessionUserscriptDetail(
                     )
                 }
                 else -> {
-                    UserscriptDetailContent(
-                        tab = selectedTab,
-                        script = script,
-                        detail = detail,
-                        runtimeStatus = state.currentPageStatuses[scriptId],
-                        runtimeAllowed = state.userScriptsAllowed,
-                        currentPageUrl = state.currentPageUrl,
-                        runtimeSupported = state.supportState.isSupported,
-                        runtimeUnsupportedReason = state.supportState.reason,
-                        logs =
-                            state.recentLogs.filter { log ->
-                                log.userscriptId == scriptId
-                            },
-                        onSetEnabled = { enabled -> onSetEnabled(scriptId, enabled) },
-                        onDelete = { deletePromptVisible = true },
-                        exportingSource = exportingSource,
-                        onExportSource = {
-                            val currentScript = requireNotNull(script)
-                            val source = requireNotNull(detail.activeSource)
-                            exportingSource = true
-                            coroutineScope.launch {
-                                UserscriptSourceExportHelper
-                                    .export(
-                                        context = context,
-                                        scriptName = currentScript.name,
-                                        source = source,
-                                    )
-                                    .onSuccess { path ->
-                                        Toast.makeText(
-                                            context,
-                                            "${resources.getString(R.string.export_success)}\n$path",
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                    }
-                                    .onFailure { error ->
-                                        AppLogger.e(
-                                            "WebSessionUserscriptDetail",
-                                            "Failed to export userscript source for $scriptId",
-                                            error,
-                                        )
-                                        Toast.makeText(
-                                            context,
-                                            resources.getString(
-                                                R.string.toast_operation_failed,
-                                                error.toString(),
-                                            ),
-                                            Toast.LENGTH_LONG,
-                                        ).show()
-                                    }
-                                exportingSource = false
-                            }
+                    AnimatedContent(
+                        targetState = selectedTab,
+                        transitionSpec = {
+                            fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)) togetherWith
+                                fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion))
                         },
-                    )
+                        label = "userscript_detail_tab",
+                    ) { currentTab ->
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            UserscriptDetailContent(
+                                tab = currentTab,
+                                script = script,
+                                detail = detail,
+                                runtimeStatus = state.currentPageStatuses[scriptId],
+                                runtimeAllowed = state.userScriptsAllowed,
+                                currentPageUrl = state.currentPageUrl,
+                                runtimeSupported = state.supportState.isSupported,
+                                runtimeUnsupportedReason = state.supportState.reason,
+                                logs =
+                                    state.recentLogs.filter { log ->
+                                        log.userscriptId == scriptId
+                                    },
+                                onSetEnabled = { enabled -> onSetEnabled(scriptId, enabled) },
+                                onDelete = { deletePromptVisible = true },
+                                exportingSource = exportingSource,
+                                onFeedback = snackbarFeedback::show,
+                                onExportSource = {
+                                    val currentScript = requireNotNull(script)
+                                    val source = requireNotNull(detail.activeSource)
+                                    exportingSource = true
+                                    coroutineScope.launch {
+                                        UserscriptSourceExportHelper
+                                            .export(
+                                                context = context,
+                                                scriptName = currentScript.name,
+                                                source = source,
+                                            )
+                                            .onSuccess { path ->
+                                                snackbarFeedback.show(
+                                                    "${resources.getString(R.string.export_success)}\n$path",
+                                                )
+                                            }
+                                            .onFailure { error ->
+                                                AppLogger.e(
+                                                    "WebSessionUserscriptDetail",
+                                                    "Failed to export userscript source for $scriptId",
+                                                    error,
+                                                )
+                                                snackbarFeedback.show(
+                                                    resources.getString(
+                                                        R.string.toast_operation_failed,
+                                                        error.toString(),
+                                                    ),
+                                                )
+                                            }
+                                        exportingSource = false
+                                    }
+                                },
+                            )
+                        }
+                    }
                 }
             }
         }
+    }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 
     if (deletePromptVisible) {
@@ -291,6 +324,7 @@ private fun UserscriptDetailContent(
     onSetEnabled: (Boolean) -> Unit,
     onDelete: () -> Unit,
     exportingSource: Boolean,
+    onFeedback: (String) -> Unit,
     onExportSource: () -> Unit,
 ) {
     when (tab) {
@@ -315,6 +349,7 @@ private fun UserscriptDetailContent(
                                 text = script.name,
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.semantics { heading() },
                             )
                             Text(
                                 text = userscriptStatusLabel(status.state),
@@ -366,7 +401,7 @@ private fun UserscriptDetailContent(
                             color = MaterialTheme.colorScheme.tertiary,
                         )
                     }
-                    TextButton(onClick = onDelete) {
+                    TextButton(onClick = onDelete, modifier = Modifier.heightIn(min = 48.dp)) {
                         Icon(Icons.Outlined.Delete, contentDescription = null)
                         Text(stringResource(R.string.web_session_userscript_delete))
                     }
@@ -463,6 +498,7 @@ private fun UserscriptDetailContent(
                     TextButton(
                         onClick = onExportSource,
                         enabled = detail.activeSource?.isNotBlank() == true && !exportingSource,
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.FileDownload,
@@ -491,7 +527,7 @@ private fun UserscriptDetailContent(
                 )
             } else {
                 logs.forEach { log ->
-                    UserscriptLogCard(log = log, scriptName = script.name)
+                    UserscriptLogCard(log = log, scriptName = script.name, onFeedback = onFeedback)
                 }
             }
         }
@@ -584,6 +620,7 @@ private fun DetailValue(
         text = title,
         style = MaterialTheme.typography.labelMedium,
         fontWeight = FontWeight.SemiBold,
+        modifier = Modifier.semantics { heading() },
         color =
             if (error) {
                 MaterialTheme.colorScheme.error

@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -42,6 +43,8 @@ import com.kiyori.ui.components.KiyoriTopBarActions
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.design.theme.KiyoriBottomBarGeometry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.*
 import com.kiyori.runtime.browser.browser.error
@@ -118,8 +121,20 @@ internal fun MusicBottomBar(session: PlayerSession, onOpen: () -> Unit, onQueue:
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicWorkspace, onBack: () -> Unit, onVideoOpened: () -> Unit, onQueue: () -> Unit, onMenu: (MusicTrack) -> Unit, onDownload: (MusicTrack) -> Unit, onComments: (MusicTrack) -> Unit, visible: Boolean = true) {
+internal fun ColumnScope.MusicSongPage(
+    session: PlayerSession,
+    workspace: MusicWorkspace,
+    onBack: () -> Unit,
+    onVideoOpened: () -> Unit,
+    onQueue: () -> Unit,
+    onMenu: (MusicTrack) -> Unit,
+    onDownload: (MusicTrack) -> Unit,
+    onComments: (MusicTrack) -> Unit,
+    visible: Boolean = true,
+    onFeedback: ((String) -> Unit)? = null,
+) {
     val state by session.state.collectAsState()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val music by session.music.collectAsState()
     val request = music.queue.getOrNull(music.index)
     val track = workspace.localTrack(MusicWorkspace.track(request))
@@ -179,19 +194,36 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
         if (index == 0) BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             val coverSize = minOf(maxWidth * 0.72f, maxHeight * 0.72f, 340.dp)
             val rotation = remember { Animatable(0f) }
-            LaunchedEffect(playing, workspace.flag("detail.spin")) {
-                if (playing && workspace.flag("detail.spin")) while (isActive) {
+            LaunchedEffect(playing, workspace.flag("detail.spin"), reducedMotion) {
+                if (playing && workspace.flag("detail.spin") && !reducedMotion) while (isActive) {
                     rotation.animateTo(rotation.value + 360f, tween(24000, easing = LinearEasing))
                     rotation.snapTo(rotation.value % 360f)
                 }
             }
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 MusicCover(track?.cover.orEmpty(), Modifier.size(coverSize).rotate(rotation.value).clip(CircleShape))
-                Spacer(Modifier.height(24.dp))
+                Spacer(Modifier.height(16.dp))
                 val previewLines = remember(lyric) { parseMusicLrc(lyric?.first.orEmpty()) }
                 val previewPosition = (if (owns) state.positionSeconds else music.positionSeconds) + workspace.number("lyric.offset", 0.0)
                 val preview = previewLines.lastOrNull { it.seconds <= previewPosition }?.text?.takeIf { it.isNotBlank() }
-                Text((if (listening) state.subtitleText.takeIf { it.isNotBlank() } else preview) ?: "向左滑动查看歌词", Modifier.padding(horizontal = 24.dp).clickable { scope.launch { pager.animateScrollToPage(1) } }, maxLines = 2, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Box(
+                    modifier = Modifier
+                        .padding(horizontal = 24.dp)
+                        .heightIn(min = 48.dp)
+                        .clip(KiyoriUiShapes.small)
+                        .clickable { scope.launch { pager.animateScrollToPage(1) } }
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        (if (listening) state.subtitleText.takeIf { it.isNotBlank() } else preview) ?: "向左滑动查看歌词",
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         } else if (listening) {
             VideoListeningLyrics(state, session, owns, workspace)
@@ -230,11 +262,20 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
                 seek = null
             })
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(musicTime(seek?.toDouble() ?: if (owns) state.positionSeconds else music.positionSeconds), Modifier.weight(1f), style = MaterialTheme.typography.labelSmall)
+            Text(
+                musicTime(seek?.toDouble() ?: if (owns) state.positionSeconds else music.positionSeconds),
+                Modifier.weight(1f),
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            )
             Text(musicPlaybackQualityLabel(music, track?.localUri?.isNotBlank() == true), Modifier.weight(2f),
                 textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            Text(musicTime(duration), Modifier.weight(1f), textAlign = TextAlign.End, style = MaterialTheme.typography.labelSmall)
+            Text(
+                musicTime(duration),
+                Modifier.weight(1f),
+                textAlign = TextAlign.End,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+            )
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
             IconButton(enabled = !listening, onClick = {
@@ -251,7 +292,7 @@ internal fun ColumnScope.MusicSongPage(session: PlayerSession, workspace: MusicW
     }
     // 与软件/浏览器底栏共用 16dp 边距和五等分槽位，不受进度条的 24dp 内边距影响。
     KiyoriBottomBarRow(windowInsets = WindowInsets(0, 0, 0, 0)) {
-        MusicDesktopLyricButton(workspace)
+        MusicDesktopLyricButton(workspace, onFeedback = onFeedback)
         val favorite = workspace.favorites.any { it.key == track?.key }
         KiyoriBottomBarItem(if (favorite) "取消收藏" else "收藏歌曲", { track?.let(workspace::toggleFavorite) }, enabled = track != null && workspace.canEdit,
             contentColor = if (favorite) KiyoriSemanticTone.RED.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant) {

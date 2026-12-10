@@ -776,7 +776,7 @@ internal fun InputBarLivePreviewCard(
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val isAgent = inputStyle == UserPreferencesManager.INPUT_STYLE_AGENT
-    val barShape = if (floating) RoundedCornerShape(24.dp) else KiyoriUiShapes.control
+    val barShape = if (floating) KiyoriUiShapes.pill else KiyoriUiShapes.control
     val useGlass = transparent && (liquidGlass || waterGlass)
     val baseSurfaceColor =
         when {

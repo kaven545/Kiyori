@@ -395,6 +395,7 @@ fun ChatScreenContent(
             bubbleAiContentPaddingLeft = bubbleAiContentPaddingLeft,
             bubbleAiContentPaddingRight = bubbleAiContentPaddingRight,
             showChatFloatingDotsAnimation = showChatFloatingDotsAnimation,
+            onShowToast = actualViewModel::showToast,
         )
     }
 
@@ -782,7 +783,7 @@ fun ChatScreenContent(
                     onError = { error ->
                         isGeneratingImage = false
                         AppLogger.e("ChatScreenContent", "Generate share image failed: $error")
-                        android.widget.Toast.makeText(context, error, android.widget.Toast.LENGTH_SHORT).show()
+                        actualViewModel.showToast(error)
                     }
                 )
                 onDispose {
@@ -820,7 +821,7 @@ fun ChatScreenContent(
                             sharePreviewUri = null
                         } catch (e: Exception) {
                             AppLogger.e("ChatScreenContent", "Share failed", e)
-                            android.widget.Toast.makeText(context, observableResources.getString(R.string.share_failed), android.widget.Toast.LENGTH_SHORT).show()
+                            actualViewModel.showToast(observableResources.getString(R.string.share_failed))
                         }
                     }
                 },
@@ -828,11 +829,13 @@ fun ChatScreenContent(
                     sharePreviewUri?.let { uri ->
                         coroutineScope.launch {
                             val saved = saveShareImageToGallery(context, uri)
-                            android.widget.Toast.makeText(
-                                context,
-                                if (saved) observableResources.getString(R.string.image_saved) else observableResources.getString(R.string.save_failed),
-                                android.widget.Toast.LENGTH_SHORT
-                            ).show()
+                            actualViewModel.showToast(
+                                if (saved) {
+                                    observableResources.getString(R.string.image_saved)
+                                } else {
+                                    observableResources.getString(R.string.save_failed)
+                                }
+                            )
                         }
                     }
                 }
@@ -1143,7 +1146,8 @@ fun ChatHistorySelectorPanel(
                 onQuickScrollInteractionChange = { consumed ->
                     onChatScreenGestureConsumed(consumed)
                 },
-                activePrompt = activePrompt
+                activePrompt = activePrompt,
+                onShowToast = actualViewModel::showToast
         )
     }
 }

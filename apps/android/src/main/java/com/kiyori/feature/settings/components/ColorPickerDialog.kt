@@ -26,6 +26,7 @@ import com.github.skydoves.colorpicker.compose.*
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.getTextColorForBackground
 import com.kiyori.design.theme.isHighContrast
+import com.kiyori.design.theme.rememberKiyoriUiTokens
 import com.kiyori.ui.common.readPlainTextFromClipboard
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -301,11 +302,12 @@ fun ColorPickerDialog(
                             }
 
                             // Add contrast rating
+                            val uiTokens = rememberKiyoriUiTokens()
                             val contrastRating =
                                 if (isHighContrast(pickedColor)) stringResource(R.string.colorpicker_high_contrast) else stringResource(R.string.colorpicker_low_contrast)
                             val contrastColor =
-                                if (isHighContrast(pickedColor)) Color(0xFF388E3C)
-                                else Color(0xFFD32F2F)
+                                if (isHighContrast(pickedColor)) uiTokens.colors.success
+                                else MaterialTheme.colorScheme.error
 
                             Text(
                                 text = contrastRating,

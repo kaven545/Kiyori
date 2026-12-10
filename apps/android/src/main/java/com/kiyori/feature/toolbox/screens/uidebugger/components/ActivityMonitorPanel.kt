@@ -1,7 +1,5 @@
 package com.kiyori.feature.toolbox.screens.uidebugger.components
 
-import android.content.Context
-import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,7 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Clear
@@ -33,7 +30,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -46,7 +42,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color.Companion.Transparent
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -55,10 +51,10 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.action.ActionListener
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import androidx.compose.ui.platform.LocalResources
 
 @Composable
 fun ActivityMonitorPanel(
@@ -72,13 +68,9 @@ fun ActivityMonitorPanel(
     modifier: Modifier = Modifier,
 ) {
     val TAG = "ActivityMonitorPanel"
-    val context = LocalContext.current
 
     // 焦点管理
     val focusRequester = remember { FocusRequester() }
-    val inputMethodManager = remember {
-        context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager
-    }
     var hiddenInputText by remember { mutableStateOf("") }
     var hasFocus by remember { mutableStateOf(false) }
 
@@ -157,6 +149,7 @@ fun ActivityMonitorPanel(
                 // 状态指示器
                 Card(
                     modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.card,
                     colors = CardDefaults.cardColors(
                         containerColor = if (isListening)
                             MaterialTheme.colorScheme.errorContainer
@@ -203,6 +196,7 @@ fun ActivityMonitorPanel(
                     if (isListening) {
                         Button(
                             onClick = onStopListening,
+                            shape = KiyoriUiShapes.control,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = MaterialTheme.colorScheme.error
                             ),
@@ -219,6 +213,7 @@ fun ActivityMonitorPanel(
                     } else {
                         Button(
                             onClick = onStartListening,
+                            shape = KiyoriUiShapes.control,
                             modifier = Modifier.weight(1f)
                         ) {
                             Icon(
@@ -233,7 +228,9 @@ fun ActivityMonitorPanel(
 
                     OutlinedButton(
                         onClick = onClearEvents,
-                        enabled = events.isNotEmpty()
+                        enabled = events.isNotEmpty(),
+                        shape = KiyoriUiShapes.control,
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Icon(
                             Icons.Outlined.Clear,
@@ -251,6 +248,7 @@ fun ActivityMonitorPanel(
                 if (currentActivityName != null) {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.card,
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.primaryContainer
                         )
@@ -278,19 +276,11 @@ fun ActivityMonitorPanel(
 
                 // 事件列表
                 if (events.isEmpty()) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(100.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = if (isListening) stringResource(R.string.uidebugger_activity_monitor_waiting)
-                            else stringResource(R.string.uidebugger_activity_monitor_click_to_start),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    KiyoriStateMessage(
+                        title = if (isListening) stringResource(R.string.uidebugger_activity_monitor_waiting)
+                        else stringResource(R.string.uidebugger_activity_monitor_click_to_start),
+                        icon = if (isListening) Icons.Outlined.Visibility else Icons.Outlined.VisibilityOff,
+                    )
                     // 添加调试信息显示
                     if (isListening) {
                         LaunchedEffect(Unit) {
@@ -335,10 +325,10 @@ fun ActivityMonitorPanel(
 private fun ActivityEventItem(
     event: ActionListener.ActionEvent
 ) {
-    val context = LocalContext.current
     val localizedResources = LocalResources.current
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(
             containerColor = getEventColor(event.actionType)
         )

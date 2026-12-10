@@ -2,7 +2,6 @@ package com.kiyori.app.ai.shell
 
 import android.content.Intent
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -124,6 +123,7 @@ import com.kiyori.runtime.player.PlayerSettingsStore
 import com.kiyori.runtime.player.formatPlayerSpeedLabel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 
 internal const val KIYORI_PLAYER_SETTINGS_PAGE_TITLE = "视频播放器"
@@ -460,6 +460,7 @@ internal fun KiyoriPlayerSettingsPage(
     val browserDownloadSettings by browserDownloadSettingsStore.state.collectAsState()
     var selection by remember { mutableStateOf<KiyoriSettingsSelection?>(null) }
     var directoryPickerTarget by remember { mutableStateOf<PlayerDirectoryPickerTarget?>(null) }
+    val snackbar = rememberKiyoriSnackbarFeedback()
     val directoryPickerLauncher =
         rememberLauncherForActivityResult(
             contract = ActivityResultContracts.OpenDocumentTree(),
@@ -492,12 +493,7 @@ internal fun KiyoriPlayerSettingsPage(
                     "Failed to persist player storage directory",
                     error,
                 )
-                Toast.makeText(
-                        context,
-                        "保存目录失败：${error.message ?: error.javaClass.simpleName}",
-                        Toast.LENGTH_SHORT,
-                    )
-                    .show()
+                snackbar.show("保存目录失败：${error.message ?: error.javaClass.simpleName}")
             }
         }
 
@@ -509,6 +505,7 @@ internal fun KiyoriPlayerSettingsPage(
         onBack = { if (detail != null) detail = null else onBack() },
         modifier = modifier,
         listState = if (detail == null) rootScroll else detailScroll,
+        snackbarHostState = snackbar.hostState,
     ) {
         if (detail != null) {
             item {

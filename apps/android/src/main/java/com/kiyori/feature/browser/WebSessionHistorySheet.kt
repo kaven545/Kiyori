@@ -3,9 +3,10 @@ package com.kiyori.feature.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,15 +20,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
 import androidx.compose.material.icons.filled.CheckCircle
@@ -43,6 +42,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,7 +56,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -64,7 +63,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +70,6 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkDraft
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkFolder
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBookmarkMutation
-import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryActionKind
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryCategory
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryDeleteRange
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntry
@@ -84,14 +81,18 @@ import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.buildW
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.entryKey
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.filterWebSessionHistoryEntries
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.validSourcePageUrl
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.ReferentialKey
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.Dispatchers
@@ -133,6 +134,7 @@ internal fun WebSessionHistorySheet(
     accentTone: KiyoriSemanticTone? = null,
 ) {
     val context = LocalContext.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     val linkCopiedMessage = stringResource(R.string.web_session_history_link_copied)
     val titleCopiedMessage = stringResource(R.string.web_session_history_title_copied)
     var selectedFilter by rememberSaveable { mutableStateOf(WebSessionHistoryFilter.ALL) }
@@ -214,7 +216,8 @@ internal fun WebSessionHistorySheet(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier = Modifier.fillMaxSize()) {
         WebSessionDrawerHeader(
             title =
                 if (batchMode) {
@@ -339,15 +342,14 @@ internal fun WebSessionHistorySheet(
                         .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text =
+                KiyoriStateMessage(
+                    title =
                         if (entries.isEmpty()) {
                             title?.let { "暂无${it}记录" } ?: stringResource(R.string.web_session_history_empty)
                         } else {
                             stringResource(R.string.web_session_history_empty_filter)
                         },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
+                    icon = if (title == "收藏") Icons.Filled.Favorite else KiyoriActionIcons.history,
                 )
             }
         } else {
@@ -401,6 +403,11 @@ internal fun WebSessionHistorySheet(
             }
         }
     }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
 
     if (showDeleteRangeSheet) {
         HistoryDeleteRangeSheet(
@@ -444,20 +451,12 @@ internal fun WebSessionHistorySheet(
                 },
                 onCopyLink = {
                     copyHistoryText(context, entry.title, entry.url)
-                    Toast.makeText(
-                        context,
-                        linkCopiedMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    snackbarFeedback.show(linkCopiedMessage)
                     actionEntry = null
                 },
                 onCopyTitle = {
                     copyHistoryText(context, entry.title, entry.title)
-                    Toast.makeText(
-                        context,
-                        titleCopiedMessage,
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    snackbarFeedback.show(titleCopiedMessage)
                     actionEntry = null
                 },
                 onDeleteEntry = {
@@ -547,6 +546,7 @@ private fun HistoryEntryRow(
     accentTone: KiyoriSemanticTone? = null,
 ) {
     val dateFormat = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     Surface(
         modifier =
             Modifier
@@ -620,7 +620,11 @@ private fun HistoryEntryRow(
                     )
                 }
             }
-            if (batchMode) {
+            AnimatedVisibility(
+                visible = batchMode,
+                enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            ) {
                 Icon(
                     imageVector =
                         if (selected) {
@@ -672,6 +676,7 @@ private fun HistoryDeleteRangeSheet(
                     modifier =
                         Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 48.dp)
                             .clickable(role = Role.Button) {
                                 onSelectRange(range)
                                 dismissDrawer()
@@ -687,6 +692,7 @@ private fun HistoryDeleteRangeSheet(
                 modifier =
                     Modifier
                         .fillMaxWidth()
+                        .heightIn(min = 48.dp)
                         .clickable(role = Role.Button, onClick = dismissDrawer)
                         .padding(horizontal = 24.dp, vertical = 16.dp),
             )

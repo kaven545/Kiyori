@@ -2,7 +2,6 @@ package com.kiyori.feature.demo.viewmodel
 
 import android.app.Application
 import android.content.Context
-import android.widget.Toast
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -13,7 +12,10 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.runtime.tools.system.RootAuthorizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -28,6 +30,13 @@ class ShizukuDemoViewModel(application: Application) : AndroidViewModel(applicat
     // Expose state from the manager
     val uiState: StateFlow<com.kiyori.feature.demo.state.DemoScreenState> =
             stateManager.uiState
+
+    private val _feedbackMessages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val feedbackMessages: SharedFlow<String> = _feedbackMessages.asSharedFlow()
+
+    private fun emitFeedback(message: String) {
+        _feedbackMessages.tryEmit(message)
+    }
 
     // Expose NodeJS and Python environment properties
     val isPnpmInstalled
@@ -107,16 +116,16 @@ class ShizukuDemoViewModel(application: Application) : AndroidViewModel(applicat
             }
 
             // 如果没有Root权限，则先请求权限
-            Toast.makeText(context, context.getString(R.string.requesting_root_permission), Toast.LENGTH_SHORT).show()
+            emitFeedback(context.getString(R.string.requesting_root_permission))
 
             RootAuthorizer.requestRootPermission { granted ->
                 viewModelScope.launch {
                     if (granted) {
-                        Toast.makeText(context, context.getString(R.string.root_permission_granted), Toast.LENGTH_SHORT).show()
+                        emitFeedback(context.getString(R.string.root_permission_granted))
                         // 权限授予后执行一个简单的测试命令
                         executeRootCommand("id", context)
                     } else {
-                        Toast.makeText(context, context.getString(R.string.root_permission_denied), Toast.LENGTH_SHORT).show()
+                        emitFeedback(context.getString(R.string.root_permission_denied))
                     }
                     // 刷新状态
                     checkRootStatus(context)
@@ -130,10 +139,10 @@ class ShizukuDemoViewModel(application: Application) : AndroidViewModel(applicat
         viewModelScope.launch {
             val result = RootAuthorizer.executeRootCommand(command, context)
             if (result.first) {
-                Toast.makeText(context, context.getString(R.string.command_execution_success), Toast.LENGTH_SHORT).show()
+                emitFeedback(context.getString(R.string.command_execution_success))
                 stateManager.updateResultText("${context.getString(R.string.command_execution_success)}:\n${result.second}")
             } else {
-                Toast.makeText(context, context.getString(R.string.command_execution_failed), Toast.LENGTH_SHORT).show()
+                emitFeedback(context.getString(R.string.command_execution_failed))
                 stateManager.updateResultText("${context.getString(R.string.command_execution_failed)}:\n${result.second}")
             }
         }
@@ -187,10 +196,8 @@ class ShizukuDemoViewModel(application: Application) : AndroidViewModel(applicat
         // Re-register all default tools
         toolHandler.registerDefaultTools()
 
-        // Show a toast notification for feedback
-        viewModelScope.launch(Dispatchers.Main) {
-            Toast.makeText(context, context.getString(R.string.all_tools_reregistered), Toast.LENGTH_SHORT).show()
-        }
+        // Emit snackbar feedback instead of system Toast
+        emitFeedback(context.getString(R.string.all_tools_reregistered))
     }
 
     /** Cleanup when ViewModel is cleared */

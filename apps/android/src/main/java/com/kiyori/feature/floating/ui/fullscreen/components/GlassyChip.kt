@@ -1,7 +1,6 @@
 package com.kiyori.feature.floating.ui.fullscreen.components
 
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,8 +21,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 @Composable
 fun GlassyChip(
@@ -36,21 +36,22 @@ fun GlassyChip(
     onClick: () -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
     val backgroundColor by animateColorAsState(
         targetValue = if (selected) colors.primaryContainer.copy(alpha = 0.92f) else Color.Black.copy(alpha = 0.36f),
-        animationSpec = tween(220),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "chipBg"
     )
     
     val borderColor by animateColorAsState(
         targetValue = if (selected) colors.primary.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.22f),
-        animationSpec = tween(220),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "chipBorder"
     )
     
     val contentColor by animateColorAsState(
         targetValue = if (selected) colors.onPrimaryContainer else Color.White.copy(alpha = 0.92f),
-        animationSpec = tween(220),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "chipContent"
     )
 

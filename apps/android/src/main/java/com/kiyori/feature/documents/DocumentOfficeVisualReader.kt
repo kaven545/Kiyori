@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.ChromeReaderMode
@@ -18,6 +17,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 import kotlin.math.max
 
 /** 本地目录、统计与原文摘录就是事实来源；AI 分析仅在用户明确发送后产生。 */
@@ -46,10 +46,10 @@ internal fun DocumentOfficeVisualReader(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            Surface(color = palette.card, shape = RoundedCornerShape(20.dp)) {
+            Surface(color = palette.card, shape = KiyoriUiShapes.card) {
                 Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(color = palette.accentSoft, shape = RoundedCornerShape(8.dp)) {
+                        Surface(color = palette.accentSoft, shape = KiyoriUiShapes.small) {
                             Text(
                                 "可视化阅读 · Beta",
                                 Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -80,7 +80,7 @@ internal fun DocumentOfficeVisualReader(
                         Column(
                             Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(KiyoriUiShapes.control)
                                 .background(palette.panel)
                                 .padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -93,7 +93,7 @@ internal fun DocumentOfficeVisualReader(
                         FilledTonalButton(
                             onClick = { onRead(0) },
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = KiyoriUiShapes.control,
                         ) {
                             Icon(Icons.Outlined.ChromeReaderMode, null, Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -102,7 +102,7 @@ internal fun DocumentOfficeVisualReader(
                         OutlinedButton(
                             onClick = onAi,
                             modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(12.dp),
+                            shape = KiyoriUiShapes.control,
                         ) {
                             Icon(Icons.Outlined.AutoAwesome, null, Modifier.size(17.dp))
                             Spacer(Modifier.width(6.dp))
@@ -116,12 +116,12 @@ internal fun DocumentOfficeVisualReader(
             val charCount = section.text.count { !it.isWhitespace() }
             Surface(
                 color = palette.card,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).clickable { onRead(index) },
+                shape = KiyoriUiShapes.card,
+                modifier = Modifier.fillMaxWidth().clip(KiyoriUiShapes.card).clickable { onRead(index) },
             ) {
                 Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Surface(color = palette.accentSoft, shape = RoundedCornerShape(6.dp)) {
+                        Surface(color = palette.accentSoft, shape = KiyoriUiShapes.small) {
                             Text(
                                 "${index + 1}",
                                 Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
@@ -161,7 +161,7 @@ internal fun DocumentOfficeVisualReader(
 @Composable
 private fun VisualStatChip(label: String, value: String, palette: DocumentOfficePalette, modifier: Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(12.dp)).background(palette.panel).padding(vertical = 8.dp, horizontal = 10.dp),
+        modifier.clip(KiyoriUiShapes.control).background(palette.panel).padding(vertical = 8.dp, horizontal = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {

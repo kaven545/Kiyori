@@ -12,20 +12,17 @@ import android.view.Gravity
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -79,11 +77,13 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.floating.FloatingWindowTheme
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.util.AppLogger
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,20 +100,21 @@ internal fun PermissionRequestContent(
     var visible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
-        delay(100)
         visible = true
     }
 
     FloatingWindowTheme(colorScheme = colorScheme, typography = typography) {
+        val reducedMotion = rememberKiyoriReducedMotion()
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.6f)),
+                .background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.6f)),
             contentAlignment = Alignment.Center
         ) {
             AnimatedVisibility(
                 visible = visible,
-                enter = fadeIn(tween(300)) + scaleIn(tween(300), initialScale = 0.9f)
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
             ) {
                 PermissionRequestPanel(toolName, operationDescription, onAllow, onDeny, onAlwaysAllow, tool)
             }
@@ -132,29 +133,33 @@ internal fun PermissionRequestPanel(
     tool: AITool? = null,
 ) {
     val contentScrollState = rememberScrollState()
-    ElevatedCard(
-        modifier = Modifier
-            .widthIn(max = 560.dp)
-            .fillMaxWidth()
-            .fillMaxHeight(0.9f)
-            .padding(16.dp),
-        shape = KiyoriUiShapes.dialog,
-        colors = CardDefaults.elevatedCardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh
-        ),
-        elevation = CardDefaults.elevatedCardElevation(defaultElevation = 6.dp)
+    BoxWithConstraints(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+        Surface(
+            modifier = Modifier
+                .widthIn(max = 560.dp)
+                .fillMaxWidth()
+                .wrapContentHeight()
+                .heightIn(max = maxHeight * 0.9f)
+                .padding(16.dp),
+            shape = KiyoriUiShapes.dialog,
+            color = kiyoriSurfaceColors().popup,
+            tonalElevation = 0.dp,
+            shadowElevation = 6.dp,
         ) {
             Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .verticalScroll(contentScrollState),
+                modifier = Modifier.padding(horizontal = 20.dp, vertical = 20.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .fillMaxWidth()
+                        .verticalScroll(contentScrollState),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                 Icon(
                     imageVector = Icons.Default.Shield,
                     contentDescription = null,
@@ -220,6 +225,7 @@ internal fun PermissionRequestPanel(
                 Text(stringResource(R.string.permission_request_always_allow), style = MaterialTheme.typography.labelLarge)
             }
         }
+    }
     }
 }
 

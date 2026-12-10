@@ -11,7 +11,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.filled.Bookmark
@@ -41,6 +40,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryActionKind
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionHistoryEntry
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 
@@ -206,7 +206,7 @@ private fun HistoryActionRow(
                 contentDescription = null,
                 containerSize = 30.dp,
                 iconSize = 16.dp,
-                shape = RoundedCornerShape(9.dp),
+                shape = KiyoriUiShapes.small,
             )
             Text(
                 text = title,

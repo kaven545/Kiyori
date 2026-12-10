@@ -2,12 +2,11 @@ package com.kiyori.feature.bilibili
 
 import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -19,6 +18,8 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -26,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import com.kiyori.app.ai.shell.KiyoriFileSearchTopBar
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.accounts.bilibili.BilibiliAccount
 import com.kiyori.platform.bilibili.*
 import com.kiyori.platform.bilibili.BangumiApi
@@ -42,10 +44,10 @@ import kotlinx.coroutines.CancellationException
 @Composable
 internal fun BiliTopBar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> Unit) {
     Column {
-        TopAppBar(windowInsets = WindowInsets.statusBars,
-            title = { Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        TopAppBar(windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
+            title = { Text(title, modifier = Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = { IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
+                Icon(Icons.AutoMirrored.Outlined.ArrowBack, "返回", Modifier.size(KiyoriSearchGeometry.icon.dp))
             } }, actions = { KiyoriTopBarActions(content = actions) },
             colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface,
                 titleContentColor = MaterialTheme.colorScheme.onBackground, navigationIconContentColor = MaterialTheme.colorScheme.onBackground))
@@ -80,9 +82,9 @@ internal fun BiliAccountCard(account: BilibiliAccount?, loaded: Boolean, error: 
         catch (e: Exception) { profileError = bangumiError(e) }
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        ElevatedCard(onClick = onLogin, enabled = loaded, modifier = Modifier.fillMaxWidth()) {
+        ElevatedCard(onClick = onLogin, enabled = loaded, modifier = Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card) {
             Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (profile?.avatar?.isNotBlank() == true) AsyncImage(profile!!.avatar, "账号头像", Modifier.size(48.dp).clip(CircleShape))
+                if (profile?.avatar?.isNotBlank() == true) AsyncImage(profile!!.avatar, "账号头像", Modifier.size(48.dp).clip(KiyoriUiShapes.pill))
                 else Icon(Icons.Outlined.AccountCircle, null, Modifier.size(48.dp), tint = kiyoriIconColor(Icons.Outlined.AccountCircle))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(account?.name ?: "登录哔哩哔哩", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -109,7 +111,7 @@ internal fun BiliParseField(value: String, onValueChange: (String) -> Unit, bang
         KiyoriSearchField(value, onValueChange, Modifier.fillMaxWidth(), enabled = !loading,
             placeholder = { Text(if (bangumi) "解析番剧链接 / ss / ep 号" else "解析视频链接 / BV / av / ss / ep") },
             leadingIcon = { Icon(Icons.Outlined.Link, null, Modifier.size(20.dp), tint = kiyoriIconColor(Icons.Outlined.Link)) },
-            trailingWidth = 30.dp,
+            trailingWidth = 48.dp,
             trailingIcon = { if (loading) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                 else IconButton(onClick = onSubmit, enabled = value.isNotBlank(), modifier = Modifier.size(48.dp)) {
                     Icon(Icons.AutoMirrored.Outlined.ArrowForward, "解析链接", Modifier.size(20.dp), tint = if (value.isBlank()) MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f) else kiyoriIconColor(Icons.Outlined.Link))
@@ -122,7 +124,7 @@ internal fun BiliParseField(value: String, onValueChange: (String) -> Unit, bang
 @Composable
 internal fun BiliSearchTopBar(value: String, onValueChange: (String) -> Unit, placeholder: String, focus: FocusRequester,
     onBack: () -> Unit, onSubmit: () -> Unit) {
-    Column(Modifier.statusBarsPadding()) {
+    Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))) {
     KiyoriFileSearchTopBar(onBack = onBack, backLabel = "返回",
         trailingAction = { IconButton(onClick = onSubmit, enabled = value.isNotBlank()) {
             Icon(Icons.Outlined.Search, placeholder, Modifier.size(KiyoriSearchGeometry.icon.dp))

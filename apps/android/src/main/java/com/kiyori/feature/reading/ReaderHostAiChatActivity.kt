@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -25,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
@@ -40,7 +43,9 @@ import com.kiyori.app.ai.screens.ScreenRouteRegistry
 import com.kiyori.app.theme.KiyoriTheme
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.screens.AIChatScreen
 import com.kiyori.feature.chat.viewmodel.ChatViewModel
 import com.kiyori.feature.settings.screens.ModelConfigScreen
@@ -179,13 +184,14 @@ private fun ReaderHostAiChatContent(
     }
 
     var topBarActions by remember { mutableStateOf<@Composable RowScope.() -> Unit>({}) }
+    val reducedMotion = rememberKiyoriReducedMotion()
     val barBg = MaterialTheme.colorScheme.surface
     val barFg = MaterialTheme.colorScheme.onSurface
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column {
             TopAppBar(
-                windowInsets = WindowInsets.statusBars,
+                windowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 title = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -195,7 +201,7 @@ private fun ReaderHostAiChatContent(
                             color = barFg,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
+                            modifier = Modifier.weight(1f, fill = false).semantics { heading() },
                         )
                         if (currentChatTitle.isNotBlank()) {
                             Text(
@@ -237,7 +243,11 @@ private fun ReaderHostAiChatContent(
             HorizontalDivider(thickness = 0.5.dp, color = MaterialTheme.colorScheme.outlineVariant)
         }
 
-        if (showContextBanner && hasReadingContext) {
+        AnimatedVisibility(
+            visible = showContextBanner && hasReadingContext,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
             val header = buildContextHeader()
             Surface(
                 modifier = Modifier
@@ -248,7 +258,7 @@ private fun ReaderHostAiChatContent(
                 border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)),
             ) {
                 Column(
-                    modifier = Modifier.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+                    modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
@@ -273,12 +283,12 @@ private fun ReaderHostAiChatContent(
                         )
                         IconButton(
                             onClick = { showContextBanner = false },
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(48.dp),
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = "收起上下文",
-                                modifier = Modifier.size(16.dp),
+                                modifier = Modifier.size(18.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }

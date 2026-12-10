@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import androidx.core.graphics.drawable.toDrawable
 import androidx.core.net.toUri
 import androidx.core.view.WindowCompat
@@ -567,15 +568,18 @@ private fun PageSourceWindow(
         onDismissRequest = onRequestBack,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
-        val window = (LocalView.current.parent as DialogWindowProvider).window
+        KiyoriDialogOwnsScrim()
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         val chromeColor = MaterialTheme.colorScheme.surfaceContainerLow
         SideEffect {
-            // 整页窗口持有自己的系统栏外观，退出后不污染 Activity 的全局状态。
-            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-            window.setBackgroundDrawable(chromeColor.toArgb().toDrawable())
-            WindowCompat.getInsetsController(window, window.decorView).apply {
-                isAppearanceLightStatusBars = chromeColor.luminance() > 0.5f
-                isAppearanceLightNavigationBars = chromeColor.luminance() > 0.5f
+            window?.let { dialogWindow ->
+                // 整页窗口持有自己的系统栏外观，退出后不污染 Activity 的全局状态。
+                dialogWindow.clearFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+                dialogWindow.setBackgroundDrawable(chromeColor.toArgb().toDrawable())
+                WindowCompat.getInsetsController(dialogWindow, dialogWindow.decorView).apply {
+                    isAppearanceLightStatusBars = chromeColor.luminance() > 0.5f
+                    isAppearanceLightNavigationBars = chromeColor.luminance() > 0.5f
+                }
             }
         }
         Surface(modifier = modifier.fillMaxSize(), color = chromeColor) {

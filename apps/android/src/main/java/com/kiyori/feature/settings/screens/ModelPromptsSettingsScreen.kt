@@ -27,7 +27,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -44,7 +43,6 @@ import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material3.*
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -63,7 +61,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.FileProvider
@@ -86,7 +83,10 @@ import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.PromptTagManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.settings.components.CharacterCardDialog
 import com.kiyori.feature.settings.components.CompactAvatarPicker
 import com.kiyori.feature.settings.components.CompactTextFieldWithExpand
@@ -2042,17 +2042,25 @@ fun ModelPromptsSettingsScreen(
     }
 
     // 手动添加标签成功的高亮提示（底部显著提示，1.5s 自动消失）
-    if (showTagSavedHighlight) {
-        LaunchedEffect(Unit) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    LaunchedEffect(showTagSavedHighlight) {
+        if (showTagSavedHighlight) {
             kotlinx.coroutines.delay(1500)
             showTagSavedHighlight = false
         }
-        Box(modifier = Modifier.fillMaxSize()) {
+    }
+    Box(modifier = Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = showTagSavedHighlight,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(bottom = 16.dp),
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
             Surface(
-                modifier = Modifier
-                    .padding(bottom = 16.dp)
-                    .align(Alignment.BottomCenter),
-                shape = RoundedCornerShape(24.dp),
+                shape = KiyoriUiShapes.pill,
                 color = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
                 tonalElevation = 6.dp,
@@ -2471,11 +2479,11 @@ fun CharacterCardItem(
                 Box {
                     IconButton(
                         onClick = { showMenu = true },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             Icons.Outlined.MoreVert,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.more),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -2938,11 +2946,11 @@ private fun GroupCardItem(
                 Box {
                     IconButton(
                         onClick = { showMenu = true },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.size(48.dp)
                     ) {
                         Icon(
                             Icons.Outlined.MoreVert,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.more),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -3084,17 +3092,20 @@ private fun GroupCardDialog(
     Dialog(
         onDismissRequest = { if (!busy) onDismiss() },
         properties = DialogProperties(
-            usePlatformDefaultWidth = false
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !busy,
+            dismissOnClickOutside = !busy,
         )
     ) {
         Card(
             modifier = Modifier
+                .widthIn(max = 560.dp)
                 .fillMaxWidth(0.95f)
                 .wrapContentHeight()
                 .imePadding(),
-            shape = KiyoriUiShapes.control,
+            shape = KiyoriUiShapes.dialog,
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surface
+                containerColor = kiyoriSurfaceColors().popup
             ),
             border = BorderStroke(
                 width = 1.dp,
@@ -3181,7 +3192,7 @@ private fun GroupCardDialog(
                                     )
                                 },
                                 modifier = Modifier.fillMaxWidth(),
-                                textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                                textStyle = MaterialTheme.typography.bodySmall,
                                 colors = kiyoriSettingsOutlinedTextFieldColors(),
                             )
                             Box(

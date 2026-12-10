@@ -28,6 +28,8 @@ import com.kiyori.feature.files.utils.formatFileSize
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -37,10 +39,14 @@ import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.files.components.*
 import com.kiyori.feature.files.models.*
 import com.kiyori.feature.files.viewmodel.FileManagerViewModel
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.ui.media.OriginalImagePager
 import com.kiyori.ui.media.OriginalImagePage
 import java.io.File
@@ -137,10 +143,13 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
     }
     FileManagerCategoryTheme {
     val lightBars = MaterialTheme.colorScheme.background.luminance() > .5f
+    val reducedMotion = rememberKiyoriReducedMotion()
     Dialog(onDismissRequest = ::close, properties = DialogProperties(usePlatformDefaultWidth = false,
         decorFitsSystemWindows = false, dismissOnBackPress = false)) {
-        val window = (LocalView.current.parent as DialogWindowProvider).window
+        KiyoriDialogOwnsScrim()
+        val window = (LocalView.current.parent as? DialogWindowProvider)?.window
         DisposableEffect(window, chrome, lightBars) {
+            if (window == null) return@DisposableEffect onDispose {}
             WindowCompat.setDecorFitsSystemWindows(window, false)
             window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
             @Suppress("DEPRECATION")
@@ -172,13 +181,18 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                     if (loading) CircularProgressIndicator(Modifier.align(Alignment.Center).size(30.dp), color = Color.White)
                     error?.let { Text(it, Modifier.align(Alignment.Center).padding(32.dp), color = Color.White) }
                 }
-                AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.TopCenter)) {
+                AnimatedVisibility(
+                    chrome,
+                    enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    modifier = Modifier.align(Alignment.TopCenter),
+                ) {
                     Surface(color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
                         Row(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                             .heightIn(min = 64.dp).padding(end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                             IconButton(onClick = ::close, enabled = !writing) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") }
                             Column(Modifier.weight(1f).padding(vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                Text(current.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(current.name, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Text(if (metadata.first > 0) SimpleDateFormat("yyyy年M月d日 HH:mm", locale).format(Date(metadata.first)) else "时间信息不可用",
                                         style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -199,8 +213,9 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                                     )
                                 },
                                 enabled = !writing,
+                                shape = KiyoriUiShapes.control,
                                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                                modifier = Modifier.heightIn(min = 38.dp),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
                                 Icon(Icons.Rounded.Edit, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
@@ -209,7 +224,12 @@ internal fun FileManagerImageViewer(initial: GalleryImage, queue: List<GalleryIm
                         }
                     }
                 }
-                AnimatedVisibility(chrome, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.align(Alignment.BottomCenter)) {
+                AnimatedVisibility(
+                    chrome,
+                    enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                ) {
                     // 与分类长按态是同一五格组件，图标、尺寸与动作 owner 完全一致。
                     FileManagerCategorySelectionBar(listOf(
                         FileManagerCategoryBarAction("分享", Icons.Outlined.Share, WebSessionBrowserMenuTone.NETWORK_LOG, canAct) { manager?.shareSourceFiles(sources) },

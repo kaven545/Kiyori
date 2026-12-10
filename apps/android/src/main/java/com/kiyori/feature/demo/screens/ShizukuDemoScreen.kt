@@ -4,9 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,6 +18,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -24,7 +28,11 @@ import com.ai.assistance.operit.R
 import com.kiyori.app.ai.screens.Screen
 import com.kiyori.app.ai.screens.ScreenNavigationHandler
 import com.kiyori.data.repository.UIHierarchyManager
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.demo.components.*
 import com.kiyori.feature.demo.components.PermissionLevelCard
 import com.kiyori.feature.demo.viewmodel.ShizukuDemoViewModel
@@ -37,10 +45,10 @@ import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
 import com.kiyori.runtime.tools.system.ShizukuInstaller
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.platform.LocalResources
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -59,9 +67,18 @@ fun ShizukuDemoScreen(
     val localizedResources = LocalResources.current
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
+    val feedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val surfaces = kiyoriSurfaceColors()
 
     // Collect UI state from ViewModel
     val uiState by viewModel.uiState.collectAsState()
+
+    LaunchedEffect(viewModel, feedback) {
+        viewModel.feedbackMessages.collect { message ->
+            feedback.show(message)
+        }
+    }
 
     // 跟踪当前显示的权限级别
     var currentDisplayedPermissionLevel by remember {
@@ -111,12 +128,17 @@ fun ShizukuDemoScreen(
         isInitialized = true
     }
 
+    Box(modifier = Modifier.fillMaxSize().background(surfaces.groupedPage)) {
     Column(
             modifier = Modifier.fillMaxSize().padding(16.dp).verticalScroll(scrollState),
             horizontalAlignment = Alignment.CenterHorizontally
     ) {
         // 加载指示器
-        if (uiState.isLoading.value) {
+        AnimatedVisibility(
+            visible = uiState.isLoading.value,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
             Box(
                     modifier = Modifier.fillMaxWidth().height(120.dp),
                     contentAlignment = Alignment.Center
@@ -176,7 +198,7 @@ fun ShizukuDemoScreen(
                                     )
                             context.startActivity(intent)
                         } catch (e: Exception) {
-                            Toast.makeText(context, localizedResources.getString(R.string.cannot_open_permission_settings), Toast.LENGTH_SHORT).show()
+                            feedback.show(localizedResources.getString(R.string.cannot_open_permission_settings))
                         }
                     }
                 },
@@ -189,7 +211,7 @@ fun ShizukuDemoScreen(
                                 )
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                        Toast.makeText(context, localizedResources.getString(R.string.cannot_open_overlay_settings), Toast.LENGTH_SHORT).show()
+                        feedback.show(localizedResources.getString(R.string.cannot_open_overlay_settings))
                     }
                 },
                 onBatteryOptimizationClick = {
@@ -200,7 +222,7 @@ fun ShizukuDemoScreen(
                                 }
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                                                    Toast.makeText(context, localizedResources.getString(R.string.cannot_open_battery_settings), Toast.LENGTH_SHORT).show()
+                        feedback.show(localizedResources.getString(R.string.cannot_open_battery_settings))
                     }
                 },
                 onAccessibilityClick = {
@@ -208,7 +230,7 @@ fun ShizukuDemoScreen(
                         val intent = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
                         context.startActivity(intent)
                     } catch (e: Exception) {
-                        Toast.makeText(context, localizedResources.getString(R.string.cannot_open_accessibility_settings), Toast.LENGTH_SHORT).show()
+                        feedback.show(localizedResources.getString(R.string.cannot_open_accessibility_settings))
                     }
                 },
                 onLocationPermissionClick = {
@@ -244,7 +266,8 @@ fun ShizukuDemoScreen(
                 onPermissionLevelSet = { _ ->
                     // 当设置了新的权限级别时，刷新工具
                     scope.launch { viewModel.refreshTools(context) }
-                }
+                },
+                onFeedback = feedback::show,
         )
 
         // 组合向导卡片到一个专门的设置区域 - 现在检查NodeJS和Python环境
@@ -284,7 +307,12 @@ fun ShizukuDemoScreen(
 
         val needSetupGuide = needOperitTerminalSetupGuide || needShizukuSetupGuide || needRootSetupGuide || needAccessibilitySetupGuide
 
-        if (needSetupGuide) {
+        AnimatedVisibility(
+            visible = needSetupGuide,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
             Spacer(modifier = Modifier.height(16.dp))
 
             // 修改为左对齐带图标的标题样式
@@ -299,7 +327,7 @@ fun ShizukuDemoScreen(
                         contentDescription = localizedResources.getString(R.string.setup_wizard_icon_desc),
                         containerSize = 34.dp,
                         iconSize = 19.dp,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(10.dp)
+                        shape = KiyoriUiShapes.control
                 )
 
                 Spacer(modifier = Modifier.width(10.dp))
@@ -307,7 +335,8 @@ fun ShizukuDemoScreen(
                 Text(
                         text = localizedResources.getString(R.string.setup_wizard),
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.semantics { heading() },
                 )
             }
 
@@ -347,7 +376,7 @@ fun ShizukuDemoScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))
                                 context.startActivity(intent)
                             } catch (e: Exception) {
-                                Toast.makeText(context, localizedResources.getString(R.string.cannot_open_root_tutorial), Toast.LENGTH_SHORT).show()
+                                feedback.show(localizedResources.getString(R.string.cannot_open_root_tutorial))
                             }
                         }
                 )
@@ -370,14 +399,9 @@ fun ShizukuDemoScreen(
                                         Uri.parse("https://shizuku.rikka.app/zh-hans/download/")
                                 context.startActivity(intent)
                             } catch (e: Exception) {
-                                Toast.makeText(
-                                                context,
-                                                localizedResources.getString(
-                                                        R.string.toast_download_link_failed
-                                                ),
-                                                Toast.LENGTH_SHORT
-                                        )
-                                        .show()
+                                feedback.show(
+                                    localizedResources.getString(R.string.toast_download_link_failed)
+                                )
                             }
                         },
                         onInstallBundled = {
@@ -389,15 +413,11 @@ fun ShizukuDemoScreen(
                                     if (apkFile == null) {
                                         AppLogger.e("ShizukuDemo", "提取APK失败")
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(
-                                                            context,
-                                                            localizedResources.getString(
-                                                                    R.string
-                                                                            .toast_apk_extract_failed
-                                                            ),
-                                                            Toast.LENGTH_SHORT
-                                                    )
-                                                    .show()
+                                            feedback.show(
+                                                localizedResources.getString(
+                                                    R.string.toast_apk_extract_failed
+                                                )
+                                            )
                                         }
                                         return@launch
                                     }
@@ -440,27 +460,21 @@ fun ShizukuDemoScreen(
                                     // 启动安装界面
                                     withContext(Dispatchers.Main) {
                                         context.startActivity(installIntent)
-                                        Toast.makeText(
-                                                        context,
-                                                        localizedResources.getString(
-                                                                R.string.shizuku_demo_install_notify
-                                                        ),
-                                                        Toast.LENGTH_LONG
-                                                )
-                                                .show()
+                                        feedback.show(
+                                            localizedResources.getString(
+                                                R.string.shizuku_demo_install_notify
+                                            )
+                                        )
                                     }
                                 } catch (e: Exception) {
                                     AppLogger.e("ShizukuDemo", "安装内置Shizuku时出错", e)
                                     withContext(Dispatchers.Main) {
-                                        Toast.makeText(
-                                                        context,
-                                                        localizedResources.getString(
-                                                                R.string.toast_operation_failed,
-                                                                e.message ?: ""
-                                                        ),
-                                                        Toast.LENGTH_SHORT
-                                                )
-                                                .show()
+                                        feedback.show(
+                                            localizedResources.getString(
+                                                R.string.toast_operation_failed,
+                                                e.message ?: ""
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -476,12 +490,11 @@ fun ShizukuDemoScreen(
                                     context.startActivity(intent)
                                 } else {
                                     AppLogger.e("ShizukuDemo", "无法找到Shizuku应用")
-                                    Toast.makeText(context, localizedResources.getString(R.string.cannot_find_shizuku_app), Toast.LENGTH_SHORT)
-                                            .show()
+                                    feedback.show(localizedResources.getString(R.string.cannot_find_shizuku_app))
                                 }
                             } catch (e: Exception) {
                                 AppLogger.e("ShizukuDemo", "无法启动Shizuku应用", e)
-                                Toast.makeText(context, localizedResources.getString(R.string.cannot_start_shizuku_app), Toast.LENGTH_SHORT).show()
+                                feedback.show(localizedResources.getString(R.string.cannot_start_shizuku_app))
                             }
                         },
                         onWatchTutorial = {
@@ -490,7 +503,7 @@ fun ShizukuDemoScreen(
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(videoUrl))
                                 context.startActivity(intent)
                             } catch (e: Exception) {
-                                Toast.makeText(context, localizedResources.getString(R.string.cannot_open_doc_link), Toast.LENGTH_SHORT).show()
+                                feedback.show(localizedResources.getString(R.string.cannot_open_doc_link))
                             }
                         },
                         onRequestPermission = {
@@ -500,25 +513,17 @@ fun ShizukuDemoScreen(
                                     AppLogger.d("ShizukuDemo", "Shizuku权限请求结果: $granted")
                                     scope.launch(Dispatchers.Main) {
                                         if (granted) {
-                                            Toast.makeText(
-                                                            context,
-                                                            localizedResources.getString(
-                                                                    R.string
-                                                                            .shizuku_demo_shizuku_permission_granted
-                                                            ),
-                                                            Toast.LENGTH_SHORT
-                                                    )
-                                                    .show()
+                                            feedback.show(
+                                                localizedResources.getString(
+                                                    R.string.shizuku_demo_shizuku_permission_granted
+                                                )
+                                            )
                                         } else {
-                                            Toast.makeText(
-                                                            context,
-                                                            localizedResources.getString(
-                                                                    R.string
-                                                                            .shizuku_demo_shizuku_permission_denied
-                                                            ),
-                                                            Toast.LENGTH_SHORT
-                                                    )
-                                                    .show()
+                                            feedback.show(
+                                                localizedResources.getString(
+                                                    R.string.shizuku_demo_shizuku_permission_denied
+                                                )
+                                            )
                                         }
                                     }
 
@@ -538,15 +543,11 @@ fun ShizukuDemoScreen(
                                     if (apkFile == null) {
                                         AppLogger.e("ShizukuDemo", "提取APK失败")
                                         withContext(Dispatchers.Main) {
-                                            Toast.makeText(
-                                                            context,
-                                                            localizedResources.getString(
-                                                                    R.string
-                                                                            .toast_apk_extract_failed
-                                                            ),
-                                                            Toast.LENGTH_SHORT
-                                                    )
-                                                    .show()
+                                            feedback.show(
+                                                localizedResources.getString(
+                                                    R.string.toast_apk_extract_failed
+                                                )
+                                            )
                                         }
                                         return@launch
                                     }
@@ -589,27 +590,21 @@ fun ShizukuDemoScreen(
                                     // 启动安装界面
                                     withContext(Dispatchers.Main) {
                                         context.startActivity(installIntent)
-                                        Toast.makeText(
-                                                        context,
-                                                        localizedResources.getString(
-                                                                R.string.shizuku_demo_update_notify
-                                                        ),
-                                                        Toast.LENGTH_LONG
-                                                )
-                                                .show()
+                                        feedback.show(
+                                            localizedResources.getString(
+                                                R.string.shizuku_demo_update_notify
+                                            )
+                                        )
                                     }
                                 } catch (e: Exception) {
                                     AppLogger.e("ShizukuDemo", "更新Shizuku时出错", e)
                                     withContext(Dispatchers.Main) {
-                                        Toast.makeText(
-                                                        context,
-                                                        localizedResources.getString(
-                                                                R.string.toast_operation_failed,
-                                                                e.message ?: ""
-                                                        ),
-                                                        Toast.LENGTH_SHORT
-                                                )
-                                                .show()
+                                        feedback.show(
+                                            localizedResources.getString(
+                                                R.string.toast_operation_failed,
+                                                e.message ?: ""
+                                            )
+                                        )
                                     }
                                 }
                             }
@@ -630,12 +625,18 @@ fun ShizukuDemoScreen(
                     isEnvironmentReady = viewModel.isNodejsPythonEnvironmentReady.value,
                     showWizard = uiState.showOperitTerminalWizard.value,
                     onToggleWizard = { viewModel.toggleOperitTerminalWizard() },
-                    onOpenTerminalScreen = { 
+                    onOpenTerminalScreen = {
                         // 跳转到TerminalSetup，直接显示配置界面
                         navigateTo?.invoke(Screen.TerminalSetup)
                     }
                 )
             }
+            }
         }
+    }
+    SnackbarHost(
+        hostState = feedback.hostState,
+        modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+    )
     }
 }

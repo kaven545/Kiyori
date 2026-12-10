@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.AutoStories
@@ -27,6 +26,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 
 /** WPS 风格阅读模式选择抽屉：可视化阅读（结构导览）与沉浸式阅读（按屏宽重排）。 */
 @Composable
@@ -80,7 +80,7 @@ internal fun DocumentOfficeReadModeDrawer(
                     onClick = onImmersive,
                 )
             }
-            Surface(shape = RoundedCornerShape(14.dp), color = palette.card, modifier = Modifier.fillMaxWidth()) {
+            Surface(shape = KiyoriUiShapes.card, color = palette.card, modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("模式说明", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = palette.ink)
                     Text("• 可视化阅读：自动提炼章节卡片、字数摘要与预估阅读时长，适合快速浏览长文档结构。", style = MaterialTheme.typography.bodySmall, color = palette.secondaryInk)
@@ -105,10 +105,10 @@ private fun OfficeReadModeCard(
 ) {
     Surface(
         modifier = modifier
-            .clip(RoundedCornerShape(16.dp))
-            .border(if (selected) 2.dp else 1.dp, if (selected) palette.accent else palette.border, RoundedCornerShape(16.dp))
+            .clip(KiyoriUiShapes.card)
+            .border(if (selected) 2.dp else 1.dp, if (selected) palette.accent else palette.border, KiyoriUiShapes.card)
             .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = KiyoriUiShapes.card,
         color = palette.card,
     ) {
         Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -116,7 +116,7 @@ private fun OfficeReadModeCard(
                 Modifier
                     .fillMaxWidth()
                     .height(148.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.control)
                     .background(palette.panel),
             ) {
                 Canvas(Modifier.fillMaxSize().padding(14.dp)) {
@@ -156,7 +156,7 @@ private fun OfficeReadModeCard(
                 if (badge != null) {
                     Surface(
                         color = palette.card,
-                        shape = RoundedCornerShape(8.dp),
+                        shape = KiyoriUiShapes.small,
                         modifier = Modifier.align(Alignment.TopEnd).padding(8.dp),
                     ) {
                         Text(badge, Modifier.padding(horizontal = 7.dp, vertical = 2.dp), style = MaterialTheme.typography.labelSmall, color = palette.secondaryInk)

@@ -8,9 +8,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.runtime.player.PlayerSession
+import com.kiyori.ui.components.KiyoriModalDialog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.supervisorScope
@@ -46,11 +47,11 @@ import kotlinx.coroutines.supervisorScope
     Column(Modifier.fillMaxSize()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             AnimeChoiceMenu(detail?.let { "${it.number} · ${it.title}" } ?: "选择分集",episodes.map { "${it.number} · ${it.title}" }) { label -> selectedId = episodes.first { "${it.number} · ${it.title}" == label }.id }
-            TextButton({ descending = !descending }) { Text(if(descending) "评论正序" else "评论倒序") }
-            TextButton({ refresh++ }) { Text("刷新分集") }
+            TextButton({ descending = !descending }, shape = KiyoriUiShapes.control) { Text(if(descending) "评论正序" else "评论倒序") }
+            TextButton({ refresh++ }, shape = KiyoriUiShapes.control) { Text("刷新分集") }
         }
         if(loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-        error?.let { AnimeMessage(it) }
+        error?.let { AnimeErrorBanner(it) }
         LazyColumn(Modifier.weight(1f),verticalArrangement = Arrangement.spacedBy(10.dp),contentPadding = PaddingValues(12.dp)) {
             detail?.let { ep -> item { Text(ep.title,style = MaterialTheme.typography.titleMedium); Text(ep.summary.ifBlank { "暂无分集简介" }) } }
             if(!loading && error == null && episodes.isEmpty()) item { Text("暂无分集资料") }
@@ -77,9 +78,12 @@ import kotlinx.coroutines.supervisorScope
 }
 
 @Composable internal fun AnimeEpisodeDialog(subject: AnimeSubject,number: Int,onClose: () -> Unit) {
-    Dialog(onClose,properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Surface(Modifier.fillMaxSize().padding(12.dp),shape = MaterialTheme.shapes.medium) {
-            Column { TextButton(onClose) { Text("关闭分集评论") }; Box(Modifier.weight(1f)) { AnimeEpisodeContent(subject,number) } }
+    KiyoriModalDialog(onDismissRequest = onClose) {
+        Surface(Modifier.fillMaxSize(), shape = KiyoriUiShapes.dialog, color = kiyoriSurfaceColors().popup) {
+            Column(Modifier.fillMaxSize().padding(8.dp)) {
+                TextButton(onClose, shape = KiyoriUiShapes.control) { Text("关闭分集评论") }
+                Box(Modifier.weight(1f)) { AnimeEpisodeContent(subject,number) }
+            }
         }
     }
 }

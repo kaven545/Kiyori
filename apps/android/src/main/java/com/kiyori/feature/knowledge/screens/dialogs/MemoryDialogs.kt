@@ -79,11 +79,13 @@ import com.ai.assistance.operit.data.model.MemoryLibraryPolicy
 import com.kiyori.capability.ai.memory.MemoryGraphEdge
 import com.kiyori.data.repository.MemoryRepository
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.knowledge.screens.memoryCategoryLabel
 import com.kiyori.feature.knowledge.screens.memoryKindLabel
 import com.kiyori.feature.knowledge.screens.memorySourceLabel
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.roundToInt
@@ -129,7 +131,14 @@ fun MemoryInfoDialog(
         onCopiedFeedback(copiedLabel)
     }
 
-    Dialog(onDismissRequest = { if (!isSaving) onDismiss() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    Dialog(
+        onDismissRequest = { if (!isSaving) onDismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !isSaving,
+            dismissOnClickOutside = !isSaving,
+        ),
+    ) {
         Surface(
             Modifier
                 .padding(16.dp)
@@ -137,6 +146,7 @@ fun MemoryInfoDialog(
                 .fillMaxWidth()
                 .fillMaxHeight(0.92f),
             shape = KiyoriUiShapes.dialog,
+            color = kiyoriSurfaceColors().popup,
         ) {
             Column {
                 Row(
@@ -493,19 +503,21 @@ fun MemoryInfoDialog(
             }
         }
     }
-    if (confirmDelete) KiyoriAlertDialog(
-        onDismissRequest = { confirmDelete = false },
-        title = { Text(stringResource(R.string.memory_delete)) },
-        text = { Text(stringResource(R.string.library_delete_confirm)) },
-        confirmButton = {
-            TextButton(onClick = { confirmDelete = false; onDelete() }, enabled = !isSaving) {
-                Text(stringResource(R.string.memory_delete), color = MaterialTheme.colorScheme.error)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.memory_cancel)) }
-        },
-    )
+    if (confirmDelete) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.memory_delete),
+            message = stringResource(R.string.library_delete_confirm),
+            onConfirm = {
+                confirmDelete = false
+                onDelete()
+            },
+            onDismiss = { confirmDelete = false },
+            confirmText = stringResource(R.string.memory_delete),
+            dismissText = stringResource(R.string.memory_cancel),
+            destructive = true,
+            busy = isSaving,
+        )
+    }
 }
 
 @Composable
@@ -688,37 +700,20 @@ fun BatchDeleteConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit
 ) {
-    KiyoriAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.confirm_delete)) },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    text = stringResource(R.string.memory_delete_confirmation, selectedCount),
-                    style = MaterialTheme.typography.bodyLarge
-                )
-                Text(
-                    text = stringResource(R.string.memory_delete_warning),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = onConfirm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error
-                ),
-                shape = KiyoriUiShapes.control,
-            ) {
-                Text(stringResource(R.string.confirm_delete))
-            }
-        },
-        dismissButton = {
-            OutlinedButton(onClick = onDismiss, shape = KiyoriUiShapes.control) {
-                Text(stringResource(R.string.cancel))
-            }
+    KiyoriConfirmDialog(
+        title = stringResource(R.string.confirm_delete),
+        message = stringResource(R.string.memory_delete_confirmation, selectedCount),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmText = stringResource(R.string.confirm_delete),
+        dismissText = stringResource(R.string.cancel),
+        destructive = true,
+        extraContent = {
+            Text(
+                text = stringResource(R.string.memory_delete_warning),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
         }
     )
 }

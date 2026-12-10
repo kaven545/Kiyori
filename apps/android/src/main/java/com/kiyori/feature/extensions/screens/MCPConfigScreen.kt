@@ -14,7 +14,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -75,6 +74,7 @@ import com.kiyori.ui.components.KiyoriFolderIcon
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriSnackbarFeedback
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.*
@@ -1355,46 +1355,23 @@ private fun MCPConfigContent(
                     } else {
                         // 无插件提示
                         item {
-                            Card(
+                            Surface(
                                 modifier = Modifier.fillMaxWidth(),
-                                colors = CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                                )
+                                shape = KiyoriUiShapes.card,
+                                color = kiyoriSurfaceColors().card,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)),
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(32.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                    ) {
-                                        Icon(
-                                            Icons.Default.Extension,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(48.dp),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            stringResource(
-                                                if (searchQuery.isBlank()) {
-                                                    R.string.no_plugins
-                                                } else {
-                                                    R.string.no_matching_plugins_found
-                                                }
-                                            ),
-                                            style = MaterialTheme.typography.titleMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            stringResource(R.string.use_import_function_to_add),
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                        )
-                                    }
-                                }
+                                KiyoriStateMessage(
+                                    title = stringResource(
+                                        if (searchQuery.isBlank()) {
+                                            R.string.no_plugins
+                                        } else {
+                                            R.string.no_matching_plugins_found
+                                        }
+                                    ),
+                                    description = stringResource(R.string.use_import_function_to_add),
+                                    icon = Icons.Default.Extension,
+                                )
                             }
                         }
                     }
@@ -1590,7 +1567,7 @@ private fun PluginListItem(
                                 .offset(x = 2.dp, y = (-2).dp)
                                 .background(
                                     color = KiyoriSemanticTone.GREEN.resolveColors().icon,
-                                    shape = RoundedCornerShape(3.dp)
+                                    shape = KiyoriUiShapes.pill
                                 )
                         )
                     }

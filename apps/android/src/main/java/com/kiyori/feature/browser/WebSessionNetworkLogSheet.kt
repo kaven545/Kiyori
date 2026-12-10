@@ -4,12 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
-import android.widget.Toast
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,8 +24,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
@@ -44,6 +39,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -56,14 +52,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,8 +66,10 @@ import androidx.core.net.toUri
 import coil.compose.SubcomposeAsyncImage
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserNetworkEntry
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadEngine
@@ -93,6 +89,8 @@ import com.kiyori.runtime.browser.browser.resolveManualBrowserDownloadFileName
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.DateFormat
 import java.util.Date
 import java.util.Locale
@@ -130,6 +128,7 @@ internal fun WebSessionBrowserNetworkLog(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     val downloadSettingsStore = remember(context) { BrowserDownloadSettingsStore.getInstance(context) }
     var selectedFilter by rememberSaveable { mutableStateOf(BrowserNetworkLogFilter.ALL) }
     var query by rememberSaveable { mutableStateOf("") }
@@ -159,11 +158,7 @@ internal fun WebSessionBrowserNetworkLog(
                     downloadSettingsStore.current.defaultEngine,
                 )
         if (accepted) {
-            Toast.makeText(
-                context,
-                resources.getString(R.string.download_started, fileName),
-                Toast.LENGTH_SHORT,
-            ).show()
+            snackbarFeedback.show(resources.getString(R.string.download_started, fileName))
         }
     }
     val startDownload: (WebSessionBrowserNetworkEntry) -> Unit = { entry ->
@@ -176,7 +171,8 @@ internal fun WebSessionBrowserNetworkLog(
         }
     }
 
-    Column(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Box(modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier = Modifier.fillMaxSize()) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_network_log),
             leadingIcon = KiyoriActionIcons.networkLog,
@@ -236,15 +232,13 @@ internal fun WebSessionBrowserNetworkLog(
                 modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text =
+                KiyoriStateMessage(
+                    title =
                         if (entries.isEmpty()) {
                             stringResource(R.string.web_session_network_log_empty)
                         } else {
                             stringResource(R.string.web_session_network_log_empty_filter)
                         },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
         } else {
@@ -273,6 +267,11 @@ internal fun WebSessionBrowserNetworkLog(
             }
         }
     }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
 
     actionEntry?.let { entry ->
         val canViewCurrentPageSource =
@@ -287,7 +286,7 @@ internal fun WebSessionBrowserNetworkLog(
             onDismiss = { actionEntry = null },
             onCopy = {
                 copyNetworkLogUrl(context, entry.url)
-                Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                snackbarFeedback.show(copiedMessage)
                 actionEntry = null
             },
             onDownload = {
@@ -311,7 +310,12 @@ internal fun WebSessionBrowserNetworkLog(
                 onOpenPageSource()
             },
             onOpenExternal = {
-                openNetworkLogUrlExternally(context, entry.url, externalOpenFailedMessage)
+                openNetworkLogUrlExternally(
+                    context = context,
+                    url = entry.url,
+                    failureMessage = externalOpenFailedMessage,
+                    onFeedback = snackbarFeedback::show,
+                )
                 actionEntry = null
             },
             onBlock = {
@@ -332,7 +336,7 @@ internal fun WebSessionBrowserNetworkLog(
             onDismiss = { detailEntry = null },
             onCopy = {
                 copyNetworkLogUrl(context, entry.url)
-                Toast.makeText(context, copiedMessage, Toast.LENGTH_SHORT).show()
+                snackbarFeedback.show(copiedMessage)
             },
         )
     }
@@ -383,6 +387,7 @@ private fun BrowserNetworkLogRow(
     onClick: () -> Unit,
 ) {
     val isElementEntry = entry.kind == BrowserNetworkLogEntryKind.ELEMENT
+    val reducedMotion = rememberKiyoriReducedMotion()
     val thirdParty = isThirdPartyBrowserNetworkRequest(currentPageUrl, entry.url)
     val thirdPartyColors = KiyoriSemanticTone.ORANGE.resolveColors()
     val host = browserNetworkHost(entry.url).ifBlank { entry.url.substringBefore(':') }
@@ -401,7 +406,7 @@ private fun BrowserNetworkLogRow(
                 BrowserNetworkImageThumbnail(entry)
                 Spacer(modifier = Modifier.width(10.dp))
             }
-            Column(modifier = Modifier.weight(1f)) {
+            Column(modifier = Modifier.weight(1f).animateContentSize(KiyoriMotion.standardEffectsSpec(reducedMotion))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                 BrowserNetworkTypeBadge(entry)
                 Text(
@@ -428,7 +433,7 @@ private fun BrowserNetworkLogRow(
                         fontWeight = FontWeight.Medium,
                         modifier =
                             Modifier
-                                .background(thirdPartyColors.container, RoundedCornerShape(5.dp))
+                                .background(thirdPartyColors.container, KiyoriUiShapes.extraSmall)
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -442,7 +447,7 @@ private fun BrowserNetworkLogRow(
                         fontWeight = FontWeight.SemiBold,
                         modifier =
                             Modifier
-                                .background(blockedColors.container, RoundedCornerShape(5.dp))
+                                .background(blockedColors.container, KiyoriUiShapes.extraSmall)
                                 .padding(horizontal = 5.dp, vertical = 2.dp),
                     )
                     Spacer(modifier = Modifier.width(6.dp))
@@ -586,7 +591,7 @@ private fun BrowserNetworkTypeBadge(entry: WebSessionBrowserNetworkEntry) {
         modifier =
             Modifier
                 .widthIn(min = 34.dp, max = 54.dp)
-                .background(colors.container, RoundedCornerShape(5.dp))
+                .background(colors.container, KiyoriUiShapes.extraSmall)
                 .padding(horizontal = 5.dp, vertical = 3.dp),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
@@ -729,7 +734,7 @@ private fun BrowserNetworkLogActionRow(
                 contentDescription = null,
                 containerSize = 30.dp,
                 iconSize = 16.dp,
-                shape = RoundedCornerShape(9.dp),
+                shape = KiyoriUiShapes.small,
             )
             Text(
                 text = title,
@@ -838,31 +843,35 @@ private fun BrowserNetworkLogDetailsDialog(
             }
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.58f))
             Row(modifier = Modifier.fillMaxWidth()) {
-                Text(
-                    text = stringResource(R.string.cancel),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
+                Box(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .clickable(role = Role.Button, onClick = onDismiss)
-                            .padding(top = 14.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                Text(
-                    text = stringResource(R.string.web_session_network_log_copy_link),
-                    color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClick = onDismiss),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.cancel),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                }
+                Box(
                     modifier =
                         Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .clickable(role = Role.Button, onClick = onCopy)
-                            .padding(top = 14.dp),
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
+                            .heightIn(min = 48.dp)
+                            .clickable(role = Role.Button, onClick = onCopy),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                        text = stringResource(R.string.web_session_network_log_copy_link),
+                        color = MaterialTheme.colorScheme.primary,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
             }
         }
     }
@@ -941,6 +950,7 @@ private fun openNetworkLogUrlExternally(
     context: Context,
     url: String,
     failureMessage: String,
+    onFeedback: (String) -> Unit,
 ) {
     runCatching {
         context.startActivity(
@@ -950,6 +960,6 @@ private fun openNetworkLogUrlExternally(
         )
     }.onFailure { error ->
         AppLogger.e(NETWORK_LOG_TAG, "Failed to open recorded request URL externally", error)
-        Toast.makeText(context, failureMessage, Toast.LENGTH_SHORT).show()
+        onFeedback(failureMessage)
     }
 }

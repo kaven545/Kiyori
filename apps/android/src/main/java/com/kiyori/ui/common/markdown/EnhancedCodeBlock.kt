@@ -5,6 +5,7 @@ import android.webkit.WebView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.PlayArrow
@@ -292,12 +293,12 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                     modifier = Modifier
                         .align(Alignment.End)
                         .padding(4.dp),
-                    color = Color(0xFF0366D6),
+                    color = MaterialTheme.colorScheme.primary,
                     shape = KiyoriUiShapes.extraSmall
                 ) {
                     Text(
                         text = stringResource(R.string.common_copied),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onPrimary,
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                     )
@@ -321,17 +322,25 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
                         null -> Unit
                     }
 
-                    IconButton(
-                        onClick = { showFullscreenPreview = false },
+                    Surface(
+                        shape = CircleShape,
+                        color = Color.Black.copy(alpha = 0.55f),
                         modifier = Modifier
                             .align(Alignment.TopEnd)
+                            .statusBarsPadding()
                             .padding(12.dp)
+                            .size(48.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Close,
-                            contentDescription = stringResource(R.string.common_exit_fullscreen),
-                            tint = Color.White
-                        )
+                        IconButton(
+                            onClick = { showFullscreenPreview = false },
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Close,
+                                contentDescription = stringResource(R.string.common_exit_fullscreen),
+                                tint = Color.White
+                            )
+                        }
                     }
                 }
             }

@@ -3,7 +3,7 @@ package com.kiyori.feature.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -44,6 +43,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import java.net.URI
@@ -65,13 +65,17 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionBrowserMediaCandidate
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.runtime.browser.browser.BrowserMediaCandidateVideoFormat
 import com.kiyori.runtime.browser.browser.BrowserMediaKind
 import com.kiyori.ui.common.icons.KiyoriActionIcons
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.util.Locale
 
 private const val ALL_MEDIA_FORMATS = "ALL"
@@ -98,6 +102,8 @@ internal fun WebSessionMediaCandidateSheet(
     onPlayFloating: ((String) -> Boolean)? = null,
 ) {
     val context = LocalContext.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
     var selectedFormat by rememberSaveable { mutableStateOf(ALL_MEDIA_FORMATS) }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var orderedFormats by remember {
@@ -151,12 +157,17 @@ internal fun WebSessionMediaCandidateSheet(
             }
         }
 
-    Column(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
+    Column(modifier = Modifier.fillMaxSize()) {
         BrowserMediaCandidateHeader(
             candidateCount = candidates.size,
             onClear = onClear,
         )
-        if (candidates.size >= 4) {
+        AnimatedVisibility(
+            visible = candidates.size >= 4,
+            enter = KiyoriMotion.panelEnter(reducedMotion),
+            exit = KiyoriMotion.panelExit(reducedMotion),
+        ) {
             Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
                 WebSessionSearchField(
                     value = searchQuery,
@@ -184,10 +195,8 @@ internal fun WebSessionMediaCandidateSheet(
                         .background(MaterialTheme.colorScheme.surfaceContainerLow),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    text = "没有匹配的音视频资源",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
+                KiyoriStateMessage(
+                    title = "没有匹配的音视频资源",
                 )
             }
         } else {
@@ -217,6 +226,11 @@ internal fun WebSessionMediaCandidateSheet(
             }
         }
     }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
+    }
 
     actionCandidate?.let { candidate ->
         BrowserMediaCandidateActionDialog(
@@ -240,7 +254,7 @@ internal fun WebSessionMediaCandidateSheet(
                 actionCandidate = null
             },
             onCopy = {
-                copyBrowserMediaCandidateUrl(context, candidate.url)
+                copyBrowserMediaCandidateUrl(context, candidate.url, snackbarFeedback::show)
                 actionCandidate = null
             },
             onViewLink = {
@@ -254,7 +268,7 @@ internal fun WebSessionMediaCandidateSheet(
         BrowserMediaCandidateLinkDialog(
             candidate = candidate,
             onDismiss = { linkCandidate = null },
-            onCopy = { copyBrowserMediaCandidateUrl(context, candidate.url) },
+            onCopy = { copyBrowserMediaCandidateUrl(context, candidate.url, snackbarFeedback::show) },
         )
     }
 }
@@ -446,7 +460,7 @@ private fun BrowserMediaCandidateCard(
                 OutlinedButton(
                     onClick = onDownload,
                     enabled = candidate.downloadReady,
-                    modifier = Modifier.heightIn(min = 38.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     Icon(
@@ -460,7 +474,7 @@ private fun BrowserMediaCandidateCard(
                 FilledTonalButton(
                     onClick = onPlayWhileDownloading,
                     enabled = candidate.downloadReady && candidate.directPlaybackReady,
-                    modifier = Modifier.heightIn(min = 38.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
                 ) {
                     Icon(
@@ -474,7 +488,7 @@ private fun BrowserMediaCandidateCard(
                 Button(
                     onClick = onPlay,
                     enabled = candidate.directPlaybackReady,
-                    modifier = Modifier.heightIn(min = 38.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 12.dp),
                 ) {
                     Icon(
@@ -504,7 +518,7 @@ private fun BrowserMediaLabel(
         fontFamily = FontFamily.Monospace,
         modifier =
             Modifier
-                .background(background, RoundedCornerShape(5.dp))
+                .background(background, KiyoriUiShapes.extraSmall)
                 .padding(horizontal = 6.dp, vertical = 3.dp),
     )
 }
@@ -519,22 +533,18 @@ private fun BrowserMediaCandidateEmptyState() {
                 .background(MaterialTheme.colorScheme.surfaceContainerLow),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            WebSessionBrowserMenuIconBadge(
-                imageVector = KiyoriActionIcons.mediaDiscovery,
-                tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
-                contentDescription = null,
-                containerSize = 50.dp,
-                iconSize = 28.dp,
-            )
-            Text(
-                text = "当前网页暂未发现可识别的音视频资源",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(top = 10.dp),
-            )
-        }
+        KiyoriStateMessage(
+            title = "当前网页暂未发现可识别的音视频资源",
+            badge = {
+                WebSessionBrowserMenuIconBadge(
+                    imageVector = KiyoriActionIcons.mediaDiscovery,
+                    tone = WebSessionBrowserMenuTone.FLOATING_SNIFFER,
+                    contentDescription = null,
+                    containerSize = 50.dp,
+                    iconSize = 28.dp,
+                )
+            },
+        )
     }
 }
 
@@ -610,7 +620,7 @@ private fun BrowserMediaActionRow(
                 contentDescription = null,
                 containerSize = 30.dp,
                 iconSize = 16.dp,
-                shape = RoundedCornerShape(9.dp),
+                shape = KiyoriUiShapes.small,
             )
             Text(
                 text = title,
@@ -659,7 +669,7 @@ private fun BrowserMediaCandidateLinkDialog(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
-                    modifier = Modifier.heightIn(min = 40.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp),
                 ) {
                     Text(text = "关闭", style = MaterialTheme.typography.bodySmall)
@@ -667,7 +677,7 @@ private fun BrowserMediaCandidateLinkDialog(
                 Spacer(modifier = Modifier.width(8.dp))
                 Button(
                     onClick = onCopy,
-                    modifier = Modifier.heightIn(min = 40.dp),
+                    modifier = Modifier.heightIn(min = 48.dp),
                     contentPadding = PaddingValues(horizontal = 14.dp),
                 ) {
                     Icon(
@@ -718,8 +728,9 @@ private fun formatBrowserMediaDuration(durationMillis: Long): String {
 private fun copyBrowserMediaCandidateUrl(
     context: Context,
     url: String,
+    onFeedback: (String) -> Unit,
 ) {
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
     clipboard.setPrimaryClip(ClipData.newPlainText("browser_video_url", url))
-    Toast.makeText(context, "链接已复制", Toast.LENGTH_SHORT).show()
+    onFeedback("链接已复制")
 }

@@ -154,6 +154,7 @@ import com.kiyori.ui.components.KiyoriDialogConfirmButton
 import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriTopBarIconButton
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import com.kiyori.ui.components.settings.KiyoriSettingsGroupCard
@@ -1138,67 +1139,33 @@ private fun KiyoriNetworkProxySettingsPageContent(
             if (activeLogs.isEmpty()) {
                 item(key = "network_proxy_logs_empty") {
                     KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.Description,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(32.dp),
-                            )
-                            Text(
-                                text = "暂无代理日志",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = LocalKiyoriSettingsColors.current.primaryText,
-                            )
-                            Text(
-                                text = "导入或启用代理、切换节点、节点测速，或在图片生成、阅读与浏览器中发起网络请求后，诊断记录会实时出现在这里。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LocalKiyoriSettingsColors.current.secondaryText,
-                            )
-                        }
+                        KiyoriStateMessage(
+                            title = "暂无代理日志",
+                            description = "导入或启用代理、切换节点、节点测速，或在图片生成、阅读与浏览器中发起网络请求后，诊断记录会实时出现在这里。",
+                            icon = Icons.Outlined.Description,
+                        )
                     }
                 }
             } else if (visibleLogs.isEmpty()) {
                 item(key = "network_proxy_logs_no_match") {
                     KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 28.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Icon(
-                                Icons.Outlined.FilterAltOff,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(30.dp),
-                            )
-                            Text(
-                                text = "没有匹配的日志记录",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = LocalKiyoriSettingsColors.current.primaryText,
-                            )
-                            Text(
-                                text = "可清除搜索关键词或重置级别与来源筛选条件。",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = LocalKiyoriSettingsColors.current.secondaryText,
-                            )
-                            FilledTonalButton(
-                                onClick = {
-                                    logSearchQuery = ""
-                                    logFilter = NetworkProxyLogFilter.ALL
-                                    logSourceFilter = null
-                                },
-                                shape = KiyoriUiShapes.control,
-                            ) {
-                                Text("重置筛选")
-                            }
-                        }
+                        KiyoriStateMessage(
+                            title = "没有匹配的日志记录",
+                            description = "可清除搜索关键词或重置级别与来源筛选条件。",
+                            icon = Icons.Outlined.FilterAltOff,
+                            action = {
+                                FilledTonalButton(
+                                    onClick = {
+                                        logSearchQuery = ""
+                                        logFilter = NetworkProxyLogFilter.ALL
+                                        logSourceFilter = null
+                                    },
+                                    shape = KiyoriUiShapes.control,
+                                ) {
+                                    Text("重置筛选")
+                                }
+                            },
+                        )
                     }
                 }
             } else {
@@ -1316,28 +1283,26 @@ private fun KiyoriNetworkProxySettingsPageContent(
                 when {
                     allNodes.isEmpty() -> item(key = "network_proxy_nodes_empty") {
                         KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Text(
-                                "当前分组没有可显示的节点。",
-                                color = LocalKiyoriSettingsColors.current.secondaryText,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(18.dp),
+                            KiyoriStateMessage(
+                                title = "当前分组没有可显示的节点",
+                                icon = Icons.Outlined.Wifi,
                             )
                         }
                     }
                     displayedNodes.isEmpty() -> item(key = "network_proxy_nodes_no_match") {
                         KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "没有匹配当前搜索条件的节点。",
-                                    color = LocalKiyoriSettingsColors.current.secondaryText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = { nodeSearchQuery = "" }) { Text("清除搜索") }
-                            }
+                            KiyoriStateMessage(
+                                title = "没有匹配当前搜索条件的节点",
+                                icon = Icons.Outlined.Search,
+                                action = {
+                                    FilledTonalButton(
+                                        onClick = { nodeSearchQuery = "" },
+                                        shape = KiyoriUiShapes.control,
+                                    ) {
+                                        Text("清除搜索")
+                                    }
+                                },
+                            )
                         }
                     }
                     else -> itemsIndexed(
@@ -1624,18 +1589,18 @@ private fun KiyoriNetworkProxySettingsPageContent(
                 if (visibleScripts.isEmpty()) {
                     item(key = "network_proxy_scripts_no_match") {
                         KiyoriSettingsGroupCard(modifier = Modifier.padding(horizontal = 16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "没有匹配的脚本。",
-                                    color = LocalKiyoriSettingsColors.current.secondaryText,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                TextButton(onClick = { scriptSearchQuery = "" }) { Text("清除搜索") }
-                            }
+                            KiyoriStateMessage(
+                                title = "没有匹配的脚本",
+                                icon = Icons.Outlined.Search,
+                                action = {
+                                    FilledTonalButton(
+                                        onClick = { scriptSearchQuery = "" },
+                                        shape = KiyoriUiShapes.control,
+                                    ) {
+                                        Text("清除搜索")
+                                    }
+                                },
+                            )
                         }
                     }
                 }

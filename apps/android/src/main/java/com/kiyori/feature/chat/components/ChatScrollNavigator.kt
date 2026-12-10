@@ -1,7 +1,6 @@
 package com.kiyori.feature.chat.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
@@ -21,8 +20,10 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -38,7 +39,6 @@ import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -58,6 +58,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -67,7 +71,10 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
 import com.ai.assistance.operit.data.model.ChatMessageDisplayMode
 import com.ai.assistance.operit.data.model.ChatMessageLocatorPreview
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.components.lazy.LazyListState as ChatLazyListState
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriSearchField
@@ -198,12 +205,32 @@ internal fun ChatScrollNavigator(
         activeMessageTimestamp?.let { timestamp ->
             locatorEntries.indexOfFirst { it.timestamp == timestamp }.takeIf { it >= 0 }
         }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val navigatorLabel = stringResource(R.string.chat_message_locator_title)
 
     AnimatedVisibility(
         visible = showNavigatorChip && activeMessageIndex != null,
         modifier = modifier,
-        enter = fadeIn(animationSpec = tween(180)) + slideInHorizontally(initialOffsetX = { it / 2 }),
-        exit = fadeOut(animationSpec = tween(120)) + slideOutHorizontally(targetOffsetX = { it / 2 }),
+        enter =
+            if (reducedMotion) {
+                fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+            } else {
+                fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                    slideInHorizontally(
+                        animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                        initialOffsetX = { it / 2 },
+                    )
+            },
+        exit =
+            if (reducedMotion) {
+                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+            } else {
+                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                    slideOutHorizontally(
+                        animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                        targetOffsetX = { it / 2 },
+                    )
+            },
     ) {
         val bubbleColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
         val anchorLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -229,11 +256,13 @@ internal fun ChatScrollNavigator(
 
         Row(
             modifier =
-                Modifier.clickable {
-                    showLocatorDialog = true
-                    showNavigatorChip = false
-                    userScrollSessionActive = false
-                },
+                Modifier
+                    .semantics { contentDescription = navigatorLabel }
+                    .clickable(role = Role.Button, onClickLabel = navigatorLabel) {
+                        showLocatorDialog = true
+                        showNavigatorChip = false
+                        userScrollSessionActive = false
+                    },
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
@@ -452,12 +481,32 @@ internal fun ChatScrollNavigator(
             locatorEntries.indexOfFirst { it.timestamp == timestamp }.takeIf { it >= 0 }
         }
     val shouldShowNavigatorControl = activeMessageIndex != null && showNavigatorChip
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val navigatorLabel = stringResource(R.string.chat_message_locator_title)
 
     AnimatedVisibility(
         visible = shouldShowNavigatorControl,
         modifier = modifier,
-        enter = fadeIn(animationSpec = tween(180)) + slideInHorizontally(initialOffsetX = { it / 2 }),
-        exit = fadeOut(animationSpec = tween(120)) + slideOutHorizontally(targetOffsetX = { it / 2 }),
+        enter =
+            if (reducedMotion) {
+                fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+            } else {
+                fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                    slideInHorizontally(
+                        animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                        initialOffsetX = { it / 2 },
+                    )
+            },
+        exit =
+            if (reducedMotion) {
+                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+            } else {
+                fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                    slideOutHorizontally(
+                        animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                        targetOffsetX = { it / 2 },
+                    )
+            },
     ) {
         val bubbleColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)
         val anchorLineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
@@ -487,7 +536,8 @@ internal fun ChatScrollNavigator(
                     Modifier
                         .align(Alignment.CenterStart)
                         .offset(x = 4.5.dp)
-                        .clickable {
+                        .semantics { contentDescription = navigatorLabel }
+                        .clickable(role = Role.Button, onClickLabel = navigatorLabel) {
                             showLocatorDialog = true
                             showNavigatorChip = false
                             userScrollSessionActive = false
@@ -715,6 +765,7 @@ private fun ChatMessageLocatorDialog(
         listState.scrollToItem(targetListIndex)
     }
 
+    val surfaceColors = kiyoriSurfaceColors()
     Dialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -722,10 +773,13 @@ private fun ChatMessageLocatorDialog(
         Surface(
             modifier =
                 Modifier
+                    .safeDrawingPadding()
+                    .imePadding()
+                    .widthIn(max = 560.dp)
                     .fillMaxWidth(0.92f)
                     .heightIn(max = 560.dp),
-            shape = RoundedCornerShape(24.dp),
-            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.95f),
+            shape = KiyoriUiShapes.dialog,
+            color = surfaceColors.popup,
             tonalElevation = 6.dp,
             shadowElevation = 8.dp,
         ) {
@@ -743,6 +797,7 @@ private fun ChatMessageLocatorDialog(
                             text = stringResource(R.string.chat_message_locator_title),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.semantics { heading() },
                         )
                         Text(
                             text =
@@ -1030,7 +1085,7 @@ internal fun ChatMessageLocatorRow(
 
     Surface(
         modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
-        shape = RoundedCornerShape(18.dp),
+        shape = KiyoriUiShapes.card,
         color = containerColor,
         border = BorderStroke(width = 1.dp, color = borderColor),
         tonalElevation = if (isCurrent) 2.dp else 0.dp,

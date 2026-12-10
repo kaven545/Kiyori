@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -172,7 +171,7 @@ internal fun PlayerSettingSliderRow(
                 fontWeight = FontWeight.SemiBold,
                 modifier =
                     Modifier
-                        .clip(RoundedCornerShape(8.dp))
+                        .clip(KiyoriUiShapes.small)
                         .background(colors.accent.copy(alpha = 0.12f))
                         .padding(horizontal = 8.dp, vertical = 3.dp),
             )
@@ -323,7 +322,7 @@ internal fun PlayerSubtitleSettings(
         if (settingsPage) HorizontalDivider(color = LocalKiyoriSettingsColors.current.divider, thickness = 0.6.dp)
         TextButton(
             onClick = { confirmReset = true },
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text("恢复默认字幕样式")
         }
@@ -408,7 +407,7 @@ private fun SubtitleStyleLivePreview(scale: Double, style: PlayerSubtitleStyle) 
                     .then(
                         if (style.background) {
                             Modifier
-                                .clip(RoundedCornerShape(6.dp))
+                                .clip(KiyoriUiShapes.small)
                                 .background(Color.Black.copy(alpha = 0.62f))
                                 .padding(horizontal = 10.dp, vertical = 4.dp)
                         } else {
@@ -518,7 +517,7 @@ internal fun PlayerVideoColorSettingsContent(
         TextButton(
             onClick = { store.setVideoColor(PlayerVideoColorSettings()) },
             enabled = !color.isDefault,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
         ) {
             Text("恢复标准原色")
         }

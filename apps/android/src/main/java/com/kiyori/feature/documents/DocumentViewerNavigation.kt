@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -16,6 +15,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriScrollHandle
@@ -142,7 +142,7 @@ internal fun DocumentViewerPartTabs(snapshot: DocumentCanvasNavigationSnapshot, 
                 val selected = index == snapshot.facts.index
                 Column(
                     Modifier
-                        .clip(RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp))
+                        .clip(KiyoriUiShapes.small)
                         .clickable { item.blockedReason?.let(onBlocked) ?: snapshot.selectPart(index) }
                         .padding(horizontal = 12.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -166,7 +166,7 @@ internal fun DocumentViewerPartTabs(snapshot: DocumentCanvasNavigationSnapshot, 
                             .height(2.5.dp)
                             .background(
                                 if (selected) MaterialTheme.colorScheme.primary else androidx.compose.ui.graphics.Color.Transparent,
-                                RoundedCornerShape(2.dp),
+                                KiyoriUiShapes.extraSmall,
                             ),
                     )
                 }

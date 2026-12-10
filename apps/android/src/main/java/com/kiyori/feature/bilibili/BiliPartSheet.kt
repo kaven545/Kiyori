@@ -8,6 +8,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +23,7 @@ import com.kiyori.platform.bilibili.biliEpisodeRanges
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
+import com.kiyori.ui.components.KiyoriStateMessage
 
 /** 对照 BILIBILIAS ASEpisodeSelection：单选与批量共用分集身份，长列表只组合可见行。 */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -58,7 +61,12 @@ internal fun BiliPartSheet(
         KiyoriDrawerScaffold(title = if (multiple) "批量选集" else "选择分集", onClose = dismiss,
             scrollableContent = false,
             footer = {
-                Button(onClick = { confirmed = true; dismiss() }, enabled = selected.isNotEmpty() && !confirmed, modifier = Modifier.fillMaxWidth()) {
+                Button(
+                    onClick = { confirmed = true; dismiss() },
+                    enabled = selected.isNotEmpty() && !confirmed,
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
                     Text(if (multiple) "加入下载（${selected.size}）" else "确认选择", style = MaterialTheme.typography.bodyMedium)
                 }
             }) {
@@ -68,14 +76,14 @@ internal fun BiliPartSheet(
                 modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 if (multiple) {
-                    TextButton(onClick = { onSelection(selected + visibleKeys) }, enabled = visibleKeys.isNotEmpty()) {
+                    TextButton(onClick = { onSelection(selected + visibleKeys) }, enabled = visibleKeys.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp), shape = KiyoriUiShapes.control) {
                         Text(if (query.isNotBlank()) "选中结果" else if (ranges.size > 1) "选中本组" else "全选", style = MaterialTheme.typography.bodySmall)
                     }
-                    if (ranges.size > 1) TextButton(onClick = { onSelection(allKeys) }) { Text("全选", style = MaterialTheme.typography.bodySmall) }
-                    TextButton(onClick = { onSelection(selected - visibleKeys + (visibleKeys - selected)) }, enabled = visibleKeys.isNotEmpty()) { Text("反选", style = MaterialTheme.typography.bodySmall) }
-                    TextButton(onClick = { onSelection(emptySet()) }, enabled = selected.isNotEmpty()) { Text("清空", style = MaterialTheme.typography.bodySmall) }
+                    if (ranges.size > 1) TextButton(onClick = { onSelection(allKeys) }, modifier = Modifier.heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text("全选", style = MaterialTheme.typography.bodySmall) }
+                    TextButton(onClick = { onSelection(selected - visibleKeys + (visibleKeys - selected)) }, enabled = visibleKeys.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text("反选", style = MaterialTheme.typography.bodySmall) }
+                    TextButton(onClick = { onSelection(emptySet()) }, enabled = selected.isNotEmpty(), modifier = Modifier.heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text("清空", style = MaterialTheme.typography.bodySmall) }
                 }
-                TextButton(onClick = { reverse = !reverse }) { Text(if (reverse) "倒序" else "正序", style = MaterialTheme.typography.bodySmall) }
+                TextButton(onClick = { reverse = !reverse }, modifier = Modifier.heightIn(min = 48.dp), shape = KiyoriUiShapes.control) { Text(if (reverse) "倒序" else "正序", style = MaterialTheme.typography.bodySmall) }
             }
             if (ranges.size > 1 && query.isBlank()) LazyRow(state = groupScroll, modifier = Modifier.padding(bottom = 6.dp).selectableGroup(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -83,7 +91,14 @@ internal fun BiliPartSheet(
             }
             LazyColumn(state = scroll, modifier = Modifier.weight(1f).then(if (multiple) Modifier else Modifier.selectableGroup()),
                 verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (filtered.isEmpty()) item { Text("没有匹配的分集", Modifier.padding(vertical = 20.dp), style = MaterialTheme.typography.bodySmall) }
+                if (filtered.isEmpty()) item {
+                    KiyoriStateMessage(
+                        title = "没有匹配的分集",
+                        description = if (query.isNotBlank()) "可以尝试更换搜索关键词" else "",
+                        icon = Icons.Outlined.SearchOff,
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
+                    )
+                }
                 items(filtered, key = { it.key }) { part ->
                     val checked = part.key in selected
                     val metadata = listOf(part.section, if (part.duration > 0) "${part.duration / 60}:${(part.duration % 60).toString().padStart(2, '0')}" else "").filter(String::isNotBlank).joinToString(" · ")

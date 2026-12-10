@@ -355,7 +355,7 @@ fun UserMessageComposable(
                     } else {
                         if (!proxySenderName.isNullOrBlank()) {
                             Surface(
-                                shape = RoundedCornerShape(6.dp),
+                                shape = KiyoriUiShapes.small,
                                 color = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
                                 modifier = Modifier.padding(bottom = 6.dp)
                             ) {

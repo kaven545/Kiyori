@@ -1,11 +1,11 @@
 package com.kiyori.feature.chat.components
 
-import android.widget.Toast
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material3.*
@@ -19,22 +19,25 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
 import com.kiyori.design.theme.KIYORI_SECONDARY_BAR_CONTENT_HEIGHT_DP
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.common.copyPlainTextToClipboard
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import java.text.NumberFormat
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 @Composable
@@ -54,8 +57,11 @@ internal fun ChatStatisticsButton(
         ChatStatisticsFormatter.formatContextUsage(currentTokens, maxTokens)
             ?: stringResource(R.string.chat_stats_unavailable)
     )
+    val reducedMotion = rememberKiyoriReducedMotion()
     val progress by animateFloatAsState(
-        targetValue = (ratio ?: 0.0).toFloat().coerceIn(0f, 1f), label = "ChatContextUsage",
+        targetValue = (ratio ?: 0.0).toFloat().coerceIn(0f, 1f),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
+        label = "ChatContextUsage",
     )
     val tone = contextUsageColor(ratio)
     IconButton(
@@ -70,7 +76,6 @@ internal fun ChatStatisticsButton(
                 strokeWidth = 2.5.dp, trackColor = MaterialTheme.colorScheme.surfaceVariant,
             )
             // 圆环里放读数而不是图例：上下文占用是这个入口唯一要传达的事实。
-            // 圆环内径很小，字号收到 9sp 并取消额外行距，最多容纳 "100%"。
             if (compactPercentage != null) {
                 Text(
                     text = compactPercentage,
@@ -78,7 +83,7 @@ internal fun ChatStatisticsButton(
                     maxLines = 1,
                     softWrap = false,
                     style = MaterialTheme.typography.labelSmall.copy(
-                        fontSize = 9.sp, lineHeight = 9.sp, fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.SemiBold,
                         platformStyle = PlatformTextStyle(includeFontPadding = false),
                     ),
                     textAlign = TextAlign.Center,
@@ -203,6 +208,14 @@ private fun ChatStatisticsSheet(
         append(coverageNote)
     } }
 
+    var copied by remember { mutableStateOf(false) }
+    LaunchedEffect(copied) {
+        if (copied) {
+            delay(2000)
+            copied = false
+        }
+    }
+
     KiyoriModalBottomDrawer(onDismissRequest = onDismiss,
         modifier = Modifier.semantics { paneTitle = title }) { dismissDrawer ->
         Row(
@@ -210,15 +223,27 @@ private fun ChatStatisticsSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Column(modifier = Modifier.weight(1f)) {
-                Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-                Text(stringResource(R.string.chat_stats_current_chat),
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    title,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.semantics { heading() }
+                )
+                Text(
+                    if (copied) stringResource(R.string.copied_to_clipboard) else stringResource(R.string.chat_stats_current_chat),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (copied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             IconButton(onClick = {
                 context.copyPlainTextToClipboard(title, report())
-                Toast.makeText(context, R.string.copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                copied = true
             }) {
-                Icon(Icons.Outlined.ContentCopy, contentDescription = stringResource(R.string.chat_stats_copy))
+                Icon(
+                    imageVector = if (copied) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                    contentDescription = stringResource(if (copied) R.string.copied_to_clipboard else R.string.chat_stats_copy),
+                    tint = if (copied) MaterialTheme.colorScheme.primary else LocalContentColor.current,
+                )
             }
             IconButton(onClick = dismissDrawer) {
                 Icon(Icons.Outlined.Close, contentDescription = stringResource(R.string.close))

@@ -4,12 +4,12 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -18,27 +18,35 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
+import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.tools.agent.PhoneAgentLaunchMode
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskLogStore
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskRecord
 import com.kiyori.runtime.tools.agent.PhoneAutomationTaskStatus
-import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriCompactTextField
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
 import com.kiyori.ui.components.ToolboxSection
@@ -69,6 +77,8 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
     var task by rememberSaveable { mutableStateOf("") }
     var targetApp by rememberSaveable { mutableStateOf("") }
     var maxSteps by rememberSaveable { mutableStateOf("20") }
+    val parsedMaxSteps = maxSteps.toIntOrNull()
+    val maxStepsInvalid = maxSteps.isNotBlank() && (parsedMaxSteps == null || parsedMaxSteps !in 1..200)
     var virtualScreen by rememberSaveable { mutableStateOf(false) }
     var launchModeWire by rememberSaveable { mutableStateOf(PhoneAgentLaunchMode.RESUME.wireValue) }
     val launchMode = remember(launchModeWire) {
@@ -123,12 +133,26 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                         task, { task = it }, Modifier.fillMaxWidth(),
                         label = { Text("任务指令") },
                         placeholder = { Text("描述目标与完成条件，如打开某应用并执行操作") },
+                        trailingIcon = if (task.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { task = "" }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "清空任务指令", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        } else null,
                         minLines = 2, maxLines = 4,
                     )
                     KiyoriCompactTextField(
                         targetApp, { targetApp = it }, Modifier.fillMaxWidth(),
                         label = { Text("目标应用（可选）") },
                         placeholder = { Text("应用名/包名/previous，留空操作当前屏") },
+                        trailingIcon = if (targetApp.isNotEmpty()) {
+                            {
+                                IconButton(onClick = { targetApp = "" }) {
+                                    Icon(Icons.Outlined.Close, contentDescription = "清空目标应用", modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        } else null,
                         singleLine = true,
                     )
                     Row(
@@ -143,9 +167,8 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                         )
                         IconButton(
                             onClick = { viewModel.refreshRecentApps() },
-                            modifier = Modifier.size(26.dp),
                         ) {
-                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新后台应用", modifier = Modifier.size(15.dp))
+                            Icon(Icons.Outlined.Refresh, contentDescription = "刷新后台应用", modifier = Modifier.size(18.dp))
                         }
                     }
                     if (recentApps.isNotEmpty()) {
@@ -192,17 +215,28 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                     }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
+                        verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         KiyoriCompactTextField(
-                            maxSteps, { maxSteps = it.filter(Char::isDigit).take(3) }, Modifier.width(104.dp),
+                            maxSteps, { maxSteps = it.filter(Char::isDigit).take(3) }, Modifier.width(108.dp),
                             label = { Text("最大步数") },
+                            isError = maxStepsInvalid,
+                            supportingText = if (maxStepsInvalid) { { Text("1–200") } } else null,
                             singleLine = true,
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         )
                         Row(
-                            modifier = Modifier.weight(1f).clickable { virtualScreen = !virtualScreen },
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 48.dp)
+                                .clip(KiyoriUiShapes.control)
+                                .toggleable(
+                                    value = virtualScreen,
+                                    role = Role.Switch,
+                                    onValueChange = { virtualScreen = it },
+                                )
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.End,
                         ) {
@@ -211,7 +245,7 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                                 Text(if (virtualScreen) "需 Shizuku/Root" else "主屏执行", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Spacer(Modifier.width(8.dp))
-                            Switch(virtualScreen, { virtualScreen = it })
+                            Switch(checked = virtualScreen, onCheckedChange = null)
                         }
                     }
                     if (virtualWindowOpen) {
@@ -246,10 +280,10 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                 SelectionContainer { Text(chunk, style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)) }
             } else {
                 if (state.steps.isEmpty()) item {
-                    Text(
-                        if (state.isLoading) "正在准备模型与屏幕…" else "执行后在此实时展示每一步结果。",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    KiyoriStateMessage(
+                        title = if (state.isLoading) "正在准备执行环境" else "等待执行任务",
+                        description = if (state.isLoading) "正在准备模型与屏幕…" else "执行后在此实时展示每一步结果。",
+                        icon = Icons.Outlined.SmartToy,
                     )
                 }
                 items(state.steps, key = { it.number }) { step ->
@@ -292,7 +326,7 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
                     }
                 },
                 modifier = Modifier.weight(1f),
-                enabled = !state.isCancelling && (state.isLoading || task.isNotBlank()),
+                enabled = !state.isCancelling && (state.isLoading || (task.isNotBlank() && !maxStepsInvalid)),
                 shape = KiyoriUiShapes.control,
                 colors = if (state.isLoading) ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error) else ButtonDefaults.buttonColors(),
             ) {
@@ -307,26 +341,31 @@ internal fun AutoGlmTaskPage(onBack: () -> Unit, viewModel: AutoGlmViewModel) {
         modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
     )
     }
-    if (active && confirmExit) KiyoriAlertDialog(
-        onDismissRequest = { confirmExit = false },
-        title = { Text("取消当前自动化任务？") },
-        text = { Text("已完成的设备操作不会撤销，取消后可以返回工具箱。") },
-        confirmButton = { TextButton(onClick = { confirmExit = false; leaveAfterCancel = true; viewModel.cancelTask() }) { Text("取消任务") } },
-        dismissButton = { TextButton(onClick = { confirmExit = false }) { Text("继续执行") } },
+    if (active && confirmExit) KiyoriConfirmDialog(
+        title = "取消当前自动化任务？",
+        message = "已完成的设备操作不会撤销，取消后可以返回工具箱。",
+        confirmText = "取消任务",
+        dismissText = "继续执行",
+        destructive = true,
+        onConfirm = { confirmExit = false; leaveAfterCancel = true; viewModel.cancelTask() },
+        onDismiss = { confirmExit = false },
     )
     LaunchedEffect(leaveAfterCancel, state.isLoading) {
         if (leaveAfterCancel && !state.isLoading) { leaveAfterCancel = false; onBack() }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun AutoGlmTaskLogPage() {
     val context = LocalContext.current
     val store = remember(context) { PhoneAutomationTaskLogStore.getInstance(context) }
     val records by store.records.collectAsState()
+    val feedback = rememberKiyoriSnackbarFeedback()
     var expandedTaskId by rememberSaveable { mutableStateOf<String?>(null) }
     var statusFilter by rememberSaveable { mutableIntStateOf(0) } // 0=全部 1=成功 2=异常
-    var confirmClear by remember { mutableStateOf(false) }
+    var confirmClear by rememberSaveable { mutableStateOf(false) }
+    var deleteRecord by remember { mutableStateOf<PhoneAutomationTaskRecord?>(null) }
     var copiedTaskId by remember { mutableStateOf<String?>(null) }
     val timeFormatter = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()) }
 
@@ -339,83 +378,103 @@ internal fun AutoGlmTaskLogPage() {
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            listOf(0 to "全部 (${records.size})", 1 to "已完成", 2 to "异常/取消").forEach { (code, label) ->
-                FilterChip(selected = statusFilter == code, onClick = { statusFilter = code }, label = { Text(label) }, shape = KiyoriUiShapes.control)
-            }
-            Spacer(Modifier.weight(1f))
-            TextButton(
-                onClick = { confirmClear = true },
-                enabled = hasCompletedRecords,
-                contentPadding = PaddingValues(horizontal = 8.dp),
-            ) {
-                Text("清空")
-            }
-        }
-
-        if (filteredRecords.isEmpty()) {
-            Surface(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.control,
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    if (records.isEmpty()) "暂无任务日志，执行后自动记录。" else "当前筛选下无记录",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(14.dp),
-                )
+                listOf(0 to "全部 (${records.size})", 1 to "已完成", 2 to "异常/取消").forEach { (code, label) ->
+                    FilterChip(selected = statusFilter == code, onClick = { statusFilter = code }, label = { Text(label) }, shape = KiyoriUiShapes.control)
+                }
+                TextButton(
+                    onClick = { confirmClear = true },
+                    enabled = hasCompletedRecords,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                ) {
+                    Text("清空")
+                }
             }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                items(filteredRecords, key = { it.id }) { record ->
-                    TaskLogRecordCard(
-                        record = record,
-                        expanded = expandedTaskId == record.id,
-                        copied = copiedTaskId == record.id,
-                        formattedTime = timeFormatter.format(Date(record.startedAtMs)),
-                        onToggleExpand = {
-                            expandedTaskId = if (expandedTaskId == record.id) null else record.id
-                        },
-                        onCopy = {
-                            val text = store.formatRecordForCopy(record)
-                            context.getSystemService(ClipboardManager::class.java)
-                                .setPrimaryClip(ClipData.newPlainText("手机自动化任务日志", text))
-                            copiedTaskId = record.id
-                        },
-                        onDelete = { store.deleteTask(record.id) },
+
+            if (filteredRecords.isEmpty()) {
+                Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    KiyoriStateMessage(
+                        title = if (records.isEmpty()) "暂无任务日志" else "当前筛选下无记录",
+                        description = if (records.isEmpty()) "执行手机自动化任务后会在此自动记录每步状态。" else "试试切换上方的状态筛选查看全部记录。",
+                        icon = Icons.Outlined.History,
+                        action = if (records.isNotEmpty() && statusFilter != 0) {
+                            { TextButton(onClick = { statusFilter = 0 }) { Text("查看全部") } }
+                        } else null,
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(filteredRecords, key = { it.id }) { record ->
+                        TaskLogRecordCard(
+                            record = record,
+                            expanded = expandedTaskId == record.id,
+                            copied = copiedTaskId == record.id,
+                            formattedTime = timeFormatter.format(Date(record.startedAtMs)),
+                            onToggleExpand = {
+                                expandedTaskId = if (expandedTaskId == record.id) null else record.id
+                            },
+                            onCopy = {
+                                val text = store.formatRecordForCopy(record)
+                                context.getSystemService(ClipboardManager::class.java)
+                                    .setPrimaryClip(ClipData.newPlainText("手机自动化任务日志", text))
+                                copiedTaskId = record.id
+                                feedback.show("已复制任务日志")
+                            },
+                            onDelete = { deleteRecord = record },
+                        )
+                    }
                 }
             }
         }
+        SnackbarHost(
+            hostState = feedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+        )
     }
 
     if (confirmClear) {
-        KiyoriAlertDialog(
-            onDismissRequest = { confirmClear = false },
-            title = { Text("清空已完成的任务日志？") },
-            text = { Text("正在执行的任务记录会保留，已结束的历史记录将被永久移除。") },
-            confirmButton = {
-                TextButton(onClick = { confirmClear = false; store.clearCompleted() }) {
-                    Text("清空", color = MaterialTheme.colorScheme.error)
-                }
+        KiyoriConfirmDialog(
+            title = "清空已完成的任务日志？",
+            message = "正在执行的任务记录会保留，已结束的历史记录将被永久移除。",
+            confirmText = "清空",
+            destructive = true,
+            onConfirm = {
+                confirmClear = false
+                store.clearCompleted()
+                feedback.show("已清空历史任务日志")
             },
-            dismissButton = {
-                TextButton(onClick = { confirmClear = false }) { Text("取消") }
+            onDismiss = { confirmClear = false },
+        )
+    }
+    deleteRecord?.let { target ->
+        KiyoriConfirmDialog(
+            title = "删除这条任务日志？",
+            message = "删除后无法恢复该任务的执行记录。",
+            confirmText = "删除",
+            destructive = true,
+            onConfirm = {
+                store.deleteTask(target.id)
+                if (expandedTaskId == target.id) expandedTaskId = null
+                deleteRecord = null
+                feedback.show("已删除任务日志")
             },
+            onDismiss = { deleteRecord = null },
         )
     }
 }
@@ -430,6 +489,7 @@ private fun TaskLogRecordCard(
     onCopy: () -> Unit,
     onDelete: () -> Unit,
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     val (badgeBg, badgeFg) = when (record.status) {
         PhoneAutomationTaskStatus.VERIFIED ->
             MaterialTheme.colorScheme.primaryContainer to MaterialTheme.colorScheme.onPrimaryContainer
@@ -443,6 +503,7 @@ private fun TaskLogRecordCard(
     }
 
     Surface(
+        onClick = onToggleExpand,
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -450,7 +511,6 @@ private fun TaskLogRecordCard(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(onClick = onToggleExpand)
                 .padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -459,25 +519,16 @@ private fun TaskLogRecordCard(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Surface(shape = KiyoriUiShapes.extraSmall, color = badgeBg) {
-                    Text(
-                        text = record.status.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = badgeFg,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                    )
-                }
-                Surface(
-                    shape = KiyoriUiShapes.extraSmall,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                ) {
-                    Text(
-                        text = if (record.source == "toolbox") "工具箱" else "聊天助手",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                    )
-                }
+                KiyoriStatusBadge(
+                    label = record.status.label,
+                    containerColor = badgeBg,
+                    contentColor = badgeFg,
+                )
+                KiyoriStatusBadge(
+                    label = if (record.source == "toolbox") "工具箱" else "聊天助手",
+                    containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                    contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                )
                 Spacer(Modifier.weight(1f))
                 Text(
                     text = formattedTime,
@@ -520,7 +571,11 @@ private fun TaskLogRecordCard(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -564,7 +619,10 @@ private fun TaskLogRecordCard(
                             Text(if (copied) "已复制" else "复制日志")
                         }
                         if (record.status != PhoneAutomationTaskStatus.RUNNING) {
-                            TextButton(onClick = onDelete) {
+                            TextButton(
+                                onClick = onDelete,
+                                colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            ) {
                                 Icon(Icons.Outlined.DeleteOutline, null, Modifier.size(16.dp))
                                 Spacer(Modifier.width(4.dp))
                                 Text("删除")

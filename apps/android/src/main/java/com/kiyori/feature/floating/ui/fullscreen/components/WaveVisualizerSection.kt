@@ -43,6 +43,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.rememberAsyncImagePainter
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.floating.ui.fullscreen.viewmodel.VoiceSessionPhase
 import com.kiyori.ui.common.WaveVisualizer
 import kotlin.math.cos
@@ -71,21 +73,22 @@ fun WaveVisualizerSection(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
     val waveSize by animateDpAsState(
         targetValue = if (isWaveActive) activeWaveSize else inactiveWaveSize,
-        animationSpec = tween(420),
+        animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
         label = "waveSize"
     )
 
     val waveOffsetY by animateDpAsState(
         targetValue = if (isWaveActive) 0.dp else (-100).dp,
-        animationSpec = tween(420),
+        animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
         label = "waveOffsetY"
     )
 
     val avatarSize by animateDpAsState(
         targetValue = if (isWaveActive) activeAvatarSize else inactiveAvatarSize,
-        animationSpec = tween(420),
+        animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
         label = "avatarSize"
     )
 
@@ -212,41 +215,57 @@ private fun AiLoadingWaveOverlay(
     primaryColor: Color,
     accentColor: Color
 ) {
-    val transition = rememberInfiniteTransition(label = "ai_loading_wave_overlay")
-    val rotation by transition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing)
-        ),
-        label = "loading_rotation"
-    )
-    val counterRotation by transition.animateFloat(
-        initialValue = 360f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing)
-        ),
-        label = "loading_counter_rotation"
-    )
-    val breathe by transition.animateFloat(
-        initialValue = 0.92f,
-        targetValue = 1.08f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1700, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "loading_breathe"
-    )
-    val pulse by transition.animateFloat(
-        initialValue = 0.22f,
-        targetValue = 0.38f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "loading_pulse"
-    )
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val rotation: Float
+    val counterRotation: Float
+    val breathe: Float
+    val pulse: Float
+    if (reducedMotion) {
+        rotation = 0f
+        counterRotation = 0f
+        breathe = 1.0f
+        pulse = 0.30f
+    } else {
+        val transition = rememberInfiniteTransition(label = "ai_loading_wave_overlay")
+        val animatedRotation by transition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 3600, easing = LinearEasing)
+            ),
+            label = "loading_rotation"
+        )
+        val animatedCounterRotation by transition.animateFloat(
+            initialValue = 360f,
+            targetValue = 0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 2800, easing = LinearEasing)
+            ),
+            label = "loading_counter_rotation"
+        )
+        val animatedBreathe by transition.animateFloat(
+            initialValue = 0.92f,
+            targetValue = 1.08f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1700, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "loading_breathe"
+        )
+        val animatedPulse by transition.animateFloat(
+            initialValue = 0.22f,
+            targetValue = 0.38f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "loading_pulse"
+        )
+        rotation = animatedRotation
+        counterRotation = animatedCounterRotation
+        breathe = animatedBreathe
+        pulse = animatedPulse
+    }
 
     Canvas(modifier = modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)

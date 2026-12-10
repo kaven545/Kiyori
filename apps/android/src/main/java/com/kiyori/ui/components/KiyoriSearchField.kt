@@ -1,5 +1,7 @@
 package com.kiyori.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -20,8 +22,10 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 /** 搜索框继承所属页面主题；保留48dp操作槽，大字自然增高，不重复叠加图标垂直内边距。 */
 @Composable
@@ -102,6 +106,23 @@ private fun KiyoriSearchDecoration(
     focused: Boolean = false,
 ) {
     val layoutDirection = LocalLayoutDirection.current
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val activeFocus = enabled && focused
+    val borderWidth by animateDpAsState(
+        targetValue = if (activeFocus) 2.dp else 1.dp,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "searchBorderWidth",
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (activeFocus) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "searchBorderColor",
+    )
+    val containerColor by animateColorAsState(
+        targetValue = if (activeFocus) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surfaceContainerLow,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "searchContainerColor",
+    )
     Column(Modifier.alpha(if (enabled) 1f else 0.38f)) {
         // 同时提供标签和格式提示的高级搜索保留标签，避免输入后丢失字段含义。
         if (label != null && placeholder != null) {
@@ -109,10 +130,9 @@ private fun KiyoriSearchDecoration(
                 Box(Modifier.padding(bottom = 4.dp)) { label() }
             }
         }
-        Surface(shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.surfaceContainerLow,
+        Surface(shape = KiyoriUiShapes.field, color = containerColor,
             contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            border = BorderStroke(if (enabled && focused) 2.dp else 1.dp,
-                if (enabled && focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline)) {
+            border = BorderStroke(borderWidth, borderColor)) {
             Row(Modifier.heightIn(min = KiyoriSearchGeometry.fieldHeight.dp)
                 .padding(start = contentPadding.calculateStartPadding(layoutDirection),
                     end = contentPadding.calculateEndPadding(layoutDirection)), verticalAlignment = Alignment.CenterVertically) {

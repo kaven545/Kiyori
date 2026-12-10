@@ -16,6 +16,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.mcp.MCPLocalServer
+import com.kiyori.design.theme.KiyoriUiShapes
 
 /**
  * Content component for the MCP server details diaAppLogger.
@@ -41,11 +42,11 @@ fun MCPServerDetailsContent(
             Surface(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f),
-                shape = androidx.compose.foundation.shape.RoundedCornerShape(8.dp)
+                shape = KiyoriUiShapes.small
             ) {
                 Text(
                     text = server.longDescription.takeIf { it.isNotBlank() } ?: server.description.takeIf { it.isNotBlank() } ?: stringResource(R.string.mcp_no_description),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = mdFontSize),
+                    style = if (mdFontSize == TextUnit.Unspecified) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyMedium.copy(fontSize = mdFontSize),
                     modifier = Modifier.padding(12.dp)
                 )
             }

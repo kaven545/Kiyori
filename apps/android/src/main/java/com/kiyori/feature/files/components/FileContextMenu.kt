@@ -2,9 +2,10 @@ package com.kiyori.feature.files.components
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -21,23 +22,24 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
 import com.ai.assistance.operit.R
 import com.kiyori.ui.components.KiyoriContentTheme
+import com.kiyori.ui.components.KiyoriDialogOwnsScrim
 import com.kiyori.design.theme.KiyoriIconRole
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.browser.WebSessionBrowserMenuIconBadge
 import com.kiyori.feature.browser.WebSessionBrowserMenuTone
 import com.kiyori.feature.browser.chrome.*
@@ -52,7 +54,6 @@ import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_ICON_CONTAINER
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP
-import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_START_PADDING_DP
 import com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_TOP_PADDING_DP
@@ -91,13 +92,14 @@ fun FileContextMenu(
     var visible by remember { mutableStateOf(false) }
     var closing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val reducedMotion = rememberKiyoriReducedMotion()
     val latestDismiss by rememberUpdatedState(onDismissRequest)
     fun close(action: (() -> Unit)? = null) {
         if (closing) return
         closing = true
         visible = false
         scope.launch {
-            delay(140)
+            if (!reducedMotion) delay(KiyoriMotion.DURATION_SHORT_MS.toLong())
             latestDismiss()
             action?.invoke()
         }
@@ -128,18 +130,31 @@ fun FileContextMenu(
             // 全屏遮罩覆盖状态栏，避免窗口避让后露出顶部亮色条。
             decorFitsSystemWindows = false,
         )) {
-            val window = (LocalView.current.parent as? DialogWindowProvider)?.window
-            // 遮罩由菜单动画唯一绘制，避免 Dialog 再叠一层 dim 导致比浏览器菜单更暗。
-            SideEffect { window?.setDimAmount(0f) }
+            KiyoriDialogOwnsScrim()
             BackHandler { close() }
             BoxWithConstraints(Modifier.fillMaxSize()) {
-                AnimatedVisibility(visible, enter = fadeIn(tween(140)), exit = fadeOut(tween(120))) {
-                    Box(Modifier.fillMaxSize().background(kiyoriSurfaceColors().modalScrim).clickable { close() })
+                AnimatedVisibility(
+                    visible,
+                    enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                    exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                ) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(kiyoriSurfaceColors().modalScrim)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = { close() },
+                            ),
+                    )
                 }
                 val maximumHeight = maxHeight * 0.85f
-                AnimatedVisibility(visible, Modifier.align(Alignment.BottomCenter),
-                    enter = fadeIn(tween(160)) + slideInVertically(tween(180)) { it / 4 },
-                    exit = fadeOut(tween(120)) + slideOutVertically(tween(140)) { it / 4 }) {
+                AnimatedVisibility(
+                    visible,
+                    Modifier.align(Alignment.BottomCenter),
+                    enter = if (reducedMotion) fadeIn(snap()) else fadeIn(KiyoriMotion.standardEffectsSpec(false)) + slideInVertically(KiyoriMotion.standardEffectsSpec(false)) { it / 4 },
+                    exit = if (reducedMotion) fadeOut(snap()) else fadeOut(KiyoriMotion.fastEffectsSpec(false)) + slideOutVertically(KiyoriMotion.fastEffectsSpec(false)) { it / 4 },
+                ) {
                     Surface(shape = KiyoriUiShapes.sheet, color = kiyoriSurfaceColors().sheet,
                         shadowElevation = KiyoriSurfaceTokens.sheetElevation, modifier = Modifier.fillMaxWidth().heightIn(max = maximumHeight)) {
                         Column(Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
@@ -149,6 +164,7 @@ fun FileContextMenu(
                             Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(
                                     "${if (indexedFiles) indexedLabel else if (sourceIsLeft) "左栏" else "右栏"} · ${if (recycleBin) "回收站" else environmentLabel} · ${if (hasItem) "已选 ${selectionCount.coerceAtLeast(1)} 项" else "未选择"}",
+                                    modifier = Modifier.semantics { heading() },
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
@@ -167,14 +183,13 @@ fun FileContextMenu(
                                     row.forEach { action ->
                                         Surface(onClick = { close(action.action) }, enabled = action.enabled && !closing,
                                             color = kiyoriSurfaceColors().sheet, shape = KiyoriUiShapes.control,
-                                            modifier = Modifier.weight(1f).alpha(if (action.enabled) 1f else 0.38f)) {
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp).alpha(if (action.enabled) 1f else 0.38f)) {
                                             Column(Modifier.padding(horizontal = WEB_SESSION_BROWSER_MENU_CELL_HORIZONTAL_PADDING_DP.dp,
                                                 vertical = WEB_SESSION_BROWSER_MENU_CELL_VERTICAL_PADDING_DP.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                                                 WebSessionBrowserMenuIconBadge(imageVector = action.icon, role = action.role, contentDescription = null, containerSize = WEB_SESSION_BROWSER_MENU_ICON_CONTAINER_SIZE_DP.dp, iconSize = WEB_SESSION_BROWSER_MENU_ICON_SIZE_DP.dp)
                                                 Spacer(Modifier.height(WEB_SESSION_BROWSER_MENU_ICON_LABEL_SPACING_DP.dp))
-                                                Text(action.label, Modifier.fillMaxWidth().height(WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    fontSize = WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP.sp, lineHeight = 12.sp, maxLines = 2,
+                                                Text(action.label, Modifier.fillMaxWidth().heightIn(min = WEB_SESSION_BROWSER_MENU_LABEL_HEIGHT_DP.dp),
+                                                    style = MaterialTheme.typography.labelSmall, maxLines = 2,
                                                     textAlign = TextAlign.Center, overflow = TextOverflow.Ellipsis)
                                             }
                                         }

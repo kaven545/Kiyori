@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -13,22 +12,29 @@ import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.DialogProperties
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDialogConfirmButton
+import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /** 仅保存插入表单；实际内容、命令代际及撤销栈仍由工作台和 Writer 持有。 */
 @Composable
 internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: () -> Unit) {
     val palette = rememberDocumentOfficePalette()
-    var rows by remember { mutableStateOf("3") }
-    var columns by remember { mutableStateOf("3") }
-    var heading by remember { mutableStateOf(true) }
+    var rows by rememberSaveable { mutableStateOf("3") }
+    var columns by rememberSaveable { mutableStateOf("3") }
+    var heading by rememberSaveable { mutableStateOf(true) }
     var submitting by remember { mutableStateOf(false) }
     val rowCount = rows.toIntOrNull()
     val columnCount = columns.toIntOrNull()
@@ -41,7 +47,7 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("插入表格", Modifier.weight(1f))
             if (valid) {
-                Surface(color = palette.accentSoft, shape = RoundedCornerShape(8.dp)) {
+                Surface(color = palette.accentSoft, shape = KiyoriUiShapes.small) {
                     Text(
                         "$rowCount 行 × $columnCount 列",
                         Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -63,7 +69,7 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
             Column(
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(KiyoriUiShapes.control)
                     .background(palette.panel)
                     .padding(10.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -77,7 +83,7 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
                             Box(
                                 Modifier
                                     .size(30.dp)
-                                    .clip(RoundedCornerShape(5.dp))
+                                    .clip(KiyoriUiShapes.extraSmall)
                                     .background(
                                         when {
                                             isHeaderCell -> palette.accent.copy(alpha = 0.28f)
@@ -88,8 +94,9 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
                                     .border(
                                         width = if (active) 1.2.dp else 0.8.dp,
                                         color = if (active) palette.accent else palette.border,
-                                        shape = RoundedCornerShape(5.dp),
+                                        shape = KiyoriUiShapes.extraSmall,
                                     )
+                                    .semantics { contentDescription = "选择 ${r} 行 ${c} 列" }
                                     .clickable(enabled = enabled) {
                                         rows = r.toString()
                                         columns = c.toString()
@@ -112,56 +119,60 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
                     )
                 }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(
-                            onClick = { rows = ((rowCount ?: 1) - 1).coerceIn(1, 50).toString() },
-                            enabled = enabled && (rowCount ?: 1) > 1,
-                            modifier = Modifier.size(32.dp),
-                        ) { Icon(Icons.Outlined.Remove, "减少行数", Modifier.size(16.dp)) }
-                        KiyoriOutlinedTextField(
-                            rows,
-                            { if (it.length <= 2 && it.all(Char::isDigit)) rows = it },
-                            Modifier.weight(1f),
-                            label = { Text("行(1-50)") },
-                            singleLine = true,
-                            enabled = enabled,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
-                        IconButton(
-                            onClick = { rows = ((rowCount ?: 0) + 1).coerceIn(1, 50).toString() },
-                            enabled = enabled && (rowCount ?: 0) < 50,
-                            modifier = Modifier.size(32.dp),
-                        ) { Icon(Icons.Outlined.Add, "增加行数", Modifier.size(16.dp)) }
-                    }
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(
+                        onClick = { rows = ((rowCount ?: 1) - 1).coerceIn(1, 50).toString() },
+                        enabled = enabled && (rowCount ?: 1) > 1,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) { Icon(Icons.Outlined.Remove, "减少行数", Modifier.size(18.dp)) }
+                    KiyoriOutlinedTextField(
+                        rows,
+                        { if (it.length <= 2 && it.all(Char::isDigit)) rows = it },
+                        Modifier.weight(1f),
+                        label = { Text("行(1-50)") },
+                        singleLine = true,
+                        enabled = enabled,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    IconButton(
+                        onClick = { rows = ((rowCount ?: 0) + 1).coerceIn(1, 50).toString() },
+                        enabled = enabled && (rowCount ?: 0) < 50,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) { Icon(Icons.Outlined.Add, "增加行数", Modifier.size(18.dp)) }
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        IconButton(
-                            onClick = { columns = ((columnCount ?: 1) - 1).coerceIn(1, 20).toString() },
-                            enabled = enabled && (columnCount ?: 1) > 1,
-                            modifier = Modifier.size(32.dp),
-                        ) { Icon(Icons.Outlined.Remove, "减少列数", Modifier.size(16.dp)) }
-                        KiyoriOutlinedTextField(
-                            columns,
-                            { if (it.length <= 2 && it.all(Char::isDigit)) columns = it },
-                            Modifier.weight(1f),
-                            label = { Text("列(1-20)") },
-                            singleLine = true,
-                            enabled = enabled,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        )
-                        IconButton(
-                            onClick = { columns = ((columnCount ?: 0) + 1).coerceIn(1, 20).toString() },
-                            enabled = enabled && (columnCount ?: 0) < 20,
-                            modifier = Modifier.size(32.dp),
-                        ) { Icon(Icons.Outlined.Add, "增加列数", Modifier.size(16.dp)) }
-                    }
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    IconButton(
+                        onClick = { columns = ((columnCount ?: 1) - 1).coerceIn(1, 20).toString() },
+                        enabled = enabled && (columnCount ?: 1) > 1,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) { Icon(Icons.Outlined.Remove, "减少列数", Modifier.size(18.dp)) }
+                    KiyoriOutlinedTextField(
+                        columns,
+                        { if (it.length <= 2 && it.all(Char::isDigit)) columns = it },
+                        Modifier.weight(1f),
+                        label = { Text("列(1-20)") },
+                        singleLine = true,
+                        enabled = enabled,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    )
+                    IconButton(
+                        onClick = { columns = ((columnCount ?: 0) + 1).coerceIn(1, 20).toString() },
+                        enabled = enabled && (columnCount ?: 0) < 20,
+                        modifier = Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp),
+                    ) { Icon(Icons.Outlined.Add, "增加列数", Modifier.size(18.dp)) }
                 }
             }
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(enabled = enabled) { heading = !heading }.padding(vertical = 2.dp),
+                Modifier.fillMaxWidth().clip(KiyoriUiShapes.small).clickable(enabled = enabled) { heading = !heading }.padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Checkbox(heading, { heading = it }, enabled = enabled)
@@ -173,19 +184,26 @@ internal fun DocumentOfficeTableDialog(workspace: DocumentWorkspace, onDismiss: 
             workspace.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }, confirmButton = {
-        TextButton(enabled = enabled && valid, onClick = {
-            if (submitting || workspace.busy || !valid) return@TextButton
-            if (rowCount == null || columnCount == null) return@TextButton
-            submitting = true
-            val accepted = workspace.executeOfficeCommand(".uno:InsertTable", mapOf(
-                "Columns" to DocumentOfficeArgument.ShortNumber(columnCount.toShort()),
-                "Rows" to DocumentOfficeArgument.ShortNumber(rowCount.toShort()),
-                "Flags" to DocumentOfficeArgument.IntegerNumber(if (heading) 11 else 9),
-            )) { failure ->
-                submitting = false
-                if (failure == null) onDismiss()
-            }
-            if (!accepted) submitting = false
-        }) { Text(if (submitting) "正在插入…" else "插入") }
-    }, dismissButton = { TextButton(enabled = !submitting, onClick = onDismiss) { Text("取消") } })
+        KiyoriDialogConfirmButton(
+            text = if (submitting) "正在插入…" else "插入",
+            onClick = {
+                if (submitting || workspace.busy || !valid) return@KiyoriDialogConfirmButton
+                if (rowCount == null || columnCount == null) return@KiyoriDialogConfirmButton
+                submitting = true
+                val accepted = workspace.executeOfficeCommand(".uno:InsertTable", mapOf(
+                    "Columns" to DocumentOfficeArgument.ShortNumber(columnCount.toShort()),
+                    "Rows" to DocumentOfficeArgument.ShortNumber(rowCount.toShort()),
+                    "Flags" to DocumentOfficeArgument.IntegerNumber(if (heading) 11 else 9),
+                )) { failure ->
+                    submitting = false
+                    if (failure == null) onDismiss()
+                }
+                if (!accepted) submitting = false
+            },
+            enabled = enabled && valid,
+            busy = submitting,
+        )
+    }, dismissButton = {
+        KiyoriDialogDismissButton("取消", onDismiss, enabled = !submitting)
+    }, properties = DialogProperties(dismissOnBackPress = !submitting, dismissOnClickOutside = !submitting))
 }

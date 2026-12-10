@@ -4,11 +4,11 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -33,16 +33,19 @@ import com.ai.assistance.operit.ui.main.MainActivity
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.accounts.bilibili.*
 import com.kiyori.platform.accounts.bilibili.BilibiliAccountRepository
 import com.kiyori.platform.accounts.bilibili.BilibiliCookiePolicy
 import com.kiyori.platform.accounts.bilibili.BilibiliLoginController
 import com.kiyori.platform.accounts.bilibili.BilibiliLoginMethod
 import com.kiyori.platform.accounts.bilibili.accountErrorMessage
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.text.DateFormat
 import java.util.Date
@@ -128,21 +131,25 @@ internal fun KiyoriBilibiliAccountSection() {
         }
     }
     if (showLogin) BilibiliLoginDialog(repository) { showLogin = false; error = null }
-    if (showRemove) KiyoriAlertDialog(
-        onDismissRequest = { showRemove = false },
-        title = { Text("移除哔哩哔哩账号") },
-        text = { Text("将删除 Kiyori 保存的哔哩哔哩账号与凭据。浏览器及哔哩哔哩客户端的登录状态不受影响。") },
-        confirmButton = { TextButton(onClick = {
-            showRemove = false
-            busy = true
-            scope.launch {
-                try { repository.logout(); error = null } catch (cancelled: CancellationException) { throw cancelled }
-                catch (failure: Exception) { error = accountErrorMessage(failure) }
-                finally { busy = false }
-            }
-        }) { Text("移除") } },
-        dismissButton = { TextButton(onClick = { showRemove = false }) { Text("取消") } },
-    )
+    if (showRemove) {
+        KiyoriConfirmDialog(
+            title = "移除哔哩哔哩账号",
+            message = "将删除 Kiyori 保存的哔哩哔哩账号与凭据。浏览器及哔哩哔哩客户端的登录状态不受影响。",
+            confirmText = "移除",
+            dismissText = "取消",
+            destructive = true,
+            onConfirm = {
+                showRemove = false
+                busy = true
+                scope.launch {
+                    try { repository.logout(); error = null } catch (cancelled: CancellationException) { throw cancelled }
+                    catch (failure: Exception) { error = accountErrorMessage(failure) }
+                    finally { busy = false }
+                }
+            },
+            onDismiss = { showRemove = false },
+        )
+    }
 }
 
 @Composable
@@ -169,11 +176,21 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
     }
     LaunchedEffect(state.complete) { if (state.complete) { cookie = ""; onDismiss() } }
     val dismiss = { controller.stop(); cookie = ""; onDismiss() }
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    Dialog(
+        onDismissRequest = { if (!state.busy) dismiss() },
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            dismissOnBackPress = !state.busy,
+            dismissOnClickOutside = !state.busy,
+        ),
+    ) {
         KiyoriSettingsTheme {
             val colors = LocalKiyoriSettingsColors.current
             Surface(
-                shape = KiyoriUiShapes.dialog, color = colors.cardBackground,
+                shape = KiyoriUiShapes.dialog,
+                color = kiyoriSurfaceColors().popup,
+                tonalElevation = 0.dp,
                 modifier = Modifier.padding(20.dp).widthIn(max = 520.dp).fillMaxWidth().imePadding(),
             ) {
                 Column(
@@ -186,52 +203,89 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                         style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         BilibiliLoginMethod.entries.forEach { method ->
-                            FilterChip(selected = state.method == method, onClick = {
-                                cookie = ""; actionError = null; controller.select(method)
-                            }, label = { Text(if (method == BilibiliLoginMethod.QR) "扫码登录" else "Cookie 登录") })
+                            FilterChip(
+                                selected = state.method == method,
+                                enabled = !state.busy || state.method == method,
+                                onClick = {
+                                    cookie = ""; actionError = null; controller.select(method)
+                                },
+                                label = { Text(if (method == BilibiliLoginMethod.QR) "扫码登录" else "Cookie 登录") },
+                            )
                         }
                     }
-                    if (state.method == BilibiliLoginMethod.QR) {
-                        BilibiliQrImage(state.qrUrl)
-                        Text("使用哔哩哔哩官方客户端扫码并确认；同一手机可点击下方按钮打开确认页。国际版客户端可能不支持。",
-                            style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                        Button(onClick = { actionError = null; controller.generateQr() },
-                            enabled = !state.busy || state.qrUrl != null, modifier = Modifier.fillMaxWidth()) {
-                            Text(if (state.qrUrl == null) "获取二维码" else "刷新二维码")
-                        }
-                        OutlinedButton(enabled = state.qrUrl != null, modifier = Modifier.fillMaxWidth(), onClick = {
-                            val url = state.qrUrl ?: return@OutlinedButton
-                            try {
-                                val uri = Uri.Builder().scheme("bilibili").authority("browser").appendQueryParameter("url", url).build()
-                                context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("tv.danmaku.bili"))
-                                actionError = null
-                            } catch (_: ActivityNotFoundException) { actionError = "未找到哔哩哔哩官方客户端，请使用另一台设备扫码或 Cookie 登录" }
-                            catch (_: SecurityException) { actionError = "系统不允许打开哔哩哔哩，请使用扫码或 Cookie 登录" }
-                        }) { Text("打开哔哩哔哩确认") }
-                    } else {
-                        OutlinedButton(enabled = !state.busy, onClick = { cookie = ""; controller.importBrowser() }, modifier = Modifier.fillMaxWidth()) {
-                            Text("从 Kiyori 浏览器获取并登录", textAlign = TextAlign.Center)
-                        }
-                        Text("读取 Kiyori 普通浏览模式下的哔哩哔哩登录信息。无痕模式、其他浏览器与其他应用的 Cookie 不会被读取。",
-                            style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                        TextButton(enabled = !state.busy, onClick = {
-                            try {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bilibili.com/"), context, MainActivity::class.java)
-                                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
-                                dismiss()
-                            } catch (_: Exception) { actionError = "无法打开 Kiyori 浏览器，请从浏览器首页访问哔哩哔哩" }
-                        }) { Text("打开 Kiyori 浏览器登录") }
-                        Text("请在普通模式完成网页登录，再回到此处一键导入。浏览器切换账号后需要重新导入；移除本地账号不会退出网页。",
-                            style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                        HorizontalDivider()
-                        KiyoriOutlinedTextField(value = cookie, onValueChange = { if (it.length <= BilibiliCookiePolicy.MAX_LENGTH) cookie = it },
-                            enabled = !state.busy, modifier = Modifier.fillMaxWidth(), label = { Text("粘贴 Cookie") },
-                            supportingText = { Text("粘贴完整的 Cookie 请求头，需包含 SESSDATA") },
-                            singleLine = true, visualTransformation = PasswordVisualTransformation(),
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                            colors = kiyoriSettingsOutlinedTextFieldColors())
-                        Button(enabled = cookie.isNotBlank() && !state.busy, onClick = { controller.loginCookie(cookie) }, modifier = Modifier.fillMaxWidth()) {
-                            Text("验证并登录")
+                    AnimatedContent(
+                        targetState = state.method,
+                        transitionSpec = {
+                            KiyoriMotion.sharedHorizontalTransition(
+                                forward = targetState == BilibiliLoginMethod.COOKIE,
+                                reducedMotion = reducedMotion,
+                            )
+                        },
+                        label = "bilibiliLoginMethod",
+                    ) { method ->
+                        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            if (method == BilibiliLoginMethod.QR) {
+                                BilibiliQrImage(state.qrUrl, loading = state.busy && state.qrUrl == null)
+                                Text("使用哔哩哔哩官方客户端扫码并确认；同一手机可点击下方按钮打开确认页。国际版客户端可能不支持。",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                                Button(
+                                    onClick = { actionError = null; controller.generateQr() },
+                                    enabled = !state.busy || state.qrUrl != null,
+                                    shape = KiyoriUiShapes.control,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text(if (state.qrUrl == null) "获取二维码" else "刷新二维码")
+                                }
+                                OutlinedButton(
+                                    enabled = state.qrUrl != null,
+                                    shape = KiyoriUiShapes.control,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    onClick = {
+                                        val url = state.qrUrl ?: return@OutlinedButton
+                                        try {
+                                            val uri = Uri.Builder().scheme("bilibili").authority("browser").appendQueryParameter("url", url).build()
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, uri).setPackage("tv.danmaku.bili"))
+                                            actionError = null
+                                        } catch (_: ActivityNotFoundException) { actionError = "未找到哔哩哔哩官方客户端，请使用另一台设备扫码或 Cookie 登录" }
+                                        catch (_: SecurityException) { actionError = "系统不允许打开哔哩哔哩，请使用扫码或 Cookie 登录" }
+                                    },
+                                ) { Text("打开哔哩哔哩确认") }
+                            } else {
+                                OutlinedButton(
+                                    enabled = !state.busy,
+                                    onClick = { cookie = ""; controller.importBrowser() },
+                                    shape = KiyoriUiShapes.control,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("从 Kiyori 浏览器获取并登录", textAlign = TextAlign.Center)
+                                }
+                                Text("读取 Kiyori 普通浏览模式下的哔哩哔哩登录信息。无痕模式、其他浏览器与其他应用的 Cookie 不会被读取。",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                                TextButton(enabled = !state.busy, onClick = {
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.bilibili.com/"), context, MainActivity::class.java)
+                                            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                                        dismiss()
+                                    } catch (_: Exception) { actionError = "无法打开 Kiyori 浏览器，请从浏览器首页访问哔哩哔哩" }
+                                }) { Text("打开 Kiyori 浏览器登录") }
+                                Text("请在普通模式完成网页登录，再回到此处一键导入。浏览器切换账号后需要重新导入；移除本地账号不会退出网页。",
+                                    style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
+                                HorizontalDivider()
+                                KiyoriOutlinedTextField(value = cookie, onValueChange = { if (it.length <= BilibiliCookiePolicy.MAX_LENGTH) cookie = it },
+                                    enabled = !state.busy, modifier = Modifier.fillMaxWidth(), label = { Text("粘贴 Cookie") },
+                                    supportingText = { Text("粘贴完整的 Cookie 请求头，需包含 SESSDATA") },
+                                    singleLine = true, visualTransformation = PasswordVisualTransformation(),
+                                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                                    colors = kiyoriSettingsOutlinedTextFieldColors())
+                                Button(
+                                    enabled = cookie.isNotBlank() && !state.busy,
+                                    onClick = { controller.loginCookie(cookie) },
+                                    shape = KiyoriUiShapes.control,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Text("验证并登录")
+                                }
+                            }
                         }
                     }
                     if (state.busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
@@ -239,7 +293,7 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
                         color = if (actionError != null || state.error) MaterialTheme.colorScheme.error else colors.secondaryText,
                         style = MaterialTheme.typography.bodyMedium)
                     Text("凭据仅发送给哔哩哔哩完成验证，不写入日志或备份。", style = MaterialTheme.typography.bodySmall, color = colors.secondaryText)
-                    TextButton(onClick = dismiss, modifier = Modifier.align(Alignment.End)) { Text("关闭") }
+                    TextButton(enabled = !state.busy, onClick = dismiss, modifier = Modifier.align(Alignment.End)) { Text("关闭") }
                 }
             }
         }
@@ -247,7 +301,7 @@ internal fun BilibiliLoginDialog(repository: BilibiliAccountRepository, onDismis
 }
 
 @Composable
-private fun BilibiliQrImage(url: String?) {
+private fun BilibiliQrImage(url: String?, loading: Boolean = false) {
     val bitmap by produceState<Bitmap?>(null, url) {
         value = null
         if (url != null) value = withContext(Dispatchers.Default) {
@@ -257,9 +311,18 @@ private fun BilibiliQrImage(url: String?) {
         }
     }
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-        Box(Modifier.size(220.dp).background(Color.White, KiyoriUiShapes.card), contentAlignment = Alignment.Center) {
-            bitmap?.let { Image(it.asImageBitmap(), "哔哩哔哩登录二维码", modifier = Modifier.fillMaxSize()) }
-                ?: Text("登录二维码", color = Color.DarkGray)
+        Box(
+            Modifier
+                .size(220.dp)
+                .background(Color.White, KiyoriUiShapes.card)
+                .padding(12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            when {
+                bitmap != null -> Image(bitmap!!.asImageBitmap(), "哔哩哔哩登录二维码", modifier = Modifier.fillMaxSize())
+                loading || url != null -> CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                else -> Text("登录二维码", color = Color.DarkGray)
+            }
         }
     }
 }

@@ -4,6 +4,9 @@ import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
@@ -31,6 +34,10 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.bilibili.BiliSearchTopBar
 import com.kiyori.feature.bilibili.BiliTopBar
 import com.kiyori.feature.bilibili.bangumi.BangumiCoverCard
@@ -452,11 +459,42 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)) {
-            library.error?.let { AnimeMessage(it) }
-            automaticError?.let { AnimeMessage(it) }
-            if(subjectId == null) error?.let { AnimeMessage(it) { error = null } }
-            if(subjectId == null && notice.isNotEmpty()) AnimeMessage(notice) { notice = "" }
-            if(loading || library.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+            val reducedMotion = rememberKiyoriReducedMotion()
+            AnimatedVisibility(
+                visible = library.error != null,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                library.error?.let { AnimeErrorBanner(it) }
+            }
+            AnimatedVisibility(
+                visible = automaticError != null,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                automaticError?.let { AnimeErrorBanner(it) }
+            }
+            AnimatedVisibility(
+                visible = subjectId == null && error != null,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                error?.let { AnimeErrorBanner(it) { error = null } }
+            }
+            AnimatedVisibility(
+                visible = subjectId == null && notice.isNotEmpty(),
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                if (notice.isNotEmpty()) AnimeNoticeBanner(notice) { notice = "" }
+            }
+            AnimatedVisibility(
+                visible = loading || library.loading,
+                enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+                exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            ) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+            }
             when {
                 subjectId != null -> {
                     val subject = detail
@@ -716,22 +754,65 @@ internal fun AnimeScreen(offlinePreview: Boolean = false,networkOverride: AnimeN
 @Composable internal fun AnimeChoiceMenu(value: String,values: List<String>,onSelect: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        TextButton({ expanded = true },contentPadding = PaddingValues(horizontal = 8.dp,vertical = 2.dp)) { Text(value,style = MaterialTheme.typography.labelLarge); Icon(Icons.Outlined.ArrowDropDown,"选择$value",Modifier.size(18.dp)) }
-        DropdownMenu(expanded,{ expanded = false }) { values.forEach { item -> DropdownMenuItem(text = { Text(item) },
+        TextButton({ expanded = true }, shape = KiyoriUiShapes.control, contentPadding = PaddingValues(horizontal = 8.dp,vertical = 2.dp)) { Text(value,style = MaterialTheme.typography.labelLarge); Icon(Icons.Outlined.ArrowDropDown,"选择$value",Modifier.size(18.dp)) }
+        DropdownMenu(expanded,{ expanded = false }, shape = KiyoriUiShapes.card, containerColor = kiyoriSurfaceColors().popup) { values.forEach { item -> DropdownMenuItem(text = { Text(item) },
             onClick = { expanded = false; onSelect(item) },trailingIcon = { if(value == item) Icon(Icons.Outlined.Check,"已选择") }) } }
     }
 }
 @Composable internal fun AnimeMessage(text: String,onDismiss: (() -> Unit)? = null) {
-    Row(Modifier.fillMaxWidth().padding(12.dp),verticalAlignment = Alignment.CenterVertically) {
-        Text(text,Modifier.weight(1f),style = MaterialTheme.typography.bodyMedium)
-        if(onDismiss != null) IconButton(onDismiss) { Icon(Icons.Outlined.Close,"关闭提示") }
+    if (onDismiss != null) {
+        AnimeNoticeBanner(text, onDismiss)
+    } else {
+        KiyoriStateMessage(title = text)
+    }
+}
+
+@Composable internal fun AnimeErrorBanner(text: String, onDismiss: (() -> Unit)? = null) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = if (onDismiss != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(18.dp))
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (onDismiss != null) {
+                IconButton(onDismiss) { Icon(Icons.Outlined.Close, "关闭提示") }
+            }
+        }
+    }
+}
+
+@Composable internal fun AnimeNoticeBanner(text: String, onDismiss: (() -> Unit)? = null) {
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
+        shape = KiyoriUiShapes.card,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = if (onDismiss != null) 4.dp else 12.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(Icons.Outlined.Info, null, Modifier.size(18.dp))
+            Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            if (onDismiss != null) {
+                IconButton(onDismiss) { Icon(Icons.Outlined.Close, "关闭提示") }
+            }
+        }
     }
 }
 internal const val ANIME_COVER_COLUMNS = 3
 
 @Composable internal fun AnimeSubjectCard(subject: AnimeSubject,onClick: () -> Unit,modifier: Modifier = Modifier) {
     if(subject.isSourceSubject) {
-        Surface(onClick = onClick,modifier = modifier,shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surface) {
+        Surface(onClick = onClick,modifier = modifier,shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surface) {
             Column(Modifier.padding(12.dp),verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Icon(Icons.Outlined.PlayCircleOutline,null,Modifier.size(28.dp),tint = MaterialTheme.colorScheme.primary)
                 Text(subject.name,style = MaterialTheme.typography.bodySmall)
@@ -768,17 +849,17 @@ internal const val ANIME_COVER_COLUMNS = 3
         if(subjects.isEmpty() && !loading && error == null && !hasMore) item(span = { GridItemSpan(maxLineSpan) }) { AnimeMessage(empty) }
         items(subjects,key = { it.id }) { subject -> AnimeSubjectCard(subject,{ open(subject) }) }
         if(hasMore) item(span = { GridItemSpan(maxLineSpan) }) {
-            if(error != null) TextButton(more,Modifier.fillMaxWidth(),enabled = !loadingMore) { Text("重试下一页") }
+            if(error != null) TextButton(more, Modifier.fillMaxWidth(), enabled = !loadingMore, shape = KiyoriUiShapes.control) { Text("重试下一页") }
             // 加载按钮必须随系统字体增高，固定页脚会裁掉大字体下的文字。
             else Box(Modifier.fillMaxWidth().heightIn(min = 48.dp),contentAlignment = Alignment.Center) {
                 if(loadingMore) CircularProgressIndicator(Modifier.size(24.dp),strokeWidth = 2.dp)
-                else TextButton(onClick = more) { Text("加载更多") }
+                else TextButton(onClick = more, shape = KiyoriUiShapes.control) { Text("加载更多") }
             }
         }
     }
 }
 @Composable internal fun RowScope.AnimeMineQuickCard(title: String,subtitle: String,icon: ImageVector,onClick: () -> Unit) {
-    Surface(onClick = onClick, modifier = Modifier.weight(1f), shape = MaterialTheme.shapes.medium, color = MaterialTheme.colorScheme.secondaryContainer) {
+    Surface(onClick = onClick, modifier = Modifier.weight(1f), shape = KiyoriUiShapes.card, color = MaterialTheme.colorScheme.secondaryContainer) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 10.dp),verticalAlignment = Alignment.CenterVertically,horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Icon(icon,null,Modifier.size(22.dp),tint = MaterialTheme.colorScheme.onSecondaryContainer)
             Column(Modifier.weight(1f)) { Text(title,style = MaterialTheme.typography.labelLarge,color = MaterialTheme.colorScheme.onSecondaryContainer,fontWeight = FontWeight.SemiBold)
@@ -788,7 +869,7 @@ internal const val ANIME_COVER_COLUMNS = 3
 }
 
 @Composable internal fun AnimeMineGroup(pages: List<AnimePage>,open: (AnimePage) -> Unit) {
-    Surface(shape = MaterialTheme.shapes.medium,color = MaterialTheme.colorScheme.surfaceContainerLow) {
+    Surface(shape = KiyoriUiShapes.card,color = MaterialTheme.colorScheme.surfaceContainerLow) {
         Column { pages.forEachIndexed { index,page ->
             AnimeMineSettingRow(page,open)
             if(index < pages.lastIndex) HorizontalDivider(Modifier.padding(start = 43.dp,end = 12.dp),thickness = .5.dp,color = MaterialTheme.colorScheme.outlineVariant)

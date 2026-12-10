@@ -3,9 +3,10 @@ package com.kiyori.feature.browser
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,14 +34,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserCookieUiState
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.browser.browser.isSupportedBrowserCookieUrl
 import com.kiyori.runtime.browser.browser.parseBrowserCookieHeader
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 
 @Composable
 internal fun WebSessionBrowserCookieSheet(
@@ -51,6 +58,9 @@ internal fun WebSessionBrowserCookieSheet(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val copiedMessage = stringResource(R.string.web_session_cookie_reader_copied)
     val header = state.header
     val cookies = remember(header) { header?.let(::parseBrowserCookieHeader).orEmpty() }
     val targetUrl = state.targetUrl.ifBlank { currentPageUrl }
@@ -62,8 +72,11 @@ internal fun WebSessionBrowserCookieSheet(
         }
     }
 
-    Column(
+    Box(
         modifier = modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface),
+    ) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
     ) {
         WebSessionDrawerHeader(
             title = stringResource(R.string.web_session_cookie_reader_title),
@@ -99,6 +112,7 @@ internal fun WebSessionBrowserCookieSheet(
 
         Column(
             modifier = Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                .animateContentSize(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion))
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -184,17 +198,14 @@ internal fun WebSessionBrowserCookieSheet(
                             ),
                             style = MaterialTheme.typography.titleSmall,
                             fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.semantics { heading() },
                         )
                         IconButton(
                             onClick = {
                                 val clipboard =
                                     context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                 clipboard.setPrimaryClip(ClipData.newPlainText("web_cookie", header))
-                                Toast.makeText(
-                                    context,
-                                    R.string.web_session_cookie_reader_copied,
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                snackbarFeedback.show(copiedMessage)
                             },
                         ) {
                             Icon(
@@ -240,5 +251,10 @@ internal fun WebSessionBrowserCookieSheet(
                 }
             }
         }
+    }
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
     }
 }

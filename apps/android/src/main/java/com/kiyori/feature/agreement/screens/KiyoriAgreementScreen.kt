@@ -28,7 +28,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -85,6 +84,7 @@ import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.kiyoriIconColor
 import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 internal enum class KiyoriLegalDocument(
@@ -425,6 +425,12 @@ internal fun KiyoriAgreementDocumentScreen(
         val documentSummary = stringResource(document.summaryResId)
         val documentTone = if (document == KiyoriLegalDocument.USER_AGREEMENT) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.PURPLE
         var copied by remember(contentKey) { mutableStateOf(false) }
+        LaunchedEffect(copied) {
+            if (copied) {
+                delay(2000L)
+                copied = false
+            }
+        }
         KiyoriCollapsingSettingsPage(
             title = documentTitle,
             onBack = onBack,

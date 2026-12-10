@@ -87,7 +87,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.repeatOnLifecycle
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
@@ -258,7 +257,7 @@ internal fun QuestionBankPracticeScreen(
                         Text(
                             text = if (session.mode == PracticeMode.MEMORIZE) "完成" else "交卷",
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                            fontSize = 12.5.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
                             color = QbSemanticPalette.wrongRed,
                         )
@@ -273,7 +272,7 @@ internal fun QuestionBankPracticeScreen(
                         Text(
                             text = "成绩单",
                             modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
-                            fontSize = 12.5.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSecondaryContainer,
                         )
@@ -567,13 +566,13 @@ private fun PracticeQuestionPage(
             ) {
                 Text(
                     text = "第 ${q.collectionPosition.takeIf { it > 0 } ?: item.position} 题",
-                    fontSize = 15.sp,
+                    style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground,
                 )
                 Text(
                     text = "· 当前 ${item.position}/${session.totalQuestions}",
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
@@ -584,7 +583,7 @@ private fun PracticeQuestionPage(
             ) {
                 Text(
                     text = session.orderMode.label,
-                    fontSize = 12.5.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -594,7 +593,7 @@ private fun PracticeQuestionPage(
                         if (isMultiChoice && !q.typeLabel.contains("多")) append("（多选）")
                         if (q.sourceCode.isNotBlank()) append(" · ${q.sourceCode}")
                     },
-                    fontSize = 12.5.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -614,7 +613,7 @@ private fun PracticeQuestionPage(
                     Text(
                         text = q.typeLabel + if (isMultiChoice && !q.typeLabel.contains("多")) " · 多选" else "",
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        fontSize = 12.sp,
+                        style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -623,12 +622,12 @@ private fun PracticeQuestionPage(
                 if (q.sourceCode.isNotBlank()) {
                     Surface(
                         shape = KiyoriUiShapes.small,
-                        color = if (isDarkPage) MaterialTheme.colorScheme.surfaceContainerHigh else Color(0xFFF0F2F5),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
                     ) {
                         Text(
                             text = q.sourceCode,
                             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                            fontSize = 12.sp,
+                            style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.SemiBold,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -776,7 +775,8 @@ private fun PracticeQuestionPage(
                         if (q.versionCount > 1 || q.hasConflict) {
                             TextButton(
                                 onClick = { workspace.loadQuestionVersions(q.questionId) },
-                                modifier = Modifier.height(28.dp),
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                             ) {
                                 Icon(
@@ -795,7 +795,8 @@ private fun PracticeQuestionPage(
                         }
                         TextButton(
                             onClick = { onEditQuestion(q) },
-                            modifier = Modifier.height(28.dp),
+                            shape = KiyoriUiShapes.control,
+                            modifier = Modifier.heightIn(min = 48.dp),
                             contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                         ) {
                             Icon(Icons.Outlined.Edit, null, modifier = Modifier.size(14.dp), tint = QbSemanticPalette.answerTitle)
@@ -827,8 +828,7 @@ private fun PracticeQuestionPage(
                 }
                 Text(
                     text = annotated,
-                    fontSize = 16.sp,
-                    lineHeight = 23.sp,
+                    style = MaterialTheme.typography.bodyLarge,
                 )
             }
 
@@ -926,7 +926,7 @@ private fun PracticeQuestionPage(
             // 题内 AI 助手入口
             FilledTonalButton(
                 onClick = { onOpenAiDrawer(q) },
-                modifier = Modifier.fillMaxWidth().height(44.dp),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                 shape = KiyoriUiShapes.control,
             ) {
                 Icon(Icons.Outlined.AutoAwesome, null, modifier = Modifier.size(18.dp))
@@ -974,49 +974,49 @@ private fun PracticeBottomActionBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(64.dp)
-                    .padding(horizontal = 12.dp),
+                    .heightIn(min = 64.dp)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 OutlinedButton(
                     onClick = onPrev,
                     enabled = hasPrev,
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("上一题", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("上一题", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 }
 
                 OutlinedButton(
                     onClick = onOpenJump,
-                    modifier = Modifier.weight(1f).height(44.dp),
+                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("题号", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.Medium)
+                    Text("题号", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
                 }
 
                 if (showSubmit) {
                     Button(
                         onClick = { onSubmitCurrent(draftAnswer) },
                         enabled = !busy,
-                        modifier = Modifier.weight(1.1f).height(44.dp),
+                        modifier = Modifier.weight(1.1f).heightIn(min = 48.dp),
                         shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
                         Text(
                             if (session.mode == PracticeMode.TEST) "保存答案" else "提交答案",
                             maxLines = 1,
-                            fontSize = 13.5.sp,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.SemiBold,
                         )
                     }
                 } else {
                     OutlinedButton(
                         onClick = onToggleFavorite,
-                        modifier = Modifier.weight(1f).height(44.dp),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                         shape = KiyoriUiShapes.control,
                         contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                     ) {
@@ -1032,14 +1032,14 @@ private fun PracticeBottomActionBar(
                         Text(
                             if (item.isFavorite) "已藏" else "收藏",
                             maxLines = 1,
-                            fontSize = 13.5.sp,
+                            style = MaterialTheme.typography.labelLarge,
                             fontWeight = FontWeight.Medium,
                         )
                     }
                 }
 
                 if (onRemoveWrong != null && !showSubmit) {
-                    IconButton(onClick = onRemoveWrong, modifier = Modifier.size(38.dp)) {
+                    IconButton(onClick = onRemoveWrong, modifier = Modifier.size(48.dp)) {
                         Icon(Icons.Outlined.DeleteOutline, contentDescription = "移出错题", tint = QbSemanticPalette.wrongRed, modifier = Modifier.size(20.dp))
                     }
                 }
@@ -1047,11 +1047,11 @@ private fun PracticeBottomActionBar(
                 Button(
                     onClick = onNext,
                     enabled = hasNext,
-                    modifier = Modifier.weight(1.05f).height(44.dp),
+                    modifier = Modifier.weight(1.05f).heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 0.dp),
                 ) {
-                    Text("下一题", maxLines = 1, fontSize = 13.5.sp, fontWeight = FontWeight.SemiBold)
+                    Text("下一题", maxLines = 1, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
                 }
             }
         }
@@ -1111,7 +1111,7 @@ private fun PracticeDrawerHeader(
                     contentColor = MaterialTheme.colorScheme.onSurface,
                 ),
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 32.dp),
+                modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
             ) {
                 Text("关闭", style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
             }
@@ -1184,11 +1184,11 @@ private fun PracticeJumpSheetContent(
                 }
                 val itemModifier = if (hasDraft && !isCurrent) {
                     Modifier
-                        .height(44.dp)
+                        .height(48.dp)
                         .clip(KiyoriUiShapes.small)
                         .qbDashedBorder(color = MaterialTheme.colorScheme.outline, strokeWidth = 1.5.dp, cornerRadius = 8.dp)
                 } else {
-                    Modifier.height(44.dp)
+                    Modifier.height(48.dp)
                 }
                 Surface(
                     shape = KiyoriUiShapes.small,
@@ -1371,14 +1371,14 @@ private fun PracticeAiDrawerContent(
                                 Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                     IconButton(
                                         onClick = { context.copyPlainTextToClipboard("AI 回答", msg.content) },
-                                        modifier = Modifier.size(28.dp),
+                                        modifier = Modifier.size(48.dp),
                                     ) {
                                         Icon(Icons.Outlined.ContentCopy, contentDescription = "复制 Markdown", modifier = Modifier.size(16.dp))
                                     }
                                     if (isLastAsst && !state.sheetAiStreaming) {
                                         IconButton(
                                             onClick = { workspace.regenerateLastPracticeAiAnswer(question) },
-                                            modifier = Modifier.size(28.dp),
+                                            modifier = Modifier.size(48.dp),
                                         ) {
                                             Icon(Icons.Outlined.Refresh, contentDescription = "重新生成", modifier = Modifier.size(16.dp))
                                         }

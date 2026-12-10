@@ -858,7 +858,7 @@ private fun AccountDrawerHeader(
         }
         onRefresh?.let { refresh ->
             IconButton(enabled = !busy, onClick = refresh) {
-                Icon(Icons.Outlined.Refresh, contentDescription = null)
+                Icon(Icons.Outlined.Refresh, contentDescription = stringResource(R.string.refresh))
             }
         }
         IconButton(enabled = !busy, onClick = onClose) {

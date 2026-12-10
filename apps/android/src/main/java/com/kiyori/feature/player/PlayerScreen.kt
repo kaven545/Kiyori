@@ -6,6 +6,7 @@ import android.os.BatteryManager
 import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
@@ -21,15 +22,21 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -43,14 +50,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.repeatOnLifecycle
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.runtime.player.PlayerSession
 import com.kiyori.runtime.player.PlayerSettingsStore
 import com.kiyori.runtime.player.PlayerSurfaceRole
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -68,6 +80,8 @@ internal fun PlayerScreen(
 ) {
     val state by session.state.collectAsState()
     val context = LocalContext.current
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     val settingsStore = remember(context) { PlayerSettingsStore.getInstance(context) }
     val settings by settingsStore.state.collectAsState()
     var controlsVisible by remember { mutableStateOf(true) }
@@ -83,7 +97,7 @@ internal fun PlayerScreen(
     val companions by session.companions.state.collectAsState()
     LaunchedEffect(state.companionError) {
         state.companionError?.takeIf { activePanel == null }?.let {
-            android.widget.Toast.makeText(context, it, android.widget.Toast.LENGTH_SHORT).show()
+            snackbarFeedback.show(it)
         }
     }
     var preparationVisible by remember(state.request?.requestId) { mutableStateOf(false) }
@@ -234,7 +248,12 @@ internal fun PlayerScreen(
             modifier = Modifier.fillMaxSize(),
         )
         PlayerDanmakuLayer(state, companions, settings.danmaku)
-        if (!state.loading && state.frameInterpolation.enabled && state.frameInterpolation.showFpsHud) {
+        AnimatedVisibility(
+            visible = !state.loading && state.frameInterpolation.enabled && state.frameInterpolation.showFpsHud,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier = Modifier.align(Alignment.TopStart),
+        ) {
             val isPortraitScreen =
                 androidx.compose.ui.platform.LocalConfiguration.current.orientation ==
                     android.content.res.Configuration.ORIENTATION_PORTRAIT
@@ -242,7 +261,6 @@ internal fun PlayerScreen(
                 state = state,
                 modifier =
                     Modifier
-                        .align(Alignment.TopStart)
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
@@ -265,17 +283,21 @@ internal fun PlayerScreen(
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(2.dp),
             )
         }
-        if (preparationVisible) {
+        AnimatedVisibility(
+            visible = preparationVisible,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
             Column(
                 modifier =
                     Modifier
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(22.dp))
+                        .clip(KiyoriUiShapes.card)
                         .background(Color(0xD91A1D25))
                         .border(
                             1.dp,
                             Color.White.copy(alpha = 0.14f),
-                            RoundedCornerShape(22.dp),
+                            KiyoriUiShapes.card,
                         )
                         .padding(horizontal = 24.dp, vertical = 18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -289,19 +311,23 @@ internal fun PlayerScreen(
                 Text(
                     text = "正在准备视频",
                     color = Color.White,
-                    fontSize = 13.sp,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
             }
         }
-        if (state.buffering && !state.loading && !preparationVisible && state.error == null) {
+        AnimatedVisibility(
+            visible = state.buffering && !state.loading && !preparationVisible && state.error == null,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
             Row(
                 modifier =
                     Modifier
-                        .align(Alignment.Center)
-                        .clip(RoundedCornerShape(18.dp))
+                        .clip(KiyoriUiShapes.card)
                         .background(Color(0xCC141720))
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(18.dp))
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), KiyoriUiShapes.card)
                         .padding(horizontal = 14.dp, vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -321,95 +347,115 @@ internal fun PlayerScreen(
                 Text(
                     text = speedText,
                     color = Color.White,
-                    fontSize = 12.sp,
+                    style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Medium,
                 )
             }
         }
         val abLoopA = state.abLoopA
         val abLoopB = state.abLoopB
-        if (abLoopA != null && controlsVisible && !controlsLocked && activePanel == null) {
-            val abLabel =
+        val abLoopVisible = abLoopA != null && controlsVisible && !controlsLocked && activePanel == null
+        var lastAbLabel by remember { mutableStateOf("") }
+        if (abLoopA != null) {
+            lastAbLabel =
                 if (abLoopB != null) {
                     "A-B ${formatPlayerTime(abLoopA)} → ${formatPlayerTime(abLoopB)} · 点击清除"
                 } else {
                     "A 点 ${formatPlayerTime(abLoopA)} · 点击清除"
                 }
+        }
+        AnimatedVisibility(
+            visible = abLoopVisible,
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier = Modifier.align(Alignment.TopEnd),
+        ) {
             Row(
                 modifier =
                     Modifier
-                        .align(Alignment.TopEnd)
                         .windowInsetsPadding(
                             WindowInsets.safeDrawing.only(
                                 WindowInsetsSides.Top + WindowInsetsSides.Horizontal,
                             ),
                         )
                         .padding(top = 56.dp, end = 12.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .heightIn(min = 48.dp)
+                        .clip(KiyoriUiShapes.control)
                         .background(Color(0xC02A2213))
-                        .border(1.dp, Color(0xFFFFD166).copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .border(1.dp, Color(0xFFFFD166).copy(alpha = 0.45f), KiyoriUiShapes.control)
                         .clickable { session.clearAbLoop() }
-                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = abLabel,
+                    text = lastAbLabel,
                     color = Color(0xFFFFE3A3),
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.Medium,
                 )
             }
         }
-        state.error?.let { message ->
-            Column(
-                modifier =
-                    Modifier
-                        .align(Alignment.Center)
-                        .widthIn(max = 360.dp)
-                        .clip(RoundedCornerShape(22.dp))
-                        .background(Color(0xEB1A1D25))
-                        .border(
-                            1.dp,
-                            Color(0xFFFF8A8A).copy(alpha = 0.30f),
-                            RoundedCornerShape(22.dp),
-                        )
-                        .padding(horizontal = 24.dp, vertical = 18.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    "播放失败",
-                    color = Color(0xFFFFB4B4),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    message,
-                    color = Color.White.copy(alpha = 0.76f),
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
-                )
-                Spacer(Modifier.height(14.dp))
-                androidx.compose.foundation.layout.Row(
-                    horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+        var lastErrorMessage by remember { mutableStateOf("") }
+        state.error?.let { lastErrorMessage = it }
+        AnimatedVisibility(
+            visible = state.error != null,
+            enter = fadeIn(KiyoriMotion.standardEffectsSpec(reducedMotion)),
+            exit = fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            PlayerCompactTheme(overlay = true) {
+                Column(
+                    modifier =
+                        Modifier
+                            .widthIn(max = 360.dp)
+                            .clip(KiyoriUiShapes.card)
+                            .background(Color(0xEB1A1D25))
+                            .border(
+                                1.dp,
+                                Color(0xFFFF8A8A).copy(alpha = 0.30f),
+                                KiyoriUiShapes.card,
+                            )
+                            .padding(horizontal = 24.dp, vertical = 18.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    state.request?.let { currentRequest ->
-                        androidx.compose.material3.FilledTonalButton(
-                            onClick = { session.open(currentRequest, state.presentation) },
-                        ) {
-                            Text("重试")
+                    Text(
+                        "播放失败",
+                        color = Color(0xFFFFB4B4),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.semantics { heading() },
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        lastErrorMessage,
+                        color = Color.White.copy(alpha = 0.76f),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(14.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        state.request?.let { currentRequest ->
+                            FilledTonalButton(
+                                onClick = { session.open(currentRequest, state.presentation) },
+                                modifier = Modifier.heightIn(min = 48.dp),
+                            ) {
+                                Text("重试")
+                            }
                         }
-                    }
-                    androidx.compose.material3.OutlinedButton(
-                        onClick = { showPlaybackLog = true },
-                    ) {
-                        Text("诊断日志", color = Color.White)
-                    }
-                    androidx.compose.material3.TextButton(
-                        onClick = onBack,
-                    ) {
-                        Text("返回", color = Color.White.copy(alpha = 0.85f))
+                        OutlinedButton(
+                            onClick = { showPlaybackLog = true },
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("诊断日志", color = Color.White)
+                        }
+                        TextButton(
+                            onClick = onBack,
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Text("返回", color = Color.White.copy(alpha = 0.85f))
+                        }
                     }
                 }
             }
@@ -421,8 +467,8 @@ internal fun PlayerScreen(
                 } else {
                     controlsVisible
                 },
-            enter = fadeIn(),
-            exit = if (hideAllChromeAfterSeek) androidx.compose.animation.ExitTransition.None else fadeOut(),
+            enter = fadeIn(KiyoriMotion.fastEffectsSpec(reducedMotion)),
+            exit = if (hideAllChromeAfterSeek) ExitTransition.None else fadeOut(KiyoriMotion.fastEffectsSpec(reducedMotion)),
             modifier = Modifier.fillMaxSize(),
         ) {
             PlayerControls(
@@ -469,6 +515,14 @@ internal fun PlayerScreen(
             PlayerPanelHost(panel, session, state, settings, settingsStore,
                 onDismiss = { activePanel = null; registerControlsInteraction() },
                 onLog = { showPlaybackLog = true }, onDownload = onDownload)
+        }
+        Box(modifier = Modifier.align(Alignment.BottomCenter)) {
+            PlayerCompactTheme(overlay = true) {
+                SnackbarHost(
+                    hostState = snackbarFeedback.hostState,
+                    modifier = Modifier.safeDrawingPadding().padding(horizontal = 16.dp, vertical = 16.dp),
+                )
+            }
         }
     }
 }

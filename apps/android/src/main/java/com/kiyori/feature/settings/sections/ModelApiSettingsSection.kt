@@ -41,7 +41,6 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.api.chat.EnhancedAIService
 import com.ai.assistance.operit.data.model.ApiProtocol
@@ -73,6 +72,7 @@ import com.kiyori.runtime.api.chat.llmprovider.LlamaProvider
 import com.kiyori.runtime.api.chat.llmprovider.ModelListFetcher
 import com.kiyori.runtime.extensions.plugins.toolpkg.ToolPkgAiProviderRegistry
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriChoiceDialog
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
@@ -988,59 +988,21 @@ fun ModelApiSettingsSection(
                 )
 
                 if (showEndpointDialog && selectableEndpointOptions.isNotEmpty()) {
-                    Dialog(onDismissRequest = { showEndpointDialog = false }) {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = KiyoriUiShapes.card,
-                            color = MaterialTheme.colorScheme.surface
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.api_endpoint),
-                                    style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                selectableEndpointOptions.forEach { (endpoint, label) ->
-                                    val isSelected = apiEndpointInput == endpoint
-                                    Column(
-                                        modifier =
-                                            Modifier
-                                                .fillMaxWidth()
-                                                .clip(KiyoriUiShapes.small)
-                                                .clickable {
-                                                    apiEndpointInput = endpoint
-                                                    syncMoonshotModelForEndpoint(endpoint)
-                                                    showEndpointDialog = false
-                                                }
-                                                .background(
-                                                    if (isSelected) {
-                                                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f)
-                                                    } else {
-                                                        MaterialTheme.colorScheme.surface
-                                                    }
-                                                )
-                                                .padding(vertical = 10.dp, horizontal = 12.dp)
-                                    ) {
-                                        Text(
-                                            text = endpoint,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                        if (label.isNotBlank() && label != endpoint) {
-                                            Spacer(modifier = Modifier.height(2.dp))
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    Spacer(modifier = Modifier.height(6.dp))
-                                }
-                            }
-                        }
-                    }
+                    KiyoriChoiceDialog(
+                        title = stringResource(R.string.api_endpoint),
+                        options = selectableEndpointOptions,
+                        selected = selectableEndpointOptions.firstOrNull { (endpoint, _) -> apiEndpointInput == endpoint },
+                        optionLabel = { (endpoint, _) -> endpoint },
+                        optionDescription = { (endpoint, label) ->
+                            label.takeIf { it.isNotBlank() && it != endpoint }
+                        },
+                        onSelect = { (endpoint, _) ->
+                            apiEndpointInput = endpoint
+                            syncMoonshotModelForEndpoint(endpoint)
+                            showEndpointDialog = false
+                        },
+                        onDismiss = { showEndpointDialog = false },
+                    )
                 }
 
             val completedEndpoint =
@@ -1692,50 +1654,25 @@ private fun MnnSettingsBlock(
         )
 
         if (showForwardTypeDialog) {
-            Dialog(onDismissRequest = { showForwardTypeDialog = false }) {
-                Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = KiyoriUiShapes.card,
-                        color = MaterialTheme.colorScheme.surface
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text(
-                                text = stringResource(R.string.mnn_forward_type),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(bottom = 12.dp)
-                        )
-                        listOf(
-                                0 to "CPU",
-                                3 to "OpenCL",
-                                4 to "Auto",
-                                6 to "OpenGL",
-                                7 to "Vulkan"
-                        ).forEach { (type, name) ->
-                            Surface(
-                                    modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(vertical = 4.dp)
-                                            .clickable {
-                                                onForwardTypeSelected(type)
-                                                showForwardTypeDialog = false
-                                            },
-                                    shape = KiyoriUiShapes.small,
-                                    color =
-                                            if (mnnForwardTypeInput == type)
-                                                    MaterialTheme.colorScheme.primaryContainer
-                                            else MaterialTheme.colorScheme.surface
-                            ) {
-                                Text(
-                                        text = name,
-                                        modifier = Modifier.padding(14.dp),
-                                        style = MaterialTheme.typography.bodyLarge
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            val forwardTypeOptions =
+                listOf(
+                    0 to "CPU",
+                    3 to "OpenCL",
+                    4 to "Auto",
+                    6 to "OpenGL",
+                    7 to "Vulkan",
+                )
+            KiyoriChoiceDialog(
+                title = stringResource(R.string.mnn_forward_type),
+                options = forwardTypeOptions,
+                selected = forwardTypeOptions.firstOrNull { (type, _) -> mnnForwardTypeInput == type },
+                optionLabel = { (_, name) -> name },
+                onSelect = { (type, _) ->
+                    onForwardTypeSelected(type)
+                    showForwardTypeDialog = false
+                },
+                onDismiss = { showForwardTypeDialog = false },
+            )
         }
 
         SettingsTextField(

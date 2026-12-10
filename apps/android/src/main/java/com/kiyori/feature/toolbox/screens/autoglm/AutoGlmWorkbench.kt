@@ -1,6 +1,7 @@
 package com.kiyori.feature.toolbox.screens.autoglm
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -8,6 +9,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.RegisterRouteBackGuard
 
@@ -18,6 +21,7 @@ fun AutoGlmWorkbench(onBack: () -> Unit, onModelSettings: () -> Unit, startWithC
     val model: AutoGlmViewModel = viewModel(factory = AutoGlmViewModelFactory(LocalContext.current))
     val state by model.uiState.collectAsState()
     val active = LocalIsCurrentScreen.current
+    val reducedMotion = rememberKiyoriReducedMotion()
     var configuring by remember { mutableStateOf(false) }
     // 执行页注册自己的离开确认；配置页才注册保存保护，避免同一路由相互覆盖。
     if (tab == 2) RegisterRouteBackGuard { !configuring }
@@ -43,8 +47,18 @@ fun AutoGlmWorkbench(onBack: () -> Unit, onModelSettings: () -> Unit, startWithC
                 text = { Text("配置") },
             )
         }
-        Box(Modifier.weight(1f)) {
-            when (tab) {
+        AnimatedContent(
+            targetState = tab,
+            modifier = Modifier.weight(1f),
+            transitionSpec = {
+                KiyoriMotion.sharedHorizontalTransition(
+                    forward = targetState > initialState,
+                    reducedMotion = reducedMotion,
+                )
+            },
+            label = "autoGlmTab",
+        ) { activeTab ->
+            when (activeTab) {
                 0 -> AutoGlmTaskPage(onBack = onBack, viewModel = model)
                 1 -> AutoGlmTaskLogPage()
                 else -> AutoGlmConfiguration(onNavigateToModelConfig = onModelSettings, onBusyChange = { configuring = it })

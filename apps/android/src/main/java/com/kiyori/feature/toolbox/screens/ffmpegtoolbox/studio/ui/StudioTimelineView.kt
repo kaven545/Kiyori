@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -53,6 +54,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -79,7 +81,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -88,7 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.AudioClip
 import com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipKeyframe
@@ -217,7 +217,7 @@ internal fun StudioTimelineView(
     val audioTrack0 = remember(project.audioClips) { project.audioClips.filter { it.trackIndex == 0 } }
     val audioTrack1 = remember(project.audioClips) { project.audioClips.filter { it.trackIndex != 0 } }
 
-    val trackHeaderWidth = 52.dp
+    val trackHeaderWidth = 56.dp
     val trackHeaderWidthPx = with(density) { trackHeaderWidth.toPx() }
 
     Surface(
@@ -241,7 +241,7 @@ internal fun StudioTimelineView(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(36.dp)
+                        .heightIn(min = 48.dp)
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                         .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -257,6 +257,7 @@ internal fun StudioTimelineView(
                                 shape = KiyoriUiShapes.pill,
                                 color = MaterialTheme.colorScheme.errorContainer,
                                 onClick = onDeleteMultiSelected,
+                                modifier = Modifier.minimumInteractiveComponentSize(),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
@@ -284,6 +285,7 @@ internal fun StudioTimelineView(
                                 },
                                 shape = KiyoriUiShapes.pill,
                                 color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.minimumInteractiveComponentSize(),
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -291,7 +293,7 @@ internal fun StudioTimelineView(
                                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 ) {
                                     Icon(Icons.Outlined.MyLocation, "回到播放头", modifier = Modifier.size(12.dp), tint = MaterialTheme.colorScheme.onPrimaryContainer)
-                                    Text("回播放头", style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                                    Text("回播放头", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
                                 }
                             }
                         }
@@ -308,6 +310,7 @@ internal fun StudioTimelineView(
                             },
                             shape = KiyoriUiShapes.pill,
                             color = if (snapEnabled) MaterialTheme.colorScheme.primaryContainer else Color.Transparent,
+                            modifier = Modifier.minimumInteractiveComponentSize(),
                         ) {
                             Row(
                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
@@ -322,18 +325,18 @@ internal fun StudioTimelineView(
                                 )
                                 Text(
                                     text = "吸附",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                                    style = MaterialTheme.typography.labelSmall,
                                     color = if (snapEnabled) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             }
                         }
-                        IconButton(onClick = { onFitZoom(with(density) { trackAreaWPx.toDp().value }) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { onFitZoom(with(density) { trackAreaWPx.toDp().value }) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.FitScreen, contentDescription = "全览适配", modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 0.76f) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 0.76f) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.ZoomOut, contentDescription = "缩小时间轴", modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 1.32f) }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { onZoomChange(zoomDpPerSec * 1.32f) }, modifier = Modifier.size(48.dp)) {
                             Icon(Icons.Outlined.ZoomIn, contentDescription = "放大时间轴", modifier = Modifier.size(18.dp))
                         }
                     }
@@ -362,7 +365,7 @@ internal fun StudioTimelineView(
                                     .background(MaterialTheme.colorScheme.surfaceContainer),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Text("标尺", style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text("标尺", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             VirtualizedTimelineRuler(
                                 scrollOffsetPx = scrollOffsetPx,
@@ -502,27 +505,33 @@ internal fun StudioTimelineView(
                                             val right = spans[i + 1]
                                             val seamCenterMs = (left.endMs + right.startMs) / 2L
                                             if (seamCenterMs !in visibleStartMs..visibleEndMs) continue
-                                            val seamXPx = (timeToScreenXPx(seamCenterMs) - with(density) { 12.dp.toPx() }).roundToInt()
+                                            val seamXPx = (timeToScreenXPx(seamCenterMs) - with(density) { 24.dp.toPx() }).roundToInt()
                                             val hasTransition = left.clip.transitionOut != ClipTransition.NONE
-                                            Surface(
-                                                onClick = {
-                                                    onSelect(SelectionKind.VIDEO_CLIP, left.clip.id)
-                                                    onTapTransition(left.clip.id)
-                                                },
-                                                shape = KiyoriUiShapes.extraSmall,
-                                                color = if (hasTransition) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                            Box(
                                                 modifier = Modifier
-                                                    .offset { IntOffset(seamXPx, with(density) { 20.dp.roundToPx() }) }
-                                                    .size(24.dp)
-                                                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, KiyoriUiShapes.extraSmall)
+                                                    .offset { IntOffset(seamXPx, with(density) { 8.dp.roundToPx() }) }
+                                                    .size(48.dp)
+                                                    .clickable {
+                                                        onSelect(SelectionKind.VIDEO_CLIP, left.clip.id)
+                                                        onTapTransition(left.clip.id)
+                                                    }
                                                     .semantics { contentDescription = "切点转场" },
+                                                contentAlignment = Alignment.Center,
                                             ) {
-                                                Box(contentAlignment = Alignment.Center) {
-                                                    Text(
-                                                        text = if (hasTransition) "✦" else "◇",
-                                                        fontSize = 11.sp,
-                                                        color = if (hasTransition) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                                                    )
+                                                Surface(
+                                                    shape = KiyoriUiShapes.extraSmall,
+                                                    color = if (hasTransition) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHighest,
+                                                    modifier = Modifier
+                                                        .size(24.dp)
+                                                        .border(1.dp, MaterialTheme.colorScheme.outlineVariant, KiyoriUiShapes.extraSmall),
+                                                ) {
+                                                    Box(contentAlignment = Alignment.Center) {
+                                                        Text(
+                                                            text = if (hasTransition) "✦" else "◇",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = if (hasTransition) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -536,8 +545,8 @@ internal fun StudioTimelineView(
                                                 shape = KiyoriUiShapes.small,
                                                 color = MaterialTheme.colorScheme.primaryContainer,
                                                 modifier = Modifier
-                                                    .offset { IntOffset(endXPx, with(density) { 12.dp.roundToPx() }) }
-                                                    .size(40.dp),
+                                                    .offset { IntOffset(endXPx, with(density) { 8.dp.roundToPx() }) }
+                                                    .size(48.dp),
                                             ) {
                                                 Box(contentAlignment = Alignment.Center) {
                                                     Icon(Icons.Outlined.Add, "追加主轨素材", tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(20.dp))
@@ -551,7 +560,7 @@ internal fun StudioTimelineView(
                             // 3. Picture-in-Picture Track (V2)
                             if (project.overlayClips.isNotEmpty()) {
                                 val v2State = project.trackState(TrackId.V2)
-                                Row(modifier = Modifier.fillMaxWidth().height(36.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                     TrackStickyHeader(
                                         label = "V2",
                                         width = trackHeaderWidth,
@@ -601,7 +610,7 @@ internal fun StudioTimelineView(
                             // 4. Multi-Lane Text & Subtitle Track (T1)
                             val t1State = project.trackState(TrackId.T1)
                             if (textLanes.isEmpty()) {
-                                Row(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                     TrackStickyHeader(
                                         label = "T1",
                                         width = trackHeaderWidth,
@@ -635,7 +644,7 @@ internal fun StudioTimelineView(
                                 }
                             } else {
                                 textLanes.forEachIndexed { laneIdx, laneItems ->
-                                    Row(modifier = Modifier.fillMaxWidth().height(34.dp)) {
+                                    Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                         TrackStickyHeader(
                                             label = if (laneIdx == 0) "T1" else "T${laneIdx + 1}",
                                             width = trackHeaderWidth,
@@ -687,7 +696,7 @@ internal fun StudioTimelineView(
 
                             // 5. Audio Track A1 (BGM)
                             val a1State = project.trackState(TrackId.A1)
-                            Row(modifier = Modifier.fillMaxWidth().height(44.dp)) {
+                            Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                 TrackStickyHeader(
                                     label = "A1",
                                     width = trackHeaderWidth,
@@ -755,7 +764,7 @@ internal fun StudioTimelineView(
                             // 6. Audio Track A2 (Voice / Extracted Audio / SFX)
                             if (audioTrack1.isNotEmpty()) {
                                 val a2State = project.trackState(TrackId.A2)
-                                Row(modifier = Modifier.fillMaxWidth().height(42.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth().height(48.dp)) {
                                     TrackStickyHeader(
                                         label = "A2",
                                         width = trackHeaderWidth,
@@ -844,7 +853,6 @@ internal fun StudioTimelineView(
                                 text = badgeText,
                                 style = MaterialTheme.typography.labelSmall.copy(
                                     fontFamily = FontFamily.Monospace,
-                                    fontSize = 10.sp,
                                     fontWeight = FontWeight.SemiBold,
                                 ),
                                 color = MaterialTheme.colorScheme.onPrimary,
@@ -882,14 +890,20 @@ private fun TrackStickyHeader(
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (showMute) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .minimumInteractiveComponentSize()
                             .clip(KiyoriUiShapes.extraSmall)
                             .clickable(onClick = onToggleMute)
                             .semantics { contentDescription = "$label ${if (muted) "取消静音" else "静音"}" },
@@ -899,14 +913,16 @@ private fun TrackStickyHeader(
                             imageVector = if (muted) Icons.AutoMirrored.Outlined.VolumeOff else Icons.AutoMirrored.Outlined.VolumeUp,
                             contentDescription = null,
                             tint = if (muted) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
                 if (showVisibility) {
                     Box(
                         modifier = Modifier
-                            .size(22.dp)
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .minimumInteractiveComponentSize()
                             .clip(KiyoriUiShapes.extraSmall)
                             .clickable(onClick = onToggleHide)
                             .semantics { contentDescription = "$label ${if (hidden) "显示轨道" else "隐藏轨道"}" },
@@ -916,13 +932,15 @@ private fun TrackStickyHeader(
                             imageVector = if (hidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                             contentDescription = null,
                             tint = if (hidden) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(13.dp),
+                            modifier = Modifier.size(14.dp),
                         )
                     }
                 }
                 Box(
                     modifier = Modifier
-                        .size(22.dp)
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .minimumInteractiveComponentSize()
                         .clip(KiyoriUiShapes.extraSmall)
                         .clickable(onClick = onToggleLock)
                         .semantics { contentDescription = "$label ${if (locked) "解锁轨道" else "锁定轨道"}" },
@@ -932,7 +950,7 @@ private fun TrackStickyHeader(
                         imageVector = if (locked) Icons.Outlined.Lock else Icons.Outlined.LockOpen,
                         contentDescription = null,
                         tint = if (locked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                        modifier = Modifier.size(12.dp),
+                        modifier = Modifier.size(13.dp),
                     )
                 }
             }
@@ -989,8 +1007,9 @@ private fun VirtualizedTimelineRuler(
     val latestPxPerSec by rememberUpdatedState(pxPerSec)
     val latestMarkers by rememberUpdatedState(markers)
 
-    val labelStyle = remember(textColor) {
-        TextStyle(color = textColor, fontSize = 10.sp, fontFamily = FontFamily.Monospace)
+    val baseLabelStyle = MaterialTheme.typography.labelSmall
+    val labelStyle = remember(textColor, baseLabelStyle) {
+        baseLabelStyle.copy(color = textColor, fontFamily = FontFamily.Monospace)
     }
 
     Box(
@@ -1123,7 +1142,7 @@ private fun TimelineVideoClipBlock(
             ) {
                 Text(
                     text = clip.displayName,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                    style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -1249,7 +1268,7 @@ private fun ClipMicroBadge(text: String) {
     Surface(shape = KiyoriUiShapes.extraSmall, color = Color.Black.copy(alpha = 0.56f)) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontFamily = FontFamily.Monospace),
+            style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
             color = Color.White,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
         )
@@ -1538,7 +1557,7 @@ private fun DraggableAudioWaveformBar(
             )
             Text(
                 text = audio.displayName,
-                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,

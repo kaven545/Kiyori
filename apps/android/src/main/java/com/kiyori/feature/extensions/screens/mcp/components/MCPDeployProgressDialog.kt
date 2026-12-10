@@ -20,6 +20,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -57,11 +59,18 @@ fun MCPDeployProgressDialog(
             properties =
                     DialogProperties(
                             dismissOnBackPress = !isDeploying,
-                            dismissOnClickOutside = !isDeploying
+                            dismissOnClickOutside = !isDeploying,
+                            usePlatformDefaultWidth = false,
                     )
     ) {
         Surface(
-                modifier = Modifier.fillMaxWidth().wrapContentHeight(),
+                modifier = Modifier
+                        .fillMaxWidth()
+                        .widthIn(max = 560.dp)
+                        .safeDrawingPadding()
+                        .imePadding()
+                        .padding(horizontal = 16.dp)
+                        .wrapContentHeight(),
                 shape = KiyoriUiShapes.dialog,
                 color = kiyoriSurfaceColors().popup,
                 tonalElevation = KiyoriSurfaceTokens.flatElevation
@@ -73,7 +82,7 @@ fun MCPDeployProgressDialog(
                         verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).semantics { heading() },
                             text = if (deploymentStatus is DeploymentStatus.Success) stringResource(R.string.mcp_deploy_success)
                                   else if (deploymentStatus is DeploymentStatus.Error) stringResource(R.string.mcp_deploy_failed)
                                   else stringResource(R.string.mcp_deploy_in_progress),
@@ -81,9 +90,7 @@ fun MCPDeployProgressDialog(
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                     )
-                    
-                    Spacer(modifier = Modifier.weight(1f))
-                    
+
                     // 环境变量按钮
                     if (onEnvironmentVariablesChange != null && !isDeploying) {
                         IconButton(
@@ -202,6 +209,7 @@ fun MCPDeployProgressDialog(
                     ) {
                         Text(
                                 text = stringResource(R.string.mcp_deploy_log),
+                                modifier = Modifier.semantics { heading() },
                                 style = MaterialTheme.typography.titleSmall
                         )
 
@@ -244,12 +252,14 @@ fun MCPDeployProgressDialog(
                 Spacer(modifier = Modifier.height(16.dp))
                 FlowRow(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
+                        horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
+                        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
                 ) {
                     if (!isDeploying && deploymentStatus is DeploymentStatus.Error && onRetry != null) {
                         OutlinedButton(
                                 onClick = onRetry,
-                                modifier = Modifier.padding(end = 8.dp),
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 colors = ButtonDefaults.outlinedButtonColors(
                                         contentColor = MaterialTheme.colorScheme.primary
                                 )
@@ -267,6 +277,8 @@ fun MCPDeployProgressDialog(
                     if (!isDeploying) {
                         Button(
                                 onClick = onDismissRequest,
+                                shape = KiyoriUiShapes.control,
+                                modifier = Modifier.heightIn(min = 48.dp),
                                 colors = ButtonDefaults.buttonColors(
                                         containerColor = if (deploymentStatus is DeploymentStatus.Success)
                                                 MaterialTheme.colorScheme.primary

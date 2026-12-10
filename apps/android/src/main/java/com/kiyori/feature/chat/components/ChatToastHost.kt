@@ -1,7 +1,6 @@
 package com.kiyori.feature.chat.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -32,10 +31,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.viewmodel.ChatToastEvent
 import kotlin.math.max
 
@@ -49,6 +51,7 @@ fun ChatToastHost(
 ) {
     val message = event?.message
     val scrollState = rememberScrollState()
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     LaunchedEffect(event?.id) {
         val activeEvent = event ?: return@LaunchedEffect
@@ -60,16 +63,26 @@ fun ChatToastHost(
     Box(modifier = modifier, contentAlignment = Alignment.TopCenter) {
         AnimatedVisibility(
             visible = !message.isNullOrBlank(),
-            enter = fadeIn(animationSpec = tween(durationMillis = 180)) +
-                slideInVertically(
-                    animationSpec = tween(durationMillis = 220),
-                    initialOffsetY = { -it / 2 }
-                ),
-            exit = fadeOut(animationSpec = tween(durationMillis = 140)) +
-                slideOutVertically(
-                    animationSpec = tween(durationMillis = 180),
-                    targetOffsetY = { -it / 2 }
-                )
+            enter =
+                if (reducedMotion) {
+                    fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                } else {
+                    fadeIn(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                        slideInVertically(
+                            animationSpec = KiyoriMotion.standardEffectsSpec(false),
+                            initialOffsetY = { -it / 2 }
+                        )
+                },
+            exit =
+                if (reducedMotion) {
+                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                } else {
+                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(false)) +
+                        slideOutVertically(
+                            animationSpec = KiyoriMotion.fastEffectsSpec(false),
+                            targetOffsetY = { -it / 2 }
+                        )
+                }
         ) {
             Surface(
                 modifier = Modifier
@@ -127,11 +140,11 @@ fun ChatToastHost(
                     }
                     IconButton(
                         onClick = { event?.let { onDismiss(it.id) } },
-                        modifier = Modifier.size(40.dp)
+                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Close,
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.common_close),
                             modifier = Modifier.size(18.dp),
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )

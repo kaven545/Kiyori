@@ -9,10 +9,6 @@ import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -28,17 +24,12 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -80,17 +71,18 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.services.ServiceLifecycleOwner
 import com.kiyori.platform.services.floating.applyIndicatorTouchPolicy
 import com.kiyori.platform.services.floating.nonBlockingIndicatorAlpha
@@ -631,16 +623,22 @@ private fun AutomationBottomPillCard(
     onCancel: () -> Unit,
     onDragBy: (Float) -> Unit,
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "automation_card_aura")
-    val auraAngle by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 6.2831855f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5200, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart,
-        ),
-        label = "aura_phase",
-    )
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val auraAngle = if (reducedMotion) {
+        0f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "automation_card_aura")
+        val animated by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 6.2831855f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 5200, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart,
+            ),
+            label = "aura_phase",
+        )
+        animated
+    }
 
     val cardBg = if (darkTheme) Color(0xF51D202A) else Color(0xFCFFFFFF)
     val titleColor = if (darkTheme) Color(0xFFF3F5FA) else Color(0xFF1A1D26)
@@ -753,7 +751,7 @@ private fun AutomationBottomPillCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(10.dp),
-            shape = RoundedCornerShape(24.dp),
+            shape = KiyoriUiShapes.card,
             color = cardBg,
             shadowElevation = 2.dp,
         ) {
@@ -794,11 +792,8 @@ private fun AutomationBottomPillCard(
                     Text(
                         text = displayTitle,
                         modifier = Modifier.weight(1f),
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.1.sp,
-                        ),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
                         color = titleColor,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
@@ -806,10 +801,8 @@ private fun AutomationBottomPillCard(
 
                     Text(
                         text = "${info.currentStep}/${info.totalSteps}",
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Medium,
-                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Medium,
                         color = mutedTextColor,
                     )
                 }
@@ -817,8 +810,8 @@ private fun AutomationBottomPillCard(
                 // 可展开的「补充」指令内联输入栏
                 AnimatedVisibility(
                     visible = isSupplementOpen,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
+                    enter = KiyoriMotion.panelEnter(reducedMotion),
+                    exit = KiyoriMotion.panelExit(reducedMotion),
                 ) {
                     SupplementInputBar(
                         draft = supplementDraft,
@@ -850,7 +843,7 @@ private fun AutomationBottomPillCard(
                         val isTakingOver = pauseState == UIAutomationProgressOverlay.PauseState.TAKING_OVER
                         ControlCapsuleButton(
                             icon = if (isTakingOver) Icons.Rounded.PlayArrow else Icons.Outlined.TouchApp,
-                            label = if (isTakingOver) "继续" else "接管",
+                            label = if (isTakingOver) stringResource(R.string.stream_markdown_resume) else "接管",
                             containerColor = if (isTakingOver) activePillBg else pillBg,
                             contentColor = if (isTakingOver) activePillText else pillText,
                             onClick = onToggleTakeOver,
@@ -859,35 +852,40 @@ private fun AutomationBottomPillCard(
                         val isPausedOnly = pauseState == UIAutomationProgressOverlay.PauseState.PAUSED
                         ControlCapsuleButton(
                             icon = if (isPausedOnly) Icons.Rounded.PlayArrow else Icons.Rounded.Pause,
-                            label = if (isPausedOnly) "继续" else "暂停",
+                            label = if (isPausedOnly) stringResource(R.string.stream_markdown_resume) else stringResource(R.string.pause),
                             containerColor = if (isPausedOnly) activePillBg else pillBg,
                             contentColor = if (isPausedOnly) activePillText else pillText,
                             onClick = onTogglePause,
                         )
                     }
 
-                    // 右下角圆形停止按钮（与参考图 [◉] 一致）
+                    // 右下角圆形停止按钮（48dp 命中区包裹视觉圆环）
                     val stopDesc = stringResource(R.string.common_cancel)
-                    Surface(
+                    Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(48.dp)
                             .semantics {
                                 contentDescription = stopDesc
                                 role = Role.Button
                             }
                             .clip(CircleShape)
                             .clickable(onClick = onCancel),
-                        shape = CircleShape,
-                        color = Color.Transparent,
-                        border = BorderStroke(1.4.dp, stopBorderColor),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Box(
-                                modifier = Modifier
-                                    .size(11.dp)
-                                    .clip(RoundedCornerShape(2.8.dp))
-                                    .background(stopFillColor),
-                            )
+                        Surface(
+                            modifier = Modifier.size(36.dp),
+                            shape = CircleShape,
+                            color = Color.Transparent,
+                            border = BorderStroke(1.4.dp, stopBorderColor),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(11.dp)
+                                        .clip(KiyoriUiShapes.extraSmall)
+                                        .background(stopFillColor),
+                                )
+                            }
                         }
                     }
                 }
@@ -906,13 +904,14 @@ private fun ControlCapsuleButton(
 ) {
     Surface(
         modifier = Modifier
-            .clip(RoundedCornerShape(50))
+            .heightIn(min = 48.dp)
+            .clip(KiyoriUiShapes.pill)
             .clickable(role = Role.Button, onClick = onClick),
-        shape = RoundedCornerShape(50),
+        shape = KiyoriUiShapes.pill,
         color = containerColor,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.5.dp),
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
         ) {
@@ -920,14 +919,12 @@ private fun ControlCapsuleButton(
                 imageVector = icon,
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(15.dp),
+                modifier = Modifier.size(16.dp),
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge.copy(
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium,
-                ),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Medium,
                 color = contentColor,
                 maxLines = 1,
             )
@@ -965,7 +962,8 @@ private fun SupplementInputBar(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .clip(RoundedCornerShape(14.dp))
+                .heightIn(min = 48.dp)
+                .clip(KiyoriUiShapes.field)
                 .background(fieldBg)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             contentAlignment = Alignment.CenterStart,
@@ -973,7 +971,7 @@ private fun SupplementInputBar(
             if (draft.isEmpty()) {
                 Text(
                     text = "输入补充要求，例如“这个就是最新视频，直接完成”",
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = hintColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -986,9 +984,8 @@ private fun SupplementInputBar(
                     .fillMaxWidth()
                     .focusRequester(focusRequester),
                 singleLine = true,
-                textStyle = TextStyle(
+                textStyle = MaterialTheme.typography.bodyMedium.copy(
                     color = textColor,
-                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Normal,
                 ),
                 cursorBrush = SolidColor(Color(0xFF3B82F6)),
@@ -997,32 +994,42 @@ private fun SupplementInputBar(
             )
         }
 
-        Surface(
+        Box(
             modifier = Modifier
-                .size(36.dp)
+                .size(48.dp)
                 .clip(CircleShape)
                 .clickable(enabled = draft.isNotBlank(), role = Role.Button, onClick = onSubmit),
-            shape = CircleShape,
-            color = sendBg,
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.Send,
-                    contentDescription = "发送补充",
-                    tint = sendFg,
-                    modifier = Modifier.size(16.dp),
-                )
+            Surface(
+                modifier = Modifier.size(36.dp),
+                shape = CircleShape,
+                color = sendBg,
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
+                        contentDescription = "发送补充",
+                        tint = sendFg,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
             }
         }
 
-        Text(
-            text = "取消",
-            style = MaterialTheme.typography.labelMedium.copy(fontSize = 12.5.sp),
-            color = hintColor,
+        Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
-                .clickable(onClick = onCancel)
-                .padding(horizontal = 6.dp, vertical = 8.dp),
-        )
+                .heightIn(min = 48.dp)
+                .clip(KiyoriUiShapes.small)
+                .clickable(role = Role.Button, onClick = onCancel)
+                .padding(horizontal = 8.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(
+                text = stringResource(R.string.cancel),
+                style = MaterialTheme.typography.labelMedium,
+                color = hintColor,
+            )
+        }
     }
 }

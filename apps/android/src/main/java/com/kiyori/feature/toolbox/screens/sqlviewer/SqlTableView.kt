@@ -38,10 +38,24 @@ class SqlTableView @JvmOverloads constructor(
             resources.displayMetrics
         )
     private val baseCellWidth = 140f * density
-    private val baseRowHeight = 32f * density
-    private val baseHeaderHeight = 36f * density
+    private val minBaseRowHeight = 32f * density
+    private val minBaseHeaderHeight = 36f * density
     private val basePaddingX = 6f * density
     private val basePaddingY = 4f * density
+
+    private val baseRowHeight: Float
+        get() {
+            val fontScale = (scaledDensity / density).coerceAtLeast(1f)
+            val textHeight = bodyFontSizeSp * scaledDensity * 1.45f + basePaddingY * 2f
+            return maxOf(minBaseRowHeight * fontScale, textHeight)
+        }
+
+    private val baseHeaderHeight: Float
+        get() {
+            val fontScale = (scaledDensity / density).coerceAtLeast(1f)
+            val textHeight = headerFontSizeSp * scaledDensity * 1.45f + basePaddingY * 2.5f
+            return maxOf(minBaseHeaderHeight * fontScale, textHeight)
+        }
 
     private var isScaling = false
     private var touchDownX = 0f
@@ -143,6 +157,7 @@ class SqlTableView @JvmOverloads constructor(
         this.gridLineColor = gridLineColor
         this.headerFontSizeSp = headerFontSizeSp
         this.bodyFontSizeSp = bodyFontSizeSp
+        clampOffset()
         invalidate()
     }
 
@@ -410,7 +425,8 @@ class SqlTableView @JvmOverloads constructor(
         } else {
             TextUtils.ellipsize(text, paint, maxWidth, TextUtils.TruncateAt.END).toString()
         }
-        val baseline = cellTop + paddingY - paint.fontMetrics.ascent
+        val fm = paint.fontMetrics
+        val baseline = cellTop + (cellHeight - (fm.descent + fm.ascent)) / 2f
         canvas.save()
         canvas.clipRect(cellLeft, cellTop, cellLeft + cellWidth, cellTop + cellHeight)
         canvas.drawText(displayText, cellLeft + paddingX, baseline, paint)

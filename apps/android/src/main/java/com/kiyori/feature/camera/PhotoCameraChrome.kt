@@ -110,6 +110,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
 /** 取景页视觉令牌；数值来自参考截图（1440×3104，density 3.75），横向位置按 384dp 屏宽比例换算。 */
 internal object PhotoTokens {
@@ -484,10 +486,11 @@ private fun BoxScope.PhotoSideColumn(actions: List<PhotoAction>, expanded: Boole
 
 @Composable
 private fun PhotoChipRow(chips: List<PhotoChip>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     BoxWithConstraints(modifier.fillMaxWidth().height(44.dp)) {
         val state = rememberLazyListState()
         val half = maxWidth / 2
-        LaunchedEffect(selected, chips) { state.centerItem(selected, animate = true) }
+        LaunchedEffect(selected, chips, reducedMotion) { state.centerItem(selected, animate = !reducedMotion) }
         LazyRow(Modifier.fillMaxSize(), state = state, contentPadding = PaddingValues(horizontal = half), verticalAlignment = Alignment.CenterVertically) {
             itemsIndexed(chips, key = { _, item -> item.label }) { index, item ->
                 val active = index == selected
@@ -527,10 +530,11 @@ private fun PhotoBottomArea(tool: PhotoTool, spec: PhotoModeSpec, onToolSelected
 
 @Composable
 private fun PhotoModeTabs(tool: PhotoTool, onToolSelected: (PhotoTool) -> Unit, modifier: Modifier, width: Dp) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     val state = rememberLazyListState()
     val tools = PhotoTool.entries
     var first by remember { mutableStateOf(true) }
-    LaunchedEffect(tool) { state.centerItem(tools.indexOf(tool), animate = !first); first = false }
+    LaunchedEffect(tool, reducedMotion) { state.centerItem(tools.indexOf(tool), animate = !first && !reducedMotion); first = false }
     LazyRow(modifier.width(width).height(40.dp), state = state, contentPadding = PaddingValues(horizontal = width / 2), verticalAlignment = Alignment.CenterVertically) {
         itemsIndexed(tools, key = { _, item -> item.name }) { _, item ->
             val active = item == tool
@@ -563,6 +567,7 @@ private fun PhotoShutter(modifier: Modifier, enabled: Boolean, capturing: Boolea
 
 @Composable
 private fun BoxScope.PhotoViewfinderOverlay(kind: PhotoOverlay) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     when (kind) {
         PhotoOverlay.GRID -> Canvas(Modifier.matchParentSize()) {
             val px = 1f
@@ -582,8 +587,12 @@ private fun BoxScope.PhotoViewfinderOverlay(kind: PhotoOverlay) {
                 fontSize = 16.sp, fontWeight = FontWeight.Bold, style = TextStyle(shadow = LabelShadow))
         }
         PhotoOverlay.STARS -> {
-            val transition = rememberInfiniteTransition(label = "photo-stars")
-            val twinkle by transition.animateFloat(.35f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "twinkle")
+            val twinkle = if (reducedMotion) {
+                0.75f
+            } else {
+                val transition = rememberInfiniteTransition(label = "photo-stars")
+                transition.animateFloat(.35f, 1f, infiniteRepeatable(tween(1400, easing = LinearEasing), RepeatMode.Reverse), label = "twinkle").value
+            }
             Canvas(Modifier.matchParentSize()) {
                 listOf(Triple(.22f, .3f, 7f), Triple(.7f, .22f, 5f), Triple(.82f, .55f, 8f), Triple(.3f, .66f, 5f), Triple(.55f, .42f, 4f)).forEachIndexed { index, (fx, fy, r) ->
                     val alpha = if (index % 2 == 0) twinkle else 1.35f - twinkle
@@ -611,8 +620,12 @@ private fun BoxScope.PhotoViewfinderOverlay(kind: PhotoOverlay) {
             drawLine(Color.White.copy(alpha = .7f), Offset(cx - 96 * unit, headCenterY), Offset(cx + 96 * unit, headCenterY), 1.dp.toPx(), pathEffect = dash)
         }
         PhotoOverlay.SCAN_LINE -> {
-            val transition = rememberInfiniteTransition(label = "photo-scan")
-            val progress by transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "scan")
+            val progress = if (reducedMotion) {
+                0.5f
+            } else {
+                val transition = rememberInfiniteTransition(label = "photo-scan")
+                transition.animateFloat(0f, 1f, infiniteRepeatable(tween(2400, easing = LinearEasing), RepeatMode.Restart), label = "scan").value
+            }
             Canvas(Modifier.matchParentSize()) {
                 val y = progress * size.height
                 val glow = 40.dp.toPx()
@@ -666,10 +679,10 @@ internal fun PhotoPillButton(text: String, primary: Boolean, modifier: Modifier 
 /** 顶部深灰错误条。 */
 @Composable
 internal fun PhotoErrorBar(message: String, onDismiss: () -> Unit, modifier: Modifier = Modifier) {
-    Row(modifier.fillMaxWidth().background(Color(0xF0333333), RoundedCornerShape(12.dp)).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
+    Row(modifier.fillMaxWidth().background(Color(0xF0333333), KiyoriUiShapes.control).padding(start = 16.dp, top = 4.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically) {
         Text(message, Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, color = Color.White, fontSize = 13.sp)
-        Box(Modifier.size(40.dp).plainClick("关闭提示", onClick = onDismiss), contentAlignment = Alignment.Center) {
+        Box(Modifier.size(48.dp).plainClick("关闭提示", onClick = onDismiss), contentAlignment = Alignment.Center) {
             PhotoGlyphIcon(PhotoGlyph.CLOSE, Modifier.size(10.dp), strokeWidth = 1.8.dp)
         }
     }

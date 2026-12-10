@@ -1,7 +1,6 @@
 package com.kiyori.feature.files.components
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.layout.*
@@ -12,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.files.models.fileManagerScrollThumb
 import com.kiyori.ui.components.KiyoriScrollHandle
 import kotlinx.coroutines.channels.Channel
@@ -44,7 +45,12 @@ private fun FileManagerScrollIndicator(listState: ScrollableState, scrollToItem:
             visible = false
         }
     }
-    val thumbAlpha by animateFloatAsState(if (visible) 1f else 0f, tween(180), label = "fileScrollThumb")
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val thumbAlpha by animateFloatAsState(
+        if (visible) 1f else 0f,
+        KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "fileScrollThumb",
+    )
     val requests = remember(listState) { Channel<Float>(Channel.CONFLATED) }
     DisposableEffect(requests) { onDispose { requests.close() } }
     LaunchedEffect(listState, requests) {

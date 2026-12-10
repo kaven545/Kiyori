@@ -29,7 +29,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
@@ -818,7 +817,7 @@ private fun BookmarkFavicon(iconUrl: String) {
                     Image(
                         painter = painter,
                         contentDescription = null,
-                        modifier = Modifier.size(25.dp).clip(RoundedCornerShape(5.dp)),
+                        modifier = Modifier.size(25.dp).clip(KiyoriUiShapes.extraSmall),
                     )
                 }
             }

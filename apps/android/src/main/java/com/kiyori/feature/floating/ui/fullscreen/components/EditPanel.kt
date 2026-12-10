@@ -1,11 +1,6 @@
 package com.kiyori.feature.floating.ui.fullscreen.components
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -20,7 +15,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -44,7 +38,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 
 /**
@@ -65,16 +61,11 @@ fun EditPanel(
     val navigationBarBottomPx = WindowInsets.navigationBars.getBottom(density)
     val imeOffsetPx = (imeBottomPx - navigationBarBottomPx).coerceAtLeast(0)
 
+    val reducedMotion = rememberKiyoriReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = slideInVertically(
-            initialOffsetY = { it },
-            animationSpec = tween(300)
-        ) + fadeIn(tween(300)),
-        exit = slideOutVertically(
-            targetOffsetY = { it },
-            animationSpec = tween(300)
-        ) + fadeOut(tween(300)),
+        enter = KiyoriMotion.panelEnter(reducedMotion),
+        exit = KiyoriMotion.panelExit(reducedMotion),
         modifier = modifier.graphicsLayer { translationY = -imeOffsetPx.toFloat() }
     ) {
         Column(

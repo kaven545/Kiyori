@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.preferences.ToolboxViewMode
 import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriPressScale
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 
@@ -137,15 +138,20 @@ private fun ToolboxToolRow(
 ) {
     val openLabel = stringResource(R.string.toolbox_open_tool, tool.title)
     val moreLabel = stringResource(R.string.toolbox_more_for_tool, tool.title)
+    val interactionSource = remember { MutableInteractionSource() }
     Row(modifier.heightIn(min = 56.dp), verticalAlignment = Alignment.CenterVertically) {
         // 管理按钮与打开区域不嵌套，触控和读屏均不会把“更多”误解释为打开工具。
         Row(
             Modifier.weight(1f).heightIn(min = 56.dp)
+                .clip(KiyoriUiShapes.control)
+                .kiyoriPressScale(interactionSource)
                 .combinedClickable(
+                    interactionSource = interactionSource,
+                    indication = androidx.compose.material3.ripple(bounded = true),
                     role = Role.Button,
                     onClickLabel = openLabel, onClick = onOpen,
                     onLongClickLabel = moreLabel, onLongClick = onMenu,
-                ).padding(vertical = 4.dp),
+                ).padding(horizontal = 4.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

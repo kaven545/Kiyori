@@ -2,7 +2,6 @@ package com.kiyori.feature.chat.components
 
 import android.net.Uri
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -34,6 +33,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -46,8 +47,10 @@ import com.kiyori.data.preferences.ActivePromptManager
 import com.kiyori.data.preferences.CharacterCardManager
 import com.kiyori.data.preferences.CharacterGroupCardManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.common.rememberLocal
 import kotlinx.coroutines.flow.flowOf
@@ -114,10 +117,12 @@ fun CharacterSelectorPanel(
         }
     }
 
+    val reducedMotion = rememberKiyoriReducedMotion()
+
     AnimatedVisibility(
         visible = isVisible,
-        enter = fadeIn(animationSpec = tween(200)),
-        exit = fadeOut(animationSpec = tween(200))
+        enter = fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)),
+        exit = fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion))
     ) {
         Box(
             modifier = Modifier
@@ -129,14 +134,24 @@ fun CharacterSelectorPanel(
         ) {
             AnimatedVisibility(
                 visible = isVisible,
-                enter = slideInVertically(
-                    initialOffsetY = { -it },
-                    animationSpec = tween(300, easing = androidx.compose.animation.core.EaseOutCubic)
-                ),
-                exit = slideOutVertically(
-                    targetOffsetY = { -it },
-                    animationSpec = tween(250, easing = androidx.compose.animation.core.EaseInCubic)
-                ),
+                enter =
+                    if (reducedMotion) {
+                        fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(true))
+                    } else {
+                        slideInVertically(
+                            initialOffsetY = { -it },
+                            animationSpec = KiyoriMotion.emphasizedEffectsSpec(false)
+                        )
+                    },
+                exit =
+                    if (reducedMotion) {
+                        fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(true))
+                    } else {
+                        slideOutVertically(
+                            targetOffsetY = { -it },
+                            animationSpec = KiyoriMotion.standardEffectsSpec(false)
+                        )
+                    },
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
@@ -168,7 +183,8 @@ fun CharacterSelectorPanel(
                                 text = localizedResources.getString(R.string.select_character),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.semantics { heading() }
                             )
                             Spacer(modifier = Modifier.weight(1f))
                             Text(
@@ -180,7 +196,7 @@ fun CharacterSelectorPanel(
                             Box {
                                 IconButton(
                                     onClick = { sortMenuExpanded = true },
-                                    modifier = Modifier.size(40.dp)
+                                    modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                 ) {
                                     Icon(
                                         imageVector = Icons.AutoMirrored.Outlined.Sort,

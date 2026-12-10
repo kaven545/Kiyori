@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.outlined.Close
@@ -53,6 +52,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import kotlin.math.roundToInt
 
 @Composable
@@ -104,7 +105,7 @@ internal fun WebSessionMinimizedIndicator(
 
     if (downloadPrompt != null) {
         Surface(
-            shape = RoundedCornerShape(18.dp),
+            shape = KiyoriUiShapes.card,
             color = MaterialTheme.colorScheme.surface.copy(alpha = 0.96f),
             tonalElevation = 3.dp,
             shadowElevation = 6.dp,
@@ -165,44 +166,55 @@ internal fun WebSessionMinimizedIndicator(
         return
     }
 
-    val transition = rememberInfiniteTransition(label = "web-session-indicator")
+    val reducedMotion = rememberKiyoriReducedMotion()
     val primaryColor = accentColor ?: MaterialTheme.colorScheme.primary
 
-    val bobbingDp by
-        transition.animateFloat(
-            initialValue = -2f,
-            targetValue = 2f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 900, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-            label = "bobbing"
-        )
-
-    val wiggleDeg by
-        transition.animateFloat(
-            initialValue = -8f,
-            targetValue = 8f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1200, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-            label = "wiggle"
-        )
-
-    val pulse by
-        transition.animateFloat(
-            initialValue = 0.96f,
-            targetValue = 1.04f,
-            animationSpec =
-                infiniteRepeatable(
-                    animation = tween(durationMillis = 1100, easing = LinearEasing),
-                    repeatMode = RepeatMode.Reverse
-                ),
-            label = "pulse"
-        )
+    val bobbingDp: Float
+    val wiggleDeg: Float
+    val pulse: Float
+    if (reducedMotion) {
+        bobbingDp = 0f
+        wiggleDeg = 0f
+        pulse = 1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "web-session-indicator")
+        val animatedBobbing by
+            transition.animateFloat(
+                initialValue = -2f,
+                targetValue = 2f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 900, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "bobbing",
+            )
+        val animatedWiggle by
+            transition.animateFloat(
+                initialValue = -8f,
+                targetValue = 8f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 1200, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "wiggle",
+            )
+        val animatedPulse by
+            transition.animateFloat(
+                initialValue = 0.96f,
+                targetValue = 1.04f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 1100, easing = LinearEasing),
+                        repeatMode = RepeatMode.Reverse,
+                    ),
+                label = "pulse",
+            )
+        bobbingDp = animatedBobbing
+        wiggleDeg = animatedWiggle
+        pulse = animatedPulse
+    }
 
     Surface(
         shape = CircleShape,

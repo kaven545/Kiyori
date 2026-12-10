@@ -11,10 +11,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -83,6 +79,8 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -160,16 +158,11 @@ fun BottomControlBar(
         }
     }
 
+    val reducedMotion = rememberKiyoriReducedMotion()
     AnimatedVisibility(
         visible = visible,
-        enter = fadeIn(animationSpec = tween(180)) + slideInVertically(
-            initialOffsetY = { it / 2 },
-            animationSpec = tween(220)
-        ),
-        exit = fadeOut(animationSpec = tween(120)) + slideOutVertically(
-            targetOffsetY = { it / 3 },
-            animationSpec = tween(160)
-        ),
+        enter = KiyoriMotion.panelEnter(reducedMotion),
+        exit = KiyoriMotion.panelExit(reducedMotion),
         modifier = modifier.graphicsLayer { translationY = -imeOffsetPx.toFloat() }
     ) {
         Box(
@@ -529,28 +522,39 @@ private fun AnimatedGlowBorder(
     glowPadding: androidx.compose.ui.unit.Dp,
     colors: List<Color>
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "glow_border")
-    val flowPhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "glow_flow"
-    )
-    val bulgePhase by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1800, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "glow_bulge"
-    )
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val flowPhase: Float
+    val bulgePhase: Float
+    if (reducedMotion) {
+        flowPhase = 0f
+        bulgePhase = 0.5f
+    } else {
+        val infiniteTransition = rememberInfiniteTransition(label = "glow_border")
+        val animatedFlow by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 9000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "glow_flow"
+        )
+        val animatedBulge by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1800, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "glow_bulge"
+        )
+        flowPhase = animatedFlow
+        bulgePhase = animatedBulge
+    }
     val anchors = listOf(0.08f, 0.22f, 0.35f, 0.50f, 0.64f, 0.78f, 0.92f)
     var activeAnchorIndex by remember { mutableIntStateOf(0) }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(reducedMotion) {
+        if (reducedMotion) return@LaunchedEffect
         val random = Random(System.currentTimeMillis())
         while (true) {
             delay(1800)

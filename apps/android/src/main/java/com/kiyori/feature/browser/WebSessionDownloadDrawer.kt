@@ -1,7 +1,8 @@
 package com.kiyori.feature.browser
 
 import android.content.Intent
-import android.widget.Toast
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -19,8 +20,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -29,40 +32,34 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.AudioFile
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material.icons.outlined.InsertDriveFile
-import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.VideoFile
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.kiyori.runtime.browser.browser.isBrowserDownloadPlayWhileDownloadingEligible
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -76,24 +73,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadItem
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.BrowserDownloadUiState
 import com.ai.assistance.operit.core.tools.defaultTool.websession.browser.WebSessionDirectoryPickerCoordinator
 import com.kiyori.design.theme.KiyoriBrowserTheme
-import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadBatchAction
@@ -172,6 +168,7 @@ internal fun WebSessionDownloadSheet(
 ) = com.kiyori.design.theme.KiyoriAccentTheme {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val snackbarFeedback = rememberKiyoriSnackbarFeedback()
     val settingsStore = remember(context) { BrowserDownloadSettingsStore.getInstance(context) }
     val settings by settingsStore.state.collectAsState()
     val tabs = remember { BrowserDownloadDrawerTab.entries.toList() }
@@ -240,11 +237,7 @@ internal fun WebSessionDownloadSheet(
                     BrowserDownloadManager.getInstance(context)
                         .releasePersistedDirectoryPermissionIfUnused(treeUriString)
                     AppLogger.e(DOWNLOAD_DRAWER_TAG, "Failed to persist selected download directory", error)
-                    Toast.makeText(
-                        context,
-                        error.message ?: "无法使用所选目录",
-                        Toast.LENGTH_SHORT,
-                    ).show()
+                    snackbarFeedback.show(error.message ?: "无法使用所选目录")
                 }
             }
         }
@@ -300,7 +293,7 @@ internal fun WebSessionDownloadSheet(
                     Box(
                         modifier =
                             Modifier
-                                .size(WEB_SESSION_DRAWER_TITLE_ACTION_SIZE_DP.dp)
+                                .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
                                 .clip(WebSessionDrawerTitleActionShape)
                                 .semantics { contentDescription = "下载管理菜单" }
                                 .clickable { showTopMenu = true },
@@ -499,6 +492,11 @@ internal fun WebSessionDownloadSheet(
             )
             }
         }
+
+        SnackbarHost(
+            hostState = snackbarFeedback.hostState,
+            modifier = Modifier.align(Alignment.BottomCenter).padding(horizontal = 12.dp, vertical = 10.dp),
+        )
 
         if (showTopMenu) {
             WebSessionBrowserPopupScrim(onDismissRequest = { showTopMenu = false })
@@ -720,13 +718,20 @@ private fun DownloadTab(
     modifier: Modifier,
     onClick: () -> Unit,
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val indicatorColor by animateColorAsState(
+        targetValue = if (selected) DownloadAccentColor else Color.Transparent,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "download_tab_indicator",
+    )
     Column(
         modifier =
             modifier
-                .height(32.dp)
+                .heightIn(min = 48.dp)
                 .clickable(onClick = onClick)
-                .padding(top = 2.dp, bottom = 6.dp),
+                .padding(top = 6.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
     ) {
         Text(
             text = label,
@@ -734,14 +739,14 @@ private fun DownloadTab(
             style = MaterialTheme.typography.bodyLarge,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
         )
-        Spacer(modifier = Modifier.height(2.dp))
+        Spacer(modifier = Modifier.height(4.dp))
         Box(
             modifier =
                 Modifier
                     .width(28.dp)
                     .height(3.dp)
                     .background(
-                        if (selected) DownloadAccentColor else Color.Transparent,
+                        indicatorColor,
                         KiyoriUiShapes.pill,
                     ),
         )
@@ -756,6 +761,7 @@ private fun DownloadSearchAndFilterBar(
     statusFilter: BrowserDownloadStatusFilter,
     onStatusFilterChange: (BrowserDownloadStatusFilter) -> Unit,
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     KiyoriBrowserTheme {
         Column(
             modifier =
@@ -765,16 +771,22 @@ private fun DownloadSearchAndFilterBar(
                     .padding(horizontal = 12.dp, vertical = 4.dp),
         ) {
             WebSessionSearchField(query, onQueryChange, { onQueryChange("") }, "搜索文件名、来源或错误", WebSessionBrowserMenuTone.DOWNLOADS)
-            if (tab == BrowserDownloadDrawerTab.DOWNLOADING) {
-                Spacer(modifier = Modifier.height(7.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
-                ) {
-                    BrowserDownloadStatusFilter.entries.forEach { filter ->
-                        val selected = statusFilter == filter
-                        WebSessionFilterChip(downloadStatusFilterLabel(filter), selected, WebSessionBrowserMenuTone.DOWNLOADS,
-                            { onStatusFilterChange(filter) })
+            AnimatedVisibility(
+                visible = tab == BrowserDownloadDrawerTab.DOWNLOADING,
+                enter = KiyoriMotion.panelEnter(reducedMotion),
+                exit = KiyoriMotion.panelExit(reducedMotion),
+            ) {
+                Column {
+                    Spacer(modifier = Modifier.height(7.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    ) {
+                        BrowserDownloadStatusFilter.entries.forEach { filter ->
+                            val selected = statusFilter == filter
+                            WebSessionFilterChip(downloadStatusFilterLabel(filter), selected, WebSessionBrowserMenuTone.DOWNLOADS,
+                                { onStatusFilterChange(filter) })
+                        }
                     }
                 }
             }
@@ -808,8 +820,8 @@ private fun DownloadRecordsPage(
             modifier = Modifier.fillMaxSize().background(pageBackground),
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text =
+            KiyoriStateMessage(
+                title =
                     if (hasActiveFilters) {
                         "没有匹配的下载任务"
                     } else if (tab == BrowserDownloadDrawerTab.DOWNLOADING) {
@@ -817,8 +829,7 @@ private fun DownloadRecordsPage(
                     } else {
                         "当前没有已下载文件"
                     },
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodyMedium,
+                icon = Icons.Outlined.Download,
             )
         }
         return
@@ -836,7 +847,7 @@ private fun DownloadRecordsPage(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
-                        modifier = Modifier.padding(start = 4.dp, bottom = 1.dp),
+                        modifier = Modifier.padding(start = 4.dp, bottom = 1.dp).semantics { heading() },
                     )
                 }
             }
@@ -1073,7 +1084,7 @@ private fun DownloadInlineAction(
     Box(
         modifier =
             Modifier
-                .defaultMinSize(minWidth = 48.dp, minHeight = 40.dp)
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .clip(KiyoriUiShapes.small)
                 .clickable(onClick = onClick)
                 .padding(horizontal = 6.dp),
@@ -1292,8 +1303,8 @@ private fun RenameBrowserDownloadDialog(
             title = if (mode == BrowserDownloadRenameMode.SUFFIX) "修改后缀" else "重命名",
             modifier = Modifier.widthIn(min = 300.dp, max = 380.dp),
         ) {
-            Column(modifier = Modifier.fillMaxWidth().padding(18.dp)) {
-                TextField(
+            Column(modifier = Modifier.fillMaxWidth().imePadding().padding(18.dp)) {
+                KiyoriOutlinedTextField(
                     value = input,
                     onValueChange = {
                         input = it
@@ -1301,19 +1312,23 @@ private fun RenameBrowserDownloadDialog(
                     },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
+                    isError = showError,
+                    supportingText = if (showError) {
+                        { Text("输入内容不能为空") }
+                    } else {
+                        null
+                    },
                 )
-                if (showError) {
-                    Text("输入内容不能为空", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.labelSmall)
-                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onDismiss) { Text("取消") }
+                    TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 48.dp)) { Text("取消") }
                     TextButton(
                         onClick = {
                             if (!onConfirm(input)) {
                                 showError = true
                             }
                         },
+                        modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text("确定", color = DownloadAccentColor)
                     }

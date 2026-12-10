@@ -6,7 +6,6 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
-import android.widget.Toast
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
@@ -35,14 +35,19 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
@@ -51,6 +56,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.core.content.FileProvider
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.chat.components.compactDialogHeightWhenShort
 import com.kiyori.feature.chat.components.rememberCompactDialogMetrics
 import com.kiyori.platform.util.AppLogger
@@ -82,8 +88,10 @@ fun AttachmentViewerDialog(
     if (!visible || attachment == null) return
 
     val context = LocalContext.current
+    val surfaceColors = kiyoriSurfaceColors()
     val dialogMetrics = rememberCompactDialogMetrics()
     val mediaMaxHeight = if (dialogMetrics.isCompactHeight) 220.dp else 500.dp
+    var openErrorMessage by remember(attachment.id) { mutableStateOf<String?>(null) }
 
     val isImage = attachment.mimeType.startsWith("image/")
     val isAudio = attachment.mimeType.startsWith("audio/")
@@ -188,10 +196,11 @@ fun AttachmentViewerDialog(
     Dialog(onDismissRequest = onDismiss) {
         Surface(
             modifier = Modifier
+                .safeDrawingPadding()
                 .fillMaxWidth()
                 .compactDialogHeightWhenShort(dialogMetrics, defaultMaxHeight = 520.dp),
             shape = KiyoriUiShapes.dialog,
-            color = MaterialTheme.colorScheme.surface,
+            color = surfaceColors.popup,
             tonalElevation = 4.dp
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
@@ -221,7 +230,8 @@ fun AttachmentViewerDialog(
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.semantics { heading() }
                         )
                     }
 
@@ -347,6 +357,22 @@ fun AttachmentViewerDialog(
                     }
                 }
 
+                if (!openErrorMessage.isNullOrBlank()) {
+                    Spacer(modifier = Modifier.size(8.dp))
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.small,
+                        color = MaterialTheme.colorScheme.errorContainer
+                    ) {
+                        Text(
+                            text = openErrorMessage.orEmpty(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+                }
+
                 if (file != null) {
                     Spacer(modifier = Modifier.size(8.dp))
                     Row(
@@ -355,7 +381,8 @@ fun AttachmentViewerDialog(
                     ) {
                         Button(
                             onClick = {
-                                openFile(context, file, attachment.mimeType, attachment.filename)
+                                openErrorMessage =
+                                    openFile(context, file, attachment.mimeType, attachment.filename)
                             }
                         ) {
                             Text(stringResource(R.string.open_file))
@@ -391,8 +418,13 @@ private fun fileExtForMimeType(mimeType: String): String {
     }
 }
 
-private fun openFile(context: Context, file: File, mimeType: String, fileNameForToast: String) {
-    try {
+private fun openFile(
+    context: Context,
+    file: File,
+    mimeType: String,
+    fileNameForError: String
+): String? {
+    return try {
         val uri = FileProvider.getUriForFile(
             context,
             context.applicationContext.packageName + ".fileprovider",
@@ -405,19 +437,12 @@ private fun openFile(context: Context, file: File, mimeType: String, fileNameFor
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
         context.startActivity(intent)
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(
-            context,
-            context.getString(R.string.file_open_failed, fileNameForToast),
-            Toast.LENGTH_SHORT
-        ).show()
+        null
+    } catch (_: ActivityNotFoundException) {
+        context.getString(R.string.file_open_failed, fileNameForError)
     } catch (e: Exception) {
         AppLogger.e("AttachmentViewerDialog", "openFile failed", e)
-        Toast.makeText(
-            context,
-            context.getString(R.string.file_open_failed, fileNameForToast),
-            Toast.LENGTH_SHORT
-        ).show()
+        context.getString(R.string.file_open_failed, fileNameForError)
     }
 }
 

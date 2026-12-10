@@ -26,7 +26,9 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -204,6 +206,7 @@ fun RuntimePerformanceScreen() {
                             feedback.show("已清空采样趋势")
                         },
                         enabled = csv.isNotEmpty() || history.isNotEmpty(),
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                     ) {
                         Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(4.dp))
@@ -230,7 +233,12 @@ fun RuntimePerformanceScreen() {
             ToolboxSection("最近 120 个样本", Icons.Outlined.ShowChart) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf("CPU", "内存", "接收流量", "发送流量").forEachIndexed { index, title ->
-                        FilterChip(selected = metric == index, onClick = { metric = index }, label = { Text(title) })
+                        FilterChip(
+                            selected = metric == index,
+                            onClick = { metric = index },
+                            label = { Text(title) },
+                            shape = KiyoriUiShapes.control,
+                        )
                     }
                 }
                 ToolboxTrendChart(
@@ -292,9 +300,23 @@ fun RuntimePerformanceScreen() {
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                     ) {
                         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(stringResource(R.string.runtime_performance_device_memory), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                Text("${memory(sample.deviceAvailable)} / ${memory(sample.deviceTotal)}", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Medium)
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "可用内存（剩余 ${(freeRatio * 100).toInt()}%）",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Text(
+                                    "${memory(sample.deviceAvailable)} / ${memory(sample.deviceTotal)}",
+                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                    fontWeight = FontWeight.Medium,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
                             LinearProgressIndicator(progress = { freeRatio }, modifier = Modifier.fillMaxWidth())
                             Text(
@@ -322,8 +344,20 @@ private fun MetricTile(label: String, value: String, modifier: Modifier = Modifi
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
     ) {
         Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium.copy(fontFamily = FontFamily.Monospace),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

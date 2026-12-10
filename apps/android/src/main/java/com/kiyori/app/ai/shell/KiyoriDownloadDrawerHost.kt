@@ -3,12 +3,14 @@ package com.kiyori.app.ai.shell
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -17,14 +19,17 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.feature.browser.WebSessionDownloadSheet
 import com.kiyori.feature.browser.chrome.WebSessionBrowserBottomDrawer
 import com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout
 import com.kiyori.ui.components.LocalIsCurrentScreen
+import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.browser.browser.BrowserDownloadAction
 import com.kiyori.runtime.browser.browser.BrowserDownloadManager
@@ -63,6 +68,7 @@ internal fun KiyoriDownloadDrawerHost(
     val context = LocalContext.current
     val resources = LocalResources.current
     val scope = rememberCoroutineScope()
+    val snackbar = rememberKiyoriSnackbarFeedback()
     val manager = remember(context) { BrowserDownloadManager.getInstance(context) }
     val browserTools = remember(context) { StandardBrowserSessionTools.getSharedInstance(context) }
     val taskRecords by manager.taskSnapshots.collectAsState()
@@ -103,11 +109,7 @@ internal fun KiyoriDownloadDrawerHost(
                 },
                 onOpenDownloadedFile = { taskId ->
                     if (!manager.openDownloadedFile(taskId)) {
-                        Toast.makeText(
-                            context,
-                            R.string.web_session_download_open_failed,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        snackbar.show(resources.getString(R.string.web_session_download_open_failed))
                     }
                 },
                 onPlayWhileDownloading = { taskId ->
@@ -123,16 +125,12 @@ internal fun KiyoriDownloadDrawerHost(
                     if (started) {
                         onDismissRequest()
                     } else {
-                        Toast.makeText(context, "该任务暂不支持边下边播", Toast.LENGTH_SHORT).show()
+                        snackbar.show("该任务暂不支持边下边播")
                     }
                 },
                 onOpenDownloadFileManager = {
                     if (!manager.openDownloadLocation()) {
-                        Toast.makeText(
-                            context,
-                            R.string.web_session_download_location_open_failed,
-                            Toast.LENGTH_SHORT,
-                        ).show()
+                        snackbar.show(resources.getString(R.string.web_session_download_location_open_failed))
                     }
                 },
                 onStartManualDownload = { fileName, url, suffix, engine ->
@@ -147,7 +145,7 @@ internal fun KiyoriDownloadDrawerHost(
                         onSuccess = { accepted -> accepted },
                         onFailure = { error ->
                             showKiyoriDownloadFailure(
-                                context = context,
+                                showMessage = snackbar::show,
                                 logMessage = "Failed to start a manual browser download",
                                 userMessage = "无法添加下载任务，请检查链接和文件名",
                                 error = error,
@@ -159,15 +157,11 @@ internal fun KiyoriDownloadDrawerHost(
                 onRedownload = { taskId ->
                     manager.redownloadCompletedTask(taskId)
                         .onSuccess { task ->
-                            Toast.makeText(
-                                context,
-                                resources.getString(R.string.download_started, task.fileName),
-                                Toast.LENGTH_SHORT,
-                            ).show()
+                            snackbar.show(resources.getString(R.string.download_started, task.fileName))
                         }
                         .onFailure { error ->
                             showKiyoriDownloadFailure(
-                                context = context,
+                                showMessage = snackbar::show,
                                 logMessage = "Failed to redownload completed task",
                                 userMessage = "无法重新下载该文件",
                                 error = error,
@@ -178,19 +172,17 @@ internal fun KiyoriDownloadDrawerHost(
                     scope.launch {
                         manager.renameDownloadedFile(taskId, targetFileName)
                             .onSuccess {
-                                Toast.makeText(
-                                    context,
+                                snackbar.show(
                                     if (renameMode == BrowserDownloadRenameMode.SUFFIX) {
                                         "后缀修改成功"
                                     } else {
                                         "重命名成功"
                                     },
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                )
                             }
                             .onFailure { error ->
                                 showKiyoriDownloadFailure(
-                                    context = context,
+                                    showMessage = snackbar::show,
                                     logMessage = "Failed to rename downloaded file",
                                     userMessage = "无法修改文件名",
                                     error = error,
@@ -202,11 +194,11 @@ internal fun KiyoriDownloadDrawerHost(
                     scope.launch {
                         manager.moveDownloadedFileToDirectory(taskId, treeUriString)
                             .onSuccess {
-                                Toast.makeText(context, "文件移动成功", Toast.LENGTH_SHORT).show()
+                                snackbar.show("文件移动成功")
                             }
                             .onFailure { error ->
                                 showKiyoriDownloadFailure(
-                                    context = context,
+                                    showMessage = snackbar::show,
                                     logMessage = "Failed to move downloaded file",
                                     userMessage = "无法移动到所选文件夹",
                                     error = error,
@@ -217,35 +209,35 @@ internal fun KiyoriDownloadDrawerHost(
                 onCopyDownloadUrl = { taskId ->
                     val url = manager.copyDownloadUrl(taskId)
                     if (url == null) {
-                        Toast.makeText(context, "当前下载链接不可用", Toast.LENGTH_SHORT).show()
+                        snackbar.show("当前下载链接不可用")
                     } else {
                         copyKiyoriDownloadText(context, "download_url", url)
-                        Toast.makeText(context, "已复制下载链接", Toast.LENGTH_SHORT).show()
+                        snackbar.show("已复制下载链接")
                     }
                 },
                 onShareDownload = { taskId ->
                     if (!manager.shareDownloadedFile(taskId)) {
-                        Toast.makeText(context, "当前文件暂时无法分享", Toast.LENGTH_SHORT).show()
+                        snackbar.show("当前文件暂时无法分享")
                     }
                 },
                 onCopyDownloadLocation = { taskId ->
                     val location = manager.copyDownloadLocation(taskId)
                     if (location == null) {
-                        Toast.makeText(context, "当前文件路径不可用", Toast.LENGTH_SHORT).show()
+                        snackbar.show("当前文件路径不可用")
                     } else {
                         copyKiyoriDownloadText(context, "download_path", location)
-                        Toast.makeText(context, "已复制文件路径", Toast.LENGTH_SHORT).show()
+                        snackbar.show("已复制文件路径")
                     }
                 },
                 onTransferDownload = { taskId ->
                     scope.launch {
                         manager.transferDownloadedFileToPublicDirectory(taskId)
                             .onSuccess {
-                                Toast.makeText(context, "已转存到公开目录", Toast.LENGTH_SHORT).show()
+                                snackbar.show("已转存到公开目录")
                             }
                             .onFailure { error ->
                                 showKiyoriDownloadFailure(
-                                    context = context,
+                                    showMessage = snackbar::show,
                                     logMessage = "Failed to transfer downloaded file",
                                     userMessage = "无法转存到公开目录",
                                     error = error,
@@ -254,19 +246,15 @@ internal fun KiyoriDownloadDrawerHost(
                     }
                 },
                 onMergeDownloadToMp4 = { taskId ->
-                    Toast.makeText(context, "正在合并为 MP4", Toast.LENGTH_SHORT).show()
+                    snackbar.show("正在合并为 MP4")
                     scope.launch {
                         manager.mergeM3u8PackageToMp4(taskId)
                             .onSuccess { task ->
-                                Toast.makeText(
-                                    context,
-                                    "已合并为 ${task.fileName}",
-                                    Toast.LENGTH_SHORT,
-                                ).show()
+                                snackbar.show("已合并为 ${task.fileName}")
                             }
                             .onFailure { error ->
                                 showKiyoriDownloadFailure(
-                                    context = context,
+                                    showMessage = snackbar::show,
                                     logMessage = "Failed to merge M3U8 package to MP4",
                                     userMessage = "无法合并为 MP4",
                                     error = error,
@@ -288,6 +276,13 @@ internal fun KiyoriDownloadDrawerHost(
             modifier = Modifier.fillMaxSize(),
             content = content,
         )
+        SnackbarHost(
+            hostState = snackbar.hostState,
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+        )
     }
 }
 
@@ -302,11 +297,11 @@ private fun copyKiyoriDownloadText(context: Context, label: String, value: Strin
 }
 
 private fun showKiyoriDownloadFailure(
-    context: Context,
+    showMessage: (String) -> Unit,
     logMessage: String,
     userMessage: String,
     error: Throwable,
 ) {
     AppLogger.e(KIYORI_DOWNLOAD_DRAWER_TAG, logMessage, error)
-    Toast.makeText(context, userMessage, Toast.LENGTH_SHORT).show()
+    showMessage(userMessage)
 }

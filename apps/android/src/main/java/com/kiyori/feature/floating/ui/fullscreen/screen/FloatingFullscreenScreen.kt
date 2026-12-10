@@ -12,12 +12,8 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -42,7 +38,6 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.automirrored.outlined.Send
@@ -104,7 +99,9 @@ import com.kiyori.data.repository.AvatarRepository
 import com.kiyori.data.repository.AvatarSettings
 import com.kiyori.data.repository.getEmotionAnimationMapping
 import com.kiyori.data.repository.getMoodAnimationMapping
+import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.floating.FloatContext
 import com.kiyori.feature.floating.FloatingMode
 import com.kiyori.feature.floating.ui.fullscreen.components.BottomControlBar
@@ -370,6 +367,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
     val effectiveWaveActive = viewModel.isWaveActive || autoEnteringVoice
     val voicePhase = viewModel.voicePhase
     val colorScheme = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
     val systemBlurActive = floatContext.windowState?.fullscreenSystemBlurActive?.value ?: false
 
     val backdropScrimAlpha by animateFloatAsState(
@@ -378,7 +376,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             systemBlurActive -> 0.64f
             else -> 0.84f
         },
-        animationSpec = tween(durationMillis = 280),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "fullscreen_scrim_alpha"
     )
 
@@ -390,7 +388,7 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
             VoiceSessionPhase.ERROR -> colorScheme.error
             VoiceSessionPhase.PAUSED, VoiceSessionPhase.IDLE -> colorScheme.surfaceVariant
         },
-        animationSpec = tween(durationMillis = 420),
+        animationSpec = KiyoriMotion.emphasizedEffectsSpec(reducedMotion),
         label = "voice_ambient_tint"
     )
 
@@ -519,7 +517,8 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
         AnimatedContent(
             targetState = effectiveWaveActive,
             transitionSpec = {
-                fadeIn(animationSpec = tween(260)) togetherWith fadeOut(animationSpec = tween(200))
+                fadeIn(animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion)) togetherWith
+                    fadeOut(animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion))
             },
             label = "FullscreenModeContent",
             modifier = Modifier
@@ -621,8 +620,8 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
                     // 独立非遮挡实时识别字幕条
                     AnimatedVisibility(
                         visible = liveCaptionText.isNotBlank(),
-                        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-                        exit = fadeOut(tween(150)) + shrinkVertically(tween(180))
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion)
                     ) {
                         LiveSpeechCaptionCard(
                             text = liveCaptionText,
@@ -682,8 +681,8 @@ fun FloatingFullscreenMode(floatContext: FloatContext) {
 
                     AnimatedVisibility(
                         visible = liveCaptionText.isNotBlank(),
-                        enter = fadeIn(tween(160)) + slideInVertically { it / 2 },
-                        exit = fadeOut(tween(140)) + slideOutVertically { it / 2 }
+                        enter = KiyoriMotion.panelEnter(reducedMotion),
+                        exit = KiyoriMotion.panelExit(reducedMotion)
                     ) {
                         LiveSpeechCaptionCard(
                             text = liveCaptionText,
@@ -796,16 +795,22 @@ private fun VoiceStatusHeaderPill(
         phase == VoiceSessionPhase.PREPARING ||
         phase == VoiceSessionPhase.RECOGNIZING
 
-    val transition = rememberInfiniteTransition(label = "voice_status_dot")
-    val dotAlpha by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(900, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "status_dot_alpha"
-    )
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val dotAlpha = if (reducedMotion || !isLivePulse) {
+        0.85f
+    } else {
+        val transition = rememberInfiniteTransition(label = "voice_status_dot")
+        val animated by transition.animateFloat(
+            initialValue = 0.45f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "status_dot_alpha"
+        )
+        animated
+    }
 
     Surface(
         shape = CircleShape,
@@ -862,10 +867,11 @@ private fun VoiceErrorBanner(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val reducedMotion = rememberKiyoriReducedMotion()
     AnimatedVisibility(
         visible = !errorMessage.isNullOrBlank(),
-        enter = fadeIn(tween(180)) + expandVertically(tween(200)),
-        exit = fadeOut(tween(150)) + shrinkVertically(tween(180)),
+        enter = KiyoriMotion.panelEnter(reducedMotion),
+        exit = KiyoriMotion.panelExit(reducedMotion),
         modifier = modifier
     ) {
         val colors = MaterialTheme.colorScheme
@@ -940,7 +946,7 @@ private fun LiveSpeechCaptionCard(
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = KiyoriUiShapes.card,
         color = Color.Black.copy(alpha = 0.46f),
         border = BorderStroke(1.dp, colors.primary.copy(alpha = 0.45f)),
         modifier = modifier
@@ -974,14 +980,14 @@ private fun LiveSpeechCaptionCard(
                     onClick = onFinishNow,
                     shape = CircleShape,
                     color = colors.primary,
-                    modifier = Modifier.size(36.dp)
+                    modifier = Modifier.size(48.dp)
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Send,
                             contentDescription = stringResource(R.string.voice_call_action_done_speaking),
                             tint = colors.onPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                 }
@@ -1002,6 +1008,7 @@ private fun VoiceCallBottomDock(
     modifier: Modifier = Modifier
 ) {
     val colors = MaterialTheme.colorScheme
+    val reducedMotion = rememberKiyoriReducedMotion()
 
     val primaryBg by animateColorAsState(
         targetValue = when (phase) {
@@ -1010,7 +1017,7 @@ private fun VoiceCallBottomDock(
             VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> colors.secondaryContainer
             else -> colors.primary
         },
-        animationSpec = tween(220),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "voice_dock_primary_bg"
     )
     val primaryTint by animateColorAsState(
@@ -1020,7 +1027,7 @@ private fun VoiceCallBottomDock(
             VoiceSessionPhase.THINKING, VoiceSessionPhase.SPEAKING -> colors.onSecondaryContainer
             else -> colors.onPrimary
         },
-        animationSpec = tween(220),
+        animationSpec = KiyoriMotion.standardEffectsSpec(reducedMotion),
         label = "voice_dock_primary_tint"
     )
     val primaryIcon = when (phase) {
@@ -1037,7 +1044,7 @@ private fun VoiceCallBottomDock(
     }
 
     Surface(
-        shape = RoundedCornerShape(36.dp),
+        shape = KiyoriUiShapes.pill,
         color = Color.Black.copy(alpha = 0.44f),
         border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
         modifier = modifier
