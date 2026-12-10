@@ -7,9 +7,17 @@ import com.kiyori.runtime.tools.system.shell.shellLines
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.InputStream
+import java.io.IOException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -122,5 +130,53 @@ class StandardShellExecutionTest {
         }
         withTimeout(10_000) { observed.await(); task.cancelAndJoin() }
         assertTrue(closed.get())
+    }
+
+    @Test fun `cancellation racing available or read remains cancellation without fatal exception`() = runBlocking {
+        for (failInRead in listOf(false, true)) {
+            val entered = CountDownLatch(1)
+            val release = CountDownLatch(1)
+            val fatal = AtomicReference<Throwable>()
+            val closed = AtomicBoolean()
+            fun failDuringIo(): Int {
+                entered.countDown()
+                check(release.await(5, TimeUnit.SECONDS))
+                throw IOException("Stream Closed")
+            }
+            val stream = object : InputStream() {
+                override fun available() = if (failInRead) 1 else failDuringIo()
+                override fun read() = failDuringIo()
+                override fun close() { closed.set(true) }
+            }
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> fatal.set(e) })
+            val task = scope.launch { shellLines(stream) { true }.toList() }
+            try {
+                assertTrue(entered.await(5, TimeUnit.SECONDS))
+                task.cancel()
+                release.countDown()
+                withTimeout(5_000) { task.join() }
+                assertNull("Cancelled I/O must not reach the uncaught exception handler", fatal.get())
+                assertTrue(closed.get())
+            } finally {
+                release.countDown()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test fun `active streaming IO failure is not reported as successful EOF`() = runBlocking {
+        for (failInRead in listOf(false, true)) {
+            val expected = IOException("broken pipe")
+            val stream = object : InputStream() {
+                override fun available(): Int = if (failInRead) 1 else throw expected
+                override fun read(): Int = throw expected
+            }
+            try {
+                shellLines(stream) { false }.toList()
+                fail("I/O failure must not become normal completion even after process exit")
+            } catch (actual: IOException) {
+                assertEquals(expected.message, actual.message)
+            }
+        }
     }
 }

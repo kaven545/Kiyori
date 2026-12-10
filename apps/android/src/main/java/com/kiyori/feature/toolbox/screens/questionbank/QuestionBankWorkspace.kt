@@ -433,6 +433,33 @@ class QuestionBankWorkspace internal constructor(
 
     // ==================== Settings Folder & Import-Batch Management ====================
 
+    private fun refreshAfterCatalogDeletion() {
+        // 目录读取可能已在另一个协程完成，禁止旧导航结果在删除后恢复失效路径。
+        folderNavGen.incrementAndGet()
+        manageFolderNavGen.incrementAndGet()
+        savedFolderNavGen.incrementAndGet()
+        val snapshot = _state.value
+        val session = snapshot.activeSession?.let { db.getPracticeSession(it.sessionId) }
+            ?.takeIf { it.items.isNotEmpty() }
+        val survivingPositions = session?.items?.mapTo(HashSet()) { it.position }.orEmpty()
+        val survivingIds = db.getOccurrenceQuestions(snapshot.searchResults.map { it.occurrenceId }, includeSolution = false)
+            .mapTo(HashSet()) { it.occurrenceId }
+        _state.update { current ->
+            current.copy(
+                activeSession = if (current.activeSession?.sessionId == snapshot.activeSession?.sessionId) session else current.activeSession,
+                sessionDrafts = if (current.activeSession?.sessionId == snapshot.activeSession?.sessionId) {
+                    current.sessionDrafts.filterKeys { it in survivingPositions }
+                } else current.sessionDrafts,
+                searchResults = if (current.searchResults === snapshot.searchResults) {
+                    current.searchResults.filter { it.occurrenceId in survivingIds }
+                } else current.searchResults,
+                expandedSubjectNodes = emptyMap(),
+                expandedNestedCategoryFolders = emptySet(),
+            )
+        }
+        refreshAllSnapshot()
+    }
+
     fun openManageFolder(path: String) {
         val normalized = QuestionBankOrdering.normalizeLibraryParent(path)
         val gen = manageFolderNavGen.incrementAndGet()
@@ -473,7 +500,7 @@ class QuestionBankWorkspace internal constructor(
                         expandedSubjectNodes = emptyMap(),
                     )
                 }
-                refreshAllSnapshot()
+                refreshAfterCatalogDeletion()
                 emitBanner("已删除文件夹「${normalized.substringAfterLast('/')}」（共 $cols 份题集、清理 $qs 道独有题）")
             }.onFailure { err -> emitBanner("删除文件夹失败：${err.message}") }
         }
@@ -508,7 +535,7 @@ class QuestionBankWorkspace internal constructor(
                 if (_state.value.activeOutline?.collection?.collectionId in collectionIds) {
                     closeCollectionOutline()
                 }
-                refreshAllSnapshot()
+                refreshAfterCatalogDeletion()
                 emitBanner("已批量删除 $cols 份题集（清理 $qs 道独有题）")
             }.onFailure { err -> emitBanner("批量删除失败：${err.message}") }
         }
@@ -527,7 +554,7 @@ class QuestionBankWorkspace internal constructor(
                         expandedSubjectNodes = emptyMap(),
                     )
                 }
-                refreshAllSnapshot()
+                refreshAfterCatalogDeletion()
                 emitBanner("已整批删除「$sourceName」（$cols 份题集、清理 $qs 道独有题）")
             }.onFailure { err -> emitBanner("删除导入批次失败：${err.message}") }
         }
@@ -1841,12 +1868,17 @@ class QuestionBankWorkspace internal constructor(
 
     fun deleteCollection(collectionId: String) {
         scope.launch {
-            if (db.deleteCollection(collectionId)) {
-                if (_state.value.activeOutline?.collection?.collectionId == collectionId) {
-                    closeCollectionOutline()
+            runCatching {
+                if (db.deleteCollection(collectionId)) {
+                    if (_state.value.activeOutline?.collection?.collectionId == collectionId) {
+                        closeCollectionOutline()
+                    }
+                    refreshAfterCatalogDeletion()
+                    emitBanner("已删除题集")
                 }
-                refreshAllSnapshot()
-                emitBanner("已删除题集")
+            }.onFailure { error ->
+                if (error is CancellationException) throw error
+                emitBanner("删除题集失败：${error.message}")
             }
         }
     }

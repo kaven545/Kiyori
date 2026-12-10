@@ -5,17 +5,19 @@ import com.ai.assistance.operit.R
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.ShizukuAuthorizer
-import com.kiyori.runtime.tools.system.shell.ShellProcess
+import com.kiyori.runtime.tools.system.shell.ShellExecutor
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** 基于Shizuku的UI操作监听器 实现DEBUGGER权限级别的操作监听 */
@@ -40,10 +42,10 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
     }
 
     private val isListening = AtomicBoolean(false)
+    @Volatile
     private var actionCallback: ((ActionListener.ActionEvent) -> Unit)? = null
     private var monitoringJob: Job? = null
-    private var windowMonitorProcess: ShellProcess? = null
-    private var activityMonitorProcess: ShellProcess? = null
+    private val monitoringMutex = Mutex()
     private var lastFocusedWindow: String? = null
     private var lastActivityStack: String? = null
     private val shellExecutor by lazy {
@@ -77,52 +79,50 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
 
     override suspend fun startListening(onAction: (ActionListener.ActionEvent) -> Unit): ActionListener.ListeningResult =
         withContext(Dispatchers.IO) {
-            try {
-                val permStatus = hasPermission()
-                if (!permStatus.granted) {
-                    return@withContext ActionListener.ListeningResult.failure(permStatus.reason)
+            monitoringMutex.withLock {
+                try {
+                    val permStatus = hasPermission()
+                    if (!permStatus.granted) {
+                        return@withLock ActionListener.ListeningResult.failure(permStatus.reason)
+                    }
+                    if (isListening.get()) {
+                        return@withLock ActionListener.ListeningResult.failure(context.getString(R.string.admin_already_listening))
+                    }
+                    monitoringJob?.cancelAndJoin()
+                    actionCallback = onAction
+                    isListening.set(true)
+                    startSystemEventMonitoring()
+                    ActionListener.ListeningResult.success(context.getString(R.string.debugger_ui_listener_started))
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    AppLogger.e(TAG, "启动调试器UI操作监听失败", error)
+                    isListening.set(false)
+                    actionCallback = null
+                    ActionListener.ListeningResult.failure(context.getString(R.string.admin_start_failed, error.message ?: "Unknown error"))
                 }
-
-                if (isListening.get()) {
-                    return@withContext ActionListener.ListeningResult.failure(context.getString(R.string.admin_already_listening))
-                }
-
-                actionCallback = onAction
-                isListening.set(true)
-
-                AppLogger.d(TAG, "开始调试器权限级别的UI操作监听")
-
-                // 启动系统级事件监控
-                startSystemEventMonitoring()
-
-                return@withContext ActionListener.ListeningResult.success(context.getString(R.string.debugger_ui_listener_started))
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "启动调试器UI操作监听失败", e)
-                isListening.set(false)
-                return@withContext ActionListener.ListeningResult.failure(context.getString(R.string.admin_start_failed, e.message ?: "Unknown error"))
             }
         }
 
     override suspend fun stopListening(): Boolean = withContext(Dispatchers.IO) {
-        try {
-            if (!isListening.get()) {
-                return@withContext true
+        monitoringMutex.withLock {
+            try {
+                isListening.set(false)
+                actionCallback = null
+                // 等待启动任务及其全部读者退出，之后每个进程 owner 才关闭管道。
+                // 同一把锁也阻止停止期间的新启动覆盖旧进程或回调。
+                monitoringJob?.cancelAndJoin()
+                monitoringJob = null
+                lastFocusedWindow = null
+                lastActivityStack = null
+                AppLogger.d(TAG, "调试器UI操作监听已停止")
+                true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e(TAG, "停止调试器UI操作监听失败", error)
+                false
             }
-
-            isListening.set(false)
-            actionCallback = null
-
-            // 停止监控任务
-            monitoringJob?.cancel()
-            monitoringJob = null
-
-            stopSystemEventMonitoring()
-
-            AppLogger.d(TAG, "调试器UI操作监听已停止")
-            return@withContext true
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "停止调试器UI操作监听失败", e)
-            return@withContext false
         }
     }
 
@@ -134,97 +134,56 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
         return ShizukuAuthorizer.isShizukuInstalled(context)
     }
 
-    private var monitoringScope: CoroutineScope? = null
-
     /**
      * 开始系统级事件监控
      * 使用Shizuku权限通过startProcess启动持续监控进程
      */
     private fun startSystemEventMonitoring() {
         AppLogger.d(TAG, "开始系统级事件监控 - 使用startProcess启动持续监控进程")
-        monitoringScope?.cancel()
-        val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.IO)
-        monitoringScope = scope
-
-        monitoringJob = scope.launch {
+        monitoringJob = CoroutineScope(Dispatchers.IO).launch {
             try {
-                // 启动窗口焦点监控进程
-                startWindowFocusMonitoring(scope)
-                
-                // 启动Activity栈监控进程
-                startActivityStackMonitoring(scope)
-                
+                coroutineScope {
+                    launch { startWindowFocusMonitoring() }
+                    launch { startActivityStackMonitoring() }
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
             } catch (e: Exception) {
-                AppLogger.e(TAG, "启动系统事件监控进程失败", e)
+                // 捕获整个结构化会话的运行期失败，而非仅捕获 launchIn 的启动过程。
+                AppLogger.e(TAG, "系统事件监控失败，已停止本次监听", e)
+            } finally {
+                isListening.set(false)
+                actionCallback = null
             }
         }
     }
 
     /**
-     * 停止系统级事件监控
-     */
-    private fun stopSystemEventMonitoring() {
-        AppLogger.d(TAG, "停止系统级事件监控")
-        
-        // 停止监控进程
-        windowMonitorProcess?.destroy()
-        windowMonitorProcess = null
-        
-        activityMonitorProcess?.destroy()
-        activityMonitorProcess = null
-        
-        monitoringJob?.cancel()
-        monitoringJob = null
-        monitoringScope?.cancel()
-        monitoringScope = null
-        lastFocusedWindow = null
-        lastActivityStack = null
-    }
-
-    /**
      * 启动窗口焦点监控进程
      */
-    private suspend fun startWindowFocusMonitoring(scope: CoroutineScope) {
-        try {
-            // 使用watch命令每秒检查窗口焦点变化
-            val command = "while true; do dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' | head -2; sleep 1; done"
-            windowMonitorProcess = shellExecutor.startProcess(command)
-            
-            // 监听输出流
-            windowMonitorProcess?.stdout?.onEach { output ->
-                if (output.isNotEmpty() && output != lastFocusedWindow) {
-                    lastFocusedWindow = output
-                    parseWindowFocusEvents(output)
-                }
-            }?.launchIn(scope)
-            
-            AppLogger.d(TAG, "窗口焦点监控进程已启动")
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "启动窗口焦点监控进程失败", e)
-        }
+    private suspend fun startWindowFocusMonitoring() {
+        // 使用watch命令每秒检查窗口焦点变化
+        val command = "while true; do dumpsys window windows | grep -E 'mCurrentFocus|mFocusedApp' | head -2; sleep 1; done"
+        monitorShellCommand(shellExecutor, command, { output ->
+            if (output.isNotEmpty() && output != lastFocusedWindow) {
+                lastFocusedWindow = output
+                parseWindowFocusEvents(output)
+            }
+        }, { AppLogger.w(TAG, "窗口焦点监控 stderr: $it") })
     }
 
     /**
      * 启动Activity栈监控进程
      */
-    private suspend fun startActivityStackMonitoring(scope: CoroutineScope) {
-        try {
-            // 使用watch命令每秒检查Activity栈变化
-            val command = "while true; do dumpsys activity activities | grep -E 'Running activities|TaskRecord' | head -5; sleep 1; done"
-            activityMonitorProcess = shellExecutor.startProcess(command)
-            
-            // 监听输出流
-            activityMonitorProcess?.stdout?.onEach { output ->
-                if (output.isNotEmpty() && output != lastActivityStack) {
-                    lastActivityStack = output
-                    parseActivityStackEvents(output)
-                }
-            }?.launchIn(scope)
-            
-            AppLogger.d(TAG, "Activity栈监控进程已启动")
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "启动Activity栈监控进程失败", e)
-        }
+    private suspend fun startActivityStackMonitoring() {
+        // 使用watch命令每秒检查Activity栈变化
+        val command = "while true; do dumpsys activity activities | grep -E 'Running activities|TaskRecord' | head -5; sleep 1; done"
+        monitorShellCommand(shellExecutor, command, { output ->
+            if (output.isNotEmpty() && output != lastActivityStack) {
+                lastActivityStack = output
+                parseActivityStackEvents(output)
+            }
+        }, { AppLogger.w(TAG, "Activity栈监控 stderr: $it") })
     }
 
 
@@ -351,4 +310,25 @@ class DebuggerActionListener(private val context: Context) : ActionListener {
         val activityPattern = Regex("""ActivityRecord\{[^}]*\s+([^/]+/[^}]+)""")
         return activityPattern.find(activityStack)?.groupValues?.get(1)
     }
-} 
+}
+
+/** 每个进程持有自己的两个读者；取消或任一读取失败会先收口全部读者，再关闭进程。 */
+internal suspend fun monitorShellCommand(
+    executor: ShellExecutor,
+    command: String,
+    onOutput: (String) -> Unit,
+    onError: (String) -> Unit,
+) {
+    val process = executor.startProcess(command)
+    try {
+        coroutineScope {
+            launch { process.stdout.collect { onOutput(it) } }
+            // stderr 必须同时排空，否则子进程可能因错误管道写满而挂起。
+            launch { process.stderr.collect { onError(it) } }
+        }
+        // 两条监控都是常驻命令；任一退出都必须结束整个监听会话，不能留下半套监控。
+        throw IOException("UI monitor process exited with code ${process.waitFor()}")
+    } finally {
+        process.destroy()
+    }
+}

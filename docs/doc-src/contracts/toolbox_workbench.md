@@ -63,6 +63,10 @@ status: active
 
 工具箱 `toolbox.question_bank`（展示名「题库」）归属「影音阅读」组，为原生医学与通用多格式离线题库工作台。
 
+删除单题、题集、文件夹或导入批次时，catalog 在同一事务中按外键依赖解除原题、来源、版本题图及答案冲突引用；
+兼容外部 SQLite 未声明级联删除的表结构，不关闭外键校验。仅删除失去全部原题引用的规范题，保留其他题集共用的题目和题图。
+删除不修改独立学习库中的历史作答、收藏与笔记；当前练习、搜索结果和目录投影同步移除已失效的原题。
+
 - 唯一状态与存储所有者：`QuestionBankWorkspace` 为进程级唯一状态所有者，`QuestionBankDatabase` 分离管理 `catalog.sqlite3`（规范题、多版本冲突、原题位置、A3/A4 病例题组、题图 BLOB 及原生 FTS5 / 后台可暂停续建 FTS4 全文索引）与 `study_state.sqlite3`（四模式刷题会话、智能组卷、一键归档/恢复、原路径错题与收藏双视图、自动移出掌握度、笔记与题内讲题）。
 - 流式向量检索与并发隔离：`QuestionBankVectorIndex` 采用 `ReentrantReadWriteLock` 保护磁盘矩阵并发读与写入/压缩/删除互斥；构建流水线以固定分窗并发拉取并按追加方式落盘，检索采用 1 MB `FileChannel` 块级流式扫描 + Min-Heap Top-K，与题库规模无关且兼容 Android API 26+。
 - 界面、深色模式与资源有界：`QbSemanticPalette` 按当前浅/深 `MaterialTheme.colorScheme` 动态提供高对比度（>= 4.5:1）语义表面与前景色；刷题计时胶囊独立作用域并绑定 `repeatOnLifecycle(STARTED)`，避免整页重组与后台空转；题图使用有界 `LruCache` + `inSampleSize` 解码防止滑题 OOM；题库内「AI 助手」全屏复用 `AIChatScreen` 与左抽屉，`question_bank` AI 工具与 `assets/packages/question_bank.js` 共享同一 owner 并强制执行测试保密边界。

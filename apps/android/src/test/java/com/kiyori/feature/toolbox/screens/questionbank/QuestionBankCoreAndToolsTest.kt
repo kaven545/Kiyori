@@ -12,6 +12,7 @@ import java.sql.ResultSet
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -750,6 +751,161 @@ class QuestionBankCoreAndToolsTest {
             conn.commit()
         }
         File(extRoot, "catalog.sqlite3").copyTo(targetFile, overwrite = true)
+    }
+
+    @Test
+    fun `imported non cascading catalog deletion preserves shared questions and study state`() {
+        val (deleted, kept) = importStrictDeletionFixture()
+        val shared = db.getCollectionOutline(kept)!!.items.first()
+        val deletedQuestion = db.getCollectionOutline(deleted)!!.items.last()
+        db.toggleFavorite(shared.occurrenceId)
+        db.saveNote(deletedQuestion.occurrenceId, "保留已删除原题的个人笔记")
+        val session = db.createPracticeSession(kept, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        val before = db.getCatalogStats().totalQuestions
+
+        val result = db.deleteFolder("待删除")
+        assertEquals(1, result.first)
+        assertEquals(1, result.second)
+        assertEquals(before - 1, db.getCatalogStats().totalQuestions)
+        assertNotNull(db.getCollectionOutline(kept))
+        assertEquals(shared.questionId, db.getCollectionOutline(kept)!!.items.first().questionId)
+        assertNotNull(db.getPracticeSession(session.sessionId))
+        assertTrue(db.listStudyItems("favorite").any { it.occurrenceId == shared.occurrenceId })
+        JdbcQbSqliteDriver.openReadOnly(db.stateFile).use { state ->
+            assertEquals("保留已删除原题的个人笔记", state.queryString("SELECT body FROM question_notes WHERE occurrence_id = ?", deletedQuestion.occurrenceId.toString()))
+        }
+        withCatalogConnection { conn ->
+            assertEquals(0L, conn.queryLong("SELECT COUNT(*) FROM questions WHERE question_id = ?", deletedQuestion.questionId))
+            assertEquals(0L, conn.queryLong("SELECT COUNT(*) FROM data_conflicts WHERE question_id = ?", deletedQuestion.questionId))
+            assertEquals(0L, conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = 'private-image'"))
+            assertEquals(1L, conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = 'shared-image'"))
+            conn.rawQuery("PRAGMA foreign_key_check").use { assertFalse(it.moveToNext()) }
+        }
+    }
+
+    @Test
+    fun `single question deletion clears strict version references and keeps shared occurrence`() {
+        val (deleted, kept) = importStrictDeletionFixture()
+        val items = db.getCollectionOutline(deleted)!!.items
+        assertTrue(db.deleteOccurrence(items.first().occurrenceId))
+        assertEquals(1, db.getCollectionOutline(kept)!!.items.size)
+        items.drop(1).forEach { assertTrue(db.deleteOccurrence(it.occurrenceId)) }
+        withCatalogConnection { conn ->
+            conn.rawQuery("PRAGMA foreign_key_check").use { assertFalse(it.moveToNext()) }
+            assertEquals(0L, conn.queryLong("SELECT COUNT(*) FROM catalog_images WHERE image_id = 'private-image'"))
+        }
+    }
+
+    @Test
+    fun `strict imported batch deletion keeps other import runs`() {
+        val (_, kept) = importStrictDeletionFixture()
+        withCatalogConnection { conn ->
+            conn.execSQL("INSERT INTO import_runs SELECT 'keep_run', snapshot_id, schema_revision, source_root, started_at, completed_at, status, stats_json FROM import_runs WHERE run_id = 'run_manual'")
+            conn.execSQL("UPDATE source_files SET run_id = 'keep_run' WHERE source_file_id = (SELECT source_file_id FROM collections WHERE collection_id = ?)", arrayOf(kept))
+        }
+        assertEquals(1 to 1, db.deleteImportRun("run_manual"))
+        assertEquals(listOf(kept), db.listAllCollections().map { it.collectionId })
+        withCatalogConnection { conn ->
+            assertEquals(0L, conn.queryLong("SELECT COUNT(*) FROM import_runs WHERE run_id = 'run_manual'"))
+            conn.rawQuery("PRAGMA foreign_key_check").use { assertFalse(it.moveToNext()) }
+        }
+    }
+
+    @Test
+    fun `failed batch deletion rolls back catalog and can be retried`() {
+        val (deleted, kept) = importStrictDeletionFixture()
+        val stats = db.getCatalogStats()
+        withCatalogConnection { conn ->
+            conn.execSQL("CREATE TRIGGER block_delete BEFORE DELETE ON source_files BEGIN SELECT RAISE(ABORT, 'injected deletion failure'); END")
+        }
+        try {
+            db.deleteCollectionsBatch(listOf(deleted, deleted, "missing"))
+            throw AssertionError("Expected transactional failure")
+        } catch (expected: java.sql.SQLException) {
+            assertTrue(expected.message.orEmpty().contains("injected deletion failure"))
+        }
+        assertEquals(stats.totalQuestions, db.getCatalogStats().totalQuestions)
+        assertEquals(stats.totalCollections, db.getCatalogStats().totalCollections)
+        withCatalogConnection { it.execSQL("DROP TRIGGER block_delete") }
+        assertEquals(1 to 1, db.deleteCollectionsBatch(listOf(deleted, deleted, "missing")))
+        assertNotNull(db.getCollectionOutline(kept))
+        assertEquals(0 to 0, db.deleteCollectionsBatch(listOf(deleted)))
+    }
+
+    @Test
+    fun `catalog deletion removes stale active practice and search results without losing history`() = runBlocking {
+        val (deleted, _) = importStrictDeletionFixture()
+        val session = db.createPracticeSession(deleted, PracticeMode.PRACTICE, PracticeOrderMode.SEQUENTIAL)
+        workspace.resumePracticeSession(session.sessionId)
+        workspace.executeSearch("独有题目")
+        withTimeout(5_000) {
+            while (workspace.state.value.activeSession == null || workspace.state.value.searchResults.isEmpty()) {
+                kotlinx.coroutines.delay(10)
+            }
+        }
+        workspace.deleteCollectionsBatch(listOf(deleted))
+        withTimeout(5_000) {
+            while (workspace.state.value.catalogStats.totalCollections != 1) kotlinx.coroutines.delay(10)
+        }
+        assertNull(workspace.state.value.activeSession)
+        assertTrue(workspace.state.value.searchResults.isEmpty())
+        assertNotNull(db.getPracticeSession(session.sessionId))
+    }
+
+    @Test
+    fun `deleting another collection preserves active test answer drafts`() = runBlocking {
+        val (deleted, kept) = importStrictDeletionFixture()
+        val session = db.createPracticeSession(kept, PracticeMode.TEST, PracticeOrderMode.SEQUENTIAL)
+        workspace.resumePracticeSession(session.sessionId)
+        withTimeout(5_000) {
+            while (workspace.state.value.activeSession == null) kotlinx.coroutines.delay(10)
+        }
+        workspace.setSessionDraft(1, "B")
+        workspace.deleteCollectionsBatch(listOf(deleted))
+        withTimeout(5_000) {
+            while (workspace.state.value.catalogStats.totalCollections != 1) kotlinx.coroutines.delay(10)
+        }
+        assertEquals(session.sessionId, workspace.state.value.activeSession?.sessionId)
+        assertEquals("B", workspace.state.value.sessionDrafts[1])
+    }
+
+    private fun withCatalogConnection(block: (QbConnection) -> Unit) {
+        JdbcQbSqliteDriver.openReadWrite(db.catalogFile).use { conn ->
+            conn.execSQL("PRAGMA foreign_keys = ON")
+            block(conn)
+        }
+    }
+
+    private fun importStrictDeletionFixture(): Pair<String, String> {
+        // 模拟外部库的 NO ACTION 外键，不能再用本地带 CASCADE 的 schema 冒充兼容性测试。
+        val strictDriver = object : QbSqliteDriver by JdbcQbSqliteDriver {
+            override fun openReadWrite(file: File): QbConnection {
+                val delegate = JdbcQbSqliteDriver.openReadWrite(file)
+                return object : QbConnection by delegate {
+                    override fun execSQL(sql: String, bindArgs: Array<Any?>) {
+                        val strictSql = if (sql.startsWith("CREATE TABLE")) sql
+                            .replace(" ON DELETE CASCADE", "")
+                            .replace("run_id TEXT NOT NULL,", "run_id TEXT NOT NULL REFERENCES import_runs(run_id),")
+                            .replace("canonical_version_id TEXT NOT NULL,", "canonical_version_id TEXT NOT NULL REFERENCES question_versions(version_id),")
+                            .replace("observed_version_id TEXT NOT NULL,", "observed_version_id TEXT NOT NULL REFERENCES question_versions(version_id),")
+                            else sql
+                        delegate.execSQL(strictSql, bindArgs)
+                    }
+                }
+            }
+        }
+        val external = QuestionBankDatabase(File(tempDir, "strict-external"), strictDriver)
+        external.ensureInitialized()
+        val deleted = external.createOrGetCollection("待删除/一章.manual")
+        val kept = external.createOrGetCollection("保留/二章.manual")
+        val shared = RawQuestionInput("单选题", "共享题目", listOf("甲", "乙"), "A", imageIds = listOf("shared-image"))
+        val unique = RawQuestionInput("单选题", "独有题目", listOf("甲", "乙"), "A", imageIds = listOf("private-image"))
+        external.addQuestionsToCollection(deleted.collectionId, listOf(shared, unique), mapOf("shared-image" to byteArrayOf(1), "private-image" to byteArrayOf(2)))
+        external.addQuestionsToCollection(kept.collectionId, listOf(shared))
+        external.addQuestionsToCollection(deleted.collectionId, listOf(unique.copy(answer = "B")))
+        external.close()
+        db.importExternalMedicalCatalogSqlite(external.catalogFile, replaceExisting = true)
+        return deleted.collectionId to kept.collectionId
     }
 
     @Test

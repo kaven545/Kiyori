@@ -14,6 +14,8 @@ import com.kiyori.runtime.tools.system.action.ActionListener
 import com.kiyori.runtime.tools.system.action.ActionListenerFactory
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -439,9 +441,17 @@ class UIDebuggerViewModel : ViewModel() {
      * ViewModel清理时停止监听
      */
     override fun onCleared() {
-        viewModelScope.launch {
-            currentActionListener?.stopListening()
-            currentActionListener = null
+        val listener = currentActionListener
+        currentActionListener = null
+        // onCleared 时 viewModelScope 已取消，清理任务必须独立完成，不能再投递到该 scope。
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                listener?.stopListening()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                AppLogger.e(TAG, "ViewModel清理时停止监听失败", error)
+            }
         }
         // 注意：不要在这里清除单例实例，因为可能有其他地方还在使用
     }

@@ -182,6 +182,11 @@ rename 边界。先执行原子不覆盖移动，成功即结束；只将 native
 
 ## Android 特权与权限
 
+Shell 输出读取保持背压与退出后排空。取消与关闭管道竞争产生的 I/O 异常重新检查协程取消状态，
+已取消任务保持取消语义，仍活跃任务的读取错误继续报告失败，不作为正常 EOF。
+Shizuku UI 事件监控由同一结构化会话拥有 stdout、stderr 和进程；停止时等待两个读者退出后再销毁进程，
+运行期错误在监听会话边界记录并结束本次监听，不自动重启或切换权限路线。
+
 - `super_admin:shell` 是 Android Shell/Root 能力，区别于 Ubuntu/proot 的 `super_admin:terminal`。显式 Root 选 Root、Debugger 选 Debugger，无偏好时需要真实 Shizuku 授权的 Debugger。
 - 权限不足明确失败，普通 application UID 不冒充 Shell/Root；报告配置级别、执行器、Binder/service、Shizuku UID、授权、可用性、exit code 和有界原因。
 - 权限中心和首启共用真实快照；成功授权保存 `AndroidPermissionLevel.DEBUGGER` 并清执行器选择缓存。系统工具每次调用时解析执行器，权限变化无需重启。

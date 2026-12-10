@@ -1,5 +1,27 @@
 # Android 专注与 Flutter 多平台退役
 
+## 2026-12-11 Shell 崩溃与题库删除修复
+
+- 目标与范围：修复报告 `9e83b60c-a174-457a-9dd8-38de61527bf5` 对应的流关闭竞争，以及题库删除外部 SQLite 数据时的外键错误；主动检查同一调用链的资源与界面状态一致性。
+- 基线：`main / df4a9233bfeaae25289a75625d138001cba4390e`，起始工作区干净。本轮授权代码、测试、契约及记录变更提交推送，不操作设备或生产服务。
+- 实现：共享 Shell 读取器保留取消与真实 I/O 失败的区别；Shizuku 监控结构化拥有双管道与进程、排空 stderr、序列化启停；UI 调试器清理不再向已取消 scope 投递。
+- 题库：显式按外键依赖清理来源、原题和孤立规范题的版本/题图/冲突，保留共享题与独立学习库；孤立题检查限定在本次来源涉及的候选集合，目录/搜索/练习投影同步失效。
+- 验证计划：严格 NO ACTION 外键的真实 SQLite 导入库、删除失败回滚重试、共享题与个人记录保留、取消中 I/O 竞争、双读者停止顺序及晚到启动；定向 JVM 回归后串行 Debug APK 构建并核验实际包。
+- 风险与回滚：不迁移 schema、不禁用外键、不自动重试或降级；数据库写入失败由事务回滚，代码以基线为回滚点。设备真实停止/重启监控及原始题库复测保持 `verification_pending`。
+- 当前状态：实现与本地验收完成，设备验收保持 `verification_pending`；实际提交与推送状态以 Git 引用为准。
+
+| 2026-12-11 本轮验证 | 结果 |
+| --- | --- |
+| `:app:testDebugUnitTest` 定向四套件 | 34 项全部通过：题库 18、标准 Shell 9、Shizuku 命令 3、监控 4；0 失败、0 错误、0 跳过 |
+| `:app:assembleDebug --no-daemon --console=plain` | 串行构建成功；唯一 launcher、脚本代理与播放器打包验证通过 |
+| `tools/android/export_android.py` 与 `audit_android.py` | 实包身份 `com.kiyori / 0.1.0 / 1 / arm64-v8a`，V2 签名、16 KB 对齐与运行时审计通过；`deviceVerified=false` |
+| 证书来源核对 | 首次使用未被 app 采用的默认 Debug 证书时审计拒绝通过；根据 `:app:signingReport` 独立读取实际 keystore 证书 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e` 后核对通过，未修改签名配置 |
+| 正式准备与文档 | `check_formal_readiness.py --require-main` 通过；`check_documentation.py --base df4a9233bfeaae25289a75625d138001cba4390e` 检查 630 个文件、0 问题；`git diff --check` 通过 |
+
+标准产物为 `build/android/app/outputs/apk/debug/app-debug.apk`，本轮构建大小 `701870565` 字节，
+SHA-256 为 `c3b3962f8e053a1172435fa408727ce35dc3b9d5f4d5294fced296633f9a8fff`。
+原生编译中的第三方警告不影响本轮构建通过；未运行设备、生产或远端 CI 验收。
+
 ## 2026-12-02 Wave 3（核心大所有者并发/取消/流清理加固与 ARCH000 持久化门禁修复）
 
 目标与边界：在 `main / af454ed315c621a24b10fe3963c7006b9a35c78d` 的 Wave 1/2 已复核工作区上，

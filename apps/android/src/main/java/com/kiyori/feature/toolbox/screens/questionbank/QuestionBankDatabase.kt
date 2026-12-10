@@ -2949,7 +2949,8 @@ class QuestionBankDatabase(
                 if (info.second > 0L) {
                     conn.execSQL("DELETE FROM question_fts4 WHERE docid = ?", arrayOf(info.second))
                 }
-                conn.execSQL("DELETE FROM questions WHERE question_id = ?", arrayOf(info.first))
+                deleteQuestionDependenciesLocked(conn, "question_id = ?", arrayOf(info.first))
+                pruneUnusedCatalogAssetsLocked(conn)
             }
         }
         cachedCollections = null
@@ -2995,25 +2996,34 @@ class QuestionBankDatabase(
         var orphansDeleted = 0
         conn.inTransaction {
             markCatalogMutatedForSearchLocked(conn)
-            existingColIds.chunked(400).forEach { chunk ->
-                val ph = chunk.joinToString(",") { "?" }
-                conn.execSQL("DELETE FROM collections WHERE collection_id IN ($ph)", chunk.toTypedArray<Any?>())
-            }
+            // 仅检查本次来源涉及的题目，避免删除一个小题集也扫描整个百万题库。
+            conn.execSQL("CREATE TEMP TABLE qb_deletion_candidates (question_rowid INTEGER PRIMARY KEY)")
+            // 外部 catalog 保留自己的 schema；medical-web-server 的 source_file_id
+            // 外键没有 ON DELETE CASCADE，不能依赖本地 CREATE TABLE IF NOT EXISTS 补齐。
+            // 先删原题关联，再删原题、题集和来源，整个操作保持在同一事务中。
             sfIds.distinct().chunked(400).forEach { chunk ->
                 val ph = chunk.joinToString(",") { "?" }
-                conn.execSQL("DELETE FROM source_files WHERE source_file_id IN ($ph)", chunk.toTypedArray<Any?>())
+                val args = chunk.toTypedArray<Any?>()
+                conn.execSQL("INSERT OR IGNORE INTO qb_deletion_candidates SELECT q.rowid FROM questions q JOIN question_occurrences qo ON qo.question_id = q.question_id WHERE qo.source_file_id IN ($ph)", args)
+                conn.execSQL("DELETE FROM collection_questions WHERE occurrence_id IN (SELECT occurrence_id FROM question_occurrences WHERE source_file_id IN ($ph))", args)
+                conn.execSQL("DELETE FROM collection_questions WHERE collection_id IN (SELECT collection_id FROM collections WHERE source_file_id IN ($ph))", args)
+                conn.execSQL("DELETE FROM question_occurrences WHERE source_file_id IN ($ph)", args)
+                conn.execSQL("DELETE FROM collections WHERE source_file_id IN ($ph)", args)
+                conn.execSQL("DELETE FROM source_files WHERE source_file_id IN ($ph)", args)
             }
             val orphanRowIds = mutableListOf<Long>()
             conn.rawQuery(
-                "SELECT q.rowid FROM questions q WHERE NOT EXISTS (SELECT 1 FROM question_occurrences qo WHERE qo.question_id = q.question_id)",
+                "SELECT q.rowid FROM qb_deletion_candidates d JOIN questions q ON q.rowid = d.question_rowid WHERE NOT EXISTS (SELECT 1 FROM question_occurrences qo WHERE qo.question_id = q.question_id)",
             ).use { c -> while (c.moveToNext()) orphanRowIds += c.getLong(0) }
             orphansDeleted = orphanRowIds.size
             orphanRowIds.chunked(400).forEach { chunk ->
                 val ph = chunk.joinToString(",") { "?" }
                 val args = chunk.toTypedArray<Any?>()
                 conn.execSQL("DELETE FROM question_fts4 WHERE docid IN ($ph)", args)
-                conn.execSQL("DELETE FROM questions WHERE rowid IN ($ph)", args)
+                deleteQuestionDependenciesLocked(conn, "rowid IN ($ph)", args)
             }
+            pruneUnusedCatalogAssetsLocked(conn)
+            conn.execSQL("DROP TABLE qb_deletion_candidates")
             // 同步清理空导入批次记录
             conn.execSQL("DELETE FROM import_runs WHERE NOT EXISTS (SELECT 1 FROM source_files sf WHERE sf.run_id = import_runs.run_id)")
         }
@@ -3022,10 +3032,27 @@ class QuestionBankDatabase(
         existingColIds.size to orphansDeleted
     }
 
+    /** 先解除外部库中不级联的题图/冲突版本引用，再删除规范题；学习库完全不参与。 */
+    private fun deleteQuestionDependenciesLocked(conn: QbConnection, predicate: String, args: Array<Any?>) {
+        val questions = "SELECT question_id FROM questions WHERE $predicate"
+        val versions = "SELECT version_id FROM question_versions WHERE question_id IN ($questions)"
+        conn.execSQL("DELETE FROM question_version_images WHERE version_id IN ($versions)", args)
+        conn.execSQL("DELETE FROM data_conflicts WHERE question_id IN ($questions)", args)
+        conn.execSQL("DELETE FROM question_group_members WHERE question_id IN ($questions)", args)
+        conn.execSQL("DELETE FROM question_options WHERE question_id IN ($questions)", args)
+        conn.execSQL("DELETE FROM question_versions WHERE question_id IN ($questions)", args)
+        conn.execSQL("DELETE FROM questions WHERE $predicate", args)
+    }
+
+    private fun pruneUnusedCatalogAssetsLocked(conn: QbConnection) {
+        conn.execSQL("DELETE FROM question_groups WHERE NOT EXISTS (SELECT 1 FROM question_group_members m WHERE m.group_id = question_groups.group_id)")
+        conn.execSQL("DELETE FROM catalog_images WHERE image_id NOT IN (SELECT image_id FROM question_version_images)")
+    }
+
     /** 按文件夹路径整目录删除其下所有题集与孤立题目。 */
-    fun deleteFolder(folderPath: String): Pair<Int, Int> {
+    fun deleteFolder(folderPath: String): Pair<Int, Int> = lock.withLock {
         val normalized = QuestionBankOrdering.normalizeLibraryParent(folderPath)
-        if (normalized.isEmpty()) return 0 to 0
+        if (normalized.isEmpty()) return@withLock 0 to 0
         val prefix = "$normalized/"
         val matchingIds = listAllCollections()
             .filter { col ->
@@ -3033,7 +3060,7 @@ class QuestionBankDatabase(
                 dp == normalized || dp.startsWith(prefix)
             }
             .map { it.collectionId }
-        return deleteCollectionsBatch(matchingIds)
+        deleteCollectionsBatch(matchingIds)
     }
 
     /** 重命名文件夹（同步更新其下全部题集的路径、分类元数据及学习状态引用）。 */
@@ -3144,8 +3171,8 @@ class QuestionBankDatabase(
     }
 
     /** 一键删除某个导入来源批次的全部题集与独有题目。 */
-    fun deleteImportRun(runId: String): Pair<Int, Int> {
-        val colIds = lock.withLock {
+    fun deleteImportRun(runId: String): Pair<Int, Int> = lock.withLock {
+        val colIds = run {
             val conn = ensureCatalogOpen()
             val list = mutableListOf<String>()
             conn.rawQuery(
@@ -3157,7 +3184,7 @@ class QuestionBankDatabase(
             ).use { c -> while (c.moveToNext()) list += c.getString(0).orEmpty() }
             list
         }
-        return deleteCollectionsBatch(colIds)
+        deleteCollectionsBatch(colIds)
     }
 
     /** 极速清空全部题库文件并立刻回收磁盘空间（不触碰个人学习记录 study_state.sqlite3）。 */

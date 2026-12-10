@@ -5,10 +5,12 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.system.AndroidPermissionLevel
 import com.kiyori.runtime.tools.system.ShellIdentity
 import java.io.ByteArrayOutputStream
+import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -41,8 +43,17 @@ class StandardShellExecutor(private val context: Context) : ShellExecutor {
         }
     }
 
-    override suspend fun startProcess(command: String): ShellProcess = withContext(Dispatchers.IO) {
-        StandardShellProcess(startStandardShell(command))
+    override suspend fun startProcess(command: String): ShellProcess {
+        var started: Process? = null
+        try {
+            return withContext(Dispatchers.IO) {
+                startStandardShell(command).also { started = it }.let(::StandardShellProcess)
+            }
+        } catch (error: Throwable) {
+            // withContext 返回时可因取消丢弃结果；仍须释放刚创建但尚未交给调用方的进程。
+            withContext(NonCancellable + Dispatchers.IO) { started?.let(::closeStandardProcess) }
+            throw error
+        }
     }
 }
 
@@ -88,9 +99,9 @@ private suspend fun readStandardOutput(process: Process, stream: InputStream): S
     // readText 永久等待 EOF，也避免取消清理与阻塞 read 争抢流锁。退出后排空已产生的输出。
     while (true) {
         currentCoroutineContext().ensureActive()
-        val available = stream.available()
+        val available = shellPipeIo { stream.available() }
         if (available > 0) {
-            val read = stream.read(buffer, 0, minOf(available, buffer.size))
+            val read = shellPipeIo { stream.read(buffer, 0, minOf(available, buffer.size)) }
             if (read < 0) break
             bytes.write(buffer, 0, read)
         } else if (!process.isAlive) {
@@ -141,13 +152,13 @@ internal fun shellLines(stream: InputStream, isAlive: () -> Boolean): Flow<Strin
         var afterCr = false
         while (true) {
             currentCoroutineContext().ensureActive()
-            val available = stream.available()
+            val available = shellPipeIo { stream.available() }
             if (available == 0) {
                 if (!isAlive()) break
                 delay(10)
                 continue
             }
-            val count = stream.read(buffer, 0, minOf(available, buffer.size))
+            val count = shellPipeIo { stream.read(buffer, 0, minOf(available, buffer.size)) }
             if (count < 0) break
             for (index in 0 until count) {
                 val byte = buffer[index]
@@ -167,3 +178,12 @@ internal fun shellLines(stream: InputStream, isAlive: () -> Boolean): Flow<Strin
         if (line.size() > 0) emit(line.toString(Charsets.UTF_8.name()))
     }
 }.flowOn(Dispatchers.IO)
+
+// 取消检查和实际 I/O 之间，清理方仍可能关闭管道。此时保留取消语义；活跃任务的
+// I/O 错误必须继续传播，不能把截断输出伪装成正常 EOF 或成功结果。
+private suspend inline fun <T> shellPipeIo(block: () -> T): T = try {
+    block()
+} catch (error: IOException) {
+    currentCoroutineContext().ensureActive()
+    throw error
+}
