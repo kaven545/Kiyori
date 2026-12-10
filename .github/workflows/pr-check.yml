@@ -331,6 +331,7 @@ jobs:
           node --test tools/example_packages/windows_control.test.mjs
           node --test tools/example_packages/sidebar_account_book_runtime.test.mjs
           node --test tools/example_packages/windows_headless_runtime.test.mjs
+          node --test tools/example_packages/ai_tool_feedback.test.mjs tools/example_packages/code_runner_python.test.mjs tools/example_packages/terminal_input.test.mjs tools/example_packages/terminal_timeout.test.mjs
           npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
           test -s extensions/toolpkg_wasm_demo/main.js
           test -s extensions/toolpkg_wasm_demo/modules/core.wasm

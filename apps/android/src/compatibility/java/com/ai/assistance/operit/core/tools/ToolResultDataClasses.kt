@@ -582,11 +582,13 @@ data class FileOperationData(
 data class FileApplyResultData(
     val operation: FileOperationData,
     val aiDiffInstructions: String,
-    val diffContent: String? = null
+    val diffContent: String? = null,
+    val summary: String = "",
 ) : ToolResultData() {
     private fun buildRequestContent(): String {
         val sections = mutableListOf<String>()
         sections.add(operation.toString())
+        if (summary.isNotEmpty()) sections.add(summary)
 
         extractDiffSummaryLine()?.let { sections.add(it) }
 
@@ -609,6 +611,7 @@ data class FileApplyResultData(
     override fun toString(): String {
         val sb = StringBuilder()
         sb.appendLine(operation.toString())
+        if (summary.isNotEmpty()) sb.appendLine(summary)
 
         // If diffContent is available, embed it in a custom XML-like tag for the renderer.
         if (diffContent != null) {

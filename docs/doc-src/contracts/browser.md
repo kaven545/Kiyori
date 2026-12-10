@@ -220,6 +220,20 @@ SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie
 
 ## AI 网页工具
 
+- `browser:screenshot({path?, fullPage?, selector?})` 复用唯一共享 WebView 截图 owner，
+  直接落盘 PNG 并返回 `path/width/height/bytes/mimeType`，再调用
+  `read_file(path, direct_image=true)` 看图。默认目标沿用本次 Android 工作区/产物根的
+  `browser/`；不传 base64、不借 `evaluate` 拼接图片。`selector` 捕获滚入视口后目标的
+  可见部分，不能与 `fullPage` 合用；整页截图超过 1600 万像素明确拒绝。失败也恢复
+  原整页布局/滚动并释放 Bitmap。宿主 SDK `browserTakeScreenshot({structured:true})`
+  返回同一 JSON 元数据，旧原生入口默认仍返回可读 Markdown。
+- `browser:wait_for` 默认保留等待结果、页面状态和新事件，不重复附送旧快照；
+  `includeSnapshot=true` 显式附送最新快照。Canvas 等无 DOM 文字页面的空 `innerText`
+  不回退成脚本正文。包内文本超过 24000 UTF-16 字符才落盘，并返回前 280 字符、
+  实际长度和文件链接，阈值与[执行契约](ai_execution.md#工具返回预算与执行诊断)一致。
+- JSON 的 `\/` 是合法字符串转义，不通过全局替换修改协议；截图直接返回文件路径，
+  消除模型手工处理 base64/Markdown/JSON 多层转义的需要。
+
 - `browser_development` 是 AI 左抽屉的预置开发脚本包；通过宿主 query/apply 管理同一浏览器的
   内置扩展开关、油猴脚本与独立 `.kbx` 页面扩展。安装/更新默认关闭，更新/启停/删除绑定 revision；
   扩展中心显示自定义扩展同级卡片。具体格式、隔离世界与测试闭环见

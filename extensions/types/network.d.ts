@@ -203,6 +203,8 @@ export namespace Net {
     /**
      * Capture a text snapshot of current page.
      */
+    /** Saves a real WebView capture; structured=true returns JSON metadata for read_file(direct_image=true). */
+    function browserTakeScreenshot(options: { filename?: string; type?: "png" | "jpeg"; fullPage?: boolean; ref?: string; element?: string; selector?: string; structured?: boolean }): Promise<string>;
     function browserSnapshot(options?: {
         filename?: string;
         selector?: string;
@@ -235,6 +237,7 @@ export namespace Net {
         time?: number;
         text?: string;
         textGone?: string;
+        includeSnapshot?: boolean;
     }): Promise<string>;
 
     /**

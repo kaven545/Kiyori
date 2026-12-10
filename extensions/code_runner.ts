@@ -12,6 +12,21 @@
   // Multiple tools in this package
   tools: [
     {
+      name: webapp_smoke
+      description: { zh: "对可信本地 Canvas HTML 运行有界、确定性的 Node 模拟：驱动 RAF/虚拟定时器、派发点击、观察 fillText/console 与异常。返回 ok、framesRun、observed、crashes、logPath。不是浏览器、视觉或安全沙箱；不支持 module/网络/完整 DOM，遇到未支持能力明确失败。之后用 browser:screenshot 和 read_file(direct_image=true) 检查真实页面。", en: "Bounded deterministic Canvas HTML simulation for trusted local code: drives RAF/timers, clicks, fillText/console and crashes. Returns ok, framesRun, observed, crashes, logPath. Not a browser, visual test or security sandbox. Unsupported modules/network/DOM fail explicitly. Follow with browser:screenshot and read_file(direct_image=true)." }
+      parameters: [
+        {"name": "entry", "type": "string", "required": true, "description": {"zh": "Linux 绝对路径或本地共享挂载中的 HTML 路径", "en": "Absolute Linux or locally mounted HTML path"}},
+        {"name": "frames", "type": "number", "required": false, "description": {"zh": "驱动帧数，1..12000，默认 6000", "en": "Frames to drive, 1..12000; default 6000"}},
+        {"name": "clicks", "type": "array", "required": false, "description": {"zh": "点击序列 [{x,y,frame?,selector?}]；默认第 0 帧，使用 CSS 坐标", "en": "Events [{x,y,frame?,selector?}], default frame=0; CSS coordinates"}},
+        {"name": "watch", "type": "array", "required": false, "description": {"zh": "只观察这些区分大小写的文本片段；缺失本身不算失败", "en": "Case-sensitive text fragments to observe; absence alone is not a failure"}},
+        {"name": "expect", "type": "array", "required": false, "description": {"zh": "必须出现的文本片段；缺失会使 ok=false", "en": "Required text fragments; missing observations make ok=false"}},
+        {"name": "canvasStub", "type": "string", "required": false, "description": {"zh": "full（默认）或 minimal；有限 API 集，未知方法明确失败", "en": "full (default) or minimal; finite API set, unknown methods fail"}},
+        {"name": "width", "type": "number", "required": false, "description": {"zh": "CSS 视口宽度，默认 390", "en": "CSS viewport width, default 390"}},
+        {"name": "height", "type": "number", "required": false, "description": {"zh": "CSS 视口高度，默认 844", "en": "CSS viewport height, default 844"}},
+        {"name": "seed", "type": "number", "required": false, "description": {"zh": "确定性随机种子，默认 1", "en": "Deterministic random seed, default 1"}}
+      ]
+    },
+    {
       name: run_javascript_es5
       description: { zh: "运行自定义 JavaScript (ES5) 脚本。会捕获 console.log 的输出以及最后表达式的结果；也支持显式 return。", en: "Run custom JavaScript (ES5). Captures console.log output and the final expression result; explicit return is also supported." }
       // This tool takes parameters
@@ -342,7 +357,17 @@
       parameters: []
     }
   ]
-}*/
+}
+*/
+
+// 仅描述序列化后在 Node 中使用的 API，不把 Node 全局注入 QuickJS 工具类型环境。
+interface SmokeNodeModules {
+  fs: { realpathSync(path: string): string; readFileSync(path: string, encoding: "utf8"): string; mkdirSync(path: string, options: { recursive: boolean }): void; writeFileSync(path: string, value: string, encoding: "utf8"): void };
+  path: { dirname(path: string): string; resolve(...paths: string[]): string; sep: string };
+  vm: { createContext(sandbox: object, options: { microtaskMode: string }): object; runInContext(code: string, context: object, options: { timeout: number; filename?: string }): void };
+  buffer: { Buffer: { byteLength(value: string): number } };
+}
+declare function require<K extends keyof SmokeNodeModules>(id: K): SmokeNodeModules[K];
 
 const codeRunner = (function () {
 
@@ -352,16 +377,93 @@ const codeRunner = (function () {
   const DEFAULT_COMMAND_TIMEOUT_MS = 120000;
   const NODE_WORKSPACE_DIR = "$HOME/.code_runner/node";
   let tempPathSequence = 0;
+  const retainedSources = new Set<string>();
+
+  // SDK 对非零退出码抛出 Error，但 typed data 仍是一次真实执行的结果。
+  // 只恢复结构完整的终端结果；权限、连接和协议错误继续抛出，不能伪装成进程失败。
+  async function terminalOutcome(sessionId: string, command: string, timeoutMs: number) {
+    try {
+      return await Tools.System.terminal.exec(sessionId, command, timeoutMs);
+    } catch (error) {
+      if (!error || typeof error !== "object") throw error;
+      const data = error.data as import("./types/results").TerminalCommandResultData | undefined;
+      if (data && typeof data.output === "string" && Number.isInteger(data.exitCode) && data.sessionId === sessionId) return data;
+      throw error;
+    }
+  }
+
+  interface SourceOutput {
+    output: string;
+    stdout: string | null;
+    stderr: string | null;
+    exit_code: number;
+    phase: string;
+    timed_out: boolean;
+    environment: "linux";
+    script_preview: { path: string; environment: "linux"; lines?: number; retained: boolean };
+    stdout_path: string;
+    stderr_path: string;
+    streams_retained: boolean | null;
+    diagnostic_read_error?: string;
+    diagnostic_cleanup_error?: string;
+  }
+
+  async function executeSourceCommand(command: string, phase: string, path: string, source?: string, artifactRoot?: string): Promise<SourceOutput> {
+    const capture = `/tmp/code_runner_${createTempToken("capture")}`;
+    // 两个 tee 同时消费独立文件描述符，实时终端仍可见；不用顺序读取管道，
+    // 也不把 PTY 混合流冒充 stderr。关闭写端并等 tee 完成后才读取文件。
+    const wrapped = `mkdir -m 700 -- '${capture}' && (exec 3> >(tee '${capture}/stdout'); out_pid=$!; exec 4> >(tee '${capture}/stderr' >&2); err_pid=$!; ( ${command} ) </dev/null >&3 2>&4 3>&- 4>&-; run_status=$?; exec 3>&- 4>&-; wait "$out_pid" "$err_pid"; exit "$run_status")`;
+    const result = artifactRoot === undefined
+      ? await executeTerminalCommand(wrapped)
+      : await executeInArtifactDirectory(wrapped, artifactRoot);
+    let stdout: string | null = null, stderr: string | null = null, diagnosticReadError: string | undefined;
+    try {
+      const [out, err] = await Promise.all([
+        Tools.Files.read({ path: `${capture}/stdout`, environment: "linux" }),
+        Tools.Files.read({ path: `${capture}/stderr`, environment: "linux" }),
+      ]);
+      stdout = out.content; stderr = err.content;
+    } catch (error) {
+      diagnosticReadError = "Cannot read captured streams; preserve PTY output and diagnostic paths. " + error.message;
+    }
+    const details: SourceOutput = {
+      output: result.output, stdout, stderr,
+      exit_code: result.exitCode, phase, timed_out: result.timedOut === true,
+      environment: "linux",
+      script_preview: { path, environment: "linux", lines: source === undefined ? undefined : source.replace(/\r\n|\r/g, "\n").split("\n").length - (source.endsWith("\n") ? 1 : 0), retained: result.exitCode !== 0 || result.timedOut === true || !!diagnosticReadError },
+      stdout_path: `${capture}/stdout`, stderr_path: `${capture}/stderr`,
+      streams_retained: true,
+      diagnostic_read_error: diagnosticReadError,
+    };
+    if (result.exitCode !== 0 || result.timedOut || diagnosticReadError) {
+      retainedSources.add(path);
+      const error = new Error(`${phase} ${result.timedOut ? "执行超时" : diagnosticReadError && result.exitCode === 0 ? "执行成功但诊断读取失败" : "执行失败"}（exitCode=${result.exitCode}）\n${stderr || result.output}\n${diagnosticReadError ?? ""}`);
+      Object.assign(error, { execution: details });
+      throw error;
+    }
+    // 普通成功结果已完整内联，不积累两份永久临时日志；失败或超限输出才保留供分段读取。
+    if ((stdout?.length ?? 0) + (stderr?.length ?? 0) <= 24000) {
+      try {
+        const cleanup = await executeTerminalCommand(`rm -f -- '${capture}/stdout' '${capture}/stderr' && rmdir -- '${capture}'`);
+        details.streams_retained = cleanup.exitCode === 0 ? false : null;
+        if (cleanup.exitCode !== 0) details.diagnostic_cleanup_error = cleanup.output;
+      } catch (error) {
+        details.streams_retained = null;
+        details.diagnostic_cleanup_error = error.message;
+      }
+    }
+    return details;
+  }
 
   function createTempToken(prefix: string): string {
     tempPathSequence += 1;
-    return `${prefix}_${Date.now()}_${tempPathSequence}`;
+    return `${prefix}_${Date.now()}_${tempPathSequence}_${Math.floor(Math.random() * 0x100000000).toString(16)}`;
   }
 
   // Keep one real PTY session so the software terminal can show code_runner commands and output.
   async function executeTerminalCommand(command: string, timeoutMs: number = DEFAULT_COMMAND_TIMEOUT_MS): Promise<import("./types/results").TerminalCommandResultData> {
     const session = await Tools.System.terminal.create(CODE_RUNNER_SESSION_NAME, "~");
-    return await Tools.System.terminal.exec(session.sessionId, command, timeoutMs);
+    return await terminalOutcome(session.sessionId, command, timeoutMs);
   }
 
   function buildSubshellCommand(directory: string, command: string): string {
@@ -374,6 +476,13 @@ const codeRunner = (function () {
 
   async function executeFromHome(command: string, timeoutMs: number = DEFAULT_COMMAND_TIMEOUT_MS): Promise<import("./types/results").TerminalCommandResultData> {
     return executeTerminalCommand(buildSubshellCommand("$HOME", command), timeoutMs);
+  }
+
+  async function absoluteSourcePath(path: string): Promise<string> {
+    const result = await executeTerminalCommand(`readlink -f -- '${escapeForShell(path)}'`);
+    const absolute = result.output.replace(/\r?\n$/, "");
+    if (result.exitCode !== 0 || !absolute.startsWith("/")) throw new Error(`Cannot resolve absolute source path: ${path}\n${result.output}`);
+    return absolute;
   }
 
   // 运行用户源码与安装依赖是不同职责：依赖仍留在 HOME，源码的相对输出进入产物区。
@@ -389,7 +498,7 @@ const codeRunner = (function () {
     const directory = `${root.replace(/\/+$/, "")}/code-runner`;
     // 校验通过后再建会话，避免路径无效时留下一个没有用途的终端会话。
     const session = await Tools.System.terminal.create(CODE_RUNNER_SESSION_NAME, root);
-    return Tools.System.terminal.exec(session.sessionId, `mkdir -p -- '${escapeForShell(directory)}' && ${buildSubshellCommand(directory, command)}`, timeoutMs);
+    return terminalOutcome(session.sessionId, `mkdir -p -- '${escapeForShell(directory)}' && ${buildSubshellCommand(directory, command)}`, timeoutMs);
   }
 
   // Ensure a persistent Python venv under ~/.code_runner/py and return python/pip paths
@@ -601,17 +710,6 @@ const codeRunner = (function () {
       }
     }
     return args.map(arg => `'${escapeForShell(arg)}'`).join(" ");
-  }
-
-  function pythonOutput(result: import("./types/results").TerminalCommandResultData): string {
-    // stdout/stderr 可以合法打印 Shell 错误示例，不能凭输出正文推翻真实退出码。
-    if (result.timedOut) {
-      throw new Error(`Python 执行超时（命令限时 ${DEFAULT_COMMAND_TIMEOUT_MS} ms），已请求终止；请检查循环、阻塞调用或交互输入。\n${result.output}`);
-    }
-    if (result.exitCode !== 0) {
-      throw new Error(`Python 执行失败（exitCode=${result.exitCode}；标准输入为 EOF）：\n${result.output}`);
-    }
-    return result.output.trim();
   }
 
   // Helper function to execute JavaScript code and capture logs/completion value.
@@ -1120,10 +1218,9 @@ int main() {
     try {
       await writeTextFile(tempFilePath, script);
       // 批处理不能继承共享 PTY 的输入，否则 input()/子进程会等待 AI 无法提供的按键。
-      const result = await executeInArtifactDirectory(`${pythonBin} -u ${pythonFlags} -- '${escapedTempFilePath}' ${scriptArgs} </dev/null`, artifactRoot);
-      return pythonOutput(result);
+      return await executeSourceCommand(`${pythonBin} -u ${pythonFlags} -- '${escapedTempFilePath}' ${scriptArgs}`, "python", tempFilePath, script, artifactRoot);
     } finally {
-      await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
+      if (!retainedSources.delete(tempFilePath)) await executeFromHome(`rm -f ${tempFilePath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
     }
   }
 
@@ -1149,8 +1246,8 @@ int main() {
 
     // Use persistent venv interpreter
     const { pythonBin } = await ensurePersistentVenv();
-    const result = await executeTerminalCommand(`${pythonBin} -u ${pythonFlags} -- '${escapedPath}' ${scriptArgs} </dev/null`);
-    return pythonOutput(result);
+    const sourcePath = await absoluteSourcePath(filePath);
+    return executeSourceCommand(`${pythonBin} -u ${pythonFlags} -- '${escapedPath}' ${scriptArgs}`, "python", sourcePath);
   }
 
   async function run_ruby(params: { script: string; ruby_flags?: string }) {
@@ -1298,20 +1395,12 @@ edition = "2021"
       await writeTextFile(`${tempDirPath}/Cargo.toml`, cargoToml);
       await writeTextFile(`${tempDirPath}/src/main.rs`, script);
 
-      const compileResult = await executeTerminalCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`));
-      if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-        throw new Error(`Rust 代码编译失败:\n${compileResult.output}`);
-      }
+      await executeSourceCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`), "rust compile", `${tempDirPath}/src/main.rs`, script);
 
       const execPath = `${tempDirPath}/target/${buildMode}/temp_rust_script`;
-      const result = await executeInArtifactDirectory(execPath, artifactRoot, 30000);
-      if (result.exitCode === 0 && !hasError(result.output)) {
-        return result.output.trim();
-      } else {
-        throw new Error(`Rust 代码执行失败:\n${result.output}`);
-      }
+      return await executeSourceCommand(execPath, "rust run", `${tempDirPath}/src/main.rs`, script, artifactRoot);
     } finally {
-      await executeFromHome(`rm -rf ${tempDirPath}`).catch(err => console.error(`删除临时目录失败: ${err.message}`));
+      if (!retainedSources.delete(`${tempDirPath}/src/main.rs`)) await executeFromHome(`rm -rf ${tempDirPath}`).catch(err => console.error(`删除临时目录失败: ${err.message}`));
     }
   }
 
@@ -1347,27 +1436,18 @@ edition = "2021"
       await executeFromHome(`mkdir -p ${tempDirPath}/src`, 10000);
       await writeTextFile(`${tempDirPath}/Cargo.toml`, cargoToml);
 
-      const readResult = await executeTerminalCommand(`cat '${escapedPath}'`);
+      const readResult = await executeTerminalCommand(`cp -- '${escapedPath}' '${tempDirPath}/src/main.rs'`);
       if (readResult.exitCode !== 0 || hasError(readResult.output)) {
         throw new Error(`无法读取文件: ${filePath}`);
       }
-      const fileContent = readResult.output;
-      await writeTextFile(`${tempDirPath}/src/main.rs`, fileContent);
+      // 文件复制留在同一 Linux provider；不能经有界 PTY cat 再写回，否则大源码被截断。
 
-      const compileResult = await executeTerminalCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`));
-      if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-        throw new Error(`Rust 文件编译失败:\n${compileResult.output}`);
-      }
+      await executeSourceCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`), "rust compile", `${tempDirPath}/src/main.rs`, undefined);
 
       const execPath = `${tempDirPath}/target/${buildMode}/temp_rust_script`;
-      const result = await executeTerminalCommand(execPath, 30000);
-      if (result.exitCode === 0 && !hasError(result.output)) {
-        return result.output.trim();
-      } else {
-        throw new Error(`Rust 项目执行失败:\n${result.output}`);
-      }
+      return await executeSourceCommand(execPath, "rust run", `${tempDirPath}/src/main.rs`, undefined);
     } finally {
-      await executeFromHome(`rm -rf ${tempDirPath}`).catch(err => console.error(`删除临时目录失败: ${err.message}`));
+      if (!retainedSources.delete(`${tempDirPath}/src/main.rs`)) await executeFromHome(`rm -rf ${tempDirPath}`).catch(err => console.error(`删除临时目录失败: ${err.message}`));
     }
   }
 
@@ -1386,19 +1466,11 @@ edition = "2021"
     try {
       await writeTextFile(tempFilePath, script);
 
-      const compileResult = await executeFromHome(`gcc ${compileFlags} ${tempFilePath} -o ${tempExecPath}`);
-      if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-        throw new Error(`C 代码编译失败:\n${compileResult.output}`);
-      }
+      await executeSourceCommand(buildSubshellCommand("$HOME", `gcc ${compileFlags} ${tempFilePath} -o ${tempExecPath}`), "c compile", tempFilePath, script);
 
-      const result = await executeInArtifactDirectory(tempExecPath, artifactRoot);
-      if (result.exitCode === 0 && !hasError(result.output)) {
-        return result.output.trim();
-      } else {
-        throw new Error(`C 代码执行失败:\n${result.output}`);
-      }
+      return await executeSourceCommand(tempExecPath, "c run", tempFilePath, script, artifactRoot);
     } finally {
-      await executeFromHome(`rm -f ${tempFilePath} ${tempExecPath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
+      if (!retainedSources.delete(tempFilePath)) await executeFromHome(`rm -f ${tempFilePath} ${tempExecPath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
     }
   }
 
@@ -1417,19 +1489,12 @@ edition = "2021"
       throw new Error(`C 文件不存在或路径错误: ${filePath}`);
     }
 
+    const sourcePath = await absoluteSourcePath(filePath);
     const compileFlags = params.compile_flags || "-O3 -march=native -fopenmp";
     try {
-      const compileResult = await executeTerminalCommand(`gcc ${compileFlags} '${escapedPath}' -o '${escapedTempExecPath}'`);
-      if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-        throw new Error(`C 文件编译失败:\n${compileResult.output}`);
-      }
+      await executeSourceCommand(`gcc ${compileFlags} '${escapedPath}' -o '${escapedTempExecPath}'`, "c compile", sourcePath, undefined);
 
-      const result = await executeTerminalCommand(`'${escapedTempExecPath}'`);
-      if (result.exitCode === 0 && !hasError(result.output)) {
-        return result.output.trim();
-      } else {
-        throw new Error(`C 文件执行失败:\n${result.output}`);
-      }
+      return await executeSourceCommand(`'${escapedTempExecPath}'`, "c run", sourcePath, undefined);
     } finally {
       await executeTerminalCommand(`rm -f '${escapedTempExecPath}'`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
     }
@@ -1450,19 +1515,11 @@ edition = "2021"
     try {
       await writeTextFile(tempFilePath, script);
 
-      const compileResult = await executeFromHome(`g++ ${compileFlags} ${tempFilePath} -o ${tempExecPath}`);
-      if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-        throw new Error(`C++ 代码编译失败:\n${compileResult.output}`);
-      }
+      await executeSourceCommand(buildSubshellCommand("$HOME", `g++ ${compileFlags} ${tempFilePath} -o ${tempExecPath}`), "cpp compile", tempFilePath, script);
 
-      const result = await executeInArtifactDirectory(tempExecPath, artifactRoot);
-      if (result.exitCode === 0 && !hasError(result.output)) {
-        return result.output.trim();
-      } else {
-        throw new Error(`C++ 代码执行失败:\n${result.output}`);
-      }
+      return await executeSourceCommand(tempExecPath, "cpp run", tempFilePath, script, artifactRoot);
     } finally {
-      await executeFromHome(`rm -f ${tempFilePath} ${tempExecPath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
+      if (!retainedSources.delete(tempFilePath)) await executeFromHome(`rm -f ${tempFilePath} ${tempExecPath}`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
     }
   }
 
@@ -1481,22 +1538,195 @@ edition = "2021"
       throw new Error(`C++ 文件不存在或路径错误: ${filePath}`);
     }
 
+    const sourcePath = await absoluteSourcePath(filePath);
     const compileFlags = params.compile_flags || "-O3 -march=native -fopenmp";
     try {
-      const compileResult = await executeTerminalCommand(`g++ ${compileFlags} '${escapedPath}' -o '${escapedTempExecPath}'`);
-      if (compileResult.exitCode !== 0 || hasError(compileResult.output)) {
-        throw new Error(`C++ 文件编译失败:\n${compileResult.output}`);
-      }
+      await executeSourceCommand(`g++ ${compileFlags} '${escapedPath}' -o '${escapedTempExecPath}'`, "cpp compile", sourcePath, undefined);
 
-      const result = await executeTerminalCommand(`'${escapedTempExecPath}'`);
-      if (result.exitCode === 0 && !hasError(result.output)) {
-        return result.output.trim();
-      } else {
-        throw new Error(`C++ 文件执行失败:\n${result.output}`);
-      }
+      return await executeSourceCommand(`'${escapedTempExecPath}'`, "cpp run", sourcePath, undefined);
     } finally {
       await executeTerminalCommand(`rm -f '${escapedTempExecPath}'`).catch(err => console.error(`删除临时文件失败: ${err.message}`));
     }
+  }
+
+  // 此函数会序列化后交给 Node；必须自包含，不捕获 QuickJS/Android 全局状态。
+  function webappSmokeRuntime(options: { entry: string; frames?: number; clicks?: { x: number; y: number; frame?: number; selector?: string }[]; watch?: string[]; expect?: string[]; canvasStub?: string; width?: number; height?: number; seed?: number; logPath: string }) {
+    const fs = require("fs"), path = require("path"), vm = require("vm"), Buffer = require("buffer").Buffer;
+    const frames = options.frames ?? 6000, width = options.width ?? 390, height = options.height ?? 844;
+    const watches = [...new Set([...(options.watch ?? []), ...(options.expect ?? [])])], clicks = options.clicks ?? [];
+    const observed: Record<string, { count: number; firstFrame: number | null }> = Object.fromEntries(watches.map(word => [word, { count: 0, firstFrame: null }]));
+    const rendered = new Set<string>(), logs: string[] = [], crashes: string[] = [];
+    let frame = 0, now = 0, nextId = 0, framesRun = 0, random = (options.seed ?? 1) >>> 0 || 1;
+    const raf = new Map<number, Function>(), timers = new Map<number, { fn: Function; at: number; delay: number; repeat: boolean }>();
+    const record = (value: string) => {
+      for (const word of watches) if (value.includes(word)) {
+        observed[word].count++;
+        if (observed[word].firstFrame === null) observed[word].firstFrame = frame;
+      }
+    };
+    const log = (...args) => {
+      const value = args.map(value => typeof value === "string" ? value : JSON.stringify(value)).join(" ");
+      record(value);
+      if (logs.length < 2000) logs.push(`[${frame}] ${value.slice(0, 2000)}`);
+    };
+    const noop = () => {};
+    class SmokeEvent {
+      type: string;
+      propagationStopped = false;
+      defaultPrevented = false;
+      constructor(type: string, init: object = {}) { this.type = type; Object.assign(this, init); }
+      preventDefault() { this.defaultPrevented = true; }
+      stopPropagation() { this.propagationStopped = true; }
+    }
+    const eventTarget = () => {
+      const listeners = new Map<string, Set<Function>>();
+      return {
+        addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, new Set()); listeners.get(type)!.add(fn); },
+        removeEventListener(type, fn) { listeners.get(type)?.delete(fn); },
+        dispatchEvent(event) { event.target ??= this; event.currentTarget = this; for (const fn of [...(listeners.get(event.type) ?? [])]) fn.call(this, event); return true; },
+      };
+    };
+    const basic = "save restore scale rotate translate transform setTransform resetTransform clearRect fillRect strokeRect beginPath closePath moveTo lineTo bezierCurveTo quadraticCurveTo arc arcTo ellipse rect fill stroke clip drawImage setLineDash";
+    const full = basic + " roundRect reset drawFocusIfNeeded scrollPathIntoView putImageData";
+    const makeContext = canvas => {
+      const state: Record<PropertyKey, object | string | number | boolean | undefined> = { canvas, globalAlpha: 1, fillStyle: "#000", strokeStyle: "#000", font: "10px sans-serif", lineWidth: 1, globalCompositeOperation: "source-over", textAlign: "start", textBaseline: "alphabetic", lineCap: "butt", lineJoin: "miter", shadowBlur: 0, shadowColor: "rgba(0,0,0,0)", shadowOffsetX: 0, shadowOffsetY: 0, imageSmoothingEnabled: true };
+      for (const method of (options.canvasStub === "minimal" ? basic : full).split(" ")) state[method] = noop;
+      state.fillText = state.strokeText = value => { const text = String(value); record(text); if (rendered.size < 200) rendered.add(text.slice(0, 200)); };
+      state.measureText = value => ({ width: String(value).length * 6, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 });
+      state.createLinearGradient = state.createRadialGradient = state.createConicGradient = () => ({ addColorStop: noop });
+      state.getLineDash = () => [];
+      // 像素/几何查询不能用假值证明正确，要求真实浏览器验证。
+      return new Proxy(state, { get(target, key) { if (key in target || typeof key === "symbol") return target[key]; throw new Error(`Unsupported Canvas API: ${String(key)}`); }, set(target, key, value) { target[key] = value; return true; } });
+    };
+    const elements = new Map<string, ReturnType<typeof makeElement>>();
+    const makeElement = (tag, id = "") => {
+      let text = "";
+      const element = Object.assign(eventTarget(), {
+        tagName: tag.toUpperCase(), id, style: {}, width, height, clientWidth: width, clientHeight: height,
+        getBoundingClientRect: () => ({ left: 0, top: 0, right: width, bottom: height, width, height }),
+        setPointerCapture: noop, releasePointerCapture: noop,
+        appendChild(child) { if (child.id) elements.set(child.id, child); return child; },
+        remove: noop,
+      });
+      Object.defineProperty(element, "textContent", { get: () => text, set: value => { text = String(value); record(text); } });
+      Object.defineProperty(element, "innerText", { get: () => text, set: value => { text = String(value); record(text); } });
+      if (tag === "canvas") {
+        const context = makeContext(element);
+        Object.defineProperty(element, "getContext", { value: kind => { if (kind !== "2d") throw new Error(`Unsupported canvas context: ${kind}`); return context; } });
+      }
+      return element;
+    };
+    const scripts: { code: string; filename: string }[] = [];
+    const entry = fs.realpathSync(options.entry), root = path.dirname(entry);
+    const html = fs.readFileSync(entry, "utf8");
+    if (Buffer.byteLength(html) > 2_000_000) throw new Error("HTML exceeds 2 MB smoke limit");
+    const attr = (attrs, name) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, "i").exec(attrs)?.slice(1).find(value => value !== undefined);
+    const scriptPattern = /<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi;
+    for (const match of html.matchAll(scriptPattern)) {
+      const type = attr(match[1], "type")?.toLowerCase();
+      if (type && !["text/javascript", "application/javascript"].includes(type)) {
+        if (type === "module" || type === "importmap") throw new Error(`Unsupported script type: ${type}`);
+        continue;
+      }
+      const src = attr(match[1], "src");
+      if (src) {
+        if (/^(?:[a-z]+:|\/\/|\/)/i.test(src)) throw new Error("Unsupported external script; use same-directory local classic scripts");
+        const resolved = fs.realpathSync(path.resolve(root, src));
+        if (!resolved.startsWith(root + path.sep)) throw new Error("Script escapes entry directory");
+        const code = fs.readFileSync(resolved, "utf8");
+        if (Buffer.byteLength(code) > 2_000_000) throw new Error("Script exceeds 2 MB smoke limit");
+        scripts.push({ code, filename: resolved });
+      } else scripts.push({ code: match[2], filename: `${entry}:inline-${scripts.length + 1}` });
+    }
+    // 不从脚本字符串中的 HTML 片段伪造 DOM。
+    const markup = html.replace(scriptPattern, "");
+    for (const match of markup.matchAll(/<(canvas|button|div|span|p)\b([^>]*)>/gi)) {
+      const id = attr(match[2], "id");
+      const element = makeElement(match[1].toLowerCase(), id);
+      if (id) elements.set(id, element);
+      if (match[1].toLowerCase() === "canvas" && !elements.has("__canvas")) elements.set("__canvas", element);
+    }
+    const select = selector => selector === "canvas" ? elements.get("__canvas") : selector.startsWith("#") ? elements.get(selector.slice(1)) : (() => { throw new Error(`Unsupported DOM selector: ${selector}`); })();
+    const document = Object.assign(eventTarget(), {
+      body: makeElement("body"), documentElement: makeElement("html"), readyState: "complete", hidden: false,
+      getElementById: id => elements.get(id) ?? null,
+      querySelector: selector => select(selector) ?? null,
+      querySelectorAll: selector => { const value = select(selector); return value ? [value] : []; },
+      createElement: tag => { if (!["canvas", "div", "span", "button"].includes(tag)) throw new Error(`Unsupported DOM element: ${tag}`); return makeElement(tag); },
+    });
+    const storage = new Map<string, string>();
+    const math = Object.create(Math);
+    math.random = () => { random ^= random << 13; random ^= random >>> 17; random ^= random << 5; return (random >>> 0) / 4294967296; };
+    const timer = (fn, delay, repeat) => { if (typeof fn !== "function") throw new Error("String timers are unsupported"); const id = ++nextId; timers.set(id, { fn, at: now + Math.max(0, Number(delay) || 0), delay: Math.max(1, Number(delay) || 0), repeat }); return id; };
+    const sandbox = Object.assign(eventTarget(), {
+      document, console: { log, info: log, warn: log, error: log, debug: log }, Math: math,
+      innerWidth: width, innerHeight: height, devicePixelRatio: 1,
+      navigator: { userAgent: "Kiyori Canvas smoke simulation", maxTouchPoints: 1 },
+      PointerEvent: SmokeEvent, MouseEvent: SmokeEvent, Event: SmokeEvent,
+      performance: { now: () => now }, Date: class extends Date { constructor(...args) { super(args.length ? args[0] : now); } static now() { return now; } },
+      localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)), removeItem: key => storage.delete(key), clear: () => storage.clear() },
+      requestAnimationFrame: fn => { const id = ++nextId; raf.set(id, fn); return id; },
+      cancelAnimationFrame: id => raf.delete(id),
+      setTimeout: (fn, delay = 0) => timer(fn, delay, false), clearTimeout: id => timers.delete(id),
+      setInterval: (fn, delay = 0) => timer(fn, delay, true), clearInterval: id => timers.delete(id),
+      __step: () => {
+        for (const click of clicks.filter(click => (click.frame ?? 0) === frame)) {
+          const target = click.selector ? select(click.selector) : elements.get("__canvas") ?? document.body;
+          if (!target) throw new Error("Click target not found");
+          for (const type of ["pointerdown", "pointerup", "click"]) {
+            const event = new SmokeEvent(type, { clientX: click.x, clientY: click.y, pointerId: 1, button: 0, buttons: type === "pointerdown" ? 1 : 0, target });
+            target.dispatchEvent(event);
+            if (!event.propagationStopped) document.dispatchEvent(event);
+            if (!event.propagationStopped) sandbox.dispatchEvent(event);
+          }
+        }
+        let tasks = 0;
+        for (const [id, item] of timers) if (item.at <= now) {
+          if (++tasks > 1000) throw new Error("Timer task limit exceeded");
+          if (item.repeat) item.at = now + item.delay; else timers.delete(id);
+          item.fn();
+        }
+        const callbacks = [...raf.values()]; raf.clear();
+        if (callbacks.length > 1000) throw new Error("RAF callback limit exceeded");
+        for (const fn of callbacks) fn(now);
+      },
+    });
+    Object.assign(sandbox, { window: sandbox, self: sandbox });
+    const context = vm.createContext(sandbox, { microtaskMode: "afterEvaluate" });
+    const started = Date.now();
+    try {
+      if (!scripts.length) throw new Error("No executable classic scripts found");
+      for (const script of scripts) vm.runInContext(script.code, context, { filename: script.filename, timeout: 1000 });
+      vm.runInContext("document.dispatchEvent({type:'DOMContentLoaded'}); window.dispatchEvent({type:'load'});", context, { timeout: 100 });
+      for (frame = 0; frame < frames; frame++) {
+        if (Date.now() - started > 15000) throw new Error("Smoke wall-clock limit exceeded (15s)");
+        now = frame * 1000 / 60;
+        vm.runInContext("__step()", context, { timeout: 100 });
+        framesRun++;
+      }
+    } catch (error) { crashes.push(String(error.stack ?? error).slice(0, 4000)); }
+    const missing = (options.expect ?? []).filter(word => observed[word].count === 0);
+    const result = { ok: crashes.length === 0 && missing.length === 0 && framesRun === frames,
+      mode: "canvas-simulation", framesRun, observed, missing, crashes,
+      renderedText: [...rendered], logPath: options.logPath,
+      limitations: "Trusted local classic JS only; simulated DOM/Canvas/timers, no pixels/layout/network/audio/modules. Not a browser or security sandbox; verify screenshot and real interaction separately." };
+    fs.mkdirSync(path.dirname(options.logPath), { recursive: true });
+    fs.writeFileSync(options.logPath, JSON.stringify({ ...result, logs }, null, 2), "utf8");
+    console.log(JSON.stringify(result));
+  }
+
+  async function webapp_smoke(params: { entry: string; frames?: number; clicks?: { x: number; y: number; frame?: number; selector?: string }[]; watch?: string[]; expect?: string[]; canvasStub?: string; width?: number; height?: number; seed?: number }) {
+    const frames = params.frames ?? 6000;
+    if (typeof params.entry !== "string" || !params.entry.startsWith("/") || /[\0\r\n]/.test(params.entry)) throw new Error("entry must be an absolute Linux HTML path");
+    if (!Number.isInteger(frames) || frames < 1 || frames > 12000) throw new Error("frames must be 1..12000");
+    for (const size of [params.width ?? 390, params.height ?? 844]) if (!Number.isInteger(size) || size < 1 || size > 4096) throw new Error("viewport must be 1..4096");
+    if (params.canvasStub !== undefined && !["full", "minimal"].includes(params.canvasStub)) throw new Error("canvasStub must be full or minimal");
+    if (params.seed !== undefined && !Number.isInteger(params.seed)) throw new Error("seed must be an integer");
+    for (const words of [params.watch, params.expect]) if (words !== undefined && (!Array.isArray(words) || words.length > 40 || words.some(word => typeof word !== "string" || !word || word.length > 200))) throw new Error("watch/expect must contain at most 40 nonempty strings (200 characters each)");
+    if (params.clicks !== undefined && (!Array.isArray(params.clicks) || params.clicks.length > 100 || params.clicks.some(click => !click || !Number.isFinite(click.x) || !Number.isFinite(click.y) || !Number.isInteger(click.frame ?? 0) || (click.frame ?? 0) < 0 || (click.frame ?? 0) >= frames || (click.selector !== undefined && (typeof click.selector !== "string" || click.selector.length > 200))))) throw new Error("Invalid clicks; at most 100 scheduled finite coordinates within frame range");
+    const logPath = `${resolveArtifactRoot()}/code-runner/smoke-${createTempToken("webapp")}.json`;
+    const output = await run_javascript_node({ script: `(${webappSmokeRuntime.toString()})(${JSON.stringify({ ...params, frames, logPath })});` });
+    return JSON.parse(output);
   }
 
   function wrap(func: (params: any) => Promise<any>) {
@@ -1505,14 +1735,17 @@ edition = "2021"
         const result = await func(params);
         complete({
           success: true,
-          data: result,
+          data: result && typeof result === "object" && "stdout_path" in result ? result.output.trim() : result,
+          ...(result && typeof result === "object" && "stdout_path" in result ? result : {}),
         });
       } catch (error: any) {
         console.error("code_runner tool failed", error);
         complete({
           success: false,
           message: error.message,
+          data: error.execution,
           error_stack: error.stack,
+          ...(error.execution || {}),
         });
       }
     };
@@ -1520,6 +1753,7 @@ edition = "2021"
 
   return {
     main,
+    webapp_smoke,
     run_javascript_es5,
     run_javascript_file,
     run_javascript_node,
@@ -1553,6 +1787,7 @@ exports.get_environment_info = codeRunner.wrap(codeRunner.get_environment_info);
 exports.install_node_packages = codeRunner.wrap(codeRunner.install_node_packages);
 exports.install_python_packages = codeRunner.wrap(codeRunner.install_python_packages);
 exports.run_python = codeRunner.wrap(codeRunner.run_python);
+exports.webapp_smoke = codeRunner.wrap(codeRunner.webapp_smoke);
 exports.run_python_file = codeRunner.wrap(codeRunner.run_python_file);
 exports.run_ruby = codeRunner.wrap(codeRunner.run_ruby);
 exports.run_ruby_file = codeRunner.wrap(codeRunner.run_ruby_file);

@@ -886,7 +886,10 @@ object ToolExecutionManager {
             }
 
         val subtaskRecordedIndices = java.util.concurrent.ConcurrentHashMap.newKeySet<Int>()
-        val publication = ToolResultPublication(normalizedInvocations.size) { index, result ->
+        val publication = ToolResultPublication(normalizedInvocations.size, prepare = { result ->
+            // 执行账本与原始审计已提交后再保存对话投影；结果落盘被取消不能让已执行副作用重跑。
+            com.kiyori.runtime.tools.ToolResponseBudget.project(context, result, callerChatId)
+        }) { index, result ->
             val invocation = normalizedInvocations[index]
             val published = if (subtaskExecution == null || index in subtaskRecordedIndices) result else {
                 val target = runCatching { resolveSubtaskTarget(invocation.tool) }.getOrElse { invocation.tool }

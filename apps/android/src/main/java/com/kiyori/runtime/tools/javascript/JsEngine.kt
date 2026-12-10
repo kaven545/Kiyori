@@ -1651,8 +1651,7 @@ class JsEngine(
         fun getArtifactPathsForCall(callId: String): String {
             val session = requireNotNull(resolveExecutionSession(callId)) { "Artifact paths require an active call" }
             val paths = ArtifactStorageAccess.paths(context, session.packageChatId)
-            return JSONObject().put("android", paths.android).put("linux", paths.linux)
-                .put("linuxIsLocal", ArtifactStorageAccess.linuxIsLocal(context)).toString()
+            return ArtifactStorageAccess.discovery(context).put("android", paths.android).put("linux", paths.linux).toString()
         }
 
         @JavascriptInterface

@@ -3709,15 +3709,16 @@ internal fun StandardBrowserSessionTools.takeScreenshot(
     filename: String?,
     type: String,
     fullPage: Boolean,
-    ref: String?
-): String = runBlocking {
+    ref: String?,
+    selector: String? = null,
+): JSONObject = runBlocking {
     val chatId = ArtifactStorageAccess.currentChatId()
     // 捕获使用 WebView 主线程；压缩和落盘有独立的 IO 边界，不依赖分发入口的线程。
     val bitmap = runOnMainSync {
         ensureSessionAttachedOnMain(session.id)
         when {
             fullPage -> captureFullPageBitmap(session.webView)
-            ref != null -> captureElementBitmap(session.webView, ref)
+            ref != null || selector != null -> captureElementBitmap(session.webView, ref, selector)
             else -> captureViewportBitmap(session.webView)
         }
     }
@@ -3734,7 +3735,10 @@ internal fun StandardBrowserSessionTools.takeScreenshot(
                         stream
                     )) { "Screenshot encoding failed" }
                 }
-                output.absolutePath
+                JSONObject().put("path", output.absolutePath).put("width", bitmap.width)
+                    .put("height", bitmap.height).put("bytes", output.length())
+                    .put("mimeType", if (resolvedType == "png") "image/png" else "image/jpeg")
+                    .put("hint", "Inspect with read_file(path, direct_image=true)")
             } catch (error: Exception) {
                 if ((filename.isNullOrBlank() || !File(filename).isAbsolute) && !output.delete()) {
                     error.addSuppressed(java.io.IOException("Cannot remove incomplete artifact: $output"))
@@ -3758,26 +3762,34 @@ internal fun StandardBrowserSessionTools.captureViewportBitmap(webView: WebView)
 
 internal fun StandardBrowserSessionTools.captureFullPageBitmap(webView: WebView): Bitmap {
     val (width, height) = resolveFullPageBitmapSize(webView)
+    require(width.toLong() * height <= 16_000_000L) { "Full-page screenshot exceeds 16 million pixels; use viewport or selector capture" }
     val originalWidth = webView.width.coerceAtLeast(1)
     val originalHeight = webView.height.coerceAtLeast(1)
     val originalScrollX = webView.scrollX
     val originalScrollY = webView.scrollY
     val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
     val canvas = Canvas(bitmap)
-    webView.measure(
-        View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-    )
-    webView.layout(0, 0, width, height)
-    webView.scrollTo(0, 0)
-    webView.draw(canvas)
-    webView.measure(
-        View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
-        View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY)
-    )
-    webView.layout(0, 0, originalWidth, originalHeight)
-    webView.scrollTo(originalScrollX, originalScrollY)
-    return bitmap
+    try {
+        webView.measure(
+            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
+        )
+        webView.layout(0, 0, width, height)
+        webView.scrollTo(0, 0)
+        webView.draw(canvas)
+        return bitmap
+    } catch (error: Throwable) {
+        bitmap.recycle()
+        throw error
+    } finally {
+        // 绘制失败也必须归还共享 WebView 的布局和滚动位置。
+        webView.measure(
+            View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY)
+        )
+        webView.layout(0, 0, originalWidth, originalHeight)
+        webView.scrollTo(originalScrollX, originalScrollY)
+    }
 }
 
 internal fun StandardBrowserSessionTools.resolveFullPageBitmapSize(
@@ -3831,15 +3843,25 @@ internal fun StandardBrowserSessionTools.resolveFullPageBitmapSize(
 
 internal fun StandardBrowserSessionTools.captureElementBitmap(
     webView: WebView,
-    ref: String
+    ref: String?,
+    selector: String? = null,
 ): Bitmap {
-    val rect = resolveElementRect(webView, ref) ?: throw RuntimeException("ref_not_found")
+    val rect = resolveElementRect(webView, ref, selector) ?: throw RuntimeException("screenshot_target_not_found")
+    require(rect.width() > 0 && rect.height() > 0) { "Screenshot target has no visible area" }
     val bitmap = captureViewportBitmap(webView)
-    val left = rect.left.coerceIn(0, bitmap.width - 1)
-    val top = rect.top.coerceIn(0, bitmap.height - 1)
-    val width = rect.width().coerceAtLeast(1).coerceAtMost(bitmap.width - left)
-    val height = rect.height().coerceAtLeast(1).coerceAtMost(bitmap.height - top)
-    return Bitmap.createBitmap(bitmap, left, top, width, height)
+    try {
+        val left = rect.left.coerceIn(0, bitmap.width - 1)
+        val top = rect.top.coerceIn(0, bitmap.height - 1)
+        val width = rect.width().coerceAtMost(bitmap.width - left)
+        val height = rect.height().coerceAtMost(bitmap.height - top)
+        val cropped = Bitmap.createBitmap(bitmap, left, top, width, height)
+        // 全视口裁剪可能返回原 bitmap；仅回收不再交给调用者的中间图。
+        if (cropped !== bitmap) bitmap.recycle()
+        return cropped
+    } catch (error: Throwable) {
+        bitmap.recycle()
+        throw error
+    }
 }
 
 internal fun StandardBrowserSessionTools.resolveClickTargetInfoByRef(
@@ -3914,14 +3936,15 @@ internal fun StandardBrowserSessionTools.resolveClickTargetInfoBySelector(
 
 internal fun StandardBrowserSessionTools.resolveElementRect(
     webView: WebView,
-    ref: String
+    ref: String?,
+    selector: String? = null,
 ): Rect? {
     val script =
         """
         (function() {
             ${browserRefResolverScript()}
-            const refValue = ${quoteJs(ref)};
-            const resolved = __operitResolveRef(refValue);
+            const refValue = ${ref?.let(::quoteJs) ?: "null"};
+            const resolved = refValue ? __operitResolveRef(refValue) : { element: document.querySelector(${selector?.let(::quoteJs) ?: "null"}), window: window };
             const target = resolved ? resolved.element : null;
             const targetWindow = resolved ? (resolved.window || window) : window;
             if (!target) {

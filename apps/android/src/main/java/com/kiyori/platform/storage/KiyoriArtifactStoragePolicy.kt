@@ -111,7 +111,8 @@ object KiyoriArtifactStoragePolicy {
 - Before writing, state the resolved absolute destination and use the matching environment (`android` or `linux`). After writing, report the final absolute path and verify the file exists.
 - A user-provided path or an explicitly selected workspace takes precedence; do not silently relocate it.
 - Installed runtimes, virtual environments, package caches and ToolPkg private data retain their managed locations. Do not move dependencies into delivery directories.
-- Bundled scripts read live defaults through getArtifactPath(environment). Android and Ubuntu are separate filesystems. Arbitrary shell/third-party/MCP code is not sandboxed by this policy: pass explicit output arguments. Remote SSH/MCP does not share local directories.
+- Bundled scripts read live defaults through getArtifactPath(environment). The two default roots are independent; local Ubuntu also binds Android shared storage. get_artifact_paths reports mounts (configured bindings, subject to Android permissions); SSH returns no local mounts. Arbitrary code is not sandboxed by this policy.
+- TOOL RESPONSE BUDGET: text above 24000 UTF-16 characters is saved with a path and 280-character preview; use read_file_part to retrieve ranges. This is a character budget, not KB/tokens. File reads have their own byte limits and final protocol messages a 64000-character safety limit. browser uses the same 24000-character inline budget. Prefer browser:screenshot -> read_file(path, direct_image=true) over base64 in evaluate. For Canvas HTML, run code_runner:webapp_smoke and inspect the real browser before delivery; simulation does not prove rendering or device performance.
 """.trimIndent()
         } else {
             """产物保存策略
@@ -121,7 +122,8 @@ object KiyoriArtifactStoragePolicy {
 - 写入前说明解析后的绝对目标路径，并使用匹配的 `environment`（`android` 或 `linux`）；写入后返回最终绝对路径并验证文件存在。
 - 用户明确给出的路径或已选择的工作区优先，不得静默改写。
 - 已安装运行时、虚拟环境、依赖缓存和 ToolPkg 私有数据保持各自管理目录，不把环境依赖搬进交付目录。
-- 内置脚本通过 getArtifactPath(environment) 读取当前默认值。Android 与 Ubuntu 是独立文件系统。该策略不是任意 Shell、第三方或 MCP 代码的沙箱，调用时必须传递输出参数；远端 SSH/MCP 不共享本地目录。
+- 内置脚本通过 getArtifactPath(environment) 读取默认值。两端默认根独立，但本地 Ubuntu 另有 Android 共享存储绑定；get_artifact_paths 返回 mounts（配置合同，仍受 Android 权限约束），SSH 不返回本地挂载。该策略不是任意代码的沙箱。
+- 工具返回预算：文本超过 24000 个 UTF-16 字符时保存完整内容，返回路径和前 280 字符摘要；用 read_file_part 分段读取。这是字符预算，不是 KB/token。文件读取另有字节上限，最终协议消息另有 64000 字符保护上限；browser 使用相同的 24000 字符内联预算。视觉验证使用 browser:screenshot → read_file(path, direct_image=true)，不要在 evaluate 返回 base64。Canvas HTML 交付前运行 code_runner:webapp_smoke 并检查真实浏览器；模拟通过不能证明渲染或设备性能。
 """.trimIndent()
         }
     }

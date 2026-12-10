@@ -308,7 +308,7 @@ declare global {
     /** Live artifact defaults, with the current call's bound workspace taking precedence in its environment.
      * Does not create directories. Explicit destinations take precedence over these defaults.
      */
-    function getArtifactPaths(): { android: string; linux: string; linuxIsLocal: boolean };
+    function getArtifactPaths(): { android: string; linux: string; linuxIsLocal: boolean; mounts: { androidPath: string; linuxPath: string; rw: boolean }[]; mountsSource: string; mountsAccess: string; inlineTextChars: number };
     /** Resolve one local output environment without reading the other preference. Linux rejects SSH. */
     function getArtifactPath(environment: "android" | "linux"): string;
     const KIYORI_CLEAN_ON_EXIT_DIR: string;

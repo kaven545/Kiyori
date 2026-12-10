@@ -1305,6 +1305,7 @@ class StandardBrowserSessionTools private constructor(
             buildSettledBrowserResponse(
                 settlement = settlement,
                 code = buildWaitForCode(timeSeconds, text, textGone),
+                snapshot = if (boolParam(tool, "includeSnapshot", false)) settlement.snapshot?.yaml else null,
                 result = summary
             )
         )
@@ -2097,20 +2098,23 @@ class StandardBrowserSessionTools private constructor(
         val element = param(tool, "element")?.trim()?.takeIf { it.isNotBlank() }
         val ref = param(tool, "ref")?.trim()?.takeIf { it.isNotBlank() }
         val fullPage = boolParam(tool, "fullPage", false)
+        val selector = param(tool, "selector")?.trim()?.takeIf { it.isNotBlank() }
+        if (selector != null && ref != null) return error(tool.name, "Provide selector or ref, not both")
         if (element != null && ref == null) {
             return error(tool.name, "ref is required when element is provided")
         }
-        if (fullPage && ref != null) {
+        if (fullPage && (ref != null || selector != null)) {
             return error(tool.name, "fullPage cannot be used with element screenshots")
         }
         val filename = param(tool, "filename")?.trim()?.takeIf { it.isNotBlank() }
-        val savedPath = takeScreenshot(session, filename, type, fullPage, ref)
+        val saved = takeScreenshot(session, filename, type, fullPage, ref, selector)
+        if (boolParam(tool, "structured", false)) return ok(tool.name, saved.toString())
         return ok(
             tool.name,
             buildBrowserResponse(
                 openTabs = renderOpenTabs(),
                 pageState = renderPageState(session),
-                result = "Saved screenshot to $savedPath"
+                result = "Saved screenshot to ${saved.getString("path")}\n$saved"
             )
         )
     }

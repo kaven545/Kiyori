@@ -14,10 +14,11 @@ async function loadPackage(name, options = {}) {
         getToolSessionId: () => "input-regression",
         getArtifactPath: env => { assert.equal(env, "linux"); if (options.artifactError) throw new Error(options.artifactError); return '/workspace'; },
         getArtifactPaths: () => ({ android: '/sdcard/Download/Kiyori/workspace', linux: '/workspace', linuxIsLocal: true }),
-        Tools: { Files: { write: async (...args) => { writes.push(args); return { successful: true }; } }, System: { terminal: {
+        Tools: { Files: { read: async read => ({ path: read.path, content: read.path.endsWith('/stderr') ? options.compileFailure ? 'error[E0308]: mismatched types' : '' : 'OK', size: 2, env: 'linux' }), write: async (...args) => { writes.push(args); return { successful: true }; } }, System: { terminal: {
             create: async name => ({ sessionId: name }),
             exec: async (...args) => {
                 calls.push(args);
+                if (options.compileFailure && args[1].includes('cargo build')) throw Object.assign(new Error('Command exited with code 101'), { data: { sessionId: args[0], exitCode: 101, output: 'error[E0308]: mismatched types' } });
                 return { sessionId: args[0], exitCode: 0, output: "OK", timedOut: false };
             },
             input: async (...args) => { calls.push(args); return true; },
@@ -26,6 +27,19 @@ async function loadPackage(name, options = {}) {
     vm.runInContext(await readFile(new URL(`../../apps/android/src/main/assets/packages/${name}.js`, import.meta.url), "utf8"), context);
     return { tools: context.exports, calls, writes, completions };
 }
+
+test('Rust SDK compiler rejection preserves exit code, stderr and its complete temporary project', async () => {
+    const { tools, calls, completions } = await loadPackage('code_runner', { compileFailure: true });
+    await tools.run_rust({ script: 'fn main() { let x: i32 = "bad"; }' });
+    const failure = completions.at(-1);
+    assert.equal(failure.success, false);
+    assert.equal(failure.exit_code, 101);
+    assert.match(failure.stderr, /error\[E0308\]/);
+    assert.equal(failure.phase, 'rust compile');
+    assert.equal(failure.data.script_preview.retained, true);
+    assert.equal(failure.script_preview.environment, 'linux');
+    assert.ok(!calls.some(([,command]) => command.includes('rm -rf')));
+});
 
 for (const tool of ["run_go", "run_python", "run_javascript_node", "run_ruby", "run_rust", "run_c", "run_cpp"]) {
     test(`${tool}: invalid artifact root fails before dependency setup or temporary writes`, async () => {

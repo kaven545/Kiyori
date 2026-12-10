@@ -99,26 +99,32 @@ complete({ content: image.content });
 
 写入 Base64 编码的二进制内容。
 
-#### `apply(path, type, old?, newContent?, environment?)`
+#### `apply(path, type, old?, newContent?, environment?, diffMode?)`
 
 ```ts
-apply(path, 'replace' | 'delete' | 'create', old?, newContent?, environment?)
+apply(path, 'replace' | 'delete' | 'create', old?, newContent?, environment?, diffMode?)
 ```
 
 说明：
 
 - `replace` / `delete` 通常需要 `old` 精确匹配。
 - `create` / `replace` 通常需要 `newContent`。
-- 返回 `FileApplyResultData`，里面包含 `operation` 与 `aiDiffInstructions`。
+- 返回 `FileApplyResultData`，包含 `operation`、`summary`、`diffContent` 与 `aiDiffInstructions`。
+- `diffMode` 为 `none/summary/full`，默认 `summary`。创建默认不计算/返回整份 diff，
+  摘要包含行数、UTF-8 字节数和 SHA-256；编辑默认最多 60 行（超限保留前 40、后 15 行）
+  及 6000 字符，并明确标记省略。`none` 不计算差异，`full` 显式请求完整 diff；
+  超过全局内联预算时仍按[执行契约](../contracts/ai_execution.md#工具返回预算与执行诊断)落盘。
+- 超过 1000 行的 HTML/JS 创建结果附带 `webapp_smoke` 与真实浏览器截图核验提示；
+  提示不代表已执行测试。
 
-#### `create(path, newContent, environment?)`
+#### `create(path, newContent, environment?, diffMode?)`
 
 创建新文件。
 
 - 内部等价于 `apply(path, 'create', undefined, newContent, environment)`。
 - 返回 `FileApplyResultData`。
 
-#### `edit(path, oldContent, newContent, environment?)`
+#### `edit(path, oldContent, newContent, environment?, diffMode?)`
 
 编辑已存在文件。
 

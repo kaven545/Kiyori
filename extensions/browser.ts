@@ -13,6 +13,15 @@
     "category": "Automatic",
     "tools": [
         {
+            "name": "screenshot",
+            "description": { "zh": "截取真实共享 WebView 并直接保存图片，返回 path、width、height、bytes；随后用 read_file(path, direct_image=true) 看图，无需 evaluate/base64。selector 截取目标的可见区域。", "en": "Capture the shared WebView directly to an image file. Returns path, width, height, bytes; inspect with read_file(path, direct_image=true). selector captures the target's visible area." },
+            "parameters": [
+                {"name": "path", "type": "string", "required": false, "description": {"zh": "可选绝对目标路径，或 browser 产物目录下的相对文件名", "en": "Optional absolute destination or relative name under the browser artifact directory."}},
+                {"name": "fullPage", "type": "boolean", "required": false, "description": {"zh": "是否截取整页，不能与 selector 合用", "en": "Capture the full page; cannot combine with selector."}},
+                {"name": "selector", "type": "string", "required": false, "description": {"zh": "可选 CSS 选择器，截取目标的可见区域", "en": "Optional CSS selector for a visible element."}}
+            ]
+        },
+        {
             "name": "click",
             "description": { "zh": "按快照 ref 真实点击页面元素，包括同源 iframe 内的元素；结果会区分点击派发、导航完成、对话框暂停和导航超时。", "en": "Perform a real click by snapshot ref, including same-origin iframe elements; the result distinguishes dispatch, completed navigation, dialog pause, and navigation timeout." },
             "parameters": [
@@ -159,11 +168,12 @@
         },
         {
             "name": "wait_for",
-            "description": { "zh": "等待文本出现、消失或等待指定时间。", "en": "Wait for text to appear, disappear, or for a duration." },
+            "description": { "zh": "等待文本出现、消失或等待指定时间；默认仅返回动作结果，需要快照时设置 includeSnapshot。", "en": "Wait for text or duration; returns action results without a repeated snapshot unless includeSnapshot=true." },
             "parameters": [
                 { "name": "time", "description": { "zh": "可选，等待秒数。", "en": "Optional number of seconds to wait." }, "type": "number", "required": false },
                 { "name": "text", "description": { "zh": "可选，等待出现的文本。", "en": "Optional text to wait for." }, "type": "string", "required": false },
-                { "name": "textGone", "description": { "zh": "可选，等待消失的文本。", "en": "Optional text to wait to disappear." }, "type": "string", "required": false }
+                { "name": "textGone", "description": { "zh": "可选，等待消失的文本。", "en": "Optional text to wait to disappear." }, "type": "string", "required": false },
+                {"name": "includeSnapshot", "description": {"zh": "是否包含最新快照，默认 false", "en": "Include the latest snapshot; default false."}, "type": "boolean", "required": false}
             ]
         },
         {
@@ -175,7 +185,8 @@
             ]
         },
     ]
-}*/
+}
+*/
 
 const MAX_INLINE_BROWSER_TEXT_CHARS = 24000;
 type BrowserTabAction = "list" | "create" | "select" | "close";
@@ -191,6 +202,8 @@ interface SnapshotPayload extends FilenamePayload {
     selector?: string;
     depth?: number;
 }
+
+interface ScreenshotPayload { path?: string; fullPage?: boolean; selector?: string; }
 
 interface ClickPayload {
     ref?: string;
@@ -282,6 +295,7 @@ interface WaitForPayload {
     time?: number;
     text?: string;
     textGone?: string;
+    includeSnapshot?: boolean;
 }
 
 interface TabsPayload {
@@ -290,6 +304,7 @@ interface TabsPayload {
 }
 
 const TOOL_NAMES = [
+    "screenshot",
     "click",
     "close",
     "close_all",
@@ -342,7 +357,17 @@ async function maybePersistLargeBrowserResponse(
     const filename = buildLargeOutputFilename(prefix, extension);
     await Tools.Files.write(filename, result, false);
     const normalizedPath = filename.replace(/\\/g, "/");
-    return "Large browser response saved to:\n- [Browser Output](" + normalizedPath + ")";
+    return "Large browser response saved to:\n- [Browser Output](" + normalizedPath + ")\n" +
+        "characters=" + result.length + "; inline_budget=" + MAX_INLINE_BROWSER_TEXT_CHARS + " UTF-16 characters\n---\n" + result.slice(0, 280) + "…";
+}
+
+async function screenshot(params: ScreenshotPayload = {}) {
+    const path = normalizeOptionalString(params.path, "path");
+    const selector = normalizeOptionalString(params.selector, "selector");
+    if (params.fullPage !== undefined && typeof params.fullPage !== "boolean") throw new Error("fullPage must be a boolean");
+    if (params.fullPage && selector) throw new Error("fullPage cannot be combined with selector");
+    const result = await Tools.Net.browserTakeScreenshot({ filename: path, selector, fullPage: params.fullPage, type: "png", structured: true });
+    return JSON.parse(result);
 }
 
 async function click(params: ClickPayload) {
@@ -511,5 +536,6 @@ exports.select_option = select_option;
 exports.snapshot = snapshot;
 exports.type = type;
 exports.wait_for = wait_for;
+exports.screenshot = screenshot;
 exports.tabs = tabs;
 exports.main = browserMain;

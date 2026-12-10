@@ -155,6 +155,8 @@ export interface FileOperationData {
 export interface FileApplyResultData {
     operation: FileOperationData;
     aiDiffInstructions: string;
+    diffContent?: string | null;
+    summary: string;
     toString(): string;
 }
 

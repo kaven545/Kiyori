@@ -7,7 +7,7 @@
 - Android：系统共享存储根下的 `Download/Kiyori/workspace`，通常为 `/storage/emulated/0/Download/Kiyori/workspace`；提示词、读取 API 与设置页均展示绝对路径。
 - Ubuntu：`/workspace`，该路径位于 Ubuntu rootfs 内，避免在 `/root` 产生脚手架和临时项目文件。
 
-两者是独立文件系统，不是共享挂载别名。用户明确指定目标时保留原目标；`ArtifactStorageAccess` 从调用所属 chat ID 读取工作区绑定，在匹配环境覆盖默认根，不持久化第二份绑定。原生工具与脚本异步桥携带该调用上下文，不读取界面当前选中的对话。SAF/网络工作区不能伪装成本地路径，默认交付不支持时明确要求指定匹配环境。普通文件工具仍要求绝对路径，保留 `repo:`、网络和显式 Linux `~` 的既有语义；不把读取、覆盖编辑、安装、删除等操作静默重定向到新文件。
+两端默认根是独立目录，不是共享挂载别名；本地 Ubuntu 同时按 `PRootMountMapping` 将当前 Android 用户共享存储映射为 `/sdcard` 及相同绝对路径。`get_artifact_paths` 与 `getArtifactPaths()` 返回 `mounts[{androidPath,linuxPath,rw}]`、`mountsSource`、`mountsAccess` 和 `inlineTextChars`，SSH 返回空挂载列表。这是配置合同，不启动终端、不执行读写探针，也不保证 Android 当前权限；不要把 `/workspace` 误当作 Android 工作区。用户明确指定目标时保留原目标；`ArtifactStorageAccess` 从调用所属 chat ID 读取工作区绑定，在匹配环境覆盖默认根，不持久化第二份绑定。原生工具与脚本异步桥携带该调用上下文，不读取界面当前选中的对话。SAF/网络工作区不能伪装成本地路径，默认交付不支持时明确要求指定匹配环境。普通文件工具仍要求绝对路径，保留 `repo:`、网络和显式 Linux `~` 的既有语义；不把读取、覆盖编辑、安装、删除等操作静默重定向到新文件。
 
 ## 设置与校验
 

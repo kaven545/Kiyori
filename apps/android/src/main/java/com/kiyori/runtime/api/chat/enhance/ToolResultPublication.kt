@@ -10,6 +10,7 @@ import kotlinx.coroutines.sync.withLock
  */
 internal class ToolResultPublication(
     count: Int,
+    private val prepare: suspend (ToolResult) -> ToolResult = { it },
     private val publish: suspend (Int, ToolResult) -> Unit,
 ) {
     private val lock = Mutex()
@@ -20,7 +21,7 @@ internal class ToolResultPublication(
     suspend fun complete(index: Int, result: ToolResult) = lock.withLock {
         publicationFailure?.let { throw it }
         check(completed[index] == null) { "Duplicate completion for tool position $index" }
-        completed[index] = result
+        completed[index] = prepare(result)
         while (publishedCount < completed.size) {
             val next = completed[publishedCount] ?: break
             try {

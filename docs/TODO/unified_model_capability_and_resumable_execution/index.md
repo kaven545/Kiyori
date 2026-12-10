@@ -6,6 +6,67 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-12-10 真实会话工具闭环优化
+
+基线 `main / 5bc31626e553f2a23c4169a011ce2d6dd33f798c`，工作区干净。
+依据用户提供的真实会话诊断（事件 452/453 的 Python 失败、浏览器大响应和 Canvas 验证链路），
+修复执行诊断、截图入口、返回预算、文件差异和共享挂载发现，提供有界网页运行验证。
+授权实现、验证、提交并推送 `main`；不安装设备、不部署、不升级依赖、不修改游戏产物。
+
+阶段与验收：
+
+1. 核对脚本 SDK、终端执行、浏览器与文件结果的实际调用链，区分日志事实与模型猜测。
+2. 复用原 owner 实现结构化失败、截图文件、内容预算与摘要、文件元数据、挂载映射及 Canvas preset。
+3. 运行生产 JS/SDK/真实 PTY 回归与必要 JVM 测试，检查文档、串行构建并核验 Debug APK。
+4. 审计精确差异和候选提交，推送后核对远端 ref。设备/WebView/Ubuntu 现场独立验收。
+
+风险与回滚：PTY 合并输出不能冒充独立 stderr；临时源码位置必须与清理策略一致；
+smoke 的 Canvas/DOM 模拟不能冒充真实浏览器。保留原 Unsupported Playwright API 与描述即文档。
+回滚仅撤销本轮精确提交，不覆盖其他工作。
+
+### 日志复核与取舍
+
+- 导出为进行中的诊断投影，共 1264 个事件、82 次工具请求；含 36 次 `edit_file`、
+  11 次 Python、7 次 Node 内联执行、7 次 browser evaluate、4 次等待和 3 次导航。
+  这些是持久事件计数，不把对话正文里的复述重复计入。事件 167 的首份 HTML 为
+  54831 个 Unicode 字符、60645 UTF-8 字节、1860 个物理文本行（末尾换行是否另计须区分）。
+- 事件 452/453 确认 Python 失败仅剩退出码；源码显示终端捕获仍含输出，SDK 已将
+  typed data 附在异常上，包层没有恢复。并非“只读 stdout”或已证实的双管道死锁。
+  同一根因还影响环境探测中预期的非零结果；只恢复结构完整的终端执行结果。
+- 浏览器原来已有 24000 字符条件，并非无条件落盘。等待默认重复附送快照，
+  Canvas 无可见文字时还可能由空 innerText 回退成源码，放大响应。直接截图原生能力
+  已存在但没有 browser 包入口，因此复用原能力，没有引入第二浏览器或 base64 旁路。
+- JSON 的 `\/` 合法，不做可能破坏字面反斜杠的全局反转义。截图文件路径闭合实际需求。
+- 运行预算在原始账本/审计提交后的 `ToolResultPublication` 投影，覆盖合并结果及账本重放，
+  不在真实副作用提交前增加文件 IO；完整原始结果与界面/模型的有界结果分开。
+- 新文件默认元数据，编辑摘要最多 60 行和 6000 字符，显式 full 可获取完整差异；
+  1000 行 HTML/JS 提示运行 smoke 和真实截图。文件写入的 create-only、期望内容校验不变。
+- `webapp_smoke` 提供确定性 Canvas/DOM 子集，不引入依赖。`watch` 只观察，`expect`
+  才断言必须出现，避免同时观察 STAGE CLEAR/GAME OVER/Uncaught 时误判。
+  保留 Unsupported Playwright API 和 use_package 的工具描述发现方式。
+
+### 本地验证与交付
+
+2026-12-10：TypeScript 编译通过；生产 JS/脚本 SDK/宿主 Node 与真实 WSL Bash PTY
+回归 **54 项通过、0 失败、0 跳过**。包含原日志非法 Python 首行、两条流各 256 KiB、
+C/C++ 编译 stderr、Rust SDK 编译失败投影、超时恢复、截图入口、预算一致性、
+Canvas pending 清理回归、多个 RAF/虚拟定时器、未支持 API/死循环及完整 smoke 包调用。
+Rust 编译回归使用受控 SDK 失败夹具，不称为实际 Cargo 编译。
+Android 定向 JVM **30 项通过、0 失败/错误/跳过**：预算 4、文件结果 3、预置包元数据 7、
+路径规则 10、结果发布 6。预置包检查同时覆盖新增工具的 HJSON/JSON 格式、双语参数描述与导出；
+最终生产包专项 12 项再次通过。正式准备 PASS、文档 620 文件 0 问题，`git diff --check` 通过。
+最终串行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` 成功（1m 30s，332 任务）。
+实际 APK `684123510` 字节，SHA-256 `61e3dc5ea631128c224a15087a57a81936980574386b4e0a6ae99ade86230050`；
+`com.kiyori / 0.1.0 / 1 / arm64-v8a / native`。`tools/android/audit_android.py`
+使用既有独立可信证书锚点验证通过，V2 签名、16 KB ELF/ZIP、运行时/JNI 与内置无障碍合同通过；
+最终 APK 的 browser/code_runner 脚本与源码编译副本逐字节一致。报告保存在忽略的
+`work/ai-tool-feedback-apk-audit-20261210.json`，`deviceVerified=false`。
+候选提交形成后执行新鲜克隆检查并核对远端 main，最终 Git 交付证据留在任务日记。
+
+现场边界：Android 真实存储权限、WebView 图片像素/裁剪与滚动恢复、手机触控、真实 Ubuntu/PRoot
+及 SSH provider 切换仍为 `verification_pending`；宿主模拟或 APK 通过不关闭这些边界。
+原始私人诊断日志不进入仓库，`work/` 验证日志不提交。
+
 ## 2026-09-16 多模态与工具链路修复
 
 本轮基线 `main / 1340c1db8bd9ba718c80677f6160bbee42ddae86`，起点工作区干净。

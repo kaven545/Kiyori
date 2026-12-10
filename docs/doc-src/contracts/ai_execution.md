@@ -9,6 +9,32 @@
 
 本文定义请求编译、提交、取消、恢复与历史重放的不变量。产品总览见 [CONTEXT](../../../CONTEXT.md)，详细设计见 [统一模型能力与可恢复执行](../architecture/model_capability_and_resumable_execution.md)，现场验收见 [AI 中断恢复](../../TODO/ai_interrupted_turn_recovery/index.md)。
 
+## 工具返回预算与执行诊断
+
+`ToolExecutionLimits.MAX_INLINE_TOOL_RESPONSE_CHARS` 统一规定文本内联预算为 24000 个
+UTF-16 字符，摘要头为 280 字符；这是字符数，不是 UTF-8 字节或 token。系统提示和
+`get_artifact_paths.inlineTextChars` 显式公开预算。完整原始工具结果仍进入原审计链，
+原始账本提交后，对话投影在超限时保存到本次 Android 产物根的 `tool-results/` 并返回文件链接、
+原长度和摘要。成功/失败、调用身份及媒体附件保持原语义，不重新执行已发生的副作用。
+保存失败明确报告类型，不输出内部异常正文，不将已成功的原操作改成失败。取消继续传播。
+文件读取自身的字节限制、终端捕获上限与最终协议消息 64000 字符保护上限仍分别生效；
+已经被源工具截断的内容不能由该落盘层恢复。完整文本可用 `read_file_part` 分段读取。
+
+`code_runner` 复用可见 PTY；SDK 非零退出抛错时，仅恢复携带合法终端结果的 `Error.data`，
+连接/权限/协议错误继续失败。Python、C/C++、Rust 的源码和文件执行返回独立
+`stdout`、`stderr`、`exit_code`、`phase`、`timed_out` 与 `script_preview`，stdout/stderr
+由两个并发 `tee` 消费，等待两者完成后读取，不能把 PTY 混合流称为 stderr。
+返回的 `environment=linux` 同时说明源码/流文件的读取环境。失败源码保留在返回的 Linux 绝对路径（Rust 保留对应 Cargo 暂存目录），成功内联源码仍清理；
+流文件路径另行返回，位于 Linux `/tmp`；失败和超限输出以 `streams_retained=true` 保留供分段读取，普通成功内联输出即时清理。保留文件在明确清理前可读取，不保证跨环境或跨系统清理存活。
+成功返回保留旧 `data` 文本；失败的结构化细节也写入 `data`，经过脚本工具失败投影后仍可见。
+
+`code_runner:webapp_smoke` 是可信本地 classic JavaScript/Canvas 的确定性运行模拟，
+不是浏览器或安全隔离边界。它驱动最多 12000 帧、虚拟 RAF/定时器和显式计划的点击，
+通过 `fillText`、`strokeText`、console 与文本赋值观察闭包行为，返回崩溃、帧数、
+观察词的首次帧/计数、必需词缺失清单及完整日志路径。`watch` 只观察，`expect` 才作为通过条件。每段源码/帧与总运行均有时限；
+module、外部脚本、未支持 DOM/Canvas API 明确拒绝。有限 Canvas 模拟不验证像素、
+布局、音频、真实计时、触摸或性能；通过后仍用真实共享浏览器、截图及必要现场交互验收。
+
 ## 模型配置检测
 
 Chat Completions 传输失败按真实提交边界提示：请求体开始发送后且响应头未确认时，

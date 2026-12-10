@@ -39,7 +39,7 @@ async function fixture(t) {
         exports: {}, console: { error() {} }, complete: value => completions.push(value),
         getArtifactPath: env => { assert.equal(env, "linux"); return artifactRoot; },
         getArtifactPaths: () => ({ android: '/unused', linux: artifactRoot, linuxIsLocal: true }),
-        Tools: { Files: { write: async (path, content, append, env) => {
+        Tools: { Files: { read: options => request({ read: options.path }), write: async (path, content, append, env) => {
             assert.equal(append, false); assert.equal(env, 'linux');
             writes.push({ path, content });
             return request({ path, content });
@@ -49,7 +49,9 @@ async function fixture(t) {
                 calls.push(command);
                 // Exercise actual Python, but avoid installing packages in this local regression.
                 if (command.includes("-m pip --version")) return { exitCode: 0, output: "pip fixture", sessionId };
-                return { ...await exec(command), sessionId };
+                const data = { ...await exec(command), sessionId };
+                if (data.exitCode !== 0 && !data.timedOut) throw Object.assign(new Error(`Command exited with code ${data.exitCode}`), { data });
+                return data;
             },
         } } },
     });
@@ -116,16 +118,43 @@ pty("quoted option values and pipe-separated script arguments remain literal", a
     assert.deepEqual(JSON.parse(result.data), ["a'b", 'double"quote', "$(echo BAD)", "`echo BAD`", "arg with space"]);
 });
 
-pty("syntax and runtime errors preserve diagnostics and remove temporary source", async t => {
+pty("SDK-rejected syntax/runtime failures preserve separate streams and readable source", async t => {
     const f = await fixture(t);
-    for (const script of ["print('unterminated)", "raise ValueError('visible failure')"]) {
+    for (const script of ["> /tmp/headless_test.js\nconst x = 1;", "print('unterminated)", "raise ValueError('visible failure')"]) {
         const result = await f.run({ script });
         assert.equal(result.success, false);
         assert.match(result.message, /SyntaxError|ValueError/);
-        const path = f.writes.at(-1).path;
-        assert.equal((await f.exec(`test ! -e '${path}'`)).exitCode, 0);
+        const path = result.script_preview.path;
+        assert.equal(result.exit_code, 1);
+        assert.match(result.stderr, /SyntaxError|ValueError/);
+        assert.equal(result.stdout, '');
+        assert.equal((await f.exec(`test -e '${path}'`)).exitCode, 0);
     }
 });
+
+pty("concurrent stdout and stderr beyond pipe capacity complete without mixing streams", async t => {
+    const f = await fixture(t);
+    const result = await f.run({ script: "import os,threading\nfor fd in (3,4):\n try:\n  assert not os.readlink('/proc/self/fd/'+str(fd)).startswith('pipe:'), 'internal capture descriptor leaked'\n except FileNotFoundError: pass\na=threading.Thread(target=lambda:os.write(1,b'O'*262144))\nb=threading.Thread(target=lambda:os.write(2,b'E'*262144))\na.start();b.start();a.join();b.join()" });
+    assert.equal(result.success, true, JSON.stringify(result));
+    assert.equal(result.stdout, 'O'.repeat(262144));
+    assert.equal(result.stderr, 'E'.repeat(262144));
+    assert.equal(result.streams_retained, true);
+    assert.equal(result.exit_code, 0);
+    assert.equal((await f.exec(`test ! -e '${result.script_preview.path}'`)).exitCode, 0);
+});
+
+pty("C and C++ compiler failures report the compiler stderr and keep the source", async t => {
+    const f = await fixture(t);
+    for (const tool of ['run_c', 'run_cpp']) {
+        const result = await f.run({ script: 'int main( {', compile_flags: '-O0' }, tool);
+        assert.equal(result.success, false);
+        assert.equal(result.exit_code, 1);
+        assert.match(result.stderr, /error:/);
+        assert.match(result.phase, /compile/);
+        assert.equal((await f.exec(`test -e '${result.script_preview.path}'`)).exitCode, 0);
+    }
+});
+
 
 pty("large Unicode source is written outside PTY and executes without truncation", async t => {
     const f = await fixture(t);

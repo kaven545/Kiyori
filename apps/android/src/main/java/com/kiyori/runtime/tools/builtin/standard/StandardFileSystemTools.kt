@@ -3216,6 +3216,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 parameters = listOfNotNull(
                     ToolParameter("path", path),
                     ToolParameter("type", "create"),
+                    ToolParameter("diffMode", tool.parameters.find { it.name == "diffMode" }?.value ?: "summary"),
                     ToolParameter("new", newContent),
                     environment?.takeIf { it.isNotBlank() }?.let { ToolParameter("environment", it) }
                 )
@@ -3238,6 +3239,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 parameters = listOfNotNull(
                     ToolParameter("path", path),
                     ToolParameter("type", "replace"),
+                    ToolParameter("diffMode", tool.parameters.find { it.name == "diffMode" }?.value ?: "summary"),
                     ToolParameter("old", oldContent),
                     ToolParameter("new", newContent),
                     environment?.takeIf { it.isNotBlank() }?.let { ToolParameter("environment", it) }
@@ -3263,6 +3265,7 @@ open class StandardFileSystemTools(protected val context: Context) {
         val newParam = tool.parameters.find { it.name == "new" }?.value
         ToolProgressBus.update(tool.name, 0f, "Preparing...")
         try {
+            val diffMode = FileToolResponsePolicy.mode(tool.parameters.find { it.name == "diffMode" }?.value)
             val invalidPath = when {
                 isSafEnvironment(environment) -> null
                 isLinuxEnvironment(environment) -> PathValidator.validateLinuxPath(path, tool.name)
@@ -3369,9 +3372,10 @@ open class StandardFileSystemTools(protected val context: Context) {
                 ToolProgressBus.update(tool.name, 0.4f, "Creating file...")
                 AppLogger.d(TAG, "File does not exist. Creating new file '$path'...")
 
-                val diffContent = withContext(Dispatchers.Default) {
+                val diffContent = if (diffMode == "full") withContext(Dispatchers.Default) {
                     FileBindingService(context).generateUnifiedDiff("", newContent)
-                }
+                } else null
+                val contentSummary = withContext(Dispatchers.Default) { FileToolResponsePolicy.summary(newContent, path) }
 
                 val writeResult =
                     writeFile(
@@ -3404,7 +3408,8 @@ open class StandardFileSystemTools(protected val context: Context) {
                                             details = "Successfully created new file: $path"
                                         ),
                                     aiDiffInstructions = "",
-                                    diffContent = diffContent
+                                    diffContent = diffContent,
+                                    summary = contentSummary,
                                 )
                         )
                     )
@@ -3610,8 +3615,10 @@ open class StandardFileSystemTools(protected val context: Context) {
 
             // 所有可能失败的差异计算在写入前完成；不能已覆盖磁盘后因 UI diff 失败报“未写入”。
             val diffContent = withContext(Dispatchers.Default) {
-                FileBindingService(context).generateUnifiedDiff(originalContent, mergedContent, fullReplacement = operationType == "overwrite")
+                if (diffMode == "none") null else FileToolResponsePolicy.diff(
+                    FileBindingService(context).generateUnifiedDiff(originalContent, mergedContent, fullReplacement = operationType == "overwrite"), diffMode)
             }
+            val contentSummary = withContext(Dispatchers.Default) { FileToolResponsePolicy.summary(mergedContent, path) }
             ToolProgressBus.update(tool.name, 0.85f, "Writing file...")
             val writeResult =
                 writeFile(
@@ -3666,8 +3673,9 @@ open class StandardFileSystemTools(protected val context: Context) {
                     result =
                     FileApplyResultData(
                         operation = operationData,
-                        aiDiffInstructions = aiInstructions,
-                        diffContent = diffContent
+                        aiDiffInstructions = if (diffMode == "full") aiInstructions else "",
+                        diffContent = diffContent,
+                        summary = contentSummary,
                     ),
                     error = ""
                 )

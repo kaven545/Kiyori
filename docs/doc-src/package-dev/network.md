@@ -18,6 +18,17 @@ Tools.Net
 
 ## 主要 API
 
+### 真实浏览器截图
+
+`Tools.Net.browserTakeScreenshot({filename?, type?, fullPage?, ref?, element?, selector?, structured?})`
+复用当前共享 WebView。默认返回可读结果；`structured=true` 返回 JSON 字符串，
+解析后得到图片绝对 `path`、`width`、`height`、`bytes` 和 `mimeType`。
+`browser:screenshot` 包已封装解析，后续用 `read_file(path, direct_image=true)` 查看图片。
+`selector` 与 `ref` 互斥，均不能和 `fullPage` 组合；选择器只截取可见部分。
+整页截图的像素上限、存储与清理边界见[浏览器契约](../contracts/browser.md#ai-网页工具)。
+`browserWaitFor({time?, text?, textGone?, includeSnapshot?})` 默认不重复附送旧快照，
+显式 `includeSnapshot=true` 才包含它。
+
 ### HTTP 请求
 
 #### `httpGet(url, ignore_ssl?)`

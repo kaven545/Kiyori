@@ -100,20 +100,23 @@ fun getJsToolsDefinition(): String {
                     return toolCall("file_info", params);
                 },
                 // 智能应用文件绑定
-                apply: (path, type, oldContent, newContent, environment) => {
+                apply: (path, type, oldContent, newContent, environment, diffMode) => {
                     const params = { path, type };
+                    if (diffMode !== undefined) params.diffMode = diffMode;
                     if (oldContent !== undefined && oldContent !== null) params.old = String(oldContent);
                     if (newContent !== undefined && newContent !== null) params.new = String(newContent);
                     if (environment) params.environment = environment;
                     return toolCall("apply_file", params);
                 },
-                create: (path, newContent, environment) => {
+                create: (path, newContent, environment, diffMode) => {
                     const params = { path, new: newContent };
+                    if (diffMode !== undefined) params.diffMode = diffMode;
                     if (environment) params.environment = environment;
                     return toolCall("create_file", params);
                 },
-                edit: (path, oldContent, newContent, environment) => {
+                edit: (path, oldContent, newContent, environment, diffMode) => {
                     const params = { path, old: oldContent, new: newContent };
+                    if (diffMode !== undefined) params.diffMode = diffMode;
                     if (environment) params.environment = environment;
                     return toolCall("edit_file", params);
                 },

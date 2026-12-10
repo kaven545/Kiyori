@@ -55,7 +55,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 产品账号 | `GitHubAuthPreferences` 持有设置/市场共用的设备加密账号及 OAuth 代际，候选凭据验证成功后整体提交；`BilibiliAccountRepository` 持有哔哩哔哩账号与设备绑定加密凭据，AI 哔哩工具包默认复用此账号；`AnimeBangumiAccount` 投影 Bangumi 身份，凭据归原 `AnimeSyncCredentials`；设置与工具箱共用账号，浏览器由用户显式导入，凭据不进入备份或插件环境变量 | [GitHub 账号](docs/doc-src/contracts/github_account.md)、[哔哩哔哩账号](docs/doc-src/contracts/bilibili_account.md)、[番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | 工具箱 | Shell 持有底栏与 AI 抽屉共用入口和来源返回；`ToolboxCatalog` 投影注册目录，`ToolboxPreferences` 持有常用、用途分组、归属、顺序、折叠与稳定颜色；执行沿用各工具 owner | [应用壳与导航](docs/doc-src/contracts/product_shell.md) |
 | 独立番剧 | `AnimeRepository` 持有规则、追番、历史与下载关联；来源解析、播放和下载委托原浏览器/播放器/下载 owner，同步凭据独立加密且不进入备份 | [番剧](docs/doc-src/contracts/kazumi_anime.md) |
-| AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
+| AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份；`ToolResultPublication` 在原始账本提交后发布有界结果 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
 | 手机操作 | 同 APK 主进程 `KiyoriAccessibilityService` 由系统管理，`UIHierarchyManager` 投影连接；节点/视觉动作、事件与 PhoneAgent 完成证据共用该执行入口，旧支持 APK 仅做停用迁移提示 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |

@@ -16,7 +16,7 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
         executor = { tool ->
             try {
                 val environment = tool.parameters.find { it.name == "environment" }?.value?.trim()?.takeIf { it.isNotEmpty() }
-                val data = org.json.JSONObject().put("linuxIsLocal", ArtifactStorageAccess.linuxIsLocal(context))
+                val data = ArtifactStorageAccess.discovery(context)
                 if (environment != null) {
                     data.put(environment, ArtifactStorageAccess.root(context, environment))
                 } else {

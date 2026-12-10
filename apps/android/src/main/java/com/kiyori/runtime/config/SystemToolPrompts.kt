@@ -44,7 +44,7 @@ object SystemToolPrompts {
         tools = listOf(
             ToolPrompt(
                 name = "get_artifact_paths",
-                description = "Read current absolute Android and local Ubuntu artifact roots without creating files. Use a task subdirectory; explicit destinations and bound workspaces take precedence. Returns the bound workspace for its environment and current defaults otherwise; linuxIsLocal identifies the active provider. Remote SSH/MCP uses separate paths.",
+                description = "Read current absolute Android and local Ubuntu artifact roots without creating files. Use a task subdirectory; explicit destinations and bound workspaces take precedence. Returns the bound workspace for its environment and current defaults otherwise; linuxIsLocal identifies the active provider, mounts lists configured shared-storage bindings and inlineTextChars gives the response budget. Remote SSH/MCP uses separate paths.",
                 parametersStructured = listOf(ToolParameterSchema(name = "environment", type = "string", description = "Optional android or linux; resolve only that environment", required = false))
             ),
             ToolPrompt(
@@ -74,7 +74,7 @@ object SystemToolPrompts {
         tools = listOf(
             ToolPrompt(
                 name = "get_artifact_paths",
-                description = "读取当前 Android 与本地 Ubuntu 产物绝对根目录，不创建文件。请使用任务子目录；明确目标与已绑定工作区优先。返回对应环境的工作区或当前默认值，linuxIsLocal 表示当前终端是否本地。远端 SSH/MCP 需使用独立路径。",
+                description = "读取当前 Android 与本地 Ubuntu 产物绝对根目录，不创建文件。请使用任务子目录；明确目标与已绑定工作区优先。返回对应环境的工作区或当前默认值，linuxIsLocal 表示当前终端是否本地，mounts 是配置的共享存储绑定，inlineTextChars 为返回预算；绑定仍受 Android 权限约束。远端 SSH/MCP 需使用独立路径。",
                 parametersStructured = listOf(ToolParameterSchema(name = "environment", type = "string", description = "Optional android or linux; resolve only that environment", required = false))
             ),
             ToolPrompt(
@@ -131,7 +131,7 @@ object SystemToolPrompts {
                     ToolParameterSchema(
                         name = "direct_image",
                         type = "boolean",
-                        description = "optional, when true: return an <link type=\"image\"> tag for models that support vision",
+                        description = "optional, when true: return an <link type=\"image\"> tag for vision models. Use the path returned by browser:screenshot for visual verification",
                         required = false
                     ),
                     ToolParameterSchema(
@@ -160,8 +160,9 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "create_file",
-                description = "Create a new file by delegating to apply_file with type=create.",
+                description = "Create a new file; returns path, line/UTF-8 byte counts and SHA-256 without repeating the source by default.",
                 parametersStructured = listOf(
+                    ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "file path", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "full file content for the new file", required = true),
                     ToolParameterSchema(name = "environment", type = "string", description = "optional, same as read_file environment", required = false)
@@ -171,6 +172,7 @@ object SystemToolPrompts {
                 name = "edit_file",
                 description = "Edit an existing file by delegating to apply_file with type=replace.",
                 parametersStructured = listOf(
+                    ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "file path", required = true),
                     ToolParameterSchema(name = "old", type = "string", description = "the exact content to be matched and replaced", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "the new content to insert", required = true),
@@ -278,7 +280,7 @@ object SystemToolPrompts {
                     ToolParameterSchema(
                         name = "direct_image",
                         type = "boolean",
-                        description = "可选，为true时：返回<link type=\"image\">标签供支持识图的模型直接查看",
+                        description = "可选，为true时：返回<link type=\"image\">标签供支持识图的模型直接查看；可直接传入 browser:screenshot 返回的 path 完成视觉核验",
                         required = false
                     ),
                     ToolParameterSchema(
@@ -307,8 +309,9 @@ object SystemToolPrompts {
             ),
             ToolPrompt(
                 name = "create_file",
-                description = "通过委托给 apply_file 且 type=create 来创建新文件。",
+                description = "创建新文件；默认返回路径、行数、UTF-8 字节数和 SHA-256，不重复返回源码。",
                 parametersStructured = listOf(
+                    ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "新文件的完整内容", required = true),
                     ToolParameterSchema(name = "environment", type = "string", description = "可选，同 read_file 的 environment", required = false)
@@ -318,6 +321,7 @@ object SystemToolPrompts {
                 name = "edit_file",
                 description = "通过委托给 apply_file 且 type=replace 来编辑已存在文件。",
                 parametersStructured = listOf(
+                    ToolParameterSchema(name = "diffMode", type = "string", description = "none | summary (default) | full; creation summary returns metadata only, edit summary caps diff at 60 lines/6000 characters", required = false),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
                     ToolParameterSchema(name = "old", type = "string", description = "用于匹配并替换的原始内容", required = true),
                     ToolParameterSchema(name = "new", type = "string", description = "要插入的新内容", required = true),

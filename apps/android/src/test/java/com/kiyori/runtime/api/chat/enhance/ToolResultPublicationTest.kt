@@ -12,6 +12,21 @@ import org.junit.Test
 class ToolResultPublicationTest {
     private fun result(text: String) = ToolResult("read_file", true, StringResultData(text))
 
+    @Test fun preparedProjectionIsSharedByPublicationAndModelResultsWithoutMutatingTheOriginal() = runBlocking {
+        val raw = result("complete output")
+        var prepared = 0
+        val output = mutableListOf<ToolResult>()
+        val batch = ToolResultPublication(1, prepare = {
+            prepared++
+            it.copy(result = StringResultData("saved output link"))
+        }) { _, value -> output.add(value) }
+        batch.complete(0, raw)
+        assertEquals(1, prepared)
+        assertEquals("complete output", raw.result.toString())
+        assertEquals(output, batch.results())
+        assertEquals("saved output link", output.single().result.toString())
+    }
+
     @Test fun deniedResultsDoNotOvertakeEarlierExecutedCalls() = runBlocking {
         val output = mutableListOf<ToolResult>()
         val batch = ToolResultPublication(3) { _, value -> output.add(value) }

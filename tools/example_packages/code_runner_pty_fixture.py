@@ -39,6 +39,11 @@ with tempfile.TemporaryDirectory(prefix="kiyori-python-pty-") as directory:
         assert read_until(fd, b"KIYORI_TEST> ", 5)[1]
         for line in sys.stdin:
             request = json.loads(line)
+            if "read" in request:
+                path = request["read"]
+                value = Path(path).read_text(encoding="utf-8")
+                print(json.dumps(dict(path=path, content=value, size=Path(path).stat().st_size, env="linux")), flush=True)
+                continue
             if "path" in request:
                 path = request["path"]
                 if path.startswith("~/"):

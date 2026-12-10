@@ -1069,7 +1069,8 @@ internal fun StandardBrowserSessionTools.captureSnapshotModel(
                     if (tagName === "input" || tagName === "textarea" || tagName === "select") {
                         return "";
                     }
-                    return normalize(element.innerText || element.textContent);
+                    // Canvas 页面常没有可见 DOM 文字；空 innerText 不能回退为脚本源码。
+                    return normalize(typeof element.innerText === "string" ? element.innerText : element.textContent);
                 };
                 const hasAccessibleLabelHint = (element) => {
                     return !!(
