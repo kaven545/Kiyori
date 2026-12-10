@@ -12,6 +12,7 @@ allowed_import_roots = [
   "com.kiyori.app.theme.KiyoriTheme", "com.kiyori.feature.settings.screens.ThemeSettingsScreen",
   "com.kiyori.feature.toolbox.screens.htmlpackager.HtmlPackagerScreen",
   "com.kiyori.integration.imagegeneration.KiyoriImageGenerationAppearance",
+  "com.ai.assistance.operit.R",
 ]
 forbidden_import_roots = ["com.kiyori.data", "com.kiyori.runtime"]
 forbid_inherited_runtime = false
