@@ -88,7 +88,7 @@ private val presentations = mapOf(
         "通用与医学全能本地题库：支持导入 SQLite/XLSX/DOCX/JSON/CSV/ZIP、手动与 AI 建库、四模式刷题、极速搜题与 AI 助教",
         icon = Icons.AutoMirrored.Outlined.MenuBook,
     ),
-    "toolbox.html_packager" to ToolPresentation("网页打包", ToolboxCategory.DEVELOPMENT, "WebToApp 网址 URL HTML 前端 APK AAB 签名 Android Windows 应用 导出", "打包网址、HTML 或前端项目，预览并导出独立应用"),
+    "toolbox.html_packager" to ToolPresentation("应用工坊", ToolboxCategory.DEVELOPMENT, "应用工坊 网页打包 WebToApp 网址 URL HTML 前端 APK AAB 签名 Android Windows 应用 导出", "将网址、HTML 或前端项目封装为独立 Android / Windows 应用"),
     "toolbox.default_assistant_guide" to ToolPresentation("默认助手", ToolboxCategory.DEVICE, "默认助手设置 系统 语音 手势", "配置系统默认数字助手与快捷手势唤起"),
     "toolbox.token_config" to ToolPresentation("模型服务商", ToolboxCategory.AI, "API 密钥 获取密钥 模型配置 用量 充值 官网", "常用模型服务商导航、密钥获取与用量充值入口"),
     "toolbox.network_proxy" to ToolPresentation("网络代理", ToolboxCategory.DEVICE, "网络 代理 VPN Mihomo Clash 订阅 分流", "应用内代理与系统 VPN 统一管理，支持节点订阅与规则分流"),

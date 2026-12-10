@@ -8,7 +8,7 @@
 | --- | --- |
 | [2026-12-10-ai-chat-extensions-market-redesign.md](../.agents/project-memory/2026-12-10-ai-chat-extensions-market-redesign.md) | AI 对话、扩展中心、Operit Market v2 / API 2.0 兼容与设置重构记录 |
 | [2026-12-10-tool-reliability-and-search-fixes.md](../.agents/project-memory/2026-12-10-tool-reliability-and-search-fixes.md) | QuickJS 扩展运行时与文件/搜索工具约束 |
-| [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | WebToApp 网页打包重构、AI 工具与激活码策略（2026-12-11） |
+| [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | 应用工坊（WebToApp）重构、IPC 契约、动效与激活码策略（2026-12-11） |
 
 ## .agents/rules
 

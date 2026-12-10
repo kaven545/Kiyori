@@ -108,7 +108,9 @@ fun WtaScreen(
                     .padding(padding)
                     .padding(contentPadding),
             ) {
-                content(padding)
+                // 外层 Box 已完整消费 Scaffold 的顶栏/底栏/系统栏内边距，
+                // 向子内容传递零边距，避免上游页面再次 `.padding(padding)` 造成顶栏下方大片空白。
+                content(PaddingValues(0.dp))
             }
         }
     }

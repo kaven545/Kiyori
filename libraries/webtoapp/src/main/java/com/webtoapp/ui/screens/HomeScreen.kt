@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
@@ -324,18 +325,39 @@ fun HomeScreen(
         WebToAppDesign.groupedPageBackgroundColor()
     }
 
+    // 逐级回退：先关闭搜索栏 → 非首页 Tab 回到“项目” → 首页退出工坊回到工具箱。
+    BackHandler(enabled = isSearchActive || currentTab != WorkbenchTab.PROJECTS) {
+        when {
+            isSearchActive -> {
+                isSearchActive = false
+                viewModel.search("")
+            }
+            currentTab != WorkbenchTab.PROJECTS -> {
+                currentTabName = WorkbenchTab.PROJECTS.name
+            }
+        }
+    }
+
     WtaScreen(
         title = when (currentTab) {
-            WorkbenchTab.PROJECTS -> "网页打包"
-            WorkbenchTab.TOOLS -> "打包工具"
-            WorkbenchTab.SETTINGS -> "打包设置"
+            WorkbenchTab.PROJECTS -> "应用工坊"
+            WorkbenchTab.TOOLS -> "工坊工具"
+            WorkbenchTab.SETTINGS -> "工坊设置"
         },
         subtitle = if (currentTab == WorkbenchTab.PROJECTS && allSummaries.isNotEmpty()) {
             "${allSummaries.size} 个项目"
         } else {
             null
         },
-        onBack = { context.findActivity()?.finish() },
+        onBack = {
+            when {
+                isSearchActive -> {
+                    isSearchActive = false
+                    viewModel.search("")
+                }
+                else -> context.findActivity()?.finish()
+            }
+        },
         canSwipeBack = false,
         containerColor = pageBackground,
         snackbarHostState = snackbarHostState,
@@ -484,6 +506,9 @@ fun HomeScreen(
                         onBuildApk = onBuildApk,
                         onMoreActions = { actionTargetApp = it },
                         onOpenCreate = { showCreateDrawer = true },
+                        onQuickCreateWeb = onCreateApp,
+                        onQuickCreateHtml = onCreateHtmlApp,
+                        onQuickCreateFrontend = onCreateFrontendApp,
                         onOpenAiCreate = { WebToAppDesign.openAiChat(context = context) },
                         onClearFilters = {
                             viewModel.search("")
@@ -542,7 +567,6 @@ fun HomeScreen(
                             clipboard?.setPrimaryClip(ClipData.newPlainText("MCP Token", mcpSettings.token))
                             scope.launch { snackbarHostState.showSnackbar("已复制本地 MCP 访问令牌") }
                         },
-                        onOpenAppearance = onOpenSettings,
                         onOpenPermissions = { WebToAppDesign.openPermissions(context) },
                         onOpenLicenses = { WebToAppDesign.openOpenSourceLicenses(context) },
                     )
@@ -868,6 +892,9 @@ private fun ProjectsTabContent(
     onBuildApk: (Long) -> Unit,
     onMoreActions: (WebAppSummary) -> Unit,
     onOpenCreate: () -> Unit,
+    onQuickCreateWeb: () -> Unit,
+    onQuickCreateHtml: () -> Unit,
+    onQuickCreateFrontend: () -> Unit,
     onOpenAiCreate: () -> Unit,
     onClearFilters: () -> Unit,
 ) {
@@ -959,6 +986,9 @@ private fun ProjectsTabContent(
             ProjectsEmptyState(
                 hasAnyProjects = totalAppCount > 0,
                 onCreate = onOpenCreate,
+                onQuickCreateWeb = onQuickCreateWeb,
+                onQuickCreateHtml = onQuickCreateHtml,
+                onQuickCreateFrontend = onQuickCreateFrontend,
                 onOpenAi = onOpenAiCreate,
                 onClearFilters = onClearFilters,
             )
@@ -1052,13 +1082,20 @@ private fun ProjectListCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            IconButton(onClick = onBuild, modifier = Modifier.size(44.dp)) {
+            Spacer(Modifier.width(8.dp))
+            FilledTonalButton(
+                onClick = onBuild,
+                shape = RoundedCornerShape(WtaRadius.Control),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.heightIn(min = 36.dp),
+            ) {
                 Icon(
                     imageVector = Icons.Outlined.Build,
-                    contentDescription = "打包 APK",
-                    tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(20.dp),
+                    contentDescription = null,
+                    modifier = Modifier.size(15.dp),
                 )
+                Spacer(Modifier.width(4.dp))
+                Text("打包", style = MaterialTheme.typography.labelMedium, maxLines = 1)
             }
             IconButton(onClick = onMore, modifier = Modifier.size(44.dp)) {
                 Icon(
@@ -1184,6 +1221,9 @@ private fun ProjectTypePill(label: String) {
 private fun ProjectsEmptyState(
     hasAnyProjects: Boolean,
     onCreate: () -> Unit,
+    onQuickCreateWeb: () -> Unit,
+    onQuickCreateHtml: () -> Unit,
+    onQuickCreateFrontend: () -> Unit,
     onOpenAi: () -> Unit,
     onClearFilters: () -> Unit,
 ) {
@@ -1191,7 +1231,7 @@ private fun ProjectsEmptyState(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
+            .padding(horizontal = 24.dp, vertical = 28.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
@@ -1211,7 +1251,7 @@ private fun ProjectsEmptyState(
         }
         Spacer(Modifier.height(16.dp))
         Text(
-            text = if (hasAnyProjects) "未找到匹配的项目" else "开始打包你的第一个应用",
+            text = if (hasAnyProjects) "未找到匹配的项目" else "开始构建你的第一个应用",
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
         )
@@ -1220,7 +1260,7 @@ private fun ProjectsEmptyState(
             text = if (hasAnyProjects) {
                 "可以调整搜索关键字或切换到“全部”分类查看所有项目。"
             } else {
-                "将任意网址、本地 HTML、前端工程或离线站点一键封装为独立 Android APK 或 Windows 应用，也可以让 Kiyori AI 帮你直接生成并打包。"
+                "将网址、本地 HTML 或前端工程封装为独立 Android APK / Windows 应用，或直接让 Kiyori AI 后台生成并一键打包。"
             },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -1257,6 +1297,65 @@ private fun ProjectsEmptyState(
                     Text("AI 帮我制作")
                 }
             }
+            Spacer(Modifier.height(24.dp))
+            Row(
+                modifier = Modifier.widthIn(max = 340.dp).fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                QuickStartChip(
+                    icon = Icons.Outlined.Language,
+                    label = "网址转应用",
+                    onClick = onQuickCreateWeb,
+                    modifier = Modifier.weight(1f),
+                )
+                QuickStartChip(
+                    icon = Icons.Outlined.Code,
+                    label = "离线 HTML",
+                    onClick = onQuickCreateHtml,
+                    modifier = Modifier.weight(1f),
+                )
+                QuickStartChip(
+                    icon = Icons.Outlined.Web,
+                    label = "前端工程",
+                    onClick = onQuickCreateFrontend,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QuickStartChip(
+    icon: ImageVector,
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier.heightIn(min = 64.dp),
+        shape = RoundedCornerShape(WtaRadius.Control),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -1418,7 +1517,6 @@ private fun SettingsTabContent(
     mcpToken: String,
     onToggleMcp: (Boolean) -> Unit,
     onCopyMcpToken: () -> Unit,
-    onOpenAppearance: () -> Unit,
     onOpenPermissions: () -> Unit,
     onOpenLicenses: () -> Unit,
 ) {
@@ -1428,25 +1526,7 @@ private fun SettingsTabContent(
         verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
         item {
-            GroupedSectionLabel("外观与语言（复用 Kiyori 全局设置）")
-            WebToAppDesign.SettingsGroupCard {
-                KiyoriToolRow(
-                    icon = Icons.Outlined.Palette,
-                    title = "主题与字体外观",
-                    subtitle = "打开 Kiyori 主题设置，返回后自动同步工作台配色与字号",
-                    onClick = onOpenAppearance,
-                )
-                GroupRowDivider()
-                KiyoriInfoRow(
-                    icon = Icons.Outlined.Translate,
-                    title = "界面语言",
-                    subtitle = WebToAppDesign.hostLanguageDisplayLabel(),
-                )
-            }
-        }
-
-        item {
-            GroupedSectionLabel("工作台偏好")
+            GroupedSectionLabel("工坊偏好")
             WebToAppDesign.SettingsGroupCard {
                 KiyoriSwitchRow(
                     icon = Icons.Outlined.GridView,
@@ -1485,7 +1565,7 @@ private fun SettingsTabContent(
         }
 
         item {
-            GroupedSectionLabel("本地控制接口与系统权限")
+            GroupedSectionLabel("接口、权限与开源许可")
             WebToAppDesign.SettingsGroupCard {
                 KiyoriSwitchRow(
                     icon = Icons.Outlined.Hub,
@@ -1510,12 +1590,7 @@ private fun SettingsTabContent(
                     subtitle = "统一在 Kiyori 权限中心管理通知、存储与安装权限",
                     onClick = onOpenPermissions,
                 )
-            }
-        }
-
-        item {
-            GroupedSectionLabel("来源与开源归属")
-            WebToAppDesign.SettingsGroupCard {
+                GroupRowDivider()
                 KiyoriToolRow(
                     icon = Icons.Outlined.MenuBook,
                     title = "开源协议与第三方许可",
@@ -1905,34 +1980,6 @@ private fun KiyoriToolRow(
             modifier = Modifier.size(18.dp),
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-    }
-}
-
-@Composable
-private fun KiyoriInfoRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 56.dp)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        WebToAppDesign.SettingsIconBadge(icon)
-        Column(
-            modifier = Modifier.weight(1f).padding(horizontal = 14.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            Text(title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
     }
 }
 

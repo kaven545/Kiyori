@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Close
@@ -223,7 +224,7 @@ private fun WebToAppHostAiChatContent(
         when {
             projectName.isNotBlank() && projectType.isNotBlank() -> "$projectName · $projectType"
             projectName.isNotBlank() -> projectName
-            else -> "网页打包协作（已接入 web_packager 工具）"
+            else -> "应用工坊协作（已接入 web_packager 后台打包工具）"
         }
     }
 
@@ -262,17 +263,27 @@ private fun WebToAppHostAiChatContent(
                             }
                         },
                         navigationIcon = {
-                            IconButton(onClick = { isAiDrawerOpen = true }) {
+                            IconButton(onClick = onBack) {
                                 Icon(
-                                    imageVector = Icons.Default.Menu,
-                                    contentDescription = stringResource(id = R.string.menu),
+                                    imageVector = Icons.AutoMirrored.Outlined.ArrowBack,
+                                    contentDescription = stringResource(id = R.string.back),
                                     tint = barFg,
                                     modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
                                 )
                             }
                         },
                         actions = {
-                            KiyoriTopBarActions { topBarActions() }
+                            KiyoriTopBarActions {
+                                topBarActions()
+                                IconButton(onClick = { isAiDrawerOpen = true }) {
+                                    Icon(
+                                        imageVector = Icons.Default.Menu,
+                                        contentDescription = stringResource(id = R.string.menu),
+                                        tint = barFg,
+                                        modifier = Modifier.size(KiyoriSearchGeometry.icon.dp),
+                                    )
+                                }
+                            }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(
                             containerColor = barBg,
@@ -362,15 +373,15 @@ private fun WebToAppHostAiChatContent(
                                     } else {
                                         add(
                                             "查看已有项目" to
-                                                "请调用 web_packager 列出我当前所有的网页打包项目和最近构建记录。",
+                                                "请调用 web_packager 列出我当前所有的应用工坊项目和最近构建记录。",
                                         )
                                         add(
-                                            "生成网页并打包 APK" to
-                                                "请帮我设计并生成一个精美的单页离线 HTML 应用，然后直接用 web_packager 创建项目并打包成可安装的 Android APK：",
+                                            "生成网页并一键打包" to
+                                                "请帮我设计并生成一个精美的单页离线 HTML 应用，然后直接调用 web_packager 的 pack_apk 一步打包成可安装的 Android APK：",
                                         )
                                         add(
                                             "将网址打包成应用" to
-                                                "请使用 web_packager 帮我把下面这个网站配置成一个体验完善的 Android 应用并打包：",
+                                                "请调用 web_packager 的 pack_apk 帮我把下面这个网站打包成体验完善的独立 Android 应用：",
                                         )
                                     }
                                 }

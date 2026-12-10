@@ -8,9 +8,9 @@
 来源许可证为 Unlicense，第三方依赖保留各自许可。阶段证据见
 [内置专项](../../TODO/webtoapp_integration/index.md)。
 
-工具箱稳定 ID 为 `toolbox.html_packager`。工具箱、AI 抽屉、快捷工具及旧导航路由均进入
-同 APK 非导出的 `com.webtoapp.ui.MainActivity`。项目、编辑器、预览、签名、打包和可选运行时
-仍归 WebToApp owner；不重写其业务，也不要求另装上游应用。
+工具箱稳定 ID 为 `toolbox.html_packager`，对外呈现名称为「应用工坊」（英文 `App Studio`，检索关键词保留「网页打包」与 `WebToApp`）。
+工具箱、AI 抽屉、快捷工具及旧导航路由均进入同 APK 非导出的 `com.webtoapp.ui.MainActivity`。
+项目、编辑器、预览、签名、打包和可选运行时仍归 WebToApp owner；不重写其业务，也不要求另装上游应用。
 
 ## 进程、存储与外观
 
@@ -26,7 +26,9 @@
 `KiyoriSearchField`、`KiyoriBottomBarRow/Item`、`KiyoriTopBarIconButton/Actions`、`KiyoriSettingsGroupCard`
 与 `KiyoriSettingsIconBadge`。外观与语言快照由主进程 `WebToAppLauncher` 经 Intent 交接，
 子进程不打开宿主 DataStore；首次进入直接同步 Kiyori 语言并进入三栏工作台（项目 / 工具 / 设置），
-不再展示独立语言选择、三页产品引导、启动权限弹窗、上游“关于”宣传页或独立 AI Key 配置页。
+不再展示独立语言选择、三页产品引导、启动权限弹窗、上游“关于”宣传页、重复的外观/语言入口或独立 AI Key 配置页。
+全工作台取消所有向内收起/缩放回退动画（替代上游 `WtaSwipeBack` / `WtaTransitions` 并为 `:webtoapp` 及桥接 Activity 关闭系统预测性缩放回退），
+统一采用水平滑动逐级回退，并由 `BackNavigationGuard` 与 `BackHandler` 保障搜索、标签页与多级子页准确逐级退栈。
 
 通用能力经非导出主进程桥接窗口复用 Kiyori 唯一 owner，并保留 `:webtoapp` 返回栈：
 外观设置委托 `WebToAppAppearanceActivity`，AI 协作委托 `WebToAppHostAiChatActivity`（复用
@@ -43,10 +45,10 @@ APK 构建由进程级 `WebToAppBuildSessionManager` 持有可取消、可重入
 
 主进程注册内置工具 `web_packager`（`StandardWebPackagerTools` + `assets/packages/web_packager.js` +
 `Tools.System.webPackager`），通过非导出同 UID 跨进程服务 `WebToAppAgentService`（`:webtoapp`）
-直接操作唯一 `WebAppRepository`、`AppCategoryRepository`、`ApkExportPreflight` 与 `ApkBuilder`：
-支持查询/筛选项目、读取完整配置与构建历史、创建网址/多网页/本地目录或内联 HTML 应用、
-更新与删除项目、管理分类、清理缓存、构建预检、打包已签名 Android APK 并默认原子导出至
-`Download/Kiyori/WebApps/`、导出 Windows 桌面应用，以及拉起工作台直达指定项目页面。
+经 `Message.replyTo = Messenger(...)`（超过 48 KB 自动走文件交接规避 Binder 限制）全程后台直接操作唯一
+`WebAppRepository`、`AppCategoryRepository`、`ApkExportPreflight` 与 `ApkBuilder`，无需先打开工坊界面：
+支持 `diagnose` 连接自检、一步到位 `pack_apk`（支持相对工作区路径如 `workspace/my-app`、单文件/内联 HTML 与网址自动建项/复用并签名构建、原子导出至 `Download/Kiyori/WebApps/`），
+以及完整细粒度项目增删改查、构建历史查询、分类管理、缓存清理、Windows 桌面应用导出与可选拉起工坊界面。
 
 ## 独立模板与依赖
 

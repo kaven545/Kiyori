@@ -25,11 +25,15 @@ REPLACED_UPSTREAM_SOURCES = frozenset({
     "java/com/webtoapp/ui/design/WtaMotion.kt",
     "java/com/webtoapp/ui/design/WtaDialog.kt",
     "java/com/webtoapp/ui/design/WtaScaffold.kt",
+    "java/com/webtoapp/ui/design/WtaSwipeBack.kt",
+    "java/com/webtoapp/ui/design/WtaTransitions.kt",
     "java/com/webtoapp/ui/design/WtaCard.kt",
     "java/com/webtoapp/ui/design/WtaShapes.kt",
     "java/com/webtoapp/ui/animation/NavigationTransitions.kt",
+    "java/com/webtoapp/ui/navigation/AppNavigation.kt",
     "java/com/webtoapp/ui/screens/HomeScreen.kt",
     "java/com/webtoapp/ui/screens/BuildApkScreen.kt",
+    "java/com/webtoapp/ui/screens/PluginManagerScreen.kt",
     "java/com/webtoapp/ui/screens/SettingsScreen.kt",
     "java/com/webtoapp/ui/screens/AboutScreen.kt",
     "java/com/webtoapp/ui/screens/AboutLegalSheets.kt",
@@ -153,29 +157,6 @@ def adapt_source(relative: Path, text: str) -> str:
             "    if (com.webtoapp.embedded.WebToAppDesign.isInstalled) {\n"
             "        com.webtoapp.embedded.WebToAppDesign.Theme { dark -> content(dark) }\n"
             "        return\n    }\n    val context = LocalContext.current\n    val themeManager", "host-theme")
-    if relative.name == "AppNavigation.kt":
-        text = replace_once(text, "fun AppNavigation() {", "fun AppNavigation(initialRoute: String = Routes.HOME) {", "initial-route-param")
-        text = replace_once(text, '    com.webtoapp.ui.components.StartupUpdateCheck(\n        onOpenAbout = { navController.navigate(Routes.ABOUT) }\n    )',
-            '    LaunchedEffect(initialRoute) {\n'
-            '        if (initialRoute.isNotBlank() && initialRoute != Routes.HOME) {\n'
-            '            runCatching { navController.navigate(initialRoute) { launchSingleTop = true } }\n'
-            '        }\n'
-            '    }', "host-update-owner")
-        text = replace_once(text,
-            '            composable(Routes.AGENT) {\n'
-            '                AgentScreen(\n'
-            '                    onBack = { navController.popBackStackSafely() },\n'
-            '                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },\n'
-            '                    onAddModel = { navController.navigate("${Routes.AI_SETTINGS}?addModel=true") },\n'
-            '                    onOpenApp = { appId -> navController.navigate(Routes.editApp(appId)) }\n'
-            '                )\n'
-            '            }',
-            '            composable(Routes.AGENT) {\n'
-            '                LaunchedEffect(Unit) {\n'
-            '                    com.webtoapp.embedded.WebToAppDesign.openAiChat(context = context)\n'
-            '                    navController.popBackStackSafely()\n'
-            '                }\n'
-            '            }', "host-agent-route")
     return text
 
 
@@ -247,9 +228,11 @@ def prepare(output: Path) -> None:
             if child.tag == "activity":
                 # 上游快捷方式启动器先校验宿主 HMAC，必须保留给桌面重放；普通工作台仍为私有。
                 child.set(ANDROID + "exported", "true" if name == ".ui.splash.SplashLauncherActivity" else "false")
+                # 取消 Android 14+ 跨 Activity 向内收起的预测性返回动画，统一工作台回退体验。
+                child.set(ANDROID + "enableOnBackInvokedCallback", "false")
                 if name == ".ui.MainActivity":
                     child.set(ANDROID + "launchMode", "singleTop")
-                    child.set(ANDROID + "label", "网页打包")
+                    child.set(ANDROID + "label", "应用工坊")
                 for intent_filter in list(child.findall("intent-filter")):
                     child.remove(intent_filter)
             authority = child.get(ANDROID + "authorities")

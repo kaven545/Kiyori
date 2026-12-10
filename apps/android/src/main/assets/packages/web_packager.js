@@ -4,24 +4,53 @@
     "name": "web_packager",
     "api_version": "1.0.0",
     "display_name": {
-        "zh": "网页打包工作台",
-        "en": "Kiyori Web Packager"
+        "zh": "应用工坊",
+        "en": "Kiyori App Studio"
     },
     "description": {
-        "zh": "与 Kiyori 工具箱「网页打包」共用唯一项目库、独立签名器与 APK/Windows 构建引擎：查询与管理项目、创建网址/多网页/本地或内联 HTML 应用、修改配置、执行构建预检、打包已签名 Android APK 并自动导出到公开下载目录、导出 Windows 桌面应用，以及直达工作台界面。",
-        "en": "Collaborate with Kiyori's built-in Web Packager workbench: list/inspect/create/update/delete web, multi-web, and HTML apps, run build preflight checks, compile signed standalone Android APKs and export them to public downloads, export Windows desktop apps, and open the workbench UI."
+        "zh": "与 Kiyori 工具箱「应用工坊」共用唯一项目库、独立签名器与 APK/Windows 构建引擎，全程后台无打扰运行（无需先打开界面）：支持一步到位 pack_apk、相对工作区路径（如 workspace/my-app）、创建与管理网址/多网页/本地或内联 HTML 应用、预检、签名 APK 构建与公开导出、Windows 应用导出及直达工坊界面。",
+        "en": "Collaborate with Kiyori App Studio completely in the background: one-shot pack_apk from URLs or local/inline HTML (supports relative workspace paths like workspace/my-app), list/inspect/create/update/delete projects, preflight checks, signed Android APK builds exported to Download/Kiyori/WebApps/, Windows desktop exports, service diagnostics, and opening the studio UI."
     },
     "enabledByDefault": true,
     "category": "Development",
     "tools": [
         {
             "name": "help",
-            "description": { "zh": "阅读网页打包工作台操作说明与完整工作流。", "en": "Read workflow instructions and capabilities for Kiyori Web Packager." },
+            "description": { "zh": "阅读应用工坊操作说明与推荐工作流。", "en": "Read workflow instructions and capabilities for Kiyori App Studio." },
             "parameters": []
         },
         {
+            "name": "diagnose",
+            "description": { "zh": "检查应用工坊后台打包服务连接状态、项目数量与工作区检索路径。", "en": "Verify background App Studio service health, project count, and workspace search roots." },
+            "parameters": []
+        },
+        {
+            "name": "pack_apk",
+            "description": { "zh": "一步到位创建或更新项目并直接构建已签名 Android APK，自动导出至 Download/Kiyori/WebApps/。支持传入 source_dir（可填相对路径如 workspace/my-game）、html_file、内联 html_content、url 或已有 project_id。", "en": "One-shot create/update project, run preflight, build signed Android APK, and export to Download/Kiyori/WebApps/. Accepts source_dir (supports relative workspace paths), html_file, inline html_content, url, or project_id." },
+            "parameters": [
+                { "name": "name", "description": { "zh": "应用名称（未提供 project_id 时必填）", "en": "App display name (required unless project_id is provided)" }, "type": "string", "required": false },
+                { "name": "project_id", "description": { "zh": "可选已有项目 ID；传入则更新并直接重新打包", "en": "Optional existing project ID to update and rebuild" }, "type": "number", "required": false },
+                { "name": "source_dir", "description": { "zh": "可选本地 HTML/网页工程目录（支持绝对路径或相对工作区路径如 workspace/my-app）", "en": "Optional local HTML/web directory (absolute or relative workspace path)" }, "type": "string", "required": false },
+                { "name": "html_file", "description": { "zh": "可选单个本地 HTML 文件路径", "en": "Optional single local HTML file path" }, "type": "string", "required": false },
+                { "name": "html_content", "description": { "zh": "可选直接内联写入的 HTML 正文", "en": "Optional inline HTML source" }, "type": "string", "required": false },
+                { "name": "css_content", "description": { "zh": "可选附带的 styles.css 内容", "en": "Optional inline styles.css" }, "type": "string", "required": false },
+                { "name": "js_content", "description": { "zh": "可选附带的 script.js 内容", "en": "Optional inline script.js" }, "type": "string", "required": false },
+                { "name": "entry_file", "description": { "zh": "入口文件名，默认 index.html", "en": "Entry HTML filename, default index.html" }, "type": "string", "required": false },
+                { "name": "url", "description": { "zh": "可选网址（打包在线网页应用时使用）", "en": "Optional target URL for web apps" }, "type": "string", "required": false },
+                { "name": "package_name", "description": { "zh": "可选 Android 包名（如 com.kiyori.demo）", "en": "Optional Android package name" }, "type": "string", "required": false },
+                { "name": "icon_path", "description": { "zh": "可选本地图标路径（支持相对工作区路径）", "en": "Optional local icon path" }, "type": "string", "required": false },
+                { "name": "fullscreen", "description": { "zh": "是否全屏模式（默认 true）", "en": "Enable fullscreen mode (default true)" }, "type": "boolean", "required": false },
+                { "name": "orientation", "description": { "zh": "屏幕方向：PORTRAIT / LANDSCAPE / AUTO（默认 PORTRAIT）", "en": "Screen orientation: PORTRAIT / LANDSCAPE / AUTO" }, "type": "string", "required": false },
+                { "name": "landscape", "description": { "zh": "是否锁定横屏（与 orientation 二选一）", "en": "Lock landscape orientation" }, "type": "boolean", "required": false },
+                { "name": "version_name", "description": { "zh": "版本号字符串，默认 1.0.0", "en": "Version name, default 1.0.0" }, "type": "string", "required": false },
+                { "name": "version_code", "description": { "zh": "版本整数编码，默认 1", "en": "Version code, default 1" }, "type": "number", "required": false },
+                { "name": "reuse_existing", "description": { "zh": "存在同名同类型项目时是否直接复用更新（默认 true）", "en": "Reuse existing project with same name/type (default true)" }, "type": "boolean", "required": false },
+                { "name": "export_to_public", "description": { "zh": "是否自动导出到 Download/Kiyori/WebApps/（默认 true）", "en": "Export signed APK to public downloads (default true)" }, "type": "boolean", "required": false }
+            ]
+        },
+        {
             "name": "list_projects",
-            "description": { "zh": "列出网页打包工作台中的所有项目、分类及当前构建状态，支持按关键词、类型或分类筛选。", "en": "List saved packaging projects, categories, and active build phases with optional filtering." },
+            "description": { "zh": "列出应用工坊中的所有项目、分类及当前构建状态，支持按关键词、类型或分类筛选。", "en": "List saved projects, categories, and active build phases with optional filtering." },
             "parameters": [
                 { "name": "query", "description": { "zh": "可选搜索关键词（匹配名称、网址或包名）", "en": "Optional search query" }, "type": "string", "required": false },
                 { "name": "app_type", "description": { "zh": "可选类型过滤：WEB / MULTI_WEB / HTML / FRONTEND / GALLERY / NODEJS_APP / PYTHON_APP / PHP_APP / WORDPRESS / GO_APP", "en": "Optional app type filter" }, "type": "string", "required": false },
@@ -37,16 +66,17 @@
         },
         {
             "name": "create_web_project",
-            "description": { "zh": "创建一个单网址打包项目（自动补全 https://，可配置包名、图标、全屏、桌面版、横屏、广告拦截与版本）。", "en": "Create a single-URL web app project with optional package name, icon, display, and version settings." },
+            "description": { "zh": "创建一个单网址打包项目（自动补全 https://，可配置包名、图标、全屏、桌面版、方向、广告拦截与版本）。", "en": "Create a single-URL web app project." },
             "parameters": [
                 { "name": "name", "description": { "zh": "应用名称", "en": "App display name" }, "type": "string", "required": true },
                 { "name": "url", "description": { "zh": "目标网址", "en": "Target URL" }, "type": "string", "required": true },
                 { "name": "package_name", "description": { "zh": "可选 Android 包名（例如 com.example.myapp）", "en": "Optional Android package name" }, "type": "string", "required": false },
-                { "name": "icon_path", "description": { "zh": "可选本地图标绝对路径", "en": "Optional local icon file path" }, "type": "string", "required": false },
+                { "name": "icon_path", "description": { "zh": "可选本地图标路径（支持相对工作区路径）", "en": "Optional local icon file path" }, "type": "string", "required": false },
                 { "name": "category_id", "description": { "zh": "可选分类 ID", "en": "Optional category ID" }, "type": "number", "required": false },
                 { "name": "fullscreen", "description": { "zh": "是否启用全屏模式（默认 true）", "en": "Enable fullscreen mode" }, "type": "boolean", "required": false },
                 { "name": "hide_toolbar", "description": { "zh": "是否隐藏顶部浏览器工具栏（默认 true）", "en": "Hide browser toolbar" }, "type": "boolean", "required": false },
                 { "name": "desktop_mode", "description": { "zh": "是否启用桌面版 UA（默认 false）", "en": "Enable desktop mode" }, "type": "boolean", "required": false },
+                { "name": "orientation", "description": { "zh": "屏幕方向：PORTRAIT / LANDSCAPE / AUTO", "en": "Screen orientation: PORTRAIT / LANDSCAPE / AUTO" }, "type": "string", "required": false },
                 { "name": "landscape", "description": { "zh": "是否锁定横屏（默认 false）", "en": "Enable landscape orientation" }, "type": "boolean", "required": false },
                 { "name": "ad_block_enabled", "description": { "zh": "是否开启广告拦截（默认 false）", "en": "Enable ad blocker" }, "type": "boolean", "required": false },
                 { "name": "user_agent", "description": { "zh": "可选自定义 User-Agent", "en": "Optional custom User-Agent" }, "type": "string", "required": false },
@@ -56,11 +86,11 @@
         },
         {
             "name": "create_html_project",
-            "description": { "zh": "创建离线 HTML 应用项目：支持传入本地目录 source_dir、单个 html_file，或直接传入内联 html_content / css_content / js_content 一步落盘成项目。", "en": "Create an offline HTML app project from a local source_dir, html_file, or inline html_content/css_content/js_content." },
+            "description": { "zh": "创建离线 HTML 应用项目：支持传入本地目录 source_dir（支持相对工作区路径）、单个 html_file，或直接传入内联 html_content / css_content / js_content。", "en": "Create an offline HTML app project from a local source_dir, html_file, or inline html_content/css_content/js_content." },
             "parameters": [
                 { "name": "name", "description": { "zh": "应用名称", "en": "App display name" }, "type": "string", "required": true },
-                { "name": "source_dir", "description": { "zh": "可选本地网页工程目录绝对路径", "en": "Optional local web project directory path" }, "type": "string", "required": false },
-                { "name": "html_file", "description": { "zh": "可选单个本地 HTML 文件绝对路径", "en": "Optional local HTML file path" }, "type": "string", "required": false },
+                { "name": "source_dir", "description": { "zh": "可选本地网页工程目录（支持绝对路径或 workspace/... 相对路径）", "en": "Optional local web project directory path" }, "type": "string", "required": false },
+                { "name": "html_file", "description": { "zh": "可选单个本地 HTML 文件路径", "en": "Optional local HTML file path" }, "type": "string", "required": false },
                 { "name": "html_content", "description": { "zh": "可选直接内联写入的 HTML 正文", "en": "Optional inline HTML source" }, "type": "string", "required": false },
                 { "name": "css_content", "description": { "zh": "可选附带的 styles.css 内容", "en": "Optional inline styles.css content" }, "type": "string", "required": false },
                 { "name": "js_content", "description": { "zh": "可选附带的 script.js 内容", "en": "Optional inline script.js content" }, "type": "string", "required": false },
@@ -68,6 +98,7 @@
                 { "name": "package_name", "description": { "zh": "可选 Android 包名", "en": "Optional Android package name" }, "type": "string", "required": false },
                 { "name": "icon_path", "description": { "zh": "可选本地图标路径", "en": "Optional local icon file path" }, "type": "string", "required": false },
                 { "name": "fullscreen", "description": { "zh": "是否全屏（默认 true）", "en": "Fullscreen mode" }, "type": "boolean", "required": false },
+                { "name": "orientation", "description": { "zh": "屏幕方向：PORTRAIT / LANDSCAPE / AUTO", "en": "Screen orientation: PORTRAIT / LANDSCAPE / AUTO" }, "type": "string", "required": false },
                 { "name": "landscape", "description": { "zh": "是否横屏（默认 false）", "en": "Landscape orientation" }, "type": "boolean", "required": false },
                 { "name": "version_name", "description": { "zh": "版本号，默认 1.0.0", "en": "Version name" }, "type": "string", "required": false },
                 { "name": "version_code", "description": { "zh": "版本码，默认 1", "en": "Version code" }, "type": "number", "required": false }
@@ -86,7 +117,7 @@
         },
         {
             "name": "update_project",
-            "description": { "zh": "更新已有项目的名称、网址、包名、图标、版本、展示与导出参数，或刷新 HTML 源码内容。", "en": "Update an existing project's metadata, WebView/export settings, icon, or HTML source." },
+            "description": { "zh": "更新已有项目的名称、网址、包名、图标、版本、方向、展示与导出参数，或刷新 HTML 源码内容。", "en": "Update an existing project's metadata, WebView/export settings, icon, or HTML source." },
             "parameters": [
                 { "name": "project_id", "description": { "zh": "项目 ID", "en": "Project ID" }, "type": "number", "required": true },
                 { "name": "name", "description": { "zh": "新应用名称", "en": "New app name" }, "type": "string", "required": false },
@@ -97,6 +128,7 @@
                 { "name": "version_code", "description": { "zh": "新版本码", "en": "New version code" }, "type": "number", "required": false },
                 { "name": "fullscreen", "description": { "zh": "是否全屏", "en": "Fullscreen mode" }, "type": "boolean", "required": false },
                 { "name": "desktop_mode", "description": { "zh": "是否桌面模式", "en": "Desktop mode" }, "type": "boolean", "required": false },
+                { "name": "orientation", "description": { "zh": "屏幕方向：PORTRAIT / LANDSCAPE / AUTO", "en": "Screen orientation" }, "type": "string", "required": false },
                 { "name": "landscape", "description": { "zh": "是否横屏", "en": "Landscape mode" }, "type": "boolean", "required": false },
                 { "name": "ad_block_enabled", "description": { "zh": "是否开启广告拦截", "en": "Ad block enabled" }, "type": "boolean", "required": false },
                 { "name": "android_tv_mode", "description": { "zh": "是否启用 Android TV 适配", "en": "Android TV mode" }, "type": "boolean", "required": false },
@@ -136,7 +168,7 @@
             "description": { "zh": "将已保存的 HTML/前端项目或本地网页目录导出为 Windows 独立桌面应用压缩包。", "en": "Export a saved HTML/frontend project or local web directory as a standalone Windows desktop app ZIP." },
             "parameters": [
                 { "name": "project_id", "description": { "zh": "可选 HTML/前端项目 ID", "en": "Optional HTML/frontend project ID" }, "type": "number", "required": false },
-                { "name": "source_dir", "description": { "zh": "可选本地网页目录绝对路径", "en": "Optional local web directory path" }, "type": "string", "required": false },
+                { "name": "source_dir", "description": { "zh": "可选本地网页目录（支持绝对路径或相对工作区路径）", "en": "Optional local web directory path" }, "type": "string", "required": false },
                 { "name": "name", "description": { "zh": "可选应用名称", "en": "Optional app display name" }, "type": "string", "required": false },
                 { "name": "icon_path", "description": { "zh": "可选本地图标路径", "en": "Optional local icon file path" }, "type": "string", "required": false }
             ]
@@ -168,10 +200,10 @@
         },
         {
             "name": "open_workbench",
-            "description": { "zh": "打开 Kiyori「网页打包」工作台界面，可选直达指定项目的构建页或编辑页。", "en": "Open the Kiyori Web Packager workbench UI, optionally jumping straight to a project's build or edit page." },
+            "description": { "zh": "打开 Kiyori「应用工坊」界面，可选直达指定项目的构建页、编辑页或脚本扩展页（仅在用户需要手动操作界面时调用，后台打包无需打开界面）。", "en": "Open Kiyori App Studio UI, optionally jumping straight to a project's build/edit page or plugins page." },
             "parameters": [
                 { "name": "project_id", "description": { "zh": "可选项目 ID", "en": "Optional project ID" }, "type": "number", "required": false },
-                { "name": "page", "description": { "zh": "可选目标页：home / build / edit / aab", "en": "Optional target page: home / build / edit / aab" }, "type": "string", "required": false }
+                { "name": "page", "description": { "zh": "可选目标页：home / build / edit / aab / plugins", "en": "Optional target page: home / build / edit / aab / plugins" }, "type": "string", "required": false }
             ]
         }
     ]
@@ -195,13 +227,15 @@ async function packagerCall(action, params) {
 exports.help = async () => ({
     schema_version: 1,
     workflow: [
-        "1. 先调用 list_projects 或 get_project 查看已有网页打包项目、分类与构建历史。",
-        "2. 创建新应用：网址用 create_web_project，离线单页/多文件 HTML 用 create_html_project（可直接传内联 html_content 或本地 source_dir/html_file），多站点聚合用 create_multi_web_project。",
-        "3. 构建前建议先调用 preflight_build 检查包名、版本与运行时前提；确认无误后调用 build_apk 打包签名 APK（默认自动导出到 Download/Kiyori/WebApps/）。",
-        "4. 如需桌面端产物，对 HTML/前端项目或本地网页目录调用 build_windows_exe；如需用户在界面中继续精细调整或点击安装，调用 open_workbench。"
+        "1. 本工具全程通过后台服务运行，无需先调用 open_workbench 打开界面。",
+        "2. 推荐一步打包：直接调用 pack_apk({ name, source_dir: 'workspace/my-app' }) 或传入 url / html_file / html_content，自动创建或复用项目、预检、构建签名 APK 并导出到 Download/Kiyori/WebApps/。",
+        "3. 细粒度管理：list_projects / get_project / create_web_project / create_html_project / create_multi_web_project / update_project / preflight_build / build_apk / build_windows_exe。",
+        "4. 排查连接状态时可先调用 diagnose；仅当用户希望亲自在界面上安装或微调时调用 open_workbench。"
     ]
 });
 
+exports.diagnose = async () => packagerCall("diagnose", {});
+exports.pack_apk = async (params) => packagerCall("pack_apk", params);
 exports.list_projects = async (params) => packagerCall("list_projects", params);
 exports.get_project = async (params) => packagerCall("get_project", params);
 exports.create_web_project = async (params) => packagerCall("create_web_project", params);

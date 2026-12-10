@@ -60,6 +60,7 @@ class IntegrationTest(unittest.TestCase):
         for activity in app.findall("activity"):
             shortcut = activity.get(wta.ANDROID + "name") == "com.webtoapp.ui.splash.SplashLauncherActivity"
             self.assertEqual(activity.get(wta.ANDROID + "exported"), "true" if shortcut else "false")
+            self.assertEqual(activity.get(wta.ANDROID + "enableOnBackInvokedCallback"), "false")
             self.assertTrue(activity.get(wta.ANDROID + "process").startswith(":webtoapp"))
             self.assertFalse(activity.findall("intent-filter"))
         shortcut_source = (self.output / "java/com/webtoapp/ui/splash/SplashLauncherActivity.kt").read_text(encoding="utf-8")
@@ -98,8 +99,12 @@ class IntegrationTest(unittest.TestCase):
         # 已被 Kiyori 原生实现完整替代的上游页面不得重复输出到暂存目录
         self.assertFalse((java / "ui/screens/HomeScreen.kt").exists())
         self.assertFalse((java / "ui/screens/BuildApkScreen.kt").exists())
+        self.assertFalse((java / "ui/screens/PluginManagerScreen.kt").exists())
+        self.assertFalse((java / "ui/navigation/AppNavigation.kt").exists())
+        self.assertFalse((java / "ui/design/WtaSwipeBack.kt").exists())
+        self.assertFalse((java / "ui/design/WtaTransitions.kt").exists())
         self.assertFalse((java / "ui/MainActivity.kt").exists())
-        nav_source = (java / "ui/navigation/AppNavigation.kt").read_text(encoding="utf-8")
+        nav_source = (wta.MODULE / "src/main/java/com/webtoapp/ui/navigation/AppNavigation.kt").read_text(encoding="utf-8")
         self.assertNotIn("StartupUpdateCheck(", nav_source)
         self.assertIn("WebToAppDesign.openAiChat", nav_source)
 

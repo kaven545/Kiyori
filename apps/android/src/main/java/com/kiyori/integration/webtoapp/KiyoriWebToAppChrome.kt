@@ -248,11 +248,17 @@ internal object KiyoriWebToAppChrome : WebToAppChrome {
         val context = LocalContext.current
         val latestBack by rememberUpdatedState(onBack)
         var launched by rememberSaveable { mutableStateOf(false) }
+        var finished by rememberSaveable { mutableStateOf(false) }
         val launcher = rememberLauncherForActivityResult(
             ActivityResultContracts.StartActivityForResult(),
         ) { result ->
             result.data?.let(WebToAppDesign::accept)
-            latestBack()
+            finished = true
+        }
+        LaunchedEffect(finished) {
+            if (finished) {
+                latestBack()
+            }
         }
         LaunchedEffect(Unit) {
             if (!launched) {

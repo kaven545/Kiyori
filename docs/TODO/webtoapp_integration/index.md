@@ -4,6 +4,24 @@ status: verification_pending
 
 # WebToApp 网页打包内置
 
+## 应用工坊二轮深度重构与 AI 后台链路根因修复（2026-12-11）
+
+针对实机使用反馈，在保持 `libraries/webtoapp/upstream/` 零修改前提下完成第二轮深度重构：
+
+- **工具正式更名为「应用工坊」（`App Studio`）**：同步 `ToolboxCatalog`、`strings.xml`、`:webtoapp` Activity 标签、`HomeScreen` 与 `web_packager.js` 显示名（保留稳定 ID `toolbox.html_packager`、工具名 `web_packager` 及「网页打包」搜索关键词）。
+- **彻底修复 AI `web_packager` 服务断连与工坊闪退回聊天页根因**：定位到跨进程 `WebToAppAgentBridge` / `WebToAppBuildBridge` 将匿名 `ResultReceiver` 子类放入 `Bundle` 且服务端设置 `ResultReceiver::class.java.classLoader`（`BootClassLoader`），反序列化抛出未捕获 `BadParcelableException` 直接崩溃 `:webtoapp` 进程（既导致 `onServiceDisconnected` 又杀死前台工作台切回聊天页）。已全量改用框架 `Message.replyTo = Messenger(...)` 通道、`sendingUid` 同 UID 校验、全链路异常捕获与超过 48 KB 文件溢写传输；新增 `diagnose` 自检、一步到位 `pack_apk`（支持自动复用同名项目）与相对工作区路径自动解析（如 `workspace/touhou-bullet`），实现 100% 后台无打扰运行。
+- **取消全部向内收起回退动画并完善逐级回退**：干净替代 `WtaSwipeBack.kt`（移除 `scaleX/scaleY` 向内缩放与冲突侧滑）、`WtaTransitions.kt`（移除 `scaleIn/scaleOut`）、`NavigationTransitions.kt`（统一纯水平共享轴滑动）与 `AppNavigation.kt`（用 `BackNavigationGuard` 替代在 `onActivityResult` 前吞掉退栈的 `popBackStackSafely`）；为 `:webtoapp` 及 5 个宿主桥接 Activity 关闭系统预测性缩放回退（`enableOnBackInvokedCallback="false"`）；为 `HomeScreen`（搜索 → Tab → 退出）、`PluginManagerScreen` 与 `WebToAppHostAiChatActivity`（顶栏左槽改回返回箭头）完善逐级回退。
+- **移除冗余外观/语言入口并根治空白页与双内边距空白**：从工坊设置页移除与 Kiyori 全局设置重复的「主题与字体外观」及「界面语言」入口（外观与语言仍自动同步），同时加固 `SettingsScreen`/`AppearanceSettings` 永不滞留空白页；修复 `WtaScaffold.kt` 将 `Scaffold` 内边距重复传递导致「网页扩展与用户脚本」等页面顶栏下方出现大片空白的根因，并重构 `PluginManagerScreen.kt`（改用 `KiyoriSearchField`、`KiyoriTopBarIconButton` 与 `KiyoriModalBottomDrawer`）与 `HomeScreen.kt` 空状态快捷创建入口。
+
+本轮验证证据（2026-12-11）：
+
+- `python -m unittest discover -s tools/webtoapp -p "test_*.py" -v`：7/7 通过（含 18 份清洁替换边界与 `enableOnBackInvokedCallback="false"` 校验）。
+- `.\gradlew.bat :webtoapp:testDebugUnitTest --no-daemon --console=plain`：通过。
+- `.\gradlew.bat :app:testDebugUnitTest --tests StandardWebPackagerToolsTest --tests ToolboxCatalogTest --tests ToolRegistrationInventoryTest --no-daemon --console=plain`：全部通过。
+- `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：成功，429 tasks；`verifySingleDebugLauncher` / `verifyDebugScriptProxyRuntimePackaging` / `verifyDebugPlayerRuntimePackaging` 通过；实际 Debug APK `701,870,565` 字节，SHA-256 `2f78a4ea0758f5deb437be9504d1008428f717f9b82e225944aa58b8bf5fbf5b`。
+- `tools/webtoapp/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk`：通过，33 个 `:webtoapp*` 隔离组件，独立模板 `8,923,371` 字节（14,735 类，SHA-256 `011b5b8a005d1b3308fd578a03817e82b27ef48f6f8bec93d0590895e32461a3`），`hostClassesAbsentFromTemplate = true`。
+- 真机逐级回退体验、扩展页实机布局与 AI 跨进程实机 `pack_apk` 调用保持 `verification_pending`。
+
 ## Kiyori 完整重构与 AI Agent 工具交付（2026-12-11）
 
 已在保持 `libraries/webtoapp/upstream/` 原始快照与 `upstream.json` 逐文件 SHA-256 校验不变的前提下，
