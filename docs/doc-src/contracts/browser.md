@@ -220,13 +220,18 @@ SPA 的 `#/` 路由保留，URL 身份、查询值、敏感路径片段、Cookie
 
 ## AI 网页工具
 
-- `browser:screenshot({path?, fullPage?, selector?})` 复用唯一共享 WebView 截图 owner，
-  直接落盘 PNG 并返回 `path/width/height/bytes/mimeType`，再调用
-  `read_file(path, direct_image=true)` 看图。默认目标沿用本次 Android 工作区/产物根的
-  `browser/`；不传 base64、不借 `evaluate` 拼接图片。`selector` 捕获滚入视口后目标的
-  可见部分，不能与 `fullPage` 合用；整页截图超过 1600 万像素明确拒绝。失败也恢复
-  原整页布局/滚动并释放 Bitmap。宿主 SDK `browserTakeScreenshot({structured:true})`
-  返回同一 JSON 元数据，旧原生入口默认仍返回可读 Markdown。
+- `browser:screenshot({path?, fullPage?, selector?})` 通过 Shell 呈现同一共享 WebView 到前台，
+  关闭遮挡抽屉，等待视觉状态与窗口 draw/帧提交后，使用所属 Window 的 PixelCopy 捕获真实像素。
+  返回 `path/width/height/bytes/mimeType/captureMethod=window_pixelcopy`，随后调用
+  `read_file(path, direct_image=true)` 看图。窗口不附着、透明/缩放、受保护、裁剪不完整、
+  文档/视口发生变化或 PixelCopy 失败时明确报错；不回退到软件重绘或 canvas.toDataURL。
+  DOM focus 不是成功条件，真实窗口和提交帧才是像素来源。
+  默认目标沿用本次 Android 工作区/产物根的 `browser/`；相对名称原子分配，显式绝对名称
+  保留覆盖语义。`selector` 捕获滚入视口后的可见部分，不能与 `fullPage` 合用。
+  整页保持视口滚动拼接，最多 1600 万像素/64 块，返回 `fullPageStitched=true`，
+  并恢复本次仍持有的滚动。各块属于不同帧，动画或 sticky/fixed 元素不具有时间一致性。
+  捕获序列总限时 45 秒、单帧/PixelCopy 10 秒；取消后由迟到回调释放尚在写入的 Bitmap。
+  原生 SDK `browserTakeScreenshot({structured:true})` 返回同一 JSON 元数据，兼容入口仍可返回 Markdown。
 - `browser:wait_for` 默认保留等待结果、页面状态和新事件，不重复附送旧快照；
   `includeSnapshot=true` 显式附送最新快照。Canvas 等无 DOM 文字页面的空 `innerText`
   不回退成脚本正文。包内文本超过 24000 UTF-16 字符才落盘，并返回前 280 字符、

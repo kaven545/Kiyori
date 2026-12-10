@@ -6,6 +6,67 @@ status: verification_pending
 
 # GPT-5.6 可恢复执行与统一模型能力
 
+## 2026-12-10 HONOR 像素复测后的截图修正
+
+本轮基线 `main / 104576c93ecaf69db228a4eb990362db6516a2af`，起点干净；实施期间出现的
+未跟踪 `.agents/` 为范围外内容，保留且不混入提交。沿用本次任务的提交推送授权；
+用户明确选择自行在 HONOR 复测，Agent 不安装或操作设备。
+
+### 实测事实与修复设计
+
+- 用户已验证 mounts、双流诊断、流保留、创建摘要、编辑差异与等待预算；Canvas 参考像素
+  非白约 99.9%，软件截图却稳定为白板；普通 DOM、CSS 合成层与隐藏 Canvas 的绿底均正常。
+  因此上一轮截图接口/构建通过不能算像素验收。旧 `WebView.draw(Canvas)` 路径已移除。
+- 同一 WebView 后台 anchor 的父容器 `alpha=0` 且不聚焦；截图复用 Shell 的 OPEN_BROWSER
+  呈现页面并关闭抽屉，不创建第二浏览器、不请求屏幕录制、不使用 canvas.toDataURL 降级。
+- 等待 WebView visual-state 和窗口真实 draw/提交：API 29+ 使用帧提交回调，API 26–28
+  在实际 draw 后等待后续帧；随后 PixelCopy 仅采集该 WebView 所属窗口区域。
+- 视口、文档与所属窗口改变即失败；坐标先校验可见区域，禁止 PixelCopy 隐式裁边后放大。
+  整页保持原视口，按滚动分块拼接；限制 1600 万像素、64 块与总时限，恢复本次仍持有的滚动。
+  取消后未结束的 PixelCopy 继续持有目标 Bitmap，迟到回调负责回收，不提前释放写入中的内存。
+- 成功的 code_runner 省略重复 `output`，保留兼容 `data` 和独立 stdout/stderr；失败仍保留
+  合并输出及诊断路径。JSON 的合法斜杠转义不做全局替换，回归按解析后的字段比较。
+
+### 可复用 HONOR 回归
+
+[像素回归脚本包](../../../apps/android/src/androidTest/js/browser_surface_capture_probe.js)
+是测试用自定义脚本包，不进入生产预置清单。导入并启用后通过 `use_package` 发现
+`browser_surface_capture_probe:run`。它新建带 Kiyori Pixel Regression 标题的专用标签，
+在本次 Android 产物根 `browser/pixel-regression-<timestamp>/` 保存测试页、PNG 和 report.json。
+
+| 探测 | 判定 |
+| --- | --- |
+| A：Canvas 红色，再改蓝色 | 两张 PNG 中心分别为红/蓝，容差 12；不能两次保持白板 |
+| A：selector=#c | 裁剪 PNG 为蓝色 Canvas，不包含浏览器 chrome |
+| B：普通红色 div | PNG 中心为红色 |
+| C：普通红块与 translateZ(0) 蓝块 | 左/右采样分别红/蓝 |
+| D：隐藏 Canvas，DOM 绿底 | PNG 中心为绿色 |
+| 三屏高红/绿/蓝 DOM 整页 | PNG 上/中/下采样分别红/绿/蓝，滚动恢复 x/y=0 |
+| 人工视觉核验 | 对每张 PNG 调用 read_file(direct_image=true)，确认内容、边缘、尺寸和拼接接缝 |
+
+脚本不修改原游戏；测试图与报告保留供审阅，结束后手动关闭专用标签。全页为逐帧滚动采集，
+动画与 sticky/fixed 元素可能在各块重复，不能解释为同一时刻的整页画面。
+另提供 `BrowserSurfaceCaptureAndroidTest` 的真实窗口 Canvas 像素、DOM 合成层和透明容器拒绝
+断言；其编译与设备执行分别记录。设备执行不能以 JVM/构建替代。
+
+### 验证状态
+
+- TypeScript 编译及 54 项 Node/SDK/真实 PTY 回归通过（0 失败、0 跳过）；成功结果缺少
+  重复 `output` 的断言通过，失败诊断保持原契约。
+- `:app:testDebugUnitTest` 定向运行截图几何、工具结果发布和预置包元数据三组测试，
+  共 19 项，0 失败/错误/跳过；`:app:compileDebugAndroidTestKotlin` 通过。
+  `BrowserSurfaceCaptureAndroidTest` 仅编译，未安装或执行。
+- `:app:assembleDebug --no-daemon --console=plain` 串行通过；实包身份 `com.kiyori / 0.1.0 / 1`，
+  大小 684150887 字节，SHA-256 为
+  `9df7a589adacf10c6c2e9c630e8c546679287767871b6911c2ca9b6f4741606f`。
+  签名锚、V2 签名、ZIP 16 KB、80 个 native 库的 ELF 对齐核验通过；APK 中新捕获类存在，
+  browser/code_runner 两份资产与生成源逐字节一致。设备标志仍为 `deviceVerified=false`。
+- 正式开发准备检查通过；文档检查显式保留并排除范围外未跟踪 `.agents/` 后，620 个文件
+  0 问题。直接扫描整个工作区仍会报告该无关文件的标题格式和由此造成的目录漂移，
+  不为通过检查修改或收录它。本轮未新增 Markdown，无需重建目录。
+- 候选新鲜克隆与远端 ref 在 Git 交付阶段核验；HONOR 像素回归为
+  `verification_pending`，由用户执行。以上构建、JVM、编译和实包证据均不替代真实像素验收。
+
 ## 2026-12-10 真实会话工具闭环优化
 
 基线 `main / 5bc31626e553f2a23c4169a011ce2d6dd33f798c`，工作区干净。

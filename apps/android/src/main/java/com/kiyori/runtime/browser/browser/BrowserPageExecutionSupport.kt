@@ -4,8 +4,6 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.graphics.Rect
 import android.net.Uri
 import android.os.Build
@@ -27,7 +25,6 @@ import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.ArtifactStorageAccess
 import com.kiyori.runtime.tools.builtin.standard.StandardBrowserSessionTools
 import java.io.File
-import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.LinkedHashSet
@@ -3704,94 +3701,6 @@ internal fun StandardBrowserSessionTools.resolveBrowserOutputFile(
     return ArtifactPathRules.reserveCategorizedFile(File(ArtifactStorageAccess.root(context, "android", chatId)), "browser", "$defaultPrefix-$timestamp.$extension")
 }
 
-internal fun StandardBrowserSessionTools.takeScreenshot(
-    session: BrowserToolSession,
-    filename: String?,
-    type: String,
-    fullPage: Boolean,
-    ref: String?,
-    selector: String? = null,
-): JSONObject = runBlocking {
-    val chatId = ArtifactStorageAccess.currentChatId()
-    // 捕获使用 WebView 主线程；压缩和落盘有独立的 IO 边界，不依赖分发入口的线程。
-    val bitmap = runOnMainSync {
-        ensureSessionAttachedOnMain(session.id)
-        when {
-            fullPage -> captureFullPageBitmap(session.webView)
-            ref != null || selector != null -> captureElementBitmap(session.webView, ref, selector)
-            else -> captureViewportBitmap(session.webView)
-        }
-    }
-    val resolvedType = if (type == "jpg") "jpeg" else type
-    try {
-        withContext(Dispatchers.IO) {
-            val output = resolveBrowserOutputFile(filename, "page", if (resolvedType == "png") "png" else "jpg", chatId)
-            try {
-                output.parentFile?.mkdirs()
-                FileOutputStream(output).use { stream ->
-                    check(bitmap.compress(
-                        if (resolvedType == "png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG,
-                        92,
-                        stream
-                    )) { "Screenshot encoding failed" }
-                }
-                JSONObject().put("path", output.absolutePath).put("width", bitmap.width)
-                    .put("height", bitmap.height).put("bytes", output.length())
-                    .put("mimeType", if (resolvedType == "png") "image/png" else "image/jpeg")
-                    .put("hint", "Inspect with read_file(path, direct_image=true)")
-            } catch (error: Exception) {
-                if ((filename.isNullOrBlank() || !File(filename).isAbsolute) && !output.delete()) {
-                    error.addSuppressed(java.io.IOException("Cannot remove incomplete artifact: $output"))
-                }
-                throw error
-            }
-        }
-    } finally {
-        bitmap.recycle()
-    }
-}
-
-internal fun StandardBrowserSessionTools.captureViewportBitmap(webView: WebView): Bitmap {
-    val width = webView.width.coerceAtLeast(1)
-    val height = webView.height.coerceAtLeast(1)
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    webView.draw(canvas)
-    return bitmap
-}
-
-internal fun StandardBrowserSessionTools.captureFullPageBitmap(webView: WebView): Bitmap {
-    val (width, height) = resolveFullPageBitmapSize(webView)
-    require(width.toLong() * height <= 16_000_000L) { "Full-page screenshot exceeds 16 million pixels; use viewport or selector capture" }
-    val originalWidth = webView.width.coerceAtLeast(1)
-    val originalHeight = webView.height.coerceAtLeast(1)
-    val originalScrollX = webView.scrollX
-    val originalScrollY = webView.scrollY
-    val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
-    val canvas = Canvas(bitmap)
-    try {
-        webView.measure(
-            View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY)
-        )
-        webView.layout(0, 0, width, height)
-        webView.scrollTo(0, 0)
-        webView.draw(canvas)
-        return bitmap
-    } catch (error: Throwable) {
-        bitmap.recycle()
-        throw error
-    } finally {
-        // 绘制失败也必须归还共享 WebView 的布局和滚动位置。
-        webView.measure(
-            View.MeasureSpec.makeMeasureSpec(originalWidth, View.MeasureSpec.EXACTLY),
-            View.MeasureSpec.makeMeasureSpec(originalHeight, View.MeasureSpec.EXACTLY)
-        )
-        webView.layout(0, 0, originalWidth, originalHeight)
-        webView.scrollTo(originalScrollX, originalScrollY)
-    }
-}
-
 internal fun StandardBrowserSessionTools.resolveFullPageBitmapSize(
     webView: WebView
 ): Pair<Int, Int> {
@@ -3831,36 +3740,15 @@ internal fun StandardBrowserSessionTools.resolveFullPageBitmapSize(
         pageSize?.optDouble("viewportWidth", 0.0)
             ?.takeIf { it > 0.0 }
             ?: error("Web page reported an invalid viewport width")
-    val scale = webView.width.toDouble() / viewportWidth
-    val width =
-        (((pageSize.optDouble("width", 0.0)) * scale).toInt())
-            .coerceAtLeast(webView.width.coerceAtLeast(1))
-    val height =
-        (((pageSize.optDouble("height", 0.0)) * scale).toInt())
-            .coerceAtLeast(webView.height.coerceAtLeast(1))
-    return width to height
-}
-
-internal fun StandardBrowserSessionTools.captureElementBitmap(
-    webView: WebView,
-    ref: String?,
-    selector: String? = null,
-): Bitmap {
-    val rect = resolveElementRect(webView, ref, selector) ?: throw RuntimeException("screenshot_target_not_found")
-    require(rect.width() > 0 && rect.height() > 0) { "Screenshot target has no visible area" }
-    val bitmap = captureViewportBitmap(webView)
-    try {
-        val left = rect.left.coerceIn(0, bitmap.width - 1)
-        val top = rect.top.coerceIn(0, bitmap.height - 1)
-        val width = rect.width().coerceAtMost(bitmap.width - left)
-        val height = rect.height().coerceAtMost(bitmap.height - top)
-        val cropped = Bitmap.createBitmap(bitmap, left, top, width, height)
-        // 全视口裁剪可能返回原 bitmap；仅回收不再交给调用者的中间图。
-        if (cropped !== bitmap) bitmap.recycle()
-        return cropped
-    } catch (error: Throwable) {
-        bitmap.recycle()
-        throw error
+    return runOnMainSync {
+        val scale = webView.width.toDouble() / viewportWidth
+        val width =
+            (((pageSize.optDouble("width", 0.0)) * scale).toInt())
+                .coerceAtLeast(webView.width.coerceAtLeast(1))
+        val height =
+            (((pageSize.optDouble("height", 0.0)) * scale).toInt())
+                .coerceAtLeast(webView.height.coerceAtLeast(1))
+        width to height
     }
 }
 

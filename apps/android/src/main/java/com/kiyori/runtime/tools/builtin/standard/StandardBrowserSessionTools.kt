@@ -2090,33 +2090,47 @@ class StandardBrowserSessionTools private constructor(
     }
 
     private fun browserTakeScreenshot(tool: AITool): ToolResult {
-        val session = getSession(null) ?: return error(tool.name, "No active browser tab")
-        val type = param(tool, "type")?.trim()?.lowercase(Locale.ROOT).orEmpty().ifBlank { "png" }
-        if (type !in setOf("png", "jpeg", "jpg")) {
-            return error(tool.name, "type must be png or jpeg")
+        check(Looper.myLooper() != Looper.getMainLooper()) { "Screenshot must use the suspend tool entry on the main thread" }
+        val runtime = com.kiyori.runtime.api.chat.enhance.ToolExecutionManager.currentToolRuntimeContext()
+        return runBlocking(Dispatchers.IO) {
+            com.kiyori.runtime.api.chat.enhance.ToolExecutionManager.withToolRuntimeContext(runtime) { browserTakeScreenshotSuspend(tool) }
         }
-        val element = param(tool, "element")?.trim()?.takeIf { it.isNotBlank() }
-        val ref = param(tool, "ref")?.trim()?.takeIf { it.isNotBlank() }
-        val fullPage = boolParam(tool, "fullPage", false)
-        val selector = param(tool, "selector")?.trim()?.takeIf { it.isNotBlank() }
-        if (selector != null && ref != null) return error(tool.name, "Provide selector or ref, not both")
-        if (element != null && ref == null) {
-            return error(tool.name, "ref is required when element is provided")
-        }
-        if (fullPage && (ref != null || selector != null)) {
-            return error(tool.name, "fullPage cannot be used with element screenshots")
-        }
-        val filename = param(tool, "filename")?.trim()?.takeIf { it.isNotBlank() }
-        val saved = takeScreenshot(session, filename, type, fullPage, ref, selector)
-        if (boolParam(tool, "structured", false)) return ok(tool.name, saved.toString())
-        return ok(
-            tool.name,
-            buildBrowserResponse(
-                openTabs = renderOpenTabs(),
-                pageState = renderPageState(session),
-                result = "Saved screenshot to ${saved.getString("path")}\n$saved"
+    }
+
+    internal suspend fun browserTakeScreenshotSuspend(tool: AITool): ToolResult {
+        try {
+            val session = getSession(null) ?: return error(tool.name, "No active browser tab")
+            val type = param(tool, "type")?.trim()?.lowercase(Locale.ROOT).orEmpty().ifBlank { "png" }
+            if (type !in setOf("png", "jpeg", "jpg")) {
+                return error(tool.name, "type must be png or jpeg")
+            }
+            val element = param(tool, "element")?.trim()?.takeIf { it.isNotBlank() }
+            val ref = param(tool, "ref")?.trim()?.takeIf { it.isNotBlank() }
+            val fullPage = boolParam(tool, "fullPage", false)
+            val selector = param(tool, "selector")?.trim()?.takeIf { it.isNotBlank() }
+            if (selector != null && ref != null) return error(tool.name, "Provide selector or ref, not both")
+            if (element != null && ref == null) {
+                return error(tool.name, "ref is required when element is provided")
+            }
+            if (fullPage && (ref != null || selector != null)) {
+                return error(tool.name, "fullPage cannot be used with element screenshots")
+            }
+            val filename = param(tool, "filename")?.trim()?.takeIf { it.isNotBlank() }
+            val saved = takeScreenshot(session, filename, type, fullPage, ref, selector)
+            if (boolParam(tool, "structured", false)) return ok(tool.name, saved.toString())
+            return ok(
+                tool.name,
+                buildBrowserResponse(
+                    openTabs = renderOpenTabs(),
+                    pageState = renderPageState(session),
+                    result = "Saved screenshot to ${saved.getString("path")}\n$saved"
+                )
             )
-        )
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            return error(tool.name, failure.message ?: "Browser screenshot failed")
+        }
     }
 
     private fun browserType(tool: AITool): ToolResult {

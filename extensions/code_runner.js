@@ -1675,10 +1675,15 @@ edition = "2021"
         return async (params) => {
             try {
                 const result = await func(params);
+                if (result && typeof result === "object" && "stdout_path" in result) {
+                    const { output, ...execution } = result;
+                    // data 保留旧调用者的成功文本；独立 stdout/stderr 已足够，不再重复附送混合 output。
+                    complete({ success: true, data: output.trim(), ...execution });
+                    return;
+                }
                 complete({
                     success: true,
-                    data: result && typeof result === "object" && "stdout_path" in result ? result.output.trim() : result,
-                    ...(result && typeof result === "object" && "stdout_path" in result ? result : {}),
+                    data: result,
                 });
             }
             catch (error) {

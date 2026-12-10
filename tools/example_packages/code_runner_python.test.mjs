@@ -140,6 +140,7 @@ pty("concurrent stdout and stderr beyond pipe capacity complete without mixing s
     assert.equal(result.stderr, 'E'.repeat(262144));
     assert.equal(result.streams_retained, true);
     assert.equal(result.exit_code, 0);
+    assert.equal(Object.hasOwn(result, 'output'), false);
     assert.equal((await f.exec(`test ! -e '${result.script_preview.path}'`)).exitCode, 0);
 });
 

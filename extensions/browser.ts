@@ -14,7 +14,7 @@
     "tools": [
         {
             "name": "screenshot",
-            "description": { "zh": "截取真实共享 WebView 并直接保存图片，返回 path、width、height、bytes；随后用 read_file(path, direct_image=true) 看图，无需 evaluate/base64。selector 截取目标的可见区域。", "en": "Capture the shared WebView directly to an image file. Returns path, width, height, bytes; inspect with read_file(path, direct_image=true). selector captures the target's visible area." },
+            "description": { "zh": "将共享页面呈现到前台，等待窗口帧后采集真实像素并保存图片，返回 path、width、height、bytes；随后用 read_file(path, direct_image=true) 看图，无需 evaluate/base64。selector 截取目标的可见区域。", "en": "Bring the shared page to the foreground and copy its rendered window pixels to an image file. Returns path, width, height, bytes; inspect with read_file(path, direct_image=true). selector captures the target's visible area." },
             "parameters": [
                 {"name": "path", "type": "string", "required": false, "description": {"zh": "可选绝对目标路径，或 browser 产物目录下的相对文件名", "en": "Optional absolute destination or relative name under the browser artifact directory."}},
                 {"name": "fullPage", "type": "boolean", "required": false, "description": {"zh": "是否截取整页，不能与 selector 合用", "en": "Capture the full page; cannot combine with selector."}},

@@ -180,10 +180,10 @@ internal fun ToolRegistrationContext.registerBrowserAndWebTools() {
             executor = { tool -> ToolGetter.getBrowserSessionTools(context).invoke(tool) }
     )
 
-    handler.registerTool(
+    handler.registerSuspendTool(
             name = "browser_take_screenshot",
-            descriptionGenerator = { "Take a browser screenshot" },
-            executor = { tool -> ToolGetter.getBrowserSessionTools(context).invoke(tool) }
+            descriptionGenerator = { "Capture the visible browser window pixels" },
+            executor = { tool -> ToolGetter.getBrowserSessionTools(context).browserTakeScreenshotSuspend(tool) }
     )
 
     handler.registerTool(
