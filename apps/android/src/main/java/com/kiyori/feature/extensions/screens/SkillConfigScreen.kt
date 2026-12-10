@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,6 +29,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.outlined.AttachFile
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
@@ -71,7 +73,9 @@ import com.ai.assistance.operit.data.preferences.SkillVisibilityPreferences
 import com.kiyori.data.skill.SkillRepository
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.runtime.tools.skill.SkillPackage
 import com.kiyori.ui.common.displays.MarkdownTextComposable
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -222,7 +226,7 @@ fun SkillConfigScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 8.dp)
+                .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             if (skillsLoadFailed) {
                 Text(stringResource(R.string.pkg_details_load_failed), color = MaterialTheme.colorScheme.error)
@@ -230,35 +234,63 @@ fun SkillConfigScreen(
                     Text(stringResource(R.string.pkg_details_retry))
                 }
             }
-            Card(
+            Surface(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                )
+                shape = KiyoriUiShapes.card,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             ) {
-                Column(
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.ai_extensions_tab_skill),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Medium,
+                    KiyoriSemanticIconBadge(
+                        imageVector = Icons.Outlined.Folder,
+                        tone = KiyoriSemanticTone.ORANGE,
+                        contentDescription = null,
+                        containerSize = 36.dp,
+                        iconSize = 19.dp,
+                        shape = KiyoriUiShapes.control
                     )
-
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = skillRepository.getSkillsDirectoryPath(),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 5,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.ai_extensions_tab_skill),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Surface(
+                                shape = KiyoriUiShapes.pill,
+                                color = KiyoriSemanticTone.ORANGE.resolveColors().container
+                            ) {
+                                Text(
+                                    text = "${skills.size}",
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = KiyoriSemanticTone.ORANGE.resolveColors().icon
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = skillRepository.getSkillsDirectoryPath(),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             val displayedSkills =
                 remember(skills, searchQuery, skillOrder) {
@@ -332,17 +364,18 @@ fun SkillConfigScreen(
                                     .fillMaxWidth()
                                     .then(
                                         if (isDragging) {
-                                            Modifier.shadow(elevation, KiyoriUiShapes.control)
+                                            Modifier.shadow(elevation, KiyoriUiShapes.card)
                                         } else {
                                             Modifier
                                         }
                                     ),
                                 color = if (isDragging) {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
                                 } else {
-                                    MaterialTheme.colorScheme.surface
+                                    kiyoriSurfaceColors().card
                                 },
-                                shape = KiyoriUiShapes.control
+                                shape = KiyoriUiShapes.card,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
                             ) {
                                 SkillListItem(
                                     skill = skill,
@@ -354,12 +387,6 @@ fun SkillConfigScreen(
                                         skillDetailFailed = false
                                     },
                                     modifier = Modifier.longPressDraggableHandle()
-                                )
-                            }
-                            if (index < orderedSkills.lastIndex) {
-                                HorizontalDivider(
-                                    thickness = 0.5.dp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
                                 )
                             }
                         }
@@ -1049,7 +1076,6 @@ private fun SkillListItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val accentColor = KiyoriSemanticTone.ORANGE.resolveColors().icon
     var visibleToAi by remember(skill.name) {
         mutableStateOf(skillVisibilityPreferences.isSkillVisibleToAi(skill.name))
     }
@@ -1057,38 +1083,39 @@ private fun SkillListItem(
     Surface(
         onClick = onClick,
         modifier = modifier.fillMaxWidth(),
-        shape = KiyoriUiShapes.control,
-        color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp
+        shape = KiyoriUiShapes.card,
+        color = androidx.compose.ui.graphics.Color.Transparent,
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 14.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Surface(
-                modifier = Modifier
-                    .width(3.dp)
-                    .height(22.dp),
-                color = accentColor,
-                shape = RoundedCornerShape(2.dp)
-            ) {}
-            Spacer(modifier = Modifier.width(10.dp))
-
             Icon(
-                imageVector = Icons.Filled.Build,
+                imageVector = Icons.Rounded.DragIndicator,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = accentColor
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                modifier = Modifier.size(18.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Filled.Build,
+                tone = KiyoriSemanticTone.ORANGE,
+                contentDescription = null,
+                containerSize = 38.dp,
+                iconSize = 20.dp,
+                shape = KiyoriUiShapes.control
             )
             Spacer(modifier = Modifier.width(12.dp))
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = skill.name,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.Medium,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -1104,8 +1131,8 @@ private fun SkillListItem(
                 }
             }
 
+            Spacer(modifier = Modifier.width(10.dp))
             Switch(
-                modifier = Modifier.scale(0.8f),
                 checked = visibleToAi,
                 onCheckedChange = { checked ->
                     visibleToAi = checked

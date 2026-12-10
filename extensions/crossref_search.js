@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "crossref_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "Crossref 学术搜索",
     "en": "Crossref Academic Search"

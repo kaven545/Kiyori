@@ -284,7 +284,7 @@ fun ArtifactPublishScreen(
     val selectedType = selectedArtifact?.type ?: initialInfo?.type
     val toolPkgApiVersion =
         when {
-            selectedType != PublishArtifactType.PACKAGE -> null
+            selectedType == null -> null
             isEditMode -> (initialInfo?.apiVersion).effectiveToolPkgApiVersion()
             else -> (selectedArtifact?.apiVersion).effectiveToolPkgApiVersion()
         }
@@ -1063,7 +1063,7 @@ viewModel.clearPendingMarketRegistrationRetry()
                             Text(stringResource(R.string.detail_colon, detail))
                         }
                         Text(stringResource(R.string.market_detail_category_label) + ": " + categoryId)
-                        if (initialInfo?.type == PublishArtifactType.PACKAGE) {
+                        if (initialInfo?.type != null) {
                             Text(
                                 stringResource(
                                     R.string.toolpkg_api_version_value,

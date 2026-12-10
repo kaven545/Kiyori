@@ -5,6 +5,7 @@ import android.content.Context
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -57,6 +58,7 @@ import com.kiyori.data.mcp.validateMcpHeaders
 import com.kiyori.data.mcp.validateMcpRemoteEndpoint
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.dialogs.MCPServerDetailsDialog
 import com.kiyori.feature.extensions.dialogs.MCPPackageDetailsDialog
@@ -1543,19 +1545,25 @@ private fun PluginListItem(
     isUpdatingEnabled: Boolean = false,
     invalidConfigReason: String? = null
 ) {
-    Card(
+    Surface(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onClick),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surface
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+        shape = KiyoriUiShapes.card,
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (isRunning) {
+                KiyoriSemanticTone.GREEN.resolveColors().icon.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+            }
+        )
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
             // 主要信息行：图标 + 名称 + 开关
             Row(

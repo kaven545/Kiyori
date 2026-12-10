@@ -2,6 +2,8 @@
 /* METADATA
 {
   name: time
+  version: "1.0.0"
+  api_version: "1.0.0"
 
   display_name: {
     zh: "时间"

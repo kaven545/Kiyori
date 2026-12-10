@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "zhipu_draw",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "智谱 图像生成",
     "en": "Zhipu Image Generation"

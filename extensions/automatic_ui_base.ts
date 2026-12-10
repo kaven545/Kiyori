@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "automatic_ui_base",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "手机自动化",

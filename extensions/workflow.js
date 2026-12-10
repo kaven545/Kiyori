@@ -2,7 +2,8 @@
 /* METADATA
 {
   name: "workflow"
-
+,
+  api_version: "1.0.0",
   display_name: {
     zh: "工作流管理"
     en: "Workflow Management"

@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "github",
+  "api_version": "1.0.0",
 
   "display_name": {
       "zh": "GitHub 工具",

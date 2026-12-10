@@ -301,6 +301,10 @@ fun TokenUsageStatisticsScreen(
                             CardDefaults.cardColors(
                                 containerColor = settingsColors.cardBackground
                             ),
+                        border = androidx.compose.foundation.BorderStroke(
+                            0.75.dp,
+                            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                        ),
                         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     ) {
                         Column(
@@ -697,6 +701,10 @@ private fun ExchangeRateSettingsCard(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+        border = androidx.compose.foundation.BorderStroke(
+            0.75.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
@@ -758,6 +766,10 @@ private fun TokenUsageModelCard(
         onClick = onClick,
         shape = KiyoriUiShapes.card,
         colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
+        border = androidx.compose.foundation.BorderStroke(
+            0.75.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+        ),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {

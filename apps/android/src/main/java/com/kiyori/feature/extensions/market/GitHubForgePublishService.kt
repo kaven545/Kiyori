@@ -30,7 +30,10 @@ import com.ai.assistance.operit.ui.features.packages.market.marketFormatVersion
 import com.ai.assistance.operit.ui.features.packages.market.validateSupportedAppVersions
 import com.kiyori.data.api.MarketSubmissionNotStarted
 import com.kiyori.data.api.canRetryRejectedMarketRegistration
+import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ToolPkgArtifactMinifier
+import com.kiyori.runtime.extensions.toolpkg.PackageManager
+import com.kiyori.runtime.tools.AIToolHandler
 import java.io.File
 import java.net.URI
 import java.security.MessageDigest
@@ -202,6 +205,15 @@ class GitHubForgePublishService(
                             ).getOrElse { error ->
                                 return@withContext Result.failure(error)
                             }
+                        if (descriptor.type == PublishArtifactType.PACKAGE) {
+                            uploadOptionalToolPkgLogoAsset(
+                                owner = currentUser.login,
+                                repo = forgeRepo.repoName,
+                                release = ensuredRelease.release,
+                                runtimePackageId = descriptor.runtimePackageId,
+                                primaryAssetName = uploadedAsset.name
+                            )
+                        }
 
                         ResolvedReleaseAsset(
                             owner = currentUser.login,
@@ -473,6 +485,52 @@ class GitHubForgePublishService(
             contentType = descriptor.contentType,
             content = content
         )
+    }
+
+    /** 市场列表展示依赖同名旁车 `.logo.<ext>` 资产；包未声明 Logo 时直接跳过，上传失败不阻断主包发布。 */
+    private suspend fun uploadOptionalToolPkgLogoAsset(
+        owner: String,
+        repo: String,
+        release: GitHubRelease,
+        runtimePackageId: String,
+        primaryAssetName: String
+    ) {
+        val logo = runCatching {
+            val packageManager = PackageManager.getInstance(context.applicationContext, AIToolHandler.getInstance(context.applicationContext))
+            packageManager.readToolPkgLogoBytes(runtimePackageId)
+        }.getOrNull() ?: return
+        if (logo.bytes.isEmpty()) return
+
+        val (ext, contentType) = resolveLogoAssetExtensionAndMime(logo.mimeType, logo.fileName) ?: return
+        val baseName = primaryAssetName.substringBeforeLast('.', primaryAssetName)
+        val logoAssetName = "$baseName.logo.$ext"
+        val existingLogo = release.assets.firstOrNull { it.name.equals(logoAssetName, ignoreCase = true) }
+        if (existingLogo != null) {
+            return
+        }
+        githubApiService.uploadReleaseAsset(
+            owner = owner,
+            repo = repo,
+            releaseId = release.id,
+            assetName = logoAssetName,
+            contentType = contentType,
+            content = logo.bytes
+        ).onFailure { error ->
+            if (error is CancellationException) throw error
+            AppLogger.w("GitHubForgePublishService", "Optional ToolPkg logo upload skipped: ${error.message}")
+        }
+    }
+
+    private fun resolveLogoAssetExtensionAndMime(mimeType: String?, fileName: String?): Pair<String, String>? {
+        val normalizedMime = mimeType?.trim()?.lowercase().orEmpty()
+        val ext = fileName?.substringAfterLast('.', "")?.trim()?.lowercase().orEmpty()
+        return when {
+            normalizedMime == "image/svg+xml" || ext == "svg" -> "svg" to "image/svg+xml"
+            normalizedMime == "image/png" || ext == "png" -> "png" to "image/png"
+            normalizedMime == "image/webp" || ext == "webp" -> "webp" to "image/webp"
+            normalizedMime == "image/jpeg" || ext == "jpg" || ext == "jpeg" -> "jpg" to "image/jpeg"
+            else -> null
+        }
     }
 
     private suspend fun registerMarketEntry(

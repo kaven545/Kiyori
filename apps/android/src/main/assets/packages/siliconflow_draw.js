@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "siliconflow_draw",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "SiliconFlow 图像与视频",
     "en": "SiliconFlow Images and Video"

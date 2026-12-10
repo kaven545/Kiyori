@@ -2,6 +2,8 @@
 /* METADATA
 {
   name: code_runner
+  version: "1.0.0"
+  api_version: "1.0.0"
   display_name: {
     zh: "代码运行器"
     en: "Code Runner"

@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -692,21 +693,32 @@ fun AgentChatInputSection(
             replyToMessage?.let { message ->
                 Surface(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                     shape = KiyoriUiShapes.control,
                 ) {
                     Row(
-                        modifier = Modifier.padding(8.dp).fillMaxWidth(),
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp).fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .width(3.dp)
+                                .height(20.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(MaterialTheme.colorScheme.primary)
+                        )
+
+                        Spacer(modifier = Modifier.width(8.dp))
+
                         Icon(
                             imageVector = Icons.AutoMirrored.Outlined.Reply,
                             contentDescription = localizedResources.getString(R.string.reply_message),
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(15.dp),
                         )
 
-                        Spacer(modifier = Modifier.width(8.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
 
                         val previewText =
                             com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview(
@@ -722,7 +734,7 @@ fun AgentChatInputSection(
                             modifier = Modifier.weight(1f),
                         )
 
-                        IconButton(onClick = { onClearReply?.invoke() }, modifier = Modifier.size(40.dp)) {
+                        IconButton(onClick = { onClearReply?.invoke() }, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 imageVector = Icons.Outlined.Close,
                                 contentDescription = localizedResources.getString(R.string.cancel_reply),
@@ -754,15 +766,34 @@ fun AgentChatInputSection(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .padding(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 0.dp),
+                                .padding(horizontal = 12.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = processingMessage,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f),
-                            modifier = Modifier.weight(1f),
-                        )
+                        Surface(
+                            shape = KiyoriUiShapes.pill,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .clip(CircleShape)
+                                        .background(processingProgressColor)
+                                )
+                                Text(
+                                    text = processingMessage,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -787,9 +818,9 @@ fun AgentChatInputSection(
 
             val inputCardShape =
                 if (chatInputFloating) {
-                    KiyoriUiShapes.card
+                    RoundedCornerShape(22.dp)
                 } else {
-                    RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                    RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
                 }
             val inputLiquidGlassEnabled =
                 chatInputTransparent && chatInputLiquidGlass && !chatInputWaterGlass && isLiquidGlassSupported()
@@ -925,32 +956,41 @@ fun AgentChatInputSection(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(
+                        Row(
                             modifier = Modifier.weight(1f),
-                            contentAlignment = Alignment.CenterStart,
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Surface(
-                                shape = KiyoriUiShapes.control,
+                                shape = KiyoriUiShapes.pill,
                                 color = modelChipBg,
                                 modifier =
                                     Modifier
-                                        .widthIn(min = 0.dp, max = 220.dp)
+                                        .widthIn(min = 0.dp, max = 210.dp)
                                         .heightIn(min = 36.dp)
                                         .border(
                                             width = 0.75.dp,
                                             color = modelChipBorder,
-                                            shape = KiyoriUiShapes.control,
+                                            shape = KiyoriUiShapes.pill,
                                         )
-                                        .clip(KiyoriUiShapes.control)
+                                        .clip(KiyoriUiShapes.pill)
                                         .clickable(onClick = onModelSelectorClick),
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(6.dp)
+                                            .clip(CircleShape)
+                                            .background(MaterialTheme.colorScheme.primary)
+                                    )
+                                    Spacer(modifier = Modifier.width(6.dp))
                                     Text(
                                         text = modelLabel,
-                                        style = MaterialTheme.typography.bodyMedium,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Medium,
                                         color =
                                             if (showModelSelectorPopup.value) {
                                                 MaterialTheme.colorScheme.primary
@@ -959,9 +999,9 @@ fun AgentChatInputSection(
                                             },
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.widthIn(max = 160.dp),
+                                        modifier = Modifier.widthIn(max = 148.dp),
                                     )
-                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Spacer(modifier = Modifier.width(3.dp))
                                     Icon(
                                         imageVector = Icons.Outlined.KeyboardArrowDown,
                                         contentDescription = localizedResources.getString(R.string.select_model_config),
@@ -971,8 +1011,32 @@ fun AgentChatInputSection(
                                             } else {
                                                 MaterialTheme.colorScheme.onSurfaceVariant
                                             },
-                                        modifier = Modifier.size(18.dp).graphicsLayer { rotationZ = modelChevronRotation },
+                                        modifier = Modifier.size(16.dp).graphicsLayer { rotationZ = modelChevronRotation },
                                     )
+                                }
+                            }
+
+                            if (enableThinkingMode) {
+                                Surface(
+                                    shape = KiyoriUiShapes.pill,
+                                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                                    modifier =
+                                        Modifier
+                                            .heightIn(min = 32.dp)
+                                            .clip(KiyoriUiShapes.pill)
+                                            .clickable(onClick = onModelSelectorClick),
+                                ) {
+                                    Box(
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Psychology,
+                                            contentDescription = stringResource(R.string.thinking_type_mode),
+                                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -1248,7 +1312,7 @@ fun AgentChatInputSection(
                     inputCardContent()
                 }
             } else {
-                // 非透明模式：暗色顶部高光，亮色保持原阴影
+                // 非透明模式：现代浮层容器 + 细描边，亮暗主题均清晰区分画布
                 Box(
                     modifier =
                         Modifier
@@ -1256,7 +1320,12 @@ fun AgentChatInputSection(
                             .padding(top = if (chatInputFloating) 2.dp else 4.dp)
                             .then(inputContainerEffectModifier)
                             .clip(inputCardShape)
-                            .background(inputContainerColor),
+                            .background(inputContainerColor)
+                            .border(
+                                width = 0.85.dp,
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (isDarkTheme) 0.45f else 0.65f),
+                                shape = inputCardShape,
+                            ),
                 ) {
                     inputCardContent()
                 }
@@ -2963,220 +3032,3 @@ private fun AgentInfoPopup(
         }
     }
 }
-
-private fun Modifier.outerDiffuseShadow(
-    shape: Shape,
-    spread: Dp,
-    color: Color = Color.Black.copy(alpha = 0.025f),
-    layers: Int = 5,
-): Modifier =
-    this.drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val innerPath = outlineToPath(outline)
-        val layerCount = layers.coerceAtLeast(1)
-        val spreadPx = spread.toPx().coerceAtLeast(0f)
-
-        onDrawWithContent {
-            drawContent()
-            if (spreadPx <= 0f || color.alpha <= 0f) return@onDrawWithContent
-
-            clipPath(innerPath, clipOp = ClipOp.Difference) {
-                when (outline) {
-                    is Outline.Generic -> {
-                        repeat(layerCount) { index ->
-                            val ratio = (index + 1) / layerCount.toFloat()
-                            val strokeWidth = spreadPx * ratio * 2f
-                            val alpha = color.alpha * (1f - ratio).coerceAtLeast(0f)
-                            if (strokeWidth > 0f && alpha > 0f) {
-                                drawPath(
-                                    path = outline.path,
-                                    color = color.copy(alpha = alpha),
-                                    style = Stroke(width = strokeWidth),
-                                )
-                            }
-                        }
-                    }
-
-                    else -> {
-                        repeat(layerCount) { index ->
-                            val ratio = (index + 1) / layerCount.toFloat()
-                            val expansion = spreadPx * ratio
-                            val alpha = color.alpha * (1f - ratio).coerceAtLeast(0f)
-                            if (alpha > 0f) {
-                                drawPath(
-                                    path = expandedOutlinePath(outline, expansion),
-                                    color = color.copy(alpha = alpha),
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-private fun Modifier.topEdgeHighlight(
-    shape: Shape,
-    lineColor: Color,
-    glowColor: Color,
-    lineWidth: Dp = 1.dp,
-    glowHeight: Dp = 12.dp,
-): Modifier =
-    this.drawWithCache {
-        val outline = shape.createOutline(size, layoutDirection, this)
-        val innerPath = outlineToPath(outline)
-        val lineWidthPx = lineWidth.toPx().coerceAtLeast(0f)
-        val glowHeightPx = glowHeight.toPx().coerceAtLeast(0f)
-
-        onDrawWithContent {
-            drawContent()
-            if ((lineColor.alpha <= 0f && glowColor.alpha <= 0f) || size.width <= 0f || size.height <= 0f) {
-                return@onDrawWithContent
-            }
-
-            clipPath(innerPath) {
-                if (glowColor.alpha > 0f && glowHeightPx > 0f) {
-                    val glowLayers = 4
-                    repeat(glowLayers) { index ->
-                        val ratio = (index + 1) / glowLayers.toFloat()
-                        val strokeWidth = lineWidthPx + glowHeightPx * ratio * 2f
-                        val alpha = glowColor.alpha * (1f - ratio).coerceAtLeast(0f)
-                        if (alpha <= 0f || strokeWidth <= 0f) return@repeat
-
-                        when (outline) {
-                            is Outline.Rounded -> {
-                                drawRoundedTopEdge(
-                                    roundRect = outline.roundRect,
-                                    color = glowColor.copy(alpha = alpha),
-                                    strokeWidth = strokeWidth,
-                                )
-                            }
-
-                            else -> {
-                                drawLine(
-                                    color = glowColor.copy(alpha = alpha),
-                                    start = Offset(0f, 0f),
-                                    end = Offset(size.width, 0f),
-                                    strokeWidth = strokeWidth,
-                                )
-                            }
-                        }
-                    }
-                }
-                if (lineColor.alpha > 0f && lineWidthPx > 0f) {
-                    when (outline) {
-                        is Outline.Rounded -> {
-                            drawRoundedTopEdge(
-                                roundRect = outline.roundRect,
-                                color = lineColor,
-                                strokeWidth = lineWidthPx,
-                            )
-                        }
-
-                        else -> {
-                            drawLine(
-                                color = lineColor,
-                                start = Offset(0f, 0f),
-                                end = Offset(size.width, 0f),
-                                strokeWidth = lineWidthPx,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRoundedTopEdge(
-    roundRect: RoundRect,
-    color: Color,
-    strokeWidth: Float,
-) {
-    val leftRadius = roundRect.topLeftCornerRadius.x.coerceAtLeast(0f)
-    val rightRadius = roundRect.topRightCornerRadius.x.coerceAtLeast(0f)
-    val y = roundRect.top
-    val startX = roundRect.left + leftRadius
-    val endX = roundRect.right - rightRadius
-
-    if (endX > startX) {
-        drawLine(
-            color = color,
-            start = Offset(startX, y),
-            end = Offset(endX, y),
-            strokeWidth = strokeWidth,
-        )
-    }
-
-    if (leftRadius > 0f) {
-        drawArc(
-            color = color,
-            startAngle = 180f,
-            sweepAngle = 90f,
-            useCenter = false,
-            topLeft = Offset(roundRect.left, roundRect.top),
-            size = Size(leftRadius * 2f, leftRadius * 2f),
-            style = Stroke(width = strokeWidth),
-        )
-    }
-
-    if (rightRadius > 0f) {
-        drawArc(
-            color = color,
-            startAngle = 270f,
-            sweepAngle = 90f,
-            useCenter = false,
-            topLeft = Offset(roundRect.right - rightRadius * 2f, roundRect.top),
-            size = Size(rightRadius * 2f, rightRadius * 2f),
-            style = Stroke(width = strokeWidth),
-        )
-    }
-}
-
-private fun outlineToPath(outline: Outline): Path =
-    Path().apply {
-        when (outline) {
-            is Outline.Rectangle -> addRect(outline.rect)
-            is Outline.Rounded -> addRoundRect(outline.roundRect)
-            is Outline.Generic -> addPath(outline.path)
-        }
-    }
-
-private fun expandedOutlinePath(outline: Outline, expansion: Float): Path =
-    Path().apply {
-        when (outline) {
-            is Outline.Rectangle -> {
-                addRect(
-                    Rect(
-                        left = outline.rect.left - expansion,
-                        top = outline.rect.top - expansion,
-                        right = outline.rect.right + expansion,
-                        bottom = outline.rect.bottom + expansion,
-                    ),
-                )
-            }
-
-            is Outline.Rounded -> {
-                val rounded = outline.roundRect
-                addRoundRect(
-                    RoundRect(
-                        left = rounded.left - expansion,
-                        top = rounded.top - expansion,
-                        right = rounded.right + expansion,
-                        bottom = rounded.bottom + expansion,
-                        topLeftCornerRadius = expandCornerRadius(rounded.topLeftCornerRadius, expansion),
-                        topRightCornerRadius = expandCornerRadius(rounded.topRightCornerRadius, expansion),
-                        bottomRightCornerRadius = expandCornerRadius(rounded.bottomRightCornerRadius, expansion),
-                        bottomLeftCornerRadius = expandCornerRadius(rounded.bottomLeftCornerRadius, expansion),
-                    ),
-                )
-            }
-
-            is Outline.Generic -> addPath(outline.path)
-        }
-    }
-
-private fun expandCornerRadius(base: CornerRadius, expansion: Float): CornerRadius =
-    CornerRadius(
-        x = (base.x + expansion).coerceAtLeast(0f),
-        y = (base.y + expansion).coerceAtLeast(0f),
-    )

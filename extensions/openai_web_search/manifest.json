@@ -2,6 +2,8 @@
   "schema_version": 1,
   "toolpkg_id": "com.kiyori.openai_web_search",
   "version": "1.0.0",
+  "api_version": "1.0.0",
+  "category": "Search",
   "main": "dist/main.js",
   "display_name": {
     "zh": "OpenAI 搜索",

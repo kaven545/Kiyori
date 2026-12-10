@@ -63,10 +63,13 @@ internal fun CanvasExpandableHeaderRow(
     val textMeasurer = rememberTextMeasurer()
     val arrowPainter = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight)
     val interactionSource = remember { MutableInteractionSource() }
-    val arrowTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f)
+    val arrowTint = MaterialTheme.colorScheme.primary
+    val surfaceFill = MaterialTheme.colorScheme.surfaceContainerLow
+    val surfaceBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
     val shimmerHighlightColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.95f)
     val titleStyle =
         MaterialTheme.typography.labelMedium.copy(
+            fontWeight = FontWeight.Medium,
             color = titleColor.copy(alpha = titleColor.alpha * titleAlpha),
         )
 
@@ -87,10 +90,14 @@ internal fun CanvasExpandableHeaderRow(
                 )
     ) {
         val widthPx = with(density) { maxWidth.roundToPx() }.fastCoerceAtLeast(1)
-        val topBottomPaddingPx = 0
-        val iconSizePx = with(density) { 20.dp.roundToPx().toFloat() }
-        val gapPx = with(density) { 4.dp.roundToPx().toFloat() }
-        val textMaxWidth = (widthPx - iconSizePx.toInt() - gapPx.toInt()).fastCoerceAtLeast(0)
+        val outerVerticalPx = with(density) { 2.dp.roundToPx() }
+        val innerVerticalPx = with(density) { 7.dp.roundToPx() }
+        val horizontalPadPx = with(density) { 10.dp.roundToPx() }
+        val cornerRadiusPx = with(density) { 10.dp.toPx() }
+        val borderWidthPx = with(density) { 0.8.dp.toPx() }
+        val iconSizePx = with(density) { 18.dp.roundToPx().toFloat() }
+        val gapPx = with(density) { 6.dp.roundToPx().toFloat() }
+        val textMaxWidth = (widthPx - horizontalPadPx * 2 - iconSizePx.toInt() - gapPx.toInt()).fastCoerceAtLeast(0)
         val titleLayout =
             remember(title, titleStyle, textMeasurer, textMaxWidth) {
                 textMeasurer.measure(
@@ -102,7 +109,8 @@ internal fun CanvasExpandableHeaderRow(
                 )
             }
         val contentHeightPx = max(iconSizePx.toInt(), titleLayout.size.height)
-        val totalHeightPx = contentHeightPx + topBottomPaddingPx * 2
+        val cardHeightPx = contentHeightPx + innerVerticalPx * 2
+        val totalHeightPx = cardHeightPx + outerVerticalPx * 2
 
         Box(
             modifier =
@@ -111,9 +119,26 @@ internal fun CanvasExpandableHeaderRow(
                     .height(with(density) { totalHeightPx.toDp() })
         ) {
             Canvas(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
-                val contentTop = topBottomPaddingPx.toFloat()
+                val cardTop = outerVerticalPx.toFloat()
+                val cardSize = Size(size.width, cardHeightPx.toFloat())
+                val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+                drawRoundRect(
+                    color = surfaceFill,
+                    topLeft = Offset(0f, cardTop),
+                    size = cardSize,
+                    cornerRadius = radius,
+                )
+                drawRoundRect(
+                    color = surfaceBorder,
+                    topLeft = Offset(0f, cardTop),
+                    size = cardSize,
+                    cornerRadius = radius,
+                    style = Stroke(width = borderWidthPx),
+                )
+
+                val contentTop = cardTop + innerVerticalPx.toFloat()
                 val arrowTop = contentTop + (contentHeightPx - iconSizePx) / 2f
-                val arrowLeft = 0f
+                val arrowLeft = horizontalPadPx.toFloat()
                 rotate(
                     degrees = rotationDegrees,
                     pivot = Offset(arrowLeft + iconSizePx / 2f, arrowTop + iconSizePx / 2f),
@@ -128,7 +153,7 @@ internal fun CanvasExpandableHeaderRow(
                     }
                 }
 
-                val titleX = iconSizePx + gapPx
+                val titleX = arrowLeft + iconSizePx + gapPx
                 val titleY = contentTop + (contentHeightPx - titleLayout.size.height) / 2f
                 val titleTopLeft = Offset(titleX, titleY)
                 val titleSize = Size(titleLayout.size.width.toFloat(), titleLayout.size.height.toFloat())

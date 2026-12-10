@@ -2,6 +2,7 @@
 /* METADATA
 {
     "name": "question_bank",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "题库助手",
         "en": "Kiyori Question Bank"

@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "zhipu_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "智谱 搜索",
     "en": "Zhipu Search"

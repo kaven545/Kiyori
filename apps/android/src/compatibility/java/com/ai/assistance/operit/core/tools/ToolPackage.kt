@@ -3,6 +3,7 @@ package com.ai.assistance.operit.core.tools
 import com.kiyori.runtime.tools.ToolExecutor
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.descriptors.SerialDescriptor
@@ -523,7 +524,10 @@ data class ToolPackage(
     val category: String = "Other",
     @Serializable(with = StringOrStringListSerializer::class)
     val author: List<String> = emptyList(),
-    val version: String = ""
+    val version: String = "",
+    @SerialName("api_version")
+    @JsonNames("apiVersion")
+    val apiVersion: String = "1.0.0"
 )
  
  @Serializable

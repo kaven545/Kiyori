@@ -40,11 +40,11 @@ import kotlin.math.ceil
 
 private val TABLE_MIN_COLUMN_WIDTH = 80.dp
 private val TABLE_MAX_COLUMN_WIDTH = 320.dp
-private val TABLE_CELL_HORIZONTAL_PADDING = 8.dp
-private val TABLE_CELL_VERTICAL_PADDING = 8.dp
+private val TABLE_CELL_HORIZONTAL_PADDING = 12.dp
+private val TABLE_CELL_VERTICAL_PADDING = 9.dp
 private val TABLE_OUTER_VERTICAL_PADDING = 8.dp
-private val TABLE_CORNER_RADIUS = 4.dp
-private val TABLE_BORDER_WIDTH = 1.dp
+private val TABLE_CORNER_RADIUS = 10.dp
+private val TABLE_BORDER_WIDTH = 0.85.dp
 private val TABLE_GRID_WIDTH = 0.5.dp
 private const val TABLE_MAX_MEASURE_LINE_CHARS = 512
 private const val TABLE_LINE_SPACING_MULTIPLIER = 1.3f
@@ -101,8 +101,8 @@ fun EnhancedTableBlock(
     // 流式追加会不断改变 tableContent；滚动状态必须绑定当前表格节点而不是内容快照。
     val horizontalScrollState = rememberScrollState()
     val tableBlockDesc = stringResource(R.string.table_block)
-    val borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
-    val headerBackground = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+    val borderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.72f)
+    val headerBackground = MaterialTheme.colorScheme.surfaceContainerLow
     val primaryColor = MaterialTheme.colorScheme.primary
 
     BoxWithConstraints(

@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "minimax_draw",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "MiniMax 图像生成",
     "en": "MiniMax Image Generation"

@@ -5,6 +5,7 @@ import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.ui.features.packages.market.PublishArtifactType
 import com.ai.assistance.operit.ui.features.packages.market.effectiveToolPkgApiVersion
 import com.ai.assistance.operit.ui.features.packages.market.isUnsupportedByCurrentMarketCompatibility
+import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCompatibility
 
 val UnifiedMarketBrowseConfig =
     MarketBrowseSectionConfig(
@@ -40,19 +41,24 @@ fun MarketV2Entry.toUnifiedMarketBrowseEntry(
 ): MarketBrowseEntry {
     val installState = installStates[id]
     val localState = localInstallStates[id]
-    val isCurrentMarketCompatibilityUnsupported = isUnsupportedByCurrentMarketCompatibility()
+    val isAppCompatibilityUnsupported = isUnsupportedByCurrentMarketCompatibility()
+    val apiCompatibilityIssue = resolveToolPkgApiCompatibility()
+    val isIncompatible = isAppCompatibilityUnsupported || apiCompatibilityIssue != null
+    val hasArtifactApiVersion = PublishArtifactType.fromWireValue(type) != null
     return MarketBrowseEntry(
         model =
             MarketBrowseCardModel(
                 title = title,
                 description = detail.ifBlank { description }.truncateMarketBrowseDescription(),
                 logoUrl = logoUrl,
+                entryType = type.trim().lowercase(),
+                versionLabel = latestVersion?.version?.trim()?.removePrefix("v")?.removePrefix("V")?.takeIf { it.isNotBlank() },
                 toolPkgApiVersion =
                     latestVersion
-                        ?.takeIf {
-                            PublishArtifactType.fromWireValue(type) == PublishArtifactType.PACKAGE
-                        }
+                        ?.takeIf { hasArtifactApiVersion }
                         ?.effectiveToolPkgApiVersion(),
+                isFeatured = featured,
+                isIncompatible = isIncompatible,
                 ownerUsername = publisherLogin(),
                 thumbsUpCount = likeCount(),
                 heartCount = 0,
@@ -61,7 +67,7 @@ fun MarketV2Entry.toUnifiedMarketBrowseEntry(
                 actionState =
                     if (installState != null) {
                         MarketBrowseActionState.Installing(installState.progress)
-                    } else if (isCurrentMarketCompatibilityUnsupported) {
+                    } else if (isIncompatible) {
                         MarketBrowseActionState.Unavailable(MarketUnavailableKind.Warning)
                     } else {
                         localState.toBrowseActionState()
@@ -98,10 +104,11 @@ private fun MarketV2Entry.likeCount(): Int {
     }
 }
 
-private fun String.truncateMarketBrowseDescription(maxLength: Int = 100): String {
-    return if (length > maxLength) {
-        take(maxLength) + "..."
+private fun String.truncateMarketBrowseDescription(maxLength: Int = 140): String {
+    val compact = replace(Regex("\\s+"), " ").trim()
+    return if (compact.length > maxLength) {
+        compact.take(maxLength) + "..."
     } else {
-        this
+        compact
     }
 }

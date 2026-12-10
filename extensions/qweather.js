@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "qweather",
+  "api_version": "1.0.0",
   "display_name": { "zh": "和风天气", "en": "QWeather" },
   "description": { "zh": "查询和风天气的城市、实况、逐小时与每日预报、空气质量、预警、生活指数和中国分钟降水；需配置专属 API Host 与 API Key。", "en": "Query QWeather locations, current conditions, hourly and daily forecasts, air quality, alerts, lifestyle indices and China minutely rain. Requires a dedicated API Host and API key." },
   "enabledByDefault": false,

@@ -725,18 +725,20 @@ fun PackageManagerScreen(
 
             PrimaryTabRow(
                 selectedTabIndex = selectedTabIndex,
-                modifier = Modifier.fillMaxWidth().height(40.dp),
+                modifier = Modifier.fillMaxWidth().height(44.dp),
+                containerColor = MaterialTheme.colorScheme.surface,
                 divider = {
                     HorizontalDivider(
-                        thickness = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant
+                        thickness = 0.5.dp,
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
                     )
                 },
                 indicator = {
                     if (selectedTabIndex in tabOrder.indices) {
                         TabRowDefaults.PrimaryIndicator(
                             modifier = Modifier.tabIndicatorOffset(selectedTabIndex),
-                            height = 2.dp,
+                            width = 36.dp,
+                            height = 2.5.dp,
                             color = selectedTabColors.icon
                         )
                     }
@@ -746,7 +748,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.PACKAGES,
                     onClick = { selectedTab = PackageTab.PACKAGES },
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.PACKAGES,
@@ -760,7 +762,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.PLUGINS,
                     onClick = { selectedTab = PackageTab.PLUGINS },
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.PLUGINS,
@@ -774,7 +776,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.SKILLS,
                     onClick = { selectedTab = PackageTab.SKILLS },
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.SKILLS,
@@ -788,7 +790,7 @@ fun PackageManagerScreen(
                 Tab(
                     selected = selectedTab == PackageTab.MCP,
                     onClick = { selectedTab = PackageTab.MCP },
-                    modifier = Modifier.height(40.dp)
+                    modifier = Modifier.height(44.dp)
                 ) {
                     PackageManagerTabLabel(
                         tab = PackageTab.MCP,

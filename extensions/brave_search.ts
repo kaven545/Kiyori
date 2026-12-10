@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "brave_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "Brave 搜索",
     "en": "Brave Search"

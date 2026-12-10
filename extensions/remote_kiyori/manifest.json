@@ -2,6 +2,8 @@
   "schema_version": 1,
   "toolpkg_id": "com.kiyori.remote_kiyori_bundle",
   "version": "1.0.0",
+  "api_version": "1.0.0",
+  "category": "Network",
   "main": "dist/main.js",
   "display_name": {
     "zh": "远程 Kiyori 工具包",

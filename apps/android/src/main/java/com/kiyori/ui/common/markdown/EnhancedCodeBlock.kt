@@ -2,6 +2,7 @@ package com.kiyori.ui.common.markdown
 
 import android.view.MotionEvent
 import android.webkit.WebView
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -102,9 +103,10 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     // 处理HTML预览切换
     val handleToggleHtml: () -> Unit = { showRenderedHtml = !showRenderedHtml }
 
-    // 暗色代码块背景颜色
-    val codeBlockBackground = Color(0xFF1E1E1E) // VS Code 暗色主题背景色
-    val toolbarBackground = Color(0xFF252526) // 比背景稍亮一点的颜色
+    // 现代深邃代码画布色板（slate-dark）
+    val codeBlockBackground = Color(0xFF14161A)
+    val toolbarBackground = Color(0xFF1B1E24)
+    val codeBlockBorder = Color(0xFF2B303B)
 
     // 直接从 `code` prop 派生行列表。
     // 这种方法比使用 LaunchedEffect 和 mutableStateListOf 更稳定，
@@ -137,10 +139,11 @@ fun EnhancedCodeBlock(code: String, language: String = "", modifier: Modifier = 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp)
+            .padding(vertical = 6.dp)
             .semantics { contentDescription = accessibilityDesc },
         color = codeBlockBackground,
-        shape = KiyoriUiShapes.extraSmall
+        shape = KiyoriUiShapes.control,
+        border = BorderStroke(0.8.dp, codeBlockBorder)
     ) {
         Column {
             // 顶部工具栏

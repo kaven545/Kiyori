@@ -1,5 +1,6 @@
 package com.kiyori.feature.settings.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +10,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.*
@@ -25,10 +27,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import com.ai.assistance.operit.R
 import com.kiyori.app.ai.shell.kiyoriSettingsOutlinedTextFieldColors
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.permissions.PermissionLevel
 import com.kiyori.feature.permissions.ToolPermissionSystem
+import com.kiyori.feature.settings.components.KiyoriSettingsSectionCard
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
@@ -97,34 +102,40 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
         item {
-            Text(
-                stringResource(R.string.tool_permissions_description),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            val allowCount = toolPermissions.count { it.value == PermissionLevel.ALLOW }
+            val forbidCount = toolPermissions.count { it.value == PermissionLevel.FORBID }
+            KiyoriSettingsSectionCard(
+                title = stringResource(R.string.global_permission_switch),
+                subtitle = stringResource(R.string.global_permission_switch_description),
+                icon = Icons.Default.Security,
+                iconTone = KiyoriSemanticTone.RED,
+                footerNote = stringResource(R.string.tool_permission_instruction_content),
+                trailingHeader = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val green = KiyoriSemanticTone.GREEN.resolveColors()
+                        val red = KiyoriSemanticTone.RED.resolveColors()
+                        Surface(shape = KiyoriUiShapes.pill, color = green.container) {
+                            Text(
+                                text = "+$allowCount",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = green.icon
+                            )
+                        }
+                        Surface(shape = KiyoriUiShapes.pill, color = red.container) {
+                            Text(
+                                text = "-$forbidCount",
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = red.icon
+                            )
+                        }
+                    }
+                }
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        stringResource(R.string.global_permission_switch),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        stringResource(R.string.global_permission_switch_description),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
                     CompactPermissionLevelSelector(
                         selectedLevel = masterSwitchInput,
                         onLevelSelected = { level ->
@@ -133,29 +144,6 @@ fun ToolPermissionSettingsScreen(navigateBack: () -> Unit) {
                                 toolPermissionSystem.saveMasterSwitch(level)
                             }
                         }
-                    )
-                }
-            }
-        }
-        item {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = KiyoriUiShapes.card,
-                colors = CardDefaults.cardColors(containerColor = settingsColors.cardBackground),
-                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = stringResource(R.string.tool_permission_instruction_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = stringResource(R.string.tool_permission_instruction_content),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

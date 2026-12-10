@@ -540,6 +540,7 @@ internal object ToolPkgArchiveParser {
                 val normalizedPackage =
                     parsedPackage.copy(
                         name = packageName,
+                        apiVersion = apiVersion.toString(),
                         isBuiltIn = isBuiltIn,
                         // Bundled packages that own environment state require explicit activation.
                         enabledByDefault =
@@ -1473,6 +1474,7 @@ internal object ToolPkgArchiveParser {
         val containerPackage =
             ToolPackage(
                 name = manifest.toolpkgId,
+                apiVersion = apiVersion.toString(),
                 version = manifest.version,
                 description = containerDescription,
                 tools = emptyList(),

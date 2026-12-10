@@ -7,8 +7,14 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -314,12 +320,19 @@ class ThinkToolsXmlNodeGrouper(
                 enter = if (forceExpandGroups) fadeIn(animationSpec = tween(0)) else fadeIn(animationSpec = tween(200)),
                 exit = if (forceExpandGroups) fadeOut(animationSpec = tween(0)) else fadeOut(animationSpec = tween(200))
             ) {
-                Box(
+                Row(
                     modifier =
-                        Modifier.fillMaxWidth()
-                            .padding(top = 4.dp, bottom = 8.dp, start = 24.dp)
+                        Modifier
+                            .fillMaxWidth()
+                            .height(IntrinsicSize.Min)
+                            .padding(top = 4.dp, bottom = 8.dp)
                 ) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
+                    CanvasIndentedGuide(
+                        modifier = Modifier.width(18.dp).fillMaxHeight(),
+                        lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
+                        indentStart = 12,
+                    )
+                    Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
                         slice.forEachIndexed { idx, node ->
                             val absoluteIndex = group.startIndex + idx
                             val innerKey = "think-tools-$rendererId-${group.stableKey}-${node.stableId}"

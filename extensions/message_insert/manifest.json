@@ -2,6 +2,8 @@
   "schema_version": 1,
   "toolpkg_id": "com.kiyori.message_insert_bundle",
   "version": "1.0.0",
+  "api_version": "1.0.0",
+  "category": "Chat",
   "main": "dist/main.js",
   "display_name": {
     "zh": "额外信息注入",

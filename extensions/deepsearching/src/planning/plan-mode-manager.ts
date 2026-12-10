@@ -72,7 +72,9 @@ async function collectStreamToString(
       if (onChunk) {
         try {
           onChunk(chunk);
-        } catch (_e) {}
+        } catch (error) {
+          console.warn(`${TAG} onChunk listener failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
       }
       return Unit.INSTANCE;
     }
@@ -192,7 +194,9 @@ export class PlanModeManager {
     this.taskExecutor.cancelAllTasks();
     try {
       (this.enhancedAIService as { cancelConversation: () => void }).cancelConversation();
-    } catch (_e) {}
+    } catch (error) {
+      console.warn(`${TAG} cancelConversation failed: ${error instanceof Error ? error.name : typeof error}`);
+    }
     for (const internalChatId of Array.from(this.activeInternalChatIds)) {
       try {
         (
@@ -200,7 +204,9 @@ export class PlanModeManager {
             cancelConversation?: () => void;
           }
         ).cancelConversation?.();
-      } catch (_e) {}
+      } catch (error) {
+        console.warn(`${TAG} cancel internal chat failed: ${error instanceof Error ? error.name : typeof error}`);
+      }
     }
     console.log(`${TAG} cancel called`);
   }
@@ -235,7 +241,9 @@ export class PlanModeManager {
       if (onChunk) {
         try {
           onChunk(chunk);
-        } catch (_e) {}
+        } catch (error) {
+          console.warn(`${TAG} onChunk listener failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
       }
     };
     this.taskExecutor.setChunkEmitter(append);
@@ -356,7 +364,9 @@ export class PlanModeManager {
         addTokenUsageTotals(this.internalTokenUsage, readServiceTokenUsage(service));
         try {
           EnhancedAIServiceClass.releaseChatInstance(internalChatId);
-        } catch (_e) {}
+        } catch (error) {
+          console.warn(`${TAG} releaseChatInstance failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
       }
     };
 

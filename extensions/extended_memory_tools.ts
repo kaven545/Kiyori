@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "extended_memory_tools",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "增强记忆工具",

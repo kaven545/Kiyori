@@ -2,6 +2,8 @@
   "schema_version": 1,
   "toolpkg_id": "com.kiyori.bilibili_toolkit",
   "version": "1.0.0",
+  "api_version": "1.0.0",
+  "category": "Media",
   "main": "dist/main.js",
   "display_name": {
     "zh": "哔哩哔哩工具包",
@@ -24,7 +26,11 @@
       "scope": "package",
       "consumer": "host_service",
       "input_type": "enum",
-      "allowed_values": ["settings", "cookie", "guest"]
+      "allowed_values": [
+        "settings",
+        "cookie",
+        "guest"
+      ]
     },
     {
       "name": "BILIBILI_COOKIE",

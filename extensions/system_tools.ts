@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "system_tools",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "系统工具",

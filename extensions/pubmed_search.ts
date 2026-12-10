@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "pubmed_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "PubMed 文献搜索",
     "en": "PubMed Literature Search"

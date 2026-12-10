@@ -2,6 +2,7 @@
 METADATA
 {
     "name": "daily_life",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "日常生活工具包",

@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "xai_draw",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "xAI 图片与视频",
     "en": "xAI Images and Video"

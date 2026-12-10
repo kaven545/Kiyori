@@ -2,6 +2,7 @@
 /* METADATA
 {
     "name": "media_studio",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "剪辑工作台",
         "en": "Kiyori Video Editor"

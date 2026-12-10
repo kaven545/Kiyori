@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "openalex_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "OpenAlex 学术搜索",
     "en": "OpenAlex Academic Search"

@@ -1,15 +1,19 @@
 package com.kiyori.feature.extensions.screens
 
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,10 +22,8 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
@@ -54,6 +57,7 @@ import kotlinx.coroutines.withContext
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PluginTabContent(
     plugins: Map<String, PackageManager.ToolPkgContainerDetails>,
@@ -67,7 +71,6 @@ fun PluginTabContent(
     onSavePluginOrder: (List<String>) -> Unit = {},
 ) {
     val pluginColors = KiyoriSemanticTone.PURPLE.resolveColors()
-    // Convert map to ordered list, applying saved order if available
     val orderedPluginList = remember(plugins, pluginOrder) {
         val entries = plugins.entries.toList()
         if (pluginOrder.isNotEmpty()) {
@@ -104,7 +107,7 @@ fun PluginTabContent(
             LazyColumn(
                 state = lazyListState,
                 modifier = Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
             ) {
                 if (plugins.isEmpty()) {
@@ -125,7 +128,7 @@ fun PluginTabContent(
                 itemsIndexed(
                     items = orderedItems,
                     key = { _, (packageName, _) -> packageName }
-                ) { index, (packageName, details) ->
+                ) { _, (packageName, details) ->
                     val isEnabled = enabledPackageNames.contains(packageName)
                     val logo by
                         androidx.compose.runtime.produceState<PackageManager.ToolPkgLogoBytes?>(
@@ -147,7 +150,7 @@ fun PluginTabContent(
                             bytes = logo?.bytes,
                             mimeType = logo?.mimeType,
                             fileName = logo?.fileName,
-                            size = 24.dp
+                            size = 38.dp
                         )
                     ReorderableItem(
                         reorderableState,
@@ -160,113 +163,134 @@ fun PluginTabContent(
                     ) { isDragging ->
                         val elevation = if (isDragging) 8.dp else 0.dp
                         Surface(
+                            onClick = { onPluginClick(packageName) },
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .longPressDraggableHandle()
                                 .then(
                                     if (isDragging) {
-                                        Modifier.shadow(elevation, KiyoriUiShapes.control)
+                                        Modifier.shadow(elevation, KiyoriUiShapes.card)
                                     } else {
                                         Modifier
                                     }
                                 ),
-                            shape = KiyoriUiShapes.control,
-                            // Keep the dragged item opaque so its elevation shadow is not composited with the page behind it.
+                            shape = KiyoriUiShapes.card,
                             color = if (isDragging) {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             } else {
-                                MaterialTheme.colorScheme.surface
+                                kiyoriSurfaceColors().card
                             },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (isEnabled) {
+                                    pluginColors.icon.copy(alpha = 0.28f)
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f)
+                                }
+                            )
                         ) {
-                            Card(
-                                onClick = { onPluginClick(packageName) },
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .longPressDraggableHandle(),
-                                colors =
-                                    CardDefaults.cardColors(
-                                        containerColor = if (isDragging) {
-                                            MaterialTheme.colorScheme.surfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
-                                        }
-                                    ),
-                                shape = KiyoriUiShapes.control
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    if (logoPainter != null) {
-                                        Image(
-                                            painter = logoPainter,
-                                            contentDescription = details.displayName,
-                                            contentScale = ContentScale.Fit,
-                                            modifier = Modifier.size(36.dp)
-                                        )
-                                    } else {
-                                        KiyoriSemanticIconBadge(
-                                            imageVector = Icons.Default.Apps,
-                                            tone = KiyoriSemanticTone.PURPLE,
-                                            contentDescription = null,
-                                            containerSize = 36.dp,
-                                            iconSize = 20.dp,
-                                            shape = RoundedCornerShape(11.dp),
-                                        )
-                                    }
-                                    Spacer(modifier = Modifier.width(10.dp))
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .padding(end = 8.dp)
+                                Icon(
+                                    imageVector = Icons.Rounded.DragIndicator,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                if (logoPainter != null) {
+                                    Surface(
+                                        shape = KiyoriUiShapes.control,
+                                        color = pluginColors.container.copy(alpha = 0.5f)
                                     ) {
-                                        Text(
-                                            text = details.displayName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
+                                        Box(
+                                            modifier = Modifier.size(42.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Image(
+                                                painter = logoPainter,
+                                                contentDescription = details.displayName,
+                                                contentScale = ContentScale.Fit,
+                                                modifier = Modifier.size(32.dp)
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    KiyoriSemanticIconBadge(
+                                        imageVector = Icons.Default.Apps,
+                                        tone = KiyoriSemanticTone.PURPLE,
+                                        contentDescription = null,
+                                        containerSize = 42.dp,
+                                        iconSize = 22.dp,
+                                        shape = KiyoriUiShapes.control,
+                                    )
+                                }
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 8.dp)
+                                ) {
+                                    Text(
+                                        text = details.displayName,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (details.description.isNotBlank()) {
+                                        Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = details.description,
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text =
-                                                stringResource(
-                                                    R.string.plugin_subpackage_count,
-                                                    details.subpackages.size
-                                                ),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
+                                            maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
                                         )
                                     }
-                                    Switch(
-                                        checked = isEnabled,
-                                        onCheckedChange = { checked -> onTogglePlugin(details, checked) },
-                                        modifier = Modifier.size(width = 32.dp, height = 20.dp),
-                                        colors =
-                                            SwitchDefaults.colors(
-                                                checkedThumbColor = pluginColors.icon,
-                                                checkedTrackColor = pluginColors.container,
-                                                uncheckedThumbColor = MaterialTheme.colorScheme.outline,
-                                                uncheckedTrackColor = MaterialTheme.colorScheme.surfaceVariant
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        PluginMetaChip(
+                                            text = stringResource(R.string.plugin_subpackage_count, details.subpackages.size),
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        if (details.version.isNotBlank()) {
+                                            PluginMetaChip(
+                                                text = "v${details.version.removePrefix("v")}",
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
-                                    )
+                                        }
+                                        if (details.apiVersion.isNotBlank()) {
+                                            PluginMetaChip(
+                                                text = "API ${details.apiVersion}",
+                                                containerColor = pluginColors.container,
+                                                contentColor = pluginColors.icon
+                                            )
+                                        }
+                                    }
                                 }
+                                Switch(
+                                    checked = isEnabled,
+                                    onCheckedChange = { checked -> onTogglePlugin(details, checked) },
+                                    colors =
+                                        SwitchDefaults.colors(
+                                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
+                                            checkedTrackColor = pluginColors.icon,
+                                            uncheckedThumbColor = MaterialTheme.colorScheme.outline,
+                                            uncheckedTrackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+                                        )
+                                )
                             }
-                        }
-                        if (index < orderedItems.lastIndex) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-                            )
                         }
                     }
                 }
@@ -278,5 +302,26 @@ fun PluginTabContent(
                 CircularProgressIndicator()
             }
         }
+    }
+}
+
+@Composable
+private fun PluginMetaChip(
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

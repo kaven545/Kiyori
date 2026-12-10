@@ -2,6 +2,8 @@
 /* METADATA
 {
   name: various_search
+  version: "1.0.0"
+  api_version: "1.0.0"
 
   display_name: {
     zh: "多平台搜索"

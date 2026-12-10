@@ -8,6 +8,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
@@ -462,12 +463,13 @@ fun BubbleAiMessageComposable(
                                 } else {
                                     resolvedBubbleBackgroundColor
                                 },
-                            tonalElevation =
-                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
-                                    0.dp
+                            border =
+                                if (showBubbleFrame && !liquidGlassEnabled && !waterGlassEnabled) {
+                                    BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
                                 } else {
-                                    2.dp
+                                    null
                                 },
+                            tonalElevation = 0.dp,
                         ) {
                             renderContent()
                         }
@@ -673,12 +675,13 @@ fun BubbleAiMessageComposable(
                                 } else {
                                     resolvedBubbleBackgroundColor
                                 },
-                            tonalElevation =
-                                if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
-                                    0.dp
+                            border =
+                                if (showBubbleFrame && !liquidGlassEnabled && !waterGlassEnabled) {
+                                    BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
                                 } else {
-                                    2.dp
-                                }
+                                    null
+                                },
+                            tonalElevation = 0.dp
                         ) {
                             renderContent()
                         }

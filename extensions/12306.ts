@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "12306_ticket",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "12306 火车票",
         "en": "12306 Train Tickets"

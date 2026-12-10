@@ -2947,6 +2947,8 @@
     <string name="market_sort_downloads">下载量</string>
     <string name="market_sort_likes">点赞量</string>
     <string name="market_filter_featured_only">精选</string>
+    <string name="market_filter_compatible_only">仅看兼容</string>
+    <string name="market_badge_incompatible">不兼容</string>
     <string name="market_stat_downloads_short">下载 %1$d</string>
     <string name="metadata_title">元数据</string>
     <string name="type_label">类型</string>
@@ -6372,6 +6374,8 @@
     <string name="kiyori_ai_settings_usage_cost_desc">查看模型请求、Token、费用、汇率和自定义定价</string>
     <string name="kiyori_ai_settings_lan_automation">局域网与自动化</string>
     <string name="kiyori_ai_settings_lan_automation_desc">管理本地 HTTP/Web 对话服务、端口、令牌和调用示例</string>
+    <string name="kiyori_ai_settings_value_configs">%1$d 个配置</string>
+    <string name="kiyori_ai_settings_value_enabled">已开启</string>
     <string name="kiyori_ai_settings_artifact_storage">AI 产物保存位置</string>
     <string name="artifact_storage_help">设置 AI 文档、媒体与脚本的默认保存目录。明确指定的目标或已绑定工作区优先。</string>
     <string name="artifact_storage_android_label">Android 目录</string>

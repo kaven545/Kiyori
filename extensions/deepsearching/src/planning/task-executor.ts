@@ -66,7 +66,9 @@ async function collectStreamToString(
       if (onChunk) {
         try {
           onChunk(chunk);
-        } catch (_e) {}
+        } catch (error) {
+          console.warn(`TaskExecutor onChunk listener failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
       }
       return Unit.INSTANCE;
     }
@@ -157,7 +159,9 @@ export class TaskExecutor {
     if (!chunk || !this.onChunk) return;
     try {
       this.onChunk(chunk);
-    } catch (_e) {}
+    } catch (error) {
+      console.warn(`TaskExecutor emitChunk failed: ${error instanceof Error ? error.name : typeof error}`);
+    }
   }
 
   cancelAllTasks() {

@@ -1,5 +1,6 @@
 package com.kiyori.feature.chat.components.style.cursor
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -45,50 +46,43 @@ fun SummaryMessageComposable(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
-    // 创建一个不占空间的分隔符
-    Box(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+    Box(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(
             modifier =
                 Modifier.fillMaxWidth()
                     .clickable(enabled = enableDialog) {
-                        // 仅在启用弹窗时才允许点击
                         if (enableDialog) showSummaryDialog = true
                     }
                     .padding(vertical = 2.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             HorizontalDivider(
                 modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                thickness = 1.dp
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                thickness = 0.75.dp
             )
 
-            Box(
-                modifier =
-                    Modifier.background(
-                        color =
-                            MaterialTheme.colorScheme.primary
-                                .copy(alpha = 0.1f),
-                        shape = KiyoriUiShapes.control
-                    )
-                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            Surface(
+                shape = KiyoriUiShapes.pill,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
             ) {
                 Row(
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Default.Info,
                         contentDescription = localizedResources.getString(R.string.history_dialog_summary),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(14.dp)
+                        modifier = Modifier.size(13.dp)
                     )
-                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = localizedResources.getString(R.string.history_dialog_summary),
-                        color = MaterialTheme.colorScheme.primary,
-                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -96,8 +90,8 @@ fun SummaryMessageComposable(
 
             HorizontalDivider(
                 modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.5f),
-                thickness = 1.dp
+                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f),
+                thickness = 0.75.dp
             )
         }
     }

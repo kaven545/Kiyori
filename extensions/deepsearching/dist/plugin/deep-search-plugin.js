@@ -176,7 +176,9 @@ async function onMessageProcessing(input) {
                 ToolPkgMessageProcessingCancellationRegistry.unregister(executionId);
             }
         }
-        catch (_e) { }
+        catch (error) {
+            console.warn(`deepsearching unregister failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
         logProbe(`onMessageProcessing finally elapsedMs=${Date.now() - totalStartTime}`);
     }
 }

@@ -2,6 +2,7 @@
 /* METADATA
 {
     "name": "file_converter",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "文件转换器",

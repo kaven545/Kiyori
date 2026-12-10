@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "semantic_scholar_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "Semantic Scholar 学术搜索",
     "en": "Semantic Scholar Academic Search"

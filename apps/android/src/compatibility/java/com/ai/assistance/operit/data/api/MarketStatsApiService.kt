@@ -182,8 +182,17 @@ data class MarketV2ManifestResponse(
     val marketVersion: Int = 2,
     val generatedAt: String? = null,
     val types: List<MarketV2ManifestType> = emptyList(),
+    val formatVersions: List<MarketV2FormatVersion> = emptyList(),
     val categories: List<MarketV2ManifestCategory> = emptyList(),
     val states: List<MarketV2ManifestState> = emptyList()
+)
+
+@Serializable
+data class MarketV2FormatVersion(
+    val id: String = "",
+    val type: String = "",
+    val name: String = "",
+    val publishable: Boolean = false
 )
 
 @Serializable
@@ -885,6 +894,21 @@ class MarketStatsApiService {
                 ) { body ->
                     json.decodeFromString(MarketV2PublisherShardResponse.serializer(), body)
                 }.authors.getValue(resolvedAuthorId).entries.sortedByDescending { it.updatedAt }
+            }
+        }
+
+    suspend fun findPublisherEntries(authorId: String): Result<List<MarketV2PublisherEntrySummary>> =
+        withContext(Dispatchers.IO) {
+            runCatching {
+                val resolvedAuthorId = authorId.trim().ifBlank { return@runCatching emptyList() }
+                val shard = resolvedAuthorId.marketShard()
+                requestStaticJson(
+                    pathSegments = listOf("market", "v2", "private", "publishers", "$shard.json"),
+                    label = "findPublisherEntries authorId=$resolvedAuthorId shard=$shard",
+                    notFoundValue = MarketV2PublisherShardResponse(shard = shard)
+                ) { body ->
+                    json.decodeFromString(MarketV2PublisherShardResponse.serializer(), body)
+                }.authors[resolvedAuthorId]?.entries.orEmpty().sortedByDescending { it.updatedAt }
             }
         }
 

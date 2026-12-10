@@ -1,6 +1,7 @@
 /* METADATA
 {
-  name: "kiyori_editor"
+  name: "kiyori_editor",
+  api_version: "1.0.0",
   display_name: {
     zh: "Kiyori 平台编辑器"
     en: "Kiyori Platform Editor"

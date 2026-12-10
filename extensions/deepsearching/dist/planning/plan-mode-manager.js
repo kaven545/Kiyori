@@ -57,7 +57,9 @@ async function collectStreamToString(stream, onChunk) {
                 try {
                     onChunk(chunk);
                 }
-                catch (_e) { }
+                catch (error) {
+                    console.warn(`${TAG} onChunk listener failed: ${error instanceof Error ? error.name : typeof error}`);
+                }
             }
             return Unit.INSTANCE;
         }
@@ -146,7 +148,9 @@ class PlanModeManager {
                 try {
                     EnhancedAIServiceClass.releaseChatInstance(internalChatId);
                 }
-                catch (_e) { }
+                catch (error) {
+                    console.warn(`${TAG} releaseChatInstance failed: ${error instanceof Error ? error.name : typeof error}`);
+                }
             }
         };
         this.context = context;
@@ -159,12 +163,16 @@ class PlanModeManager {
         try {
             this.enhancedAIService.cancelConversation();
         }
-        catch (_e) { }
+        catch (error) {
+            console.warn(`${TAG} cancelConversation failed: ${error instanceof Error ? error.name : typeof error}`);
+        }
         for (const internalChatId of Array.from(this.activeInternalChatIds)) {
             try {
                 EnhancedAIServiceClass.getChatInstance(this.context, internalChatId).cancelConversation?.();
             }
-            catch (_e) { }
+            catch (error) {
+                console.warn(`${TAG} cancel internal chat failed: ${error instanceof Error ? error.name : typeof error}`);
+            }
         }
         console.log(`${TAG} cancel called`);
     }
@@ -189,7 +197,9 @@ class PlanModeManager {
                 try {
                     onChunk(chunk);
                 }
-                catch (_e) { }
+                catch (error) {
+                    console.warn(`${TAG} onChunk listener failed: ${error instanceof Error ? error.name : typeof error}`);
+                }
             }
         };
         this.taskExecutor.setChunkEmitter(append);

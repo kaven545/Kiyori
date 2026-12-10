@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "serpapi_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "SerpApi 搜索",
     "en": "SerpApi Search"

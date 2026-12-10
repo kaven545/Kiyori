@@ -328,6 +328,7 @@ private fun UnifiedMarketListPane(
     val searchQuery by viewModel.searchQuery.collectAsState()
     val sortOption by viewModel.sortOption.collectAsState()
     val featuredOnly by viewModel.featuredOnly.collectAsState()
+    val compatibleOnly by viewModel.compatibleOnly.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val installStates by viewModel.installStates.collectAsState()
     val localInstallStates by viewModel.localInstallStates.collectAsState()
@@ -368,6 +369,8 @@ private fun UnifiedMarketListPane(
             onSortOptionChanged = viewModel::onSortOptionChanged,
             featuredOnly = featuredOnly,
             onFeaturedOnlyChanged = viewModel::onFeaturedOnlyChanged,
+            compatibleOnly = compatibleOnly,
+            onCompatibleOnlyChanged = viewModel::onCompatibleOnlyChanged,
             onRefresh = viewModel::loadEntries,
             onLoadMore = viewModel::loadMoreEntries,
             config = config,

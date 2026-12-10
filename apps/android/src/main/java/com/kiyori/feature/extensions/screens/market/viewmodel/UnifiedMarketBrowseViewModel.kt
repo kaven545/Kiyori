@@ -8,6 +8,7 @@ import com.ai.assistance.operit.data.api.MarketStatsApiService
 import com.ai.assistance.operit.data.api.MarketV2Entry
 import com.ai.assistance.operit.data.api.MarketV2ManifestCategory
 import com.ai.assistance.operit.data.api.MarketV2Notification
+import com.ai.assistance.operit.ui.features.packages.market.isCompatibleWithCurrentHost
 import com.kiyori.feature.extensions.market.MarketEntryInstallController
 import com.kiyori.feature.extensions.market.MarketInstallProgress
 import com.kiyori.feature.extensions.market.MarketInstallStateStore
@@ -88,6 +89,7 @@ class UnifiedMarketBrowseViewModel(
     private var localProjectionGeneration = 0L
     private var listJob: Job? = null
     private var moreJob: Job? = null
+    private var searchHydrationJob: Job? = null
     private var openingEntryJob: Job? = null
     private var notificationJob: Job? = null
     private var notificationGeneration = 0L
@@ -120,6 +122,9 @@ class UnifiedMarketBrowseViewModel(
     private val _featuredOnly = MutableStateFlow(false)
     val featuredOnly: StateFlow<Boolean> = _featuredOnly.asStateFlow()
 
+    private val _compatibleOnly = MutableStateFlow(false)
+    val compatibleOnly: StateFlow<Boolean> = _compatibleOnly.asStateFlow()
+
     private val _entries = MutableStateFlow<List<MarketV2Entry>>(emptyList())
     private val _categories = MutableStateFlow<List<MarketV2ManifestCategory>>(emptyList())
     val categories: StateFlow<List<MarketV2ManifestCategory>> = _categories.asStateFlow()
@@ -134,21 +139,26 @@ class UnifiedMarketBrowseViewModel(
     val listScrollOffset: StateFlow<Int> = _listScrollOffset.asStateFlow()
 
     val entries: StateFlow<List<MarketV2Entry>> =
-        combine(_entries, _searchQuery, _featuredOnly) { entries, query, featuredOnly ->
+        combine(_entries, _searchQuery, _featuredOnly, _compatibleOnly) { entries, query, featuredOnly, compatibleOnly ->
             val trimmedQuery = query.trim()
             var filtered = entries
-            if (!trimmedQuery.isBlank()) {
+            if (trimmedQuery.isNotBlank()) {
                 filtered = filtered.filter { entry ->
                     entry.title.contains(trimmedQuery, ignoreCase = true) ||
                         entry.description.contains(trimmedQuery, ignoreCase = true) ||
                         entry.detail.contains(trimmedQuery, ignoreCase = true) ||
                         entry.categoryId.contains(trimmedQuery, ignoreCase = true) ||
                         entry.type.contains(trimmedQuery, ignoreCase = true) ||
+                        entry.id.contains(trimmedQuery, ignoreCase = true) ||
+                        entry.latestVersion?.runtimePackageId?.contains(trimmedQuery, ignoreCase = true) == true ||
                         entry.publisherLogin().contains(trimmedQuery, ignoreCase = true)
                 }
             }
             if (featuredOnly) {
                 filtered = filtered.filter { it.featured }
+            }
+            if (compatibleOnly) {
+                filtered = filtered.filter { it.isCompatibleWithCurrentHost() }
             }
             filtered
         }.stateIn(
@@ -162,6 +172,11 @@ class UnifiedMarketBrowseViewModel(
     private var hasLoadedEntries = false
     fun onSearchQueryChanged(query: String) {
         _searchQuery.value = query
+        if (query.trim().isNotBlank()) {
+            hydrateRemainingPagesForSearch()
+        } else {
+            searchHydrationJob?.cancel()
+        }
     }
 
     fun onSortOptionChanged(option: MarketSortOption) {
@@ -176,6 +191,47 @@ class UnifiedMarketBrowseViewModel(
     fun onFeaturedOnlyChanged(enabled: Boolean) {
         if (_featuredOnly.value == enabled) return
         _featuredOnly.value = enabled
+    }
+
+    fun onCompatibleOnlyChanged(enabled: Boolean) {
+        if (_compatibleOnly.value == enabled) return
+        _compatibleOnly.value = enabled
+    }
+
+    private fun hydrateRemainingPagesForSearch() {
+        if (!hasLoadedEntries || !_hasMore.value || _isLoading.value) return
+        if (searchHydrationJob?.isActive == true) return
+        val generation = listRequestGeneration
+        searchHydrationJob = viewModelScope.launch {
+            var pagesFetched = 0
+            while (_searchQuery.value.trim().isNotBlank() &&
+                currentPage < totalPages &&
+                pagesFetched < MAX_SEARCH_HYDRATION_PAGES &&
+                generation == listRequestGeneration
+            ) {
+                if (_isLoadingMore.value) break
+                _isLoadingMore.value = true
+                try {
+                    val page = loadPage(page = currentPage + 1).getOrThrow()
+                    currentCoroutineContext().ensureActive()
+                    if (generation != listRequestGeneration) break
+                    currentPage = page.page
+                    totalPages = page.totalPages.coerceAtLeast(1)
+                    val merged = (_entries.value + page.items.map { it.entry }).distinctBy { it.id }.orderedForCurrentSort()
+                    _entries.value = merged
+                    _hasMore.value = currentPage < totalPages
+                    refreshLocalInstallStates(merged)
+                    pagesFetched++
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (error: Exception) {
+                    AppLogger.w(TAG, "Search page hydration stopped early: ${error.message}")
+                    break
+                } finally {
+                    if (generation == listRequestGeneration) _isLoadingMore.value = false
+                }
+            }
+        }
     }
 
     fun loadManifest() {
@@ -198,6 +254,7 @@ class UnifiedMarketBrowseViewModel(
         val generation = ++listRequestGeneration
         listJob?.cancel()
         moreJob?.cancel()
+        searchHydrationJob?.cancel()
         _isLoading.value = true
         _isLoadingMore.value = false
         _hasMore.value = false
@@ -396,6 +453,7 @@ class UnifiedMarketBrowseViewModel(
 
     companion object {
         private const val TAG = "UnifiedMarketBrowseVM"
+        private const val MAX_SEARCH_HYDRATION_PAGES = 6
     }
 
     private fun List<MarketV2Entry>.orderedForCurrentSort(): List<MarketV2Entry> {

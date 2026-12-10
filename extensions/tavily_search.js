@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "tavily_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "Tavily 搜索",
     "en": "Tavily Search"

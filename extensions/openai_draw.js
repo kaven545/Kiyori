@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "openai_draw",
+  "api_version": "1.0.0",
 
   "display_name": {
       "zh": "OpenAI 图像生成",

@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "music",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "内置音乐助手",
         "en": "Kiyori Music"

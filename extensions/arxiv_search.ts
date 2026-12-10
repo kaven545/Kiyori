@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "arxiv_search",
+  "api_version": "1.0.0",
   "display_name": {
     "zh": "arXiv 学术搜索",
     "en": "arXiv Academic Search"

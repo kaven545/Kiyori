@@ -718,7 +718,9 @@ async function resolveBoundChatIdAsync(config: AutoReplyConfig, event: AutoReply
     const title = buildChatTitle(event);
     try {
         await Tools.Chat.updateTitle(chatId, title);
-    } catch (_error) {}
+    } catch (error) {
+        console.warn(`[qqbot] updateTitle failed: ${error instanceof Error ? error.name : typeof error}`);
+    }
 
     nextBindings[conversationKey] = {
         chatId,

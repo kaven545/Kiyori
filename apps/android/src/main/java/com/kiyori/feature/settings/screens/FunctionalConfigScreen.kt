@@ -35,8 +35,10 @@ import com.ai.assistance.operit.data.preferences.FunctionConfigMapping
 import com.ai.assistance.operit.data.preferences.FunctionalConfigManager
 import com.ai.assistance.operit.util.AssetCopyUtils
 import com.kiyori.data.preferences.ModelConfigManager
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.LocalKiyoriSettingsColors
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.feature.settings.components.ExpandableStatusText
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ImagePoolManager
@@ -144,29 +146,32 @@ fun FunctionalConfigScreen(
                 item {
                     Card(
                             modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                            shape = KiyoriUiShapes.control,
+                            shape = KiyoriUiShapes.card,
                             colors =
                                     CardDefaults.cardColors(
                                             containerColor = settingsColors.cardBackground
                                     ),
+                            border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)),
                             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
+                        Column(modifier = Modifier.padding(14.dp)) {
                             Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     modifier = Modifier.padding(bottom = 8.dp)
                             ) {
-                                Icon(
+                                KiyoriSemanticIconBadge(
                                         imageVector = Icons.Outlined.Settings,
+                                        tone = KiyoriSemanticTone.CYAN,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(24.dp)
+                                        containerSize = 34.dp,
+                                        iconSize = 18.dp,
+                                        shape = KiyoriUiShapes.control
                                 )
-                                Spacer(modifier = Modifier.width(8.dp))
+                                Spacer(modifier = Modifier.width(10.dp))
                                 Text(
                                         text = stringResource(id = R.string.functional_model_config_title),
                                         style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                 )
                             }
 

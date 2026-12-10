@@ -33,10 +33,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.api.chat.AIForegroundService
 import com.kiyori.app.ai.components.LocalKiyoriEmbeddedSettingsNavigation
+import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.data.preferences.UserPreferencesManager
+import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.feature.permissions.PermissionLevel
+import com.kiyori.feature.permissions.ToolPermissionSystem
 import com.kiyori.integration.ai.KiyoriBangumiAccountSection
 import com.kiyori.integration.ai.KiyoriGitHubAccountSection
 import com.kiyori.platform.util.LocaleUtils
@@ -300,7 +305,41 @@ internal fun KiyoriAiAssistantSettingsPage(
     onAction: (KiyoriAiAssistantSettingsAction) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
     val navigation = LocalKiyoriEmbeddedSettingsNavigation.current
+    val modelConfigManager = remember(context) { ModelConfigManager(context.applicationContext) }
+    val toolPermissionSystem = remember(context) { ToolPermissionSystem.getInstance(context.applicationContext) }
+    val waifuPreferences = remember(context) { WaifuPreferences.getInstance(context.applicationContext) }
+    val modelIds by modelConfigManager.configListFlow.collectAsState(initial = emptyList())
+    val masterPermission by toolPermissionSystem.masterSwitchFlow.collectAsState(initial = PermissionLevel.ASK)
+    val externalHttpState by AIForegroundService.externalHttpState.collectAsState()
+    val replyExpressionEnabled by waifuPreferences.enableWaifuModeFlow.collectAsState(initial = false)
+
+    val modelCountValue =
+        if (modelIds.isNotEmpty()) {
+            stringResource(R.string.kiyori_ai_settings_value_configs, modelIds.size)
+        } else {
+            null
+        }
+    val permissionValue =
+        when (masterPermission) {
+            PermissionLevel.ALLOW -> stringResource(R.string.permission_level_allow)
+            PermissionLevel.ASK -> stringResource(R.string.permission_level_ask)
+            PermissionLevel.FORBID -> stringResource(R.string.permission_level_forbid)
+        }
+    val httpServiceValue =
+        if (externalHttpState.isRunning && externalHttpState.port != null) {
+            ":${externalHttpState.port}"
+        } else {
+            null
+        }
+    val replyExpressionValue =
+        if (replyExpressionEnabled) {
+            stringResource(R.string.kiyori_ai_settings_value_enabled)
+        } else {
+            null
+        }
+
     KiyoriCollapsingSettingsPage(
         title = stringResource(R.string.kiyori_ai_settings_title),
         onBack = navigation.onClick,
@@ -316,12 +355,21 @@ internal fun KiyoriAiAssistantSettingsPage(
                 description = stringResource(group.descriptionRes),
             ) {
                 group.entries.forEachIndexed { index, entry ->
+                    val liveValue =
+                        when (entry.action) {
+                            KiyoriAiAssistantSettingsAction.OPEN_MODEL_CONFIG -> modelCountValue
+                            KiyoriAiAssistantSettingsAction.OPEN_TOOL_PERMISSIONS -> permissionValue
+                            KiyoriAiAssistantSettingsAction.OPEN_EXTERNAL_HTTP_CHAT -> httpServiceValue
+                            KiyoriAiAssistantSettingsAction.OPEN_WAIFU_MODE -> replyExpressionValue
+                            else -> null
+                        }
                     KiyoriSettingsRow(
                         title = stringResource(entry.titleRes),
                         description = stringResource(entry.descriptionRes),
                         kind = KiyoriSettingsRowKind.NAVIGATION,
                         icon = entry.icon,
                         iconTone = entry.iconTone,
+                        value = liveValue,
                         onClick = { onAction(entry.action) },
                     )
                     if (index != group.entries.lastIndex) {

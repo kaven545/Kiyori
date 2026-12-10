@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "browser",
+    "api_version": "1.0.0",
     "display_name": {
         "zh": "浏览器自动化",
         "en": "Browser Automation"

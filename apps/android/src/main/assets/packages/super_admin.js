@@ -3,6 +3,7 @@
 METADATA
 {
     "name": "super_admin",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "超级管理员",

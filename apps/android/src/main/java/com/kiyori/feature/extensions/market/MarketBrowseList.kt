@@ -1,11 +1,14 @@
 package com.kiyori.feature.extensions.market
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -73,7 +76,11 @@ data class MarketBrowseCardModel(
     val title: String,
     val description: String,
     val logoUrl: String? = null,
+    val entryType: String = "",
+    val versionLabel: String? = null,
     val toolPkgApiVersion: String? = null,
+    val isFeatured: Boolean = false,
+    val isIncompatible: Boolean = false,
     val ownerUsername: String = "",
     val thumbsUpCount: Int = 0,
     val heartCount: Int = 0,
@@ -109,6 +116,8 @@ fun <T> MarketBrowseList(
     onSortOptionChanged: (MarketSortOption) -> Unit,
     featuredOnly: Boolean = false,
     onFeaturedOnlyChanged: (Boolean) -> Unit = {},
+    compatibleOnly: Boolean = false,
+    onCompatibleOnlyChanged: (Boolean) -> Unit = {},
     onRefresh: () -> Unit,
     onLoadMore: () -> Unit,
     @StringRes searchPlaceholderRes: Int,
@@ -130,7 +139,7 @@ fun <T> MarketBrowseList(
     )
     val pullToRefreshState = rememberPullToRefreshState()
     val showInitialLoading = isLoading && items.isEmpty()
-    val lastLoadMoreIndex = remember(sortOption, searchQuery, featuredOnly) { mutableIntStateOf(-1) }
+    val lastLoadMoreIndex = remember(sortOption, searchQuery, featuredOnly, compatibleOnly) { mutableIntStateOf(-1) }
     val previousSort = remember { mutableStateOf(sortOption) }
     val isRefreshing = isLoading && items.isNotEmpty() && searchQuery.isBlank()
 
@@ -139,7 +148,7 @@ fun <T> MarketBrowseList(
         previousSort.value = sortOption
     }
 
-    LaunchedEffect(listState, items.size, searchQuery, hasMore, isLoadingMore, sortOption, featuredOnly) {
+    LaunchedEffect(listState, items.size, searchQuery, hasMore, isLoadingMore, sortOption, featuredOnly, compatibleOnly) {
         snapshotFlow { (listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1) to listState.layoutInfo.totalItemsCount }
             .collect { (lastVisibleIndex, totalItemsCount) ->
                 if (searchQuery.isNotBlank()) return@collect
@@ -167,6 +176,8 @@ fun <T> MarketBrowseList(
             onSortOptionChanged = onSortOptionChanged,
             featuredOnly = featuredOnly,
             onFeaturedOnlyChanged = onFeaturedOnlyChanged,
+            compatibleOnly = compatibleOnly,
+            onCompatibleOnlyChanged = onCompatibleOnlyChanged,
             searchPlaceholderRes = searchPlaceholderRes,
             sortOptions = sortOptions
         )
@@ -360,6 +371,7 @@ private fun parseMarketUpdatedDate(value: String): LocalDate? {
 private val MARKET_UPDATED_DATE_FORMATTER: DateTimeFormatter =
     DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun MarketBrowseCard(
     model: MarketBrowseCardModel,
@@ -367,35 +379,98 @@ fun MarketBrowseCard(
     onInstall: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
+    Surface(
         modifier = modifier.fillMaxWidth().clickable { onViewDetails() },
-        colors = CardDefaults.cardColors(containerColor = kiyoriSurfaceColors().card),
-        elevation = CardDefaults.cardElevation(defaultElevation = KiyoriSurfaceTokens.flatElevation)
+        shape = KiyoriUiShapes.card,
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (model.isIncompatible) {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+            }
+        )
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.Top
         ) {
-            MarketBrowseLeadingIcon(title = model.title, logoUrl = model.logoUrl)
+            MarketBrowseLeadingIcon(
+                title = model.title,
+                logoUrl = model.logoUrl,
+                entryType = model.entryType
+            )
 
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = model.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                model.toolPkgApiVersion?.let { apiVersion ->
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
-                        text = stringResource(R.string.pkg_toolpkg_api_version, apiVersion),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.primary,
+                        text = model.title,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (model.isFeatured) {
+                        val featuredColors = KiyoriSemanticTone.ORANGE.resolveColors()
+                        MarketMetaPill(
+                            text = stringResource(R.string.market_filter_featured_only),
+                            containerColor = featuredColors.container,
+                            contentColor = featuredColors.icon
+                        )
+                    }
+                }
+
+                if (model.entryType.isNotBlank() || model.versionLabel != null || model.toolPkgApiVersion != null || model.isIncompatible) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        marketTypeLabel(model.entryType)?.let { typeLabel ->
+                            val tone = marketTypeTone(model.entryType).resolveColors()
+                            MarketMetaPill(
+                                text = typeLabel,
+                                containerColor = tone.container,
+                                contentColor = tone.icon
+                            )
+                        }
+                        model.versionLabel?.let { ver ->
+                            MarketMetaPill(
+                                text = "v$ver",
+                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        model.toolPkgApiVersion?.let { apiVersion ->
+                            MarketMetaPill(
+                                text = "API $apiVersion",
+                                containerColor = if (model.isIncompatible) {
+                                    MaterialTheme.colorScheme.errorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                },
+                                contentColor = if (model.isIncompatible) {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                }
+                            )
+                        }
+                        if (model.isIncompatible) {
+                            MarketMetaPill(
+                                text = stringResource(R.string.market_badge_incompatible),
+                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                contentColor = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                        }
+                    }
                 }
 
                 if (model.description.isNotBlank()) {
@@ -404,12 +479,12 @@ fun MarketBrowseCard(
                         text = model.description,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                Spacer(modifier = Modifier.height(8.dp))
                 MarketBrowseMetaRow(
                     ownerUsername = model.ownerUsername,
                     downloads = model.downloads,
@@ -419,17 +494,64 @@ fun MarketBrowseCard(
             }
 
             if (model.showAction) {
-                MarketBrowseInstallButton(
-                    state = model.actionState,
-                    onClick = onInstall
-                )
+                Box(modifier = Modifier.align(Alignment.CenterVertically)) {
+                    MarketBrowseInstallButton(
+                        state = model.actionState,
+                        onClick = onInstall
+                    )
+                }
             }
         }
     }
 }
 
 @Composable
-private fun MarketBrowseLeadingIcon(title: String, logoUrl: String?) {
+private fun MarketMetaPill(
+    text: String,
+    containerColor: Color,
+    contentColor: Color
+) {
+    Surface(
+        shape = KiyoriUiShapes.extraSmall,
+        color = containerColor
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Medium,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+@Composable
+private fun marketTypeLabel(entryType: String): String? =
+    when (entryType.lowercase()) {
+        "script" -> stringResource(R.string.market_category_type_script)
+        "package" -> stringResource(R.string.market_category_type_package)
+        "skill" -> stringResource(R.string.market_category_type_skill)
+        "mcp" -> stringResource(R.string.market_category_type_mcp)
+        else -> null
+    }
+
+private fun marketTypeTone(entryType: String): KiyoriSemanticTone =
+    when (entryType.lowercase()) {
+        "script" -> KiyoriSemanticTone.BLUE
+        "package" -> KiyoriSemanticTone.PURPLE
+        "skill" -> KiyoriSemanticTone.GREEN
+        "mcp" -> KiyoriSemanticTone.CYAN
+        else -> KiyoriSemanticTone.BLUE
+    }
+
+@Composable
+private fun MarketBrowseLeadingIcon(
+    title: String,
+    logoUrl: String?,
+    entryType: String = ""
+) {
     val initial =
         title
             .trim()
@@ -437,29 +559,30 @@ private fun MarketBrowseLeadingIcon(title: String, logoUrl: String?) {
             ?.uppercaseChar()
             ?.toString()
             ?: "?"
+    val toneColors = marketTypeTone(entryType).resolveColors()
 
     Surface(
-        shape = KiyoriUiShapes.card,
-        color = MaterialTheme.colorScheme.primaryContainer
+        shape = KiyoriUiShapes.control,
+        color = toneColors.container
     ) {
         Box(
-            modifier = Modifier.size(48.dp),
+            modifier = Modifier.size(46.dp),
             contentAlignment = Alignment.Center
         ) {
-            val logoPainter = rememberRemoteLogoPainter(logoUrl = logoUrl, size = 48.dp)
+            val logoPainter = rememberRemoteLogoPainter(logoUrl = logoUrl, size = 46.dp)
             if (logoPainter != null) {
                 Image(
                     painter = logoPainter,
                     contentDescription = title,
                     contentScale = ContentScale.Fit,
-                    modifier = Modifier.size(40.dp)
+                    modifier = Modifier.size(36.dp)
                 )
             } else {
                 Text(
                     text = initial,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = toneColors.icon
                 )
             }
         }

@@ -1462,7 +1462,7 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                         if (isToolPkg) {
                             toolPkgContainers[packageName]?.apiVersion?.takeIf { it.isNotBlank() }
                         } else {
-                            null
+                            toolPackage.apiVersion.takeIf { it.isNotBlank() }
                         }
                 )
             }
@@ -1481,11 +1481,11 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
     }
 
     /**
-     * Resolves the manifest API version for either a ToolPkg container or one of its subpackages.
+     * Resolves the API contract of a standalone script or its owning ToolPkg container.
      * Execution code should use this package-centric lookup instead of inferring the container
      * from UI-only runtime parameters.
      */
-    internal fun getToolPkgApiVersion(packageName: String): String? {
+    internal fun getPackageApiVersion(packageName: String): String? {
         ensureInitialized()
         val normalizedPackageName = normalizePackageName(packageName)
         val containerPackageName =
@@ -1494,8 +1494,15 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             } else {
                 toolPkgSubpackageByPackageName[normalizedPackageName]?.containerPackageName
             }
-        return containerPackageName?.let { toolPkgContainers[it]?.apiVersion }
+        return if (containerPackageName != null) {
+            toolPkgContainers[containerPackageName]?.apiVersion
+        } else {
+            availablePackages[normalizedPackageName]?.apiVersion
+        }
     }
+
+    internal fun getToolPkgApiVersion(packageName: String): String? =
+        getPackageApiVersion(packageName)
 
     fun readToolPkgLogoBytes(packageName: String): ToolPkgLogoBytes? {
         ensureInitialized()
@@ -1958,7 +1965,9 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         return try {
             val metadata = org.json.JSONObject(JsonValue.readHjson(file.readText()).toString())
             normalizeJsPackageMetadata(metadata)
-            packageMetadataJson.decodeFromString<ToolPackage>(metadata.toString())
+            val parsed = packageMetadataJson.decodeFromString<ToolPackage>(metadata.toString())
+            val normalizedApiVersion = ToolPkgApiCompatibility.requireSupported(parsed.apiVersion).toString()
+            parsed.copy(apiVersion = normalizedApiVersion)
         } catch (error: Exception) {
             if (error is CancellationException) throw error
             // 配置可能携带认证值，解析错误不能复制原正文到日志或错误列表。
@@ -2336,7 +2345,9 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             // 使用修改后的 JSON 字符串进行反序列化
             val jsonString = metadataJson.toString()
 
-            val packageMetadata = packageMetadataJson.decodeFromString<ToolPackage>(jsonString)
+            val decodedMetadata = packageMetadataJson.decodeFromString<ToolPackage>(jsonString)
+            val normalizedApiVersion = ToolPkgApiCompatibility.requireSupported(decodedMetadata.apiVersion).toString()
+            val packageMetadata = decodedMetadata.copy(apiVersion = normalizedApiVersion)
 
             // 更新所有工具，使用相同的完整脚本内容，但记录每个工具的函数名
             val tools =

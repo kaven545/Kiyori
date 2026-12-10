@@ -2,6 +2,7 @@
 /* METADATA
 {
   "name": "nanobanana_draw",
+  "api_version": "1.0.0",
 
   "display_name": {
       "zh": "Nano Banana 图像生成",

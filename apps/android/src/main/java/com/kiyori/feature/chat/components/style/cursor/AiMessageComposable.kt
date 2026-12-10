@@ -4,7 +4,13 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material3.*
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -163,55 +169,70 @@ fun AiMessageComposable(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 2.dp)
+                    .padding(top = 6.dp, bottom = 10.dp)
                     .onSizeChanged { size ->
                         heightMemory?.updateMeasured(message.timestamp, size.height)
                     }
         ) {
-        // 构建标题 - 分左右两部分显示
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // 左侧：Response标题
-            Text(
-                text = "Response",
-                style = MaterialTheme.typography.labelSmall,
-                color = textColor.copy(alpha = 0.7f)
-            )
-            
-            // 右侧：详细信息（角色名、模型信息）
-            val detailText = buildString {
-                // 根据用户设置显示角色名称
-                if (showRoleName && message.roleName.isNotEmpty()) {
-                    append(message.roleName)
-                }
-                
-                // 根据用户设置显示模型信息
-                val showModel = showModelName && message.modelName.isNotEmpty()
-                val showProvider = showModelProvider && message.provider.isNotEmpty()
-                
-                if (showModel && showProvider) {
-                    if (isNotEmpty()) append(" | ")
-                    append("${message.modelName} by ${message.provider}")
-                } else if (showModel) {
-                    if (isNotEmpty()) append(" | ")
-                    append(message.modelName)
-                } else if (showProvider) {
-                    if (isNotEmpty()) append(" | ")
-                    append(message.provider)
-                }
+        val roleTitle = if (showRoleName) message.roleName.trim().ifBlank { "Kiyori" } else ""
+        val modelBadgeText = buildString {
+            val showModel = showModelName && message.modelName.isNotEmpty()
+            val showProvider = showModelProvider && message.provider.isNotEmpty()
+            if (showModel && showProvider) {
+                append("${message.modelName} · ${message.provider}")
+            } else if (showModel) {
+                append(message.modelName)
+            } else if (showProvider) {
+                append(message.provider)
             }
-            
-            if (detailText.isNotEmpty()) {
-                Text(
-                    text = detailText,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = textColor.copy(alpha = 0.5f)
-                )
+        }
+        if (roleTitle.isNotEmpty() || modelBadgeText.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
+                    modifier = Modifier.size(22.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Outlined.AutoAwesome,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                }
+                if (roleTitle.isNotEmpty()) {
+                    Text(
+                        text = roleTitle,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        color = textColor.copy(alpha = 0.92f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (modelBadgeText.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.85f)
+                    ) {
+                        Text(
+                            text = modelBadgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                        )
+                    }
+                }
             }
         }
 

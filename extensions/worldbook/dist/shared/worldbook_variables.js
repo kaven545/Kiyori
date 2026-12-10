@@ -450,7 +450,8 @@ function extractJsonPatchOperations(messageContent) {
                 }
             }
         }
-        catch (_error) {
+        catch (error) {
+            console.warn(`[worldbook] skipped malformed variable patch block: ${error instanceof Error ? error.name : typeof error}`);
         }
     }
     return operations;
@@ -657,7 +658,8 @@ async function syncWorldBookVariableContext(chatId, entries, callerCardId) {
         chatState.last_scanned_timestamp = latestTimestamp;
         chatState.processed_message_timestamps = [...processedSet].sort((left, right) => left - right);
     }
-    catch (_error) {
+    catch (error) {
+        console.warn(`[worldbook] chat message scan failed: ${error instanceof Error ? error.name : typeof error}`);
     }
     store.chats[normalizedChatId] = chatState;
     if (normalizedCallerCardId && characterStateDirty) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SubdirectoryArrowRight
 import androidx.compose.material.icons.outlined.Close
@@ -21,6 +22,7 @@ import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -36,11 +38,14 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.fastCoerceAtLeast
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.resolveColors
 import kotlin.math.max
 
 private const val CANVAS_SINGLE_LINE_TEXT_LIMIT = 160
@@ -59,7 +64,14 @@ internal fun CanvasToolSummaryRow(
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     val iconPainter = rememberVectorPainter(leadingIcon)
-    val titleStyle = MaterialTheme.typography.labelMedium.copy(color = titleColor)
+    val chevronPainter = rememberVectorPainter(Icons.AutoMirrored.Filled.KeyboardArrowRight)
+    val surfaceFill = MaterialTheme.colorScheme.surfaceContainerLow
+    val surfaceBorder = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val chevronTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val titleStyle = MaterialTheme.typography.labelMedium.copy(
+        color = titleColor,
+        fontWeight = FontWeight.SemiBold,
+    )
     val summaryStyle = MaterialTheme.typography.bodySmall.copy(color = summaryColor)
     val measuredSummary = remember(summary) { summary.toCanvasSingleLineText() }
     val interactionSource = remember { MutableInteractionSource() }
@@ -82,12 +94,17 @@ internal fun CanvasToolSummaryRow(
 
     BoxWithConstraints(modifier = modifier.fillMaxWidth().then(clickableModifier)) {
         val widthPx = with(density) { maxWidth.roundToPx() }.fastCoerceAtLeast(1)
-        val topPaddingPx = with(density) { 4.dp.roundToPx() }
+        val outerVerticalPx = with(density) { 3.dp.roundToPx() }
+        val horizontalPadPx = with(density) { 10.dp.roundToPx() }
+        val innerVerticalPadPx = with(density) { 7.dp.roundToPx() }
+        val cornerRadiusPx = with(density) { 10.dp.toPx() }
+        val borderWidthPx = with(density) { 0.8.dp.toPx() }
         val iconSizePx = with(density) { 16.dp.roundToPx().toFloat() }
+        val chevronSizePx = if (onClick != null) with(density) { 15.dp.roundToPx().toFloat() } else 0f
         val gap1Px = with(density) { 8.dp.roundToPx().toFloat() }
         val gap2Px = with(density) { 8.dp.roundToPx().toFloat() }
-        val titleMinWidthPx = with(density) { 80.dp.roundToPx() }
-        val titleMaxWidthPx = with(density) { 120.dp.roundToPx() }
+        val titleMinWidthPx = with(density) { 64.dp.roundToPx() }
+        val titleMaxWidthPx = with(density) { 148.dp.roundToPx() }
 
         val unconstrainedTitleLayout =
             remember(toolName, titleStyle, textMeasurer) {
@@ -113,8 +130,9 @@ internal fun CanvasToolSummaryRow(
                 )
             }
 
+        val trailingReservePx = if (onClick != null) (chevronSizePx + gap1Px).toInt() else 0
         val summaryMaxWidth =
-            (widthPx - iconSizePx.toInt() - gap1Px.toInt() - titleWidthPx - gap2Px.toInt())
+            (widthPx - horizontalPadPx * 2 - iconSizePx.toInt() - gap1Px.toInt() - titleWidthPx - gap2Px.toInt() - trailingReservePx)
                 .fastCoerceAtLeast(0)
         val summaryLayout =
             remember(measuredSummary, summaryStyle, textMeasurer, summaryMaxWidth) {
@@ -132,29 +150,61 @@ internal fun CanvasToolSummaryRow(
                 iconSizePx.toInt(),
                 max(titleLayout.size.height, summaryLayout.size.height),
             )
-        val totalHeightPx = topPaddingPx + contentHeightPx
+        val cardHeightPx = contentHeightPx + innerVerticalPadPx * 2
+        val totalHeightPx = cardHeightPx + outerVerticalPx * 2
 
         Canvas(
             modifier = Modifier.fillMaxWidth().height(with(density) { totalHeightPx.toDp() })
         ) {
-            val iconTop = topPaddingPx + (contentHeightPx - iconSizePx) / 2f
-            translate(top = iconTop) {
+            val cardTop = outerVerticalPx.toFloat()
+            val cardSize = Size(size.width, cardHeightPx.toFloat())
+            val radius = CornerRadius(cornerRadiusPx, cornerRadiusPx)
+            drawRoundRect(
+                color = surfaceFill,
+                topLeft = Offset(0f, cardTop),
+                size = cardSize,
+                cornerRadius = radius,
+            )
+            drawRoundRect(
+                color = surfaceBorder,
+                topLeft = Offset(0f, cardTop),
+                size = cardSize,
+                cornerRadius = radius,
+                style = Stroke(width = borderWidthPx),
+            )
+
+            val contentTop = cardTop + innerVerticalPadPx.toFloat()
+            val iconLeft = horizontalPadPx.toFloat()
+            val iconTop = contentTop + (contentHeightPx - iconSizePx) / 2f
+            translate(left = iconLeft, top = iconTop) {
                 with(iconPainter) {
                     draw(
                         size = Size(iconSizePx, iconSizePx),
-                        colorFilter = ColorFilter.tint(titleColor.copy(alpha = 0.7f)),
+                        colorFilter = ColorFilter.tint(titleColor),
                     )
                 }
             }
 
-            val textTopBase = topPaddingPx.toFloat()
-            val titleX = iconSizePx + gap1Px
-            val titleY = textTopBase + (contentHeightPx - titleLayout.size.height) / 2f
+            val titleX = iconLeft + iconSizePx + gap1Px
+            val titleY = contentTop + (contentHeightPx - titleLayout.size.height) / 2f
             drawText(titleLayout, topLeft = Offset(titleX, titleY))
 
             val summaryX = titleX + titleWidthPx + gap2Px
-            val summaryY = textTopBase + (contentHeightPx - summaryLayout.size.height) / 2f
+            val summaryY = contentTop + (contentHeightPx - summaryLayout.size.height) / 2f
             drawText(summaryLayout, topLeft = Offset(summaryX, summaryY))
+
+            if (onClick != null) {
+                val chevronLeft = size.width - horizontalPadPx - chevronSizePx
+                val chevronTop = contentTop + (contentHeightPx - chevronSizePx) / 2f
+                translate(left = chevronLeft, top = chevronTop) {
+                    with(chevronPainter) {
+                        draw(
+                            size = Size(chevronSizePx, chevronSizePx),
+                            colorFilter = ColorFilter.tint(chevronTint),
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -206,9 +256,13 @@ internal fun CanvasToolResultRow(
         } else {
             MaterialTheme.colorScheme.error.copy(alpha = 0.7f)
         }
+    val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
+    val statusBadgeBg =
+        if (isSuccess) greenColors.container else MaterialTheme.colorScheme.errorContainer
     val statusTint =
-        if (isSuccess) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error
-    val copyTint = MaterialTheme.colorScheme.primary.copy(alpha = 0.6f)
+        if (isSuccess) greenColors.icon else MaterialTheme.colorScheme.onErrorContainer
+    val connectorColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+    val copyTint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.72f)
     val rowInteractionSource = remember { MutableInteractionSource() }
     val copyInteractionSource = remember { MutableInteractionSource() }
     val rowModifier =
@@ -276,28 +330,34 @@ internal fun CanvasToolResultRow(
         ) {
             Canvas(modifier = Modifier.fillMaxWidth().fillMaxHeight()) {
                 val contentTop = verticalPaddingPx.toFloat()
-                val arrowTop = contentTop + (contentHeightPx - arrowSizePx) / 2f
-                translate(left = startPaddingPx.toFloat(), top = arrowTop) {
-                    with(arrowPainter) {
-                        draw(
-                            size = Size(arrowSizePx, arrowSizePx),
-                            colorFilter = ColorFilter.tint(leadingTint),
-                        )
-                    }
-                }
+                val railX = startPaddingPx.toFloat() + arrowSizePx / 2f
+                drawLine(
+                    color = connectorColor,
+                    start = Offset(railX, 0f),
+                    end = Offset(railX, size.height),
+                    strokeWidth = 1.5.dp.toPx()
+                )
 
-                val statusLeft = startPaddingPx + arrowSizePx + gapPx
-                val statusTop = contentTop + (contentHeightPx - statusSizePx) / 2f
+                val badgeCenterX = startPaddingPx + arrowSizePx + gapPx + statusSizePx / 2f
+                val badgeCenterY = contentTop + contentHeightPx / 2f
+                drawCircle(
+                    color = statusBadgeBg,
+                    radius = statusSizePx * 0.68f,
+                    center = Offset(badgeCenterX, badgeCenterY)
+                )
+
+                val statusLeft = badgeCenterX - statusSizePx * 0.42f
+                val statusTop = badgeCenterY - statusSizePx * 0.42f
                 translate(left = statusLeft, top = statusTop) {
                     with(statusPainter) {
                         draw(
-                            size = Size(statusSizePx, statusSizePx),
+                            size = Size(statusSizePx * 0.84f, statusSizePx * 0.84f),
                             colorFilter = ColorFilter.tint(statusTint),
                         )
                     }
                 }
 
-                val textX = statusLeft + statusSizePx + gapPx
+                val textX = badgeCenterX + statusSizePx * 0.68f + gapPx
                 val textY = contentTop + (contentHeightPx - summaryLayout.size.height) / 2f
                 drawText(summaryLayout, topLeft = Offset(textX, textY))
 

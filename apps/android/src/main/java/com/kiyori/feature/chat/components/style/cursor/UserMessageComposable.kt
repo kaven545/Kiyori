@@ -2,10 +2,12 @@ package com.kiyori.feature.chat.components.style.cursor
 
 import android.graphics.Bitmap
 import android.util.Base64
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -287,87 +289,92 @@ fun UserMessageComposable(
         val waterGlassEnabled = showBubbleFrame && enableWaterGlass && isWaterGlassSupported()
         val liquidGlassEnabled =
             showBubbleFrame && !waterGlassEnabled && enableLiquidGlass && isLiquidGlassSupported()
+        val modernPromptShape = RoundedCornerShape(
+            topStart = 18.dp,
+            topEnd = 18.dp,
+            bottomEnd = 6.dp,
+            bottomStart = 18.dp
+        )
 
-        // Message bubble
-        Card(
-            modifier =
-            Modifier
-                .then(
-                    if (isHiddenPlaceholder) {
-                        Modifier.widthIn(max = 320.dp)
-                    } else {
-                        Modifier.fillMaxWidth()
-                    }
-                )
-                .waterGlass(
-                    enabled = waterGlassEnabled,
-                    shape = KiyoriUiShapes.small,
-                    containerColor = effectiveBackgroundColor,
-                    shadowElevation = 10.dp,
-                    borderWidth = 0.7.dp,
-                    overlayAlphaBoost = 0.08f,
-                )
-                .liquidGlass(
-                    enabled = liquidGlassEnabled,
-                    shape = KiyoriUiShapes.small,
-                    containerColor = effectiveBackgroundColor,
-                    shadowElevation = 10.dp,
-                    borderWidth = 0.28.dp,
-                    blurRadius = 28.dp,
-                    overlayAlphaBoost = 0.10f,
-                    enableLens = false,
-                ),
-            colors = CardDefaults.cardColors(
-                containerColor =
+        // Modern Kiyori user prompt container (right-aligned for instant visual separation from AI editorial flow)
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.CenterEnd
+        ) {
+            Surface(
+                modifier =
+                    Modifier
+                        .widthIn(max = if (isHiddenPlaceholder) 320.dp else 560.dp)
+                        .waterGlass(
+                            enabled = waterGlassEnabled,
+                            shape = modernPromptShape,
+                            containerColor = effectiveBackgroundColor,
+                            shadowElevation = 10.dp,
+                            borderWidth = 0.7.dp,
+                            overlayAlphaBoost = 0.08f,
+                        )
+                        .liquidGlass(
+                            enabled = liquidGlassEnabled,
+                            shape = modernPromptShape,
+                            containerColor = effectiveBackgroundColor,
+                            shadowElevation = 10.dp,
+                            borderWidth = 0.28.dp,
+                            blurRadius = 28.dp,
+                            overlayAlphaBoost = 0.10f,
+                            enableLens = false,
+                        ),
+                color =
                     if (!showBubbleFrame || liquidGlassEnabled || waterGlassEnabled) {
                         Color.Transparent
                     } else {
                         effectiveBackgroundColor
                     },
-            ),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            shape = KiyoriUiShapes.small
-        ) {
-            Column(modifier = Modifier
-                .fillMaxWidth()
-                .padding(
-                    start = if (showBubbleFrame) 16.dp else 0.dp,
-                    top = when {
-                        isHiddenPlaceholder -> 0.dp
-                        showBubbleFrame -> 16.dp
-                        else -> 4.dp
+                border =
+                    if (showBubbleFrame && !liquidGlassEnabled && !waterGlassEnabled) {
+                        BorderStroke(0.75.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.42f))
+                    } else {
+                        null
                     },
-                    end = if (showBubbleFrame) 16.dp else 0.dp,
-                    bottom = when {
-                        isHiddenPlaceholder -> 0.dp
-                        showBubbleFrame -> 16.dp
-                        else -> 4.dp
-                    },
-                )) {
-                if (isHiddenPlaceholder) {
-                    HiddenUserMessagePlaceholderContent(
-                        titleColor = effectiveTextColor,
-                        subtitleColor = effectiveTextColor.copy(alpha = 0.72f),
-                    )
-                } else {
-                    // 用户消息标题
-                    Text(
-                        text = if (!proxySenderName.isNullOrBlank()) {
-                            "Prompt by $proxySenderName"
-                        } else {
-                            "Prompt"
+                shape = modernPromptShape
+            ) {
+                Column(
+                    modifier = Modifier.padding(
+                        horizontal = if (showBubbleFrame) 16.dp else 0.dp,
+                        vertical = when {
+                            isHiddenPlaceholder -> 0.dp
+                            showBubbleFrame -> 12.dp
+                            else -> 4.dp
                         },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = effectiveTextColor.copy(alpha = 0.7f),
-                        modifier = Modifier.padding(bottom = 8.dp)
                     )
-
-                    MaterialTheme(typography = userTypography) {
-                        Text(
-                            text = textContent,
-                            color = effectiveTextColor,
-                            style = chatMessageTextStyle()
+                ) {
+                    if (isHiddenPlaceholder) {
+                        HiddenUserMessagePlaceholderContent(
+                            titleColor = effectiveTextColor,
+                            subtitleColor = effectiveTextColor.copy(alpha = 0.72f),
                         )
+                    } else {
+                        if (!proxySenderName.isNullOrBlank()) {
+                            Surface(
+                                shape = RoundedCornerShape(6.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.4f),
+                                modifier = Modifier.padding(bottom = 6.dp)
+                            ) {
+                                Text(
+                                    text = proxySenderName,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = effectiveTextColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                )
+                            }
+                        }
+
+                        MaterialTheme(typography = userTypography) {
+                            Text(
+                                text = textContent,
+                                color = effectiveTextColor,
+                                style = chatMessageTextStyle()
+                            )
+                        }
                     }
                 }
             }

@@ -1,9 +1,12 @@
 package com.kiyori.feature.extensions.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,10 +17,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -26,15 +28,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.ToolPackage
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
@@ -62,70 +67,54 @@ fun PackageTabContent(
                 CircularProgressIndicator()
             }
         } else {
-            Surface(
+            val orderedPackages =
+                remember(packages, enabledPackageNameSet, context) {
+                    buildScriptPackageCatalog(
+                        packages = packages,
+                        enabledPackageNames = enabledPackageNameSet,
+                        context = context,
+                    )
+                }
+            val groupedPackages = remember(orderedPackages) {
+                orderedPackages.groupBy(ScriptPackageCatalogEntry::categoryKey)
+            }
+
+            LazyColumn(
                 modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background,
-                shape = MaterialTheme.shapes.medium
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
             ) {
-                val orderedPackages =
-                    remember(packages, enabledPackageNameSet, context) {
-                        buildScriptPackageCatalog(
-                            packages = packages,
-                            enabledPackageNames = enabledPackageNameSet,
-                            context = context,
+                if (packages.isEmpty()) {
+                    item(key = "empty_packages_state") {
+                        EmptyState(
+                            message =
+                                localizedResources.getString(
+                                    if (isSearchActive) {
+                                        R.string.no_matching_packages_found
+                                    } else {
+                                        R.string.no_script_packages_available
+                                    }
+                                )
                         )
                     }
-                val groupedPackages = orderedPackages.groupBy(ScriptPackageCatalogEntry::categoryKey)
+                }
 
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(1.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
-                ) {
-                    if (packages.isEmpty()) {
-                        item(key = "empty_packages_state") {
-                            EmptyState(
-                                message =
-                                    localizedResources.getString(
-                                        if (isSearchActive) {
-                                            R.string.no_matching_packages_found
-                                        } else {
-                                            R.string.no_script_packages_available
-                                        }
-                                    )
-                            )
-                        }
-                    }
+                groupedPackages.forEach { (categoryKey, packagesInCategory) ->
+                    val category = packagesInCategory.first().categoryLabel
+                    val categoryVisual = resolvePackageCategoryVisual(category)
+                    val enabledInCategory = packagesInCategory.count { it.packageName in enabledPackageNameSet }
 
-                    groupedPackages.forEach { (_, packagesInCategory) ->
-                        val category = packagesInCategory.first().categoryLabel
-                        val categoryVisual = resolvePackageCategoryVisual(category)
-                        val firstPackageName = packagesInCategory.first().packageName
-
-                        items(
-                            items = packagesInCategory,
-                            key = ScriptPackageCatalogEntry::packageName,
-                        ) { packageEntry ->
-                            val isFirstInCategory =
-                                packageEntry.packageName == firstPackageName
-
-                            PackageListItemWithTag(
-                                packageEntry = packageEntry,
-                                isImported =
-                                    packageEntry.packageName in enabledPackageNameSet,
-                                categoryTag = if (isFirstInCategory) category else null,
-                                categoryVisual = categoryVisual,
-                                onPackageClick = {
-                                    onPackageClick(packageEntry.packageName)
-                                },
-                                onPackageLongClick = {
-                                    onPackageLongClick(packageEntry.packageName)
-                                },
-                                onToggleImport = { isChecked ->
-                                    onTogglePackage(packageEntry.packageName, isChecked)
-                                },
-                            )
-                        }
+                    item(key = "category_group_$categoryKey") {
+                        ScriptCategoryGroupCard(
+                            category = category,
+                            categoryVisual = categoryVisual,
+                            entries = packagesInCategory,
+                            enabledCount = enabledInCategory,
+                            enabledPackageNames = enabledPackageNameSet,
+                            onPackageClick = onPackageClick,
+                            onPackageLongClick = onPackageLongClick,
+                            onTogglePackage = onTogglePackage,
+                        )
                     }
                 }
             }
@@ -139,107 +128,194 @@ fun PackageTabContent(
     }
 }
 
-@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun PackageListItemWithTag(
-    packageEntry: ScriptPackageCatalogEntry,
-    isImported: Boolean,
-    categoryTag: String?,
+private fun ScriptCategoryGroupCard(
+    category: String,
     categoryVisual: PackageCategoryVisual,
-    onPackageClick: () -> Unit,
-    onPackageLongClick: () -> Unit,
-    onToggleImport: (Boolean) -> Unit
+    entries: List<ScriptPackageCatalogEntry>,
+    enabledCount: Int,
+    enabledPackageNames: Set<String>,
+    onPackageClick: (String) -> Unit,
+    onPackageLongClick: (String) -> Unit,
+    onTogglePackage: (String, Boolean) -> Unit,
 ) {
     val categoryColors = categoryVisual.resolveColors()
 
     Column(modifier = Modifier.fillMaxWidth()) {
-        if (categoryTag != null) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 6.dp),
-                verticalAlignment = Alignment.CenterVertically
+        Row(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            com.kiyori.ui.components.KiyoriFolderIcon(
+                imageVector = categoryVisual.icon.toImageVector(),
+                contentDescription = null,
+                tint = categoryColors.icon,
+                modifier = Modifier.size(15.dp),
+            )
+            Text(
+                text = category,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.weight(1f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Surface(
+                shape = KiyoriUiShapes.pill,
+                color = if (enabledCount > 0) categoryColors.container else MaterialTheme.colorScheme.surfaceContainerHigh
             ) {
-                Surface(
-                    modifier =
-                        Modifier
-                            .width(3.dp)
-                            .height(12.dp),
-                    color = categoryColors.icon,
-                    shape = RoundedCornerShape(1.5.dp)
-                ) {}
-                Spacer(modifier = Modifier.width(6.dp))
-                com.kiyori.ui.components.KiyoriFolderIcon(
-                    imageVector = categoryVisual.icon.toImageVector(),
-                    contentDescription = null,
-                    tint = categoryColors.icon,
-                    modifier = Modifier.size(14.dp),
-                )
-                Spacer(modifier = Modifier.width(5.dp))
                 Text(
-                    text = categoryTag,
+                    text = "$enabledCount/${entries.size}",
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.labelSmall,
-                    color = categoryColors.icon,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Medium,
+                    color = if (enabledCount > 0) categoryColors.icon else MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
 
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = MaterialTheme.colorScheme.surface,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-            shape = RoundedCornerShape(0.dp)
+            shape = KiyoriUiShapes.card,
+            color = kiyoriSurfaceColors().card,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
         ) {
-            Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .combinedClickable(
-                            onClick = onPackageClick,
-                            onLongClick = onPackageLongClick,
-                        )
-                        .padding(
-                            horizontal = 16.dp,
-                            vertical = if (categoryTag != null) 4.dp else 8.dp
-                        ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PackageCategoryIconBadge(
-                    visual = categoryVisual,
-                    contentDescription = null,
-                    containerSize = 34.dp,
-                    iconSize = 19.dp,
-                    shape = KiyoriUiShapes.control,
-                )
-                Spacer(modifier = Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = packageEntry.displayName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            Column(modifier = Modifier.fillMaxWidth()) {
+                entries.forEachIndexed { index, entry ->
+                    ScriptPackageRow(
+                        packageEntry = entry,
+                        isImported = entry.packageName in enabledPackageNames,
+                        categoryVisual = categoryVisual,
+                        onPackageClick = { onPackageClick(entry.packageName) },
+                        onPackageLongClick = { onPackageLongClick(entry.packageName) },
+                        onToggleImport = { isChecked -> onTogglePackage(entry.packageName, isChecked) }
                     )
-                    if (packageEntry.description.isNotBlank()) {
-                        Text(
-                            text = packageEntry.description,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    if (index != entries.lastIndex) {
+                        HorizontalDivider(
+                            modifier = Modifier.padding(start = 62.dp, end = 14.dp),
+                            thickness = 0.5.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
                         )
                     }
                 }
-                Spacer(modifier = Modifier.width(8.dp))
-                Switch(
-                    checked = isImported,
-                    onCheckedChange = onToggleImport,
-                    modifier = Modifier.scale(0.8f)
-                )
             }
         }
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
+@Composable
+private fun ScriptPackageRow(
+    packageEntry: ScriptPackageCatalogEntry,
+    isImported: Boolean,
+    categoryVisual: PackageCategoryVisual,
+    onPackageClick: () -> Unit,
+    onPackageLongClick: () -> Unit,
+    onToggleImport: (Boolean) -> Unit
+) {
+    Row(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .combinedClickable(
+                    onClick = onPackageClick,
+                    onLongClick = onPackageLongClick,
+                )
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        PackageCategoryIconBadge(
+            visual = categoryVisual,
+            contentDescription = null,
+            containerSize = 38.dp,
+            iconSize = 20.dp,
+            shape = KiyoriUiShapes.control,
+        )
+        Spacer(modifier = Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = packageEntry.displayName,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            if (packageEntry.description.isNotBlank()) {
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = packageEntry.description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (packageEntry.toolCount > 0 || packageEntry.envCount > 0 || !packageEntry.isBuiltIn) {
+                Spacer(modifier = Modifier.height(6.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    if (packageEntry.toolCount > 0) {
+                        ScriptMetaBadge(
+                            text = "${packageEntry.toolCount} 工具",
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                            contentColor = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    if (packageEntry.envCount > 0) {
+                        val envColors = if (packageEntry.hasRequiredEnv) {
+                            KiyoriSemanticTone.ORANGE.resolveColors()
+                        } else {
+                            KiyoriSemanticTone.CYAN.resolveColors()
+                        }
+                        ScriptMetaBadge(
+                            text = "ENV ${packageEntry.envCount}",
+                            containerColor = envColors.container,
+                            contentColor = envColors.icon
+                        )
+                    }
+                    if (!packageEntry.isBuiltIn) {
+                        ScriptMetaBadge(
+                            text = stringResource(R.string.external),
+                            containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer
+                        )
+                    }
+                }
+            }
+        }
+        Spacer(modifier = Modifier.width(10.dp))
+        Switch(
+            checked = isImported,
+            onCheckedChange = onToggleImport,
+        )
+    }
+}
+
+@Composable
+private fun ScriptMetaBadge(
+    text: String,
+    containerColor: androidx.compose.ui.graphics.Color,
+    contentColor: androidx.compose.ui.graphics.Color
+) {
+    Surface(
+        shape = RoundedCornerShape(6.dp),
+        color = containerColor
+    ) {
+        Text(
+            text = text,
+            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            style = MaterialTheme.typography.labelSmall,
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }

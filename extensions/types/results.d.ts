@@ -1966,11 +1966,6 @@ export interface ChatMessagesResult extends BaseResult {
  * Single memory item returned by memory query
  */
 export interface MemoryQueryResultMemoryInfo {
-    uuid?: string;
-    libraryKind?: "memory" | "knowledge";
-    category?: string;
-    updatedAt?: string;
-    archived?: boolean;
     /** Memory title */
     title: string;
     /** Memory content or formatted document chunk summary */
@@ -1988,7 +1983,7 @@ export interface MemoryQueryResultMemoryInfo {
     /** Stable memory UUID */
     uuid?: string;
     /** Content kind: memory | diary | knowledge */
-    libraryKind?: string;
+    libraryKind?: "memory" | "diary" | "knowledge" | (string & {});
     /** Semantic category */
     category?: string;
     /** Formatted last update time */

@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "browser_development",
+  "api_version": "1.0.0",
   "display_name": {"zh": "浏览器扩展开发", "en": "Browser Extension Development"},
   "description": {"zh": "为 Kiyori 共享浏览器编写、检查、安装、启停、测试、修改和删除 .kbx 扩展与油猴脚本。先调用 help 获取实际能力、模板和完整流程，使用 browser 包观察网页并验证效果。", "en": "Create, inspect, install, enable, test, update and delete .kbx extensions and userscripts in the shared Kiyori browser. Call help first for capabilities, templates and workflow; use the browser package for functional assertions."},
   "enabledByDefault": true,

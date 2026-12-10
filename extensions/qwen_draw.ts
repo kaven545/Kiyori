@@ -1,6 +1,7 @@
 /* METADATA
 {
   "name": "qwen_draw",
+  "api_version": "1.0.0",
 
   "display_name": {
       "zh": "Qwen 图像生成",

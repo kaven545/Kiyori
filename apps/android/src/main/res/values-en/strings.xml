@@ -5658,6 +5658,8 @@
     <string name="market_sort_downloads">Downloads</string>
     <string name="market_sort_likes">Likes</string>
     <string name="market_filter_featured_only">Featured</string>
+    <string name="market_filter_compatible_only">Compatible</string>
+    <string name="market_badge_incompatible">Incompatible</string>
     <string name="market_stat_downloads_short">Download %1$d</string>
     <string name="metadata_title">Metadata</string>
     <string name="type_label">Type</string>
@@ -6260,6 +6262,8 @@
     <string name="kiyori_ai_settings_usage_cost_desc">Review model requests, tokens, cost, exchange rates, and custom pricing</string>
     <string name="kiyori_ai_settings_lan_automation">LAN &amp; Automation</string>
     <string name="kiyori_ai_settings_lan_automation_desc">Manage the local HTTP/Web chat service, port, token, and request examples</string>
+    <string name="kiyori_ai_settings_value_configs">%1$d configs</string>
+    <string name="kiyori_ai_settings_value_enabled">Enabled</string>
     <string name="kiyori_avatar_settings_title">Virtual Avatar</string>
     <string name="kiyori_avatar_configuration_desc">Choose the avatar model, adjust its placement, and manage actions and emotion mappings</string>
     <string name="kiyori_voice_wakeup_settings_title">Voice Wake-up</string>

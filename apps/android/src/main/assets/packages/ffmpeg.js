@@ -2,6 +2,7 @@
 /* METADATA
 {
     "name": "ffmpeg",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "FFmpeg 媒体工具",

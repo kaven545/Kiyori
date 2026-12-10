@@ -2,26 +2,36 @@ package com.kiyori.feature.extensions.market
 
 import com.ai.assistance.operit.BuildConfig
 import com.ai.assistance.operit.ui.features.packages.market.isAppVersionSupported
+import com.ai.assistance.operit.ui.features.packages.market.resolveToolPkgApiCompatibility
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ArtifactMarketCompatibilityTest {
     @Test
-    fun operitMarketCompatibility_matchesAdoptedOneTwelveOnePlusSixRuntimeContract() {
-        assertEquals("1.12.1+6", BuildConfig.OPERIT_MARKET_COMPAT_VERSION)
+    fun operitMarketCompatibility_matchesAdoptedOneTwelveTwoPlusTwoRuntimeContract() {
+        assertEquals("1.12.2+2", BuildConfig.OPERIT_MARKET_COMPAT_VERSION)
         assertTrue(
             isAppVersionSupported(
                 appVersion = BuildConfig.OPERIT_MARKET_COMPAT_VERSION,
-                minSupportedAppVersion = "1.12.1+6",
+                minSupportedAppVersion = "1.12.2",
+                maxSupportedAppVersion = "2.0.0"
+            )
+        )
+        assertTrue(
+            isAppVersionSupported(
+                appVersion = BuildConfig.OPERIT_MARKET_COMPAT_VERSION,
+                minSupportedAppVersion = "1.12.2+2",
                 maxSupportedAppVersion = null
             )
         )
         assertFalse(
             isAppVersionSupported(
                 appVersion = BuildConfig.OPERIT_MARKET_COMPAT_VERSION,
-                minSupportedAppVersion = "1.12.1+7",
+                minSupportedAppVersion = "1.12.2+3",
                 maxSupportedAppVersion = null
             )
         )
@@ -54,5 +64,19 @@ class ArtifactMarketCompatibilityTest {
                 maxSupportedAppVersion = "2.99.99"
             )
         )
+    }
+
+    @Test
+    fun scriptAndPackageEntries_gateApiVersionCompatibilityWhileRepoEntriesSkipIt() {
+        val supported = listOf("1.0.0", "1.0.1", "1.1.0", "1.2.0")
+        assertNull(resolveToolPkgApiCompatibility("script", null, supported))
+        assertNull(resolveToolPkgApiCompatibility("script", "1.0.0", supported))
+        assertNull(resolveToolPkgApiCompatibility("script", "1.2.0", supported))
+        assertNotNull(resolveToolPkgApiCompatibility("script", "2.0.0", supported))
+        assertNotNull(resolveToolPkgApiCompatibility("script", "invalid", supported))
+        assertNull(resolveToolPkgApiCompatibility("package", "1.2.0", supported))
+        assertNotNull(resolveToolPkgApiCompatibility("package", "2.0.1", supported))
+        assertNull(resolveToolPkgApiCompatibility("skill", "2.0.0", supported))
+        assertNull(resolveToolPkgApiCompatibility("mcp", "2.0.0", supported))
     }
 }

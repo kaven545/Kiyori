@@ -1,6 +1,7 @@
 /* METADATA
 {
     "name": "google_search",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "Google 搜索",

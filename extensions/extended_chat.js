@@ -2,6 +2,7 @@
 /* METADATA
 {
     "name": "extended_chat",
+    "api_version": "1.0.0",
 
     "display_name": {
         "zh": "增强对话",
