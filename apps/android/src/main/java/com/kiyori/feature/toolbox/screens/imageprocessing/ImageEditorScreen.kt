@@ -714,7 +714,8 @@ internal fun ImageEditorScreen(
                                 Box(Modifier.fillMaxSize()) {
                                     Column(Modifier.fillMaxSize()) {
                                         Box(Modifier.weight(1f).fillMaxWidth().background(canvasBackdrop)) {
-                                            canvasContent(Modifier.fillMaxSize().padding(bottom = drawerCanvasClearance))
+                                            // 留白是非负布局尺寸；空间弹簧回零时可越过零点，必须约束当前帧而非仅约束目标。
+                                            canvasContent(Modifier.fillMaxSize().padding(bottom = drawerCanvasClearance.coerceAtLeast(0.dp)))
                                         }
                                         // 当直接画布工具（裁剪/涂鸦/马赛克）收起抽屉后，在底栏上方展示轻量 M3 快捷操作条
                                         AnimatedVisibility(

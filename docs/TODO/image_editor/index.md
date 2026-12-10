@@ -7,6 +7,18 @@ status: verification_pending
 
 本专项记录工具箱“图片拼接、图片缩小、图片放大”合并为统一原生“图片编辑”（`toolbox.image_editor`）的设计、分阶段实施、验证证据与交付边界。长期运行时语义同步维护于 [图片处理合同](../../doc-src/contracts/image_processing.md) 与 [CONTEXT](../../../CONTEXT.md)。
 
+## 2026-12-10 抽屉收起负 padding 崩溃
+
+- **目标与范围**：修复报告 `dc31efeb-2b07-4caa-a39a-b85165a6832b` 对应的画布留白动画崩溃；仅调整 UI 布局值边界、动态回归及本专项记录，不改变全局动效、文档模型、草稿或导出。
+- **基线与授权**：`main` @ `918206f9d527d1b52adebbdad974cb77fe8d058c`，本轮起点工作区干净；用户授权修复完成后全部提交并推送 `origin/main`，不操作设备。
+- **根因**：`701141a2e` 为 `drawerCanvasClearance` 引入阻尼比 `0.84` 的空间弹簧；目标虽已非负，回零的中间帧仍可负向过冲。`ImageEditorScreen` 将当前帧直接传给 `padding`，重组时抛出 `Padding must be non-negative`。真实 Compose `1.13.0-beta01` 库级采样中，`240dp → 0dp` 在约 `250ms` 出现负值，最低约 `-1.837dp`；此数值不代表设备当时的实际帧。
+- **实现**：在 padding 消费边界约束动画当前值非负，保留目标端约束及现有空间动效；用生产 Composable 的受控逐帧测试覆盖返回收起、吸色、快速中断重开、两种抽屉比例、360/600dp 与减弱动效。离线宿主每帧强制重测布局，并将重组协程异常传回测试线程，防止错误只进入 stderr 或旧几何掩盖结果。
+- **风险与回滚**：约束仅作用于负向过冲的布局留白；回滚限于本轮精确差异。实际设备关闭路径、手势及草稿恢复保持 `verification_pending`，构建和宿主测试不替代现场验收。
+- **回归证据**：修复前新增动态测试失败，stderr 捕获与报告一致的 `Padding must be non-negative` 及 `ImageEditorScreen.kt:717`；修复后整个 `ImageEditorLayoutTest` **2 / 2 PASS**（0 失败、0 错误、0 跳过，stderr 为空），同时保留原有多断点/主题/字体/语言场景。
+- **验证命令**：`.\gradlew.bat :app:testDebugUnitTest --tests "com.kiyori.feature.toolbox.screens.imageprocessing.ImageEditorLayoutTest" --no-daemon --console=plain`；正式准备检查 `check_formal_readiness.py --repository . --require-main` 已通过，文档检查 `check_documentation.py --repository . --base 918206f9d527d1b52adebbdad974cb77fe8d058c` 已通过（628 文件、0 问题），`git diff --check` 通过。
+- **构建与实包**：串行 `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain` **BUILD SUCCESSFUL**（1m 18s）；单一启动入口、脚本代理与播放器打包检查通过。标准产物 `build/android/app/outputs/apk/debug/app-debug.apk` 为 `691,900,741` bytes，`aapt2 dump badging` 核对 `com.kiyori / 0.1.0 / 1`、`arm64-v8a`，SHA-256：`1ea58956dc74b9f7c124403ded676ecc68c66b9d58c62e1d71eac6bd657fcb11`。
+- **交付边界**：本次代码、宿主回归与 APK 已完成；真机下拉、点外关闭、输入法、快速手势及崩溃后草稿恢复未实测，保持 `verification_pending`。用户授权提交推送本轮全部变更，构建产物与私有任务日记不进入 Git。
+
 ## 任务契约
 
 - **目标**：建立唯一工具箱入口 `toolbox.image_editor`（默认 `IMAGE` 分组仅保留“图片生成”与“图片编辑”），迁移旧三工具偏好与兼容路由，打通工具箱、内置图库、系统 `ACTION_EDIT` 与显式分享入口，实现非破坏文档模型、统一坐标与渲染计划、完整专业编辑能力、本地草稿持久化、批量处理、AI 超分与可靠导出。

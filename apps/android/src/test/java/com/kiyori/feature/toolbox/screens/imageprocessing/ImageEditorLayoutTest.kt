@@ -7,6 +7,7 @@ import android.graphics.Color
 import android.graphics.Paint
 import android.net.Uri
 import android.os.Looper
+import android.provider.Settings
 import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.*
@@ -22,6 +23,7 @@ import com.kiyori.data.imageprocessing.*
 import com.kiyori.design.theme.KiyoriDarkColorScheme
 import com.kiyori.design.theme.KiyoriLightColorScheme
 import com.kiyori.design.theme.KiyoriTheme
+import com.kiyori.design.theme.ProvideKiyoriReducedMotion
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -48,6 +50,50 @@ import org.robolectric.annotation.LooperMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class ImageEditorLayoutTest {
+
+    @Test fun drawerClosingAndInterruptedReopeningNeverProduceNegativeCanvasPadding() {
+        val root = Files.createTempDirectory("editor-drawer-animation").toFile()
+        try {
+            for ((width, tool) in listOf(360 to EditorToolCategory.CROP, 600 to EditorToolCategory.RESIZE)) {
+                renderScenario("drawer-close-$width", root, buildRichFixturePngBytes(), width, 780, 1f,
+                    dark = false, withDoc = true, tool = tool,
+                    exercise = { vm, frames, back, nodes ->
+                        fun canvasHeight(): Float = nodes().first {
+                            it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("图片编辑画布") == true
+                        }.boundsInRoot.height
+                        val openHeight = canvasHeight()
+                        back()
+                        // 必须逐帧越过回零约 250ms 的负向过冲窗口，静态截图无法覆盖此崩溃。
+                        frames(60)
+                        assertNotNull(vm.state.value.document)
+                        assertTrue("[$width] 收起后应恢复画布空间：open=$openHeight closed=${canvasHeight()} tool=${vm.state.value.activeTool}", canvasHeight() > openHeight)
+
+                        vm.requestSelectTool(EditorToolCategory.DRAW)
+                        frames(60)
+                        vm.setEyedropperTarget("draw")
+                        frames(5)
+                        vm.setEyedropperTarget(null)
+                        vm.requestSelectTool(EditorToolCategory.ADJUST)
+                        frames(4)
+                        vm.requestSelectTool(null)
+                        frames(60)
+                        assertNull(vm.state.value.activeTool)
+                        assertTrue("[$width] 中断后画布仍可布局", canvasHeight() > 0f)
+                    })
+            }
+            renderScenario("drawer-reduced-motion", root, buildRichFixturePngBytes(), 360, 780, 1f,
+                dark = true, withDoc = true, tool = EditorToolCategory.DRAW, reducedMotion = true,
+                exercise = { vm, frames, back, _ ->
+                    back()
+                    frames(3)
+                    assertEquals(EditorToolCategory.DRAW, vm.state.value.activeTool)
+                    vm.setEyedropperTarget("draw")
+                    frames(3)
+                })
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 
     private fun buildRichFixturePngBytes(width: Int = 600, height: Int = 400): ByteArray {
         val bmp = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
@@ -153,9 +199,12 @@ class ImageEditorLayoutTest {
         tool: EditorToolCategory? = null,
         english: Boolean = false,
         setup: (ImageEditorViewModel, ImageDraftStore) -> Unit = { _, _ -> },
+        reducedMotion: Boolean = false,
+        exercise: ((ImageEditorViewModel, (Int) -> Unit, () -> Unit, () -> List<SemanticsNode>) -> Unit)? = null,
     ) {
         val controller = Robolectric.buildActivity(ComponentActivity::class.java).setup()
         val app = controller.get().application
+        Settings.Global.putFloat(app.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
         val storeDir = File(rootDir, name)
         val store = ImageDraftStore(File(storeDir, "drafts"), File(storeDir, "assets"), File(storeDir, "presets"))
         val vm = ImageEditorViewModel(
@@ -179,7 +228,10 @@ class ImageEditorLayoutTest {
 
         val view = ComposeView(controller.get())
         val clock = BroadcastFrameClock()
-        val scope = CoroutineScope(Dispatchers.Unconfined + clock)
+        var compositionFailure: Throwable? = null
+        val scope = CoroutineScope(Dispatchers.Unconfined + clock + CoroutineExceptionHandler { _, error ->
+            compositionFailure = error
+        })
         val recomposer = Recomposer(scope.coroutineContext)
         view.setParentCompositionContext(recomposer)
         scope.launch { recomposer.runRecomposeAndApplyChanges() }
@@ -282,23 +334,36 @@ class ImageEditorLayoutTest {
         view.setContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, fontScale), LocalResources provides resources) {
                 KiyoriTheme(colorScheme = if (dark) KiyoriDarkColorScheme else KiyoriLightColorScheme) {
-                    ImageEditorScreen(initialTool = tool, vmOverride = vm)
+                    ProvideKiyoriReducedMotion(reducedMotion) {
+                        ImageEditorScreen(initialTool = tool, vmOverride = vm)
+                    }
                 }
             }
         }
         controller.get().setContentView(view)
         try {
-            repeat(10) { idx ->
-                Snapshot.sendApplyNotifications()
-                clock.sendFrame(System.nanoTime() + idx * 100_000_000L)
-                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(40))
-                view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-                view.layout(0, 0, width, height)
+            var frameTime = System.nanoTime()
+            fun advanceFrames(count: Int) {
+                repeat(count) {
+                    Snapshot.sendApplyNotifications()
+                    frameTime += 16_666_667L
+                    clock.sendFrame(frameTime)
+                    shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(16))
+                    // 重组在独立协程执行；异常必须传回测试线程，不能只写到 stderr 后继续检查旧布局。
+                    compositionFailure?.let { throw it }
+                    // 离线宿主不执行完整 ViewRoot 遍历；相同 MeasureSpec 下也必须重测动画后的 Compose 布局。
+                    view.forceLayout()
+                    view.getChildAt(0)?.forceLayout()
+                    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
+                    view.layout(0, 0, width, height)
+                }
             }
+            advanceFrames(60)
             val owner = view.getChildAt(0) as ViewRootForTest
-            val root = owner.semanticsOwner.unmergedRootSemanticsNode
             fun flatten(node: SemanticsNode): List<SemanticsNode> = listOf(node) + node.children.flatMap(::flatten)
-            val all = flatten(root)
+            fun nodes() = flatten(owner.semanticsOwner.unmergedRootSemanticsNode)
+            exercise?.invoke(vm, ::advanceFrames, { controller.get().onBackPressedDispatcher.onBackPressed() }, ::nodes)
+            val all = nodes()
             val texts = all.flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
 
             val exportLabel = if (english) "Export" else "导出"
