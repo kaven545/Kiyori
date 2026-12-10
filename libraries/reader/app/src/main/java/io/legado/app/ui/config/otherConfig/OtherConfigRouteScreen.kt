@@ -30,6 +30,7 @@ import org.koin.androidx.compose.koinViewModel
 @Composable
 fun OtherConfigRouteScreen(
     onBackClick: () -> Unit,
+    onNavigateToLab: () -> Unit = {},
     viewModel: OtherConfigViewModel = koinViewModel(),
 ) {
     val context = LocalContext.current
@@ -88,6 +89,7 @@ fun OtherConfigRouteScreen(
         state = state,
         onIntent = viewModel::onIntent,
         onBackClick = onBackClick,
+        onNavigateToLab = onNavigateToLab,
     )
 
     FilePickerSheet(

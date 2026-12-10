@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -20,6 +21,7 @@ import io.legado.app.ui.widget.components.settingItem.InputSettingItem
 import io.legado.app.ui.widget.components.settingItem.SliderSettingItem
 import io.legado.app.ui.widget.components.settingItem.SwitchSettingItem
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.androidx.compose.koinViewModel
 
@@ -46,6 +48,7 @@ fun DownloadCacheConfigScreen(
 ) {
     val settings = state.settings
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var proxyStatus by remember { mutableStateOf("正在读取 Kiyori 网络路由…") }
     LaunchedEffect(context) {
         proxyStatus = withContext(Dispatchers.IO) { ReaderProxyBridge.statusSummary(context) }
@@ -60,7 +63,11 @@ fun DownloadCacheConfigScreen(
                 title = "Kiyori 内置代理链路",
                 description = proxyStatus,
                 onClick = {
-                    proxyStatus = ReaderProxyBridge.statusSummary(context)
+                    scope.launch {
+                        proxyStatus = withContext(Dispatchers.IO) {
+                            ReaderProxyBridge.statusSummary(context)
+                        }
+                    }
                 },
             )
             InputSettingItem(
@@ -85,6 +92,7 @@ fun DownloadCacheConfigScreen(
                 value = settings.threadCount.toFloat(),
                 defaultValue = 8f,
                 valueRange = 1f..256f,
+                valueLabel = { "${it.toInt()} 线程" },
                 onValueChange = { onIntent(DownloadCacheConfigIntent.SetThreadCount(it.toInt())) }
             )
             SliderSettingItem(
@@ -93,6 +101,7 @@ fun DownloadCacheConfigScreen(
                 value = settings.cacheBookThreadCount.coerceIn(1, CacheBook.maxDownloadConcurrency).toFloat(),
                 defaultValue = CacheBook.maxDownloadConcurrency.toFloat(),
                 valueRange = 1f..CacheBook.maxDownloadConcurrency.toFloat(),
+                valueLabel = { "${it.toInt()} 线程" },
                 onValueChange = { onIntent(DownloadCacheConfigIntent.SetCacheBookThreadCount(it.toInt())) }
             )
             SliderSettingItem(
@@ -101,6 +110,7 @@ fun DownloadCacheConfigScreen(
                 value = settings.preDownloadNum.toFloat(),
                 defaultValue = 10f,
                 valueRange = 0f..100f,
+                valueLabel = { "${it.toInt()} 章" },
                 onValueChange = { onIntent(DownloadCacheConfigIntent.SetPreDownloadNum(it.toInt())) }
             )
             SliderSettingItem(
@@ -109,6 +119,7 @@ fun DownloadCacheConfigScreen(
                 value = settings.preDownloadNumPrev.toFloat(),
                 defaultValue = 0f,
                 valueRange = 0f..100f,
+                valueLabel = { "${it.toInt()} 章" },
                 onValueChange = { onIntent(DownloadCacheConfigIntent.SetPreDownloadNumPrev(it.toInt())) }
             )
         }
@@ -130,6 +141,7 @@ fun DownloadCacheConfigScreen(
                 value = settings.bitmapCacheSize.toFloat(),
                 defaultValue = 32f,
                 valueRange = 1f..2047f,
+                valueLabel = { "${it.toInt()} MB" },
                 onValueChange = { onIntent(DownloadCacheConfigIntent.SetBitmapCacheSize(it.toInt())) }
             )
             SliderSettingItem(
@@ -138,6 +150,7 @@ fun DownloadCacheConfigScreen(
                 value = settings.imageRetainNum.toFloat(),
                 defaultValue = 10f,
                 valueRange = 0f..100f,
+                valueLabel = { "${it.toInt()} 张" },
                 onValueChange = { onIntent(DownloadCacheConfigIntent.SetImageRetainNum(it.toInt())) }
             )
         }

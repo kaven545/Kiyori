@@ -149,6 +149,7 @@ fun MainScreen(
     onNavigateToLocalImport: () -> Unit,
     onNavigateToCache: (Long) -> Unit,
     onNavigateToBookCacheManage: () -> Unit,
+    onNavigateToBookExport: (String?) -> Unit = {},
     onOpenBookshelfBook: (BookShelfItem, String?) -> Unit,
     onNavigateToBackupSettings: () -> Unit,
     onNavigateToBookInfo: (name: String, author: String, bookUrl: String, origin: String?, coverPath: String?, sharedCoverKey: String?) -> Unit,
@@ -554,8 +555,9 @@ fun MainScreen(
                                     if (this != null) Modifier.skipToLookaheadSize() else Modifier
                                 }
                             ),
+                        // 仅按需组合当前落点页，避免冷启动首帧同时创建书架/发现/订阅/我的全部页面与查询。
                         userScrollEnabled = true,
-                        beyondViewportPageCount = 4
+                        beyondViewportPageCount = 0
                     ) { page ->
                         val destination = destinations.getOrNull(page) ?: return@HorizontalPager
                         val pageLifecycleOwner = rememberMainPageLifecycleOwner(
@@ -663,6 +665,7 @@ fun MainScreen(
                                 onNavigate = { event ->
                                     when (event) {
                                         PrefClickEvent.OpenBookCacheManage -> onNavigateToBookCacheManage()
+                                        PrefClickEvent.OpenBookExport -> onNavigateToBookExport(null)
                                         PrefClickEvent.OpenBookSourceManage -> onNavigateToBookSourceManage()
                                         PrefClickEvent.OpenReplaceRules -> onNavigateToReplaceRules()
                                         PrefClickEvent.OpenReadRecord -> onNavigateToReadRecord()

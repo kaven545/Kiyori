@@ -29,6 +29,7 @@ sealed class PrefClickEvent {
     object OpenReadRecord : PrefClickEvent()
     object OpenFileManager : PrefClickEvent()
     object OpenBookCacheManage : PrefClickEvent()
+    object OpenBookExport : PrefClickEvent()
     object OpenBookSourceManage : PrefClickEvent()
     object OpenReplaceRules : PrefClickEvent()
     object OpenHighlightTagRule : PrefClickEvent()

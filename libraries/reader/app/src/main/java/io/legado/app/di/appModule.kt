@@ -257,6 +257,7 @@ import io.legado.app.ui.book.changecover.ChangeCoverViewModel
 import io.legado.app.ui.book.changesource.ChangeBookSourceComposeViewModel
 import io.legado.app.ui.book.changesource.ChangeChapterSourceViewModel
 import io.legado.app.ui.book.explore.ExploreShowViewModel
+import io.legado.app.ui.book.export.BookExportViewModel
 import io.legado.app.ui.book.group.GroupViewModel
 import io.legado.app.ui.book.import.local.ImportBookViewModel
 import io.legado.app.ui.book.import.remote.RemoteBookViewModel
@@ -701,6 +702,7 @@ val appModule = module {
     viewModelOf(::ServerConfigViewModel)
     viewModelOf(::ServersViewModel)
     viewModelOf(::BookInfoViewModel)
+    viewModelOf(::BookExportViewModel)
     viewModel {
         WebViewModel(
             application = get(),
@@ -711,6 +713,7 @@ val appModule = module {
         BookInfoEditViewModel(
             application = get(),
             bookRepository = get(),
+            bookGroupRepository = get(),
         )
     }
     viewModel {

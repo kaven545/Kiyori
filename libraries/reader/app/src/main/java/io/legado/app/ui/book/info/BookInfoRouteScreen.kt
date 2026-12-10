@@ -63,6 +63,7 @@ fun BookInfoRouteScreen(
     onOpenSourceLogin: (String) -> Unit,
     onOpenToc: (String) -> Unit,
     onOpenInfoEdit: (String) -> Unit,
+    onOpenBookExport: (String) -> Unit = {},
     onOpenReader: (bookUrl: String, inBookshelf: Boolean, chapterChanged: Boolean) -> Unit = { _, _, _ -> },
     onOpenMangaReader: (bookUrl: String, inBookshelf: Boolean, chapterChanged: Boolean) -> Unit = { _, _, _ -> },
     onOpenAudioPlay: (bookUrl: String, inBookshelf: Boolean) -> Unit = { _, _ -> },
@@ -137,6 +138,10 @@ fun BookInfoRouteScreen(
 
                 is BookInfoEffect.OpenBookInfoEdit -> {
                     onOpenInfoEdit(effect.bookUrl)
+                }
+
+                is BookInfoEffect.OpenBookExport -> {
+                    onOpenBookExport(effect.bookUrl)
                 }
 
                 is BookInfoEffect.OpenReader -> {

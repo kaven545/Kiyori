@@ -1,8 +1,11 @@
 package io.legado.app.ui.book.readaloud.cast
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import io.legado.app.R
+import io.legado.app.embedded.LocalReaderDesign
+import io.legado.app.embedded.ReaderHost
 import io.legado.app.ui.widget.components.ReaderSettingsPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
 import io.legado.app.ui.widget.components.settingItem.ClickableSettingItem
@@ -21,10 +24,29 @@ fun MultiRoleRuleRouteScreen(
     onNavigateToCapsuleStyle: () -> Unit,
     onNavigateToRegexCast: () -> Unit,
 ) {
+    val context = LocalContext.current
+    val embeddedKiyori = LocalReaderDesign.current != null
+
     ReaderSettingsPage(
         title = "朗读与听书",
         onBack = onBackClick,
     ) {
+        if (embeddedKiyori) {
+            SplicedColumnGroup(title = "Kiyori 统一语音") {
+                ClickableSettingItem(
+                    title = "语音引擎与 TTS 中转",
+                    description = "配置主软件统一语音合成引擎、音色与中转服务",
+                    onClick = {
+                        context.startActivity(
+                            ReaderHost.ttsSettingsIntent(
+                                context = context,
+                                openRelayWorkbench = false,
+                            )
+                        )
+                    },
+                )
+            }
+        }
         SplicedColumnGroup(title = "声音、音效与胶囊") {
             ClickableSettingItem(
                 title = stringResource(R.string.cast_voice_pool),

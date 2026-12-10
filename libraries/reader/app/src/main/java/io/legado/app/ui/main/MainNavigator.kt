@@ -172,11 +172,15 @@ object MainNavigator {
             MainRouteImportRemote,
             is MainRouteCache,
             MainRouteBookCacheManage,
+            is MainRouteBookExport,
             is MainRouteReadBook,
             is MainRouteReadManga -> {
                 if (
                     currentRoute == MainRouteHome ||
-                    currentRoute is MainRouteBookInfo
+                    currentRoute is MainRouteBookInfo ||
+                    currentRoute == MainRouteBookCacheManage ||
+                    currentRoute is MainRouteCache ||
+                    currentRoute is MainRouteBookExport
                 ) {
                     backStack.add(route)
                 } else {
@@ -574,6 +578,9 @@ object MainNavigator {
             )
 
             MainRouteConst.ROUTE_BOOK_CACHE_MANAGE -> MainRouteBookCacheManage
+            MainRouteConst.ROUTE_BOOK_EXPORT -> MainRouteBookExport(
+                initialBookUrl = intent?.getStringExtra(MainIntent.EXTRA_BOOK_URL)
+            )
             MainRouteConst.ROUTE_READ_BOOK -> MainRouteReadBook(
                 bookUrl = intent?.getStringExtra(MainIntent.EXTRA_BOOK_URL),
                 readAloud = intent?.getBooleanExtra(MainIntent.EXTRA_READ_ALOUD, false) == true,

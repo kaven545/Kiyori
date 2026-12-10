@@ -1567,6 +1567,7 @@ class BookInfoViewModel(
                 )
             )
             BookInfoMenuAction.Edit -> openEdit()
+            BookInfoMenuAction.ExportBook -> emitEffect(BookInfoEffect.OpenBookExport(book.bookUrl))
             BookInfoMenuAction.Share -> {
                 val bookJson = GSON.toJson(book)
                 emitEffect(

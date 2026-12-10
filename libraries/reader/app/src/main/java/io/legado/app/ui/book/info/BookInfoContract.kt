@@ -306,6 +306,7 @@ sealed interface BookInfoEffect {
     ) : BookInfoEffect
 
     data class OpenBookInfoEdit(val bookUrl: String) : BookInfoEffect
+    data class OpenBookExport(val bookUrl: String) : BookInfoEffect
     data class OpenToc(val bookUrl: String) : BookInfoEffect
     data class OpenReader(
         val book: Book,
@@ -376,6 +377,7 @@ sealed interface BookInfoCallbackAction {
 enum class BookInfoMenuAction {
     CustomButton,
     Edit,
+    ExportBook,
     Share,
     Upload,
     SyncRemote,

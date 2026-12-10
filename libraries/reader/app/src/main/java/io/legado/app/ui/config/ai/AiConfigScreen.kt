@@ -99,7 +99,42 @@ fun AiConfigScreen(
             }
         }
 
-        SplicedColumnGroup(title = if (embeddedKiyori) "阅读内联 AI 服务商（摘要 / 翻译 / 重写）" else stringResource(R.string.ai_provider_database)) {
+        SplicedColumnGroup(title = "阅读内 AI 功能") {
+            ClickableSettingItem(
+                title = "正文与漫画翻译",
+                description = "配置正文与漫画翻译服务商、目标语言与分段长度",
+                onClick = onNavigateToTranslation
+            )
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_chapter_summary),
+                description = "设置章节摘要的生成方式、模型与篇幅",
+                onClick = onNavigateToAiSummary
+            )
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_prompt_config),
+                description = stringResource(R.string.ai_prompt_config_desc),
+                onClick = onNavigateToAiPrompt
+            )
+        }
+
+        SplicedColumnGroup(
+            title = if (embeddedKiyori) {
+                "阅读内联模型配置（摘要 / 翻译专用）"
+            } else {
+                stringResource(R.string.ai_provider_database)
+            }
+        ) {
+            ClickableSettingItem(
+                title = stringResource(R.string.ai_current_model),
+                description = state.currentModelName.ifBlank { stringResource(R.string.ai_model_not_configured) },
+                onClick = {
+                    if (state.models.none { it.text && it.enabled }) {
+                        onNavigateToProviderEdit(null)
+                    } else {
+                        showModelSheet = true
+                    }
+                }
+            )
             state.providers.forEach { provider ->
                 ClickableSettingItem(
                     title = provider.providerName,
@@ -112,38 +147,6 @@ fun AiConfigScreen(
                 title = stringResource(R.string.ai_new_provider),
                 description = "添加 OpenAI 兼容或自定义服务商接口",
                 onClick = { onNavigateToProviderEdit(null) }
-            )
-        }
-
-        SplicedColumnGroup(title = stringResource(R.string.ai_model_database)) {
-            ClickableSettingItem(
-                title = stringResource(R.string.ai_current_model),
-                description = state.currentModelName.ifBlank { stringResource(R.string.ai_model_not_configured) },
-                onClick = {
-                    if (state.models.none { it.text && it.enabled }) {
-                        onNavigateToProviderEdit(null)
-                    } else {
-                        showModelSheet = true
-                    }
-                }
-            )
-        }
-
-        SplicedColumnGroup(title = stringResource(R.string.ai_tasks)) {
-            ClickableSettingItem(
-                title = stringResource(R.string.translation_config),
-                description = "配置正文与漫画翻译服务商及目标语言",
-                onClick = onNavigateToTranslation
-            )
-            ClickableSettingItem(
-                title = stringResource(R.string.ai_chapter_summary),
-                description = "设置章节摘要的生成方式与篇幅",
-                onClick = onNavigateToAiSummary
-            )
-            ClickableSettingItem(
-                title = stringResource(R.string.ai_prompt_config),
-                description = stringResource(R.string.ai_prompt_config_desc),
-                onClick = onNavigateToAiPrompt
             )
         }
     }

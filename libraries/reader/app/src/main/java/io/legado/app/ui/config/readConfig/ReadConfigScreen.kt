@@ -113,6 +113,7 @@ fun ReadConfigScreen(
             )
             ClickableSettingItem(
                 title = stringResource(R.string.eye_protection),
+                description = "色温调节、夜间自动护眼与定时计划",
                 option = if (state.eyeProtection.configured) {
                     stringResource(R.string.legado_md3_enabled)
                 } else {
@@ -160,6 +161,7 @@ fun ReadConfigScreen(
                 value = settings.pageTouchSlop.toFloat(),
                 defaultValue = 0f,
                 valueRange = 0f..1000f,
+                valueLabel = { "${it.toInt()} px" },
                 onValueChange = { onIntent(ReadConfigIntent.PageTouchSlopChanged(it.toInt())) }
             )
             SwitchSettingItem(
@@ -184,6 +186,7 @@ fun ReadConfigScreen(
             )
             ClickableSettingItem(
                 title = stringResource(R.string.custom_page_key),
+                description = "绑定音量键或蓝牙翻页器键值",
                 onClick = { onIntent(ReadConfigIntent.OpenPageKeys) }
             )
             SwitchSettingItem(
@@ -196,6 +199,7 @@ fun ReadConfigScreen(
         SplicedColumnGroup(title = "手势、交互与菜单") {
             ClickableSettingItem(
                 title = stringResource(R.string.click_regional_config),
+                description = "自定义屏幕九宫格点击触发功能",
                 onClick = { onIntent(ReadConfigIntent.OpenClickActions) }
             )
             SwitchSettingItem(
@@ -255,6 +259,7 @@ fun ReadConfigScreen(
                 value = settings.maxLengthWithNoToc.toFloat(),
                 defaultValue = 3000f,
                 valueRange = 3000f..100000f,
+                valueLabel = { "${it.toInt()} 字" },
                 onValueChange = { onIntent(ReadConfigIntent.MaxLengthWithNoTocChanged(it.toInt())) }
             )
             SwitchSettingItem(

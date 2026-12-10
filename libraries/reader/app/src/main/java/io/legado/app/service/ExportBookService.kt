@@ -164,9 +164,11 @@ class ExportBookService : BaseService(), KoinComponent {
 
     override fun onDestroy() {
         super.onDestroy()
+        val affectedBooks = (exportProgress.keys + waitExportBooks.keys).toSet()
         exportProgress.clear()
         exportMsg.clear()
-        waitExportBooks.keys.forEach {
+        waitExportBooks.clear()
+        affectedBooks.forEach {
             notifyExportBookChanged(it)
         }
     }
@@ -389,8 +391,8 @@ class ExportBookService : BaseService(), KoinComponent {
         }.mapAsync(threads) { chapter ->
             getExportData(book, chapter, contentProcessor, useReplace, source)
         }.collectIndexed { index, result ->
+            exportProgress[book.bookUrl] = index + 1
             notifyExportBookChanged(book.bookUrl)
-            exportProgress[book.bookUrl] = index
             append.invoke(result.first, result.second)
         }
 
@@ -446,14 +448,14 @@ class ExportBookService : BaseService(), KoinComponent {
      */
     private suspend fun exportEpub(path: String, book: Book) {
         exportMsg.remove(book.bookUrl)
-        postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
+        notifyExportBookChanged(book.bookUrl)
         val fileDoc = FileDoc.fromDir(path)
         exportEpub(fileDoc, book, ContentSource.Original)
     }
 
     private suspend fun exportEpub(path: String, book: Book, source: ContentSource) {
         exportMsg.remove(book.bookUrl)
-        postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
+        notifyExportBookChanged(book.bookUrl)
         val fileDoc = FileDoc.fromDir(path)
         exportEpub(fileDoc, book, source)
     }
@@ -697,8 +699,8 @@ class ExportBookService : BaseService(), KoinComponent {
             )
             ExportChapter(title, chapterResource, resources, chapter)
         }.collectIndexed { index, exportChapter ->
-            postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-            exportProgress[book.bookUrl] = index
+            exportProgress[book.bookUrl] = index + 1
+            notifyExportBookChanged(book.bookUrl)
             val (title, chapterResource, resources, chapter) = exportChapter
             epubBook.resources.addAll(resources)
             if (chapter.isVolume) {
@@ -783,7 +785,7 @@ class ExportBookService : BaseService(), KoinComponent {
         ) {
             exportProgress[book.bookUrl] = 0
             exportMsg.remove(book.bookUrl)
-            postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
+            notifyExportBookChanged(book.bookUrl)
             val currentTimeMillis = System.currentTimeMillis()
             val count = appDb.bookChapterDao.getChapterCount(book.bookUrl)
             scope = scope.filter { it < count }.toHashSet()
@@ -802,15 +804,15 @@ class ExportBookService : BaseService(), KoinComponent {
                     index
                 ) { _, _ ->
                     // 将章节写入内存时更新进度条
-                    postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
-                    progressBar += book.totalChapterNum.toDouble() / scope.size / 2
+                    progressBar += book.totalChapterNum.toDouble() / scope.size.coerceAtLeast(1) / 2
                     exportProgress[book.bookUrl] = progressBar.toInt()
+                    notifyExportBookChanged(book.bookUrl)
                 }
                 save2Drive(filename, epubBook, fileDoc) { total, _ ->
                     //写入硬盘时更新进度条
-                    progressBar += book.totalChapterNum.toDouble() / epubList.size / total / 2
-                    postEvent(EventBus.EXPORT_BOOK, book.bookUrl)
+                    progressBar += book.totalChapterNum.toDouble() / epubList.size.coerceAtLeast(1) / total.coerceAtLeast(1) / 2
                     exportProgress[book.bookUrl] = progressBar.toInt()
+                    notifyExportBookChanged(book.bookUrl)
                 }
             }
 

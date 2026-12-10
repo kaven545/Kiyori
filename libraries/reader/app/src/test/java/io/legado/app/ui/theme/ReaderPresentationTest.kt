@@ -76,7 +76,9 @@ class ReaderPresentationTest {
         var chat = 0
         content { MyScreen(MyUiState(), intents::add, { settings++ }, { chat++ }, events::add) }
         capture("my-light")
-        listOf(R.string.bookmark, R.string.read_record, R.string.cache_management, R.string.file_manage,
+        listOf(R.string.bookmark, R.string.read_record, R.string.cache_management).forEach { click(label(it)) }
+        click("导出书籍")
+        listOf(R.string.file_manage,
             R.string.book_source_manage, R.string.replace_purify, R.string.txt_toc_rule,
             R.string.dict_rule, R.string.highlight_tag_config).forEach { click(label(it)) }
         click(label(R.string.setting)); click(label(R.string.ai_chat))
@@ -85,7 +87,7 @@ class ReaderPresentationTest {
         assertEquals(1, settings); assertEquals(1, chat)
         assertEquals(listOf(MyIntent.ToggleWebService), intents)
         assertEquals(listOf(PrefClickEvent.OpenAllBookmark, PrefClickEvent.OpenReadRecord,
-            PrefClickEvent.OpenBookCacheManage, PrefClickEvent.OpenFileManager,
+            PrefClickEvent.OpenBookCacheManage, PrefClickEvent.OpenBookExport, PrefClickEvent.OpenFileManager,
             PrefClickEvent.OpenBookSourceManage, PrefClickEvent.OpenReplaceRules, PrefClickEvent.OpenTxtTocRule,
             PrefClickEvent.OpenDictRule, PrefClickEvent.OpenHighlightTagRule, PrefClickEvent.ExitApp), events)
     }
@@ -126,10 +128,11 @@ class ReaderPresentationTest {
         compose.runOnIdle { assertTrue("Hidden sheets must not persist settings", events.isEmpty()) }
         capture("appearance-light")
         click(label(R.string.show_status))
-        click(label(R.string.predictive_back))
         click(label(R.string.reader_shared_element))
-        assertEquals(listOf(ThemeConfigIntent.SetShowStatusBar(false), ThemeConfigIntent.SetPredictiveBackEnabled(false),
+        assertEquals(listOf(ThemeConfigIntent.SetShowStatusBar(false),
             ThemeConfigIntent.SetReaderSharedElementEnabled(false)), events)
+        compose.onNodeWithText(label(R.string.predictive_back)).assertDoesNotExist()
+        compose.onNodeWithText(label(R.string.eye_protection_enabled)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.compose_engine)).assertDoesNotExist()
         compose.onNodeWithText(label(R.string.change_icon)).assertDoesNotExist()
     }

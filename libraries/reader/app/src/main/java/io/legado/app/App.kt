@@ -74,6 +74,7 @@ import io.legado.app.utils.getPrefBoolean
 import io.legado.app.utils.getPrefString
 import io.legado.app.utils.isDebuggable
 import kotlinx.coroutines.Dispatchers.Main
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -130,9 +131,12 @@ internal class App(private val application: Application) : ContextWrapper(appCtx
             importBookGateway = get(),
             exportGateway = get(),
         )
+        // 冷启动只注入排版仓库引用，避免在首帧前主线程读取并反序列化全部排版 JSON；
+        // ReadStyleConfigStore 在首次读取时自动同步加载，后台空闲阶段也会提前预热。
         ReadBookConfig.initialize(
             configStore = get(),
             readSettingsGateway = get(),
+            eagerLoad = false,
         )
         if (legacyLanguage != null) {
             get<AppLocaleGateway>().migrateLegacyLanguage(legacyLanguage)
@@ -213,19 +217,25 @@ internal class App(private val application: Application) : ContextWrapper(appCtx
         Coroutine.async {
             LogUtils.init(this@App)
             LogUtils.d("App", "onCreate")
-            LogUtils.logDeviceInfo()
             // 内置阅读不在冷启动时下载可执行库；用户启用 Cronet 后仍由原加载器按需加载。
             LiveEventBus.config()
                 .lifecycleObserverAlwaysActive(true)
                 .autoClear(false)
                 .enableLogger(BuildConfig.DEBUG || otherGateway.currentSettings.recordLog)
                 .setLogger(EventLogger())
+            URL.setURLStreamHandlerFactory(ObsoleteUrlFactory(okHttpClient))
+            // 让位给阅读首页首帧绘制与关键 SQL 查询，避免冷启动瞬间并发磁盘扫描与写锁竞争。
+            delay(1200L)
+            get<io.legado.app.data.repository.ReadStyleConfigStore>().apply {
+                initConfigs()
+                initShareConfig()
+            }
+            BookCover.toString()
+            delay(1300L)
+            LogUtils.logDeviceInfo()
             AppFreezeMonitor.init(this@App)
             DispatchersMonitor.init()
-            URL.setURLStreamHandlerFactory(ObsoleteUrlFactory(okHttpClient))
             launch { installGmsTlsProvider(appCtx) }
-            //初始化封面
-            BookCover.toString()
             //清除过期数据
             appDb.cacheDao.clearDeadline(System.currentTimeMillis())
             if (getPrefBoolean(PreferKey.autoClearExpired, true)) {

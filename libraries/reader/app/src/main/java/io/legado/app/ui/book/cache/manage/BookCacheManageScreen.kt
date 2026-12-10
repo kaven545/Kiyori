@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.outlined.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +79,7 @@ private data class BookCacheManageListState(
 @Composable
 fun BookCacheManageRouteScreen(
     onBackClick: () -> Unit,
+    onNavigateToBookExport: (String?) -> Unit = {},
     viewModel: BookCacheManageViewModel = koinViewModel()
 ) {
     LaunchedEffect(Unit) {
@@ -95,6 +97,7 @@ fun BookCacheManageRouteScreen(
     BookCacheManageScreen(
         state = state,
         onBackClick = onBackClick,
+        onNavigateToBookExport = onNavigateToBookExport,
         onIntent = viewModel::onIntent
     )
 }
@@ -104,6 +107,7 @@ fun BookCacheManageRouteScreen(
 private fun BookCacheManageScreen(
     state: BookCacheManageUiState,
     onBackClick: () -> Unit,
+    onNavigateToBookExport: (String?) -> Unit,
     onIntent: (BookCacheManageIntent) -> Unit,
 ) {
     val scrollBehavior = GlassTopAppBarDefaults.defaultScrollBehavior()
@@ -190,6 +194,11 @@ private fun BookCacheManageScreen(
                         }
                     }
                     TopBarActionButton(
+                        onClick = { onNavigateToBookExport(null) },
+                        imageVector = Icons.Outlined.UploadFile,
+                        contentDescription = "导出书籍"
+                    )
+                    TopBarActionButton(
                         onClick = { onIntent(BookCacheManageIntent.Refresh) },
                         imageVector = Icons.Default.Refresh,
                         contentDescription = stringResource(R.string.legado_md3_refresh)
@@ -253,6 +262,7 @@ private fun BookCacheManageScreen(
                         onIntent(BookCacheManageIntent.ToggleBookExpanded(bookUrl))
                     },
                     onIntent = onIntent,
+                    onExportBook = { onNavigateToBookExport(it.bookUrl) },
                     onDeleteBook = { pendingDeleteBook = it },
                     onDeleteChapter = { book, chapter -> pendingDeleteChapter = book to chapter }
                 )
@@ -267,6 +277,7 @@ private fun BookCacheManageScreen(
                             onIntent(BookCacheManageIntent.ToggleBookExpanded(bookUrl))
                         },
                         onIntent = onIntent,
+                        onExportBook = null,
                         onDeleteBook = { pendingDeleteBook = it },
                         onDeleteChapter = { book, chapter ->
                             pendingDeleteChapter = book to chapter
@@ -323,6 +334,7 @@ private fun LazyListScope.cacheSection(
     chaptersByBookUrl: Map<String, List<BookCacheChapterItem>>,
     onToggleExpanded: (String) -> Unit,
     onIntent: (BookCacheManageIntent) -> Unit,
+    onExportBook: ((BookCacheBookItem) -> Unit)?,
     onDeleteBook: (BookCacheBookItem) -> Unit,
     onDeleteChapter: (BookCacheBookItem, BookCacheChapterItem) -> Unit,
 ) {
@@ -353,6 +365,7 @@ private fun LazyListScope.cacheSection(
                     expanded = expanded,
                     onToggleExpanded = { onToggleExpanded(bookUrl) },
                     onIntent = onIntent,
+                    onExportBook = onExportBook,
                     onDeleteBook = onDeleteBook,
                     modifier = Modifier.animateItem()
                 )
@@ -395,6 +408,7 @@ private fun BookCacheBookCard(
     expanded: Boolean,
     onToggleExpanded: () -> Unit,
     onIntent: (BookCacheManageIntent) -> Unit,
+    onExportBook: ((BookCacheBookItem) -> Unit)?,
     onDeleteBook: (BookCacheBookItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -516,6 +530,13 @@ private fun BookCacheBookCard(
                             )
                             else -> stringResource(R.string.start_book_download, item.name)
                         }
+                    )
+                }
+                if (onExportBook != null && item.cachedCount > 0 && !item.isVideo) {
+                    SmallTonalButton(
+                        onClick = { onExportBook(item) },
+                        icon = Icons.Outlined.UploadFile,
+                        contentDescription = "导出 ${item.name}"
                     )
                 }
                 SmallTonalButton(

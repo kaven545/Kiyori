@@ -38,11 +38,14 @@ object ReadBookConfig {
     internal fun initialize(
         configStore: ReadStyleConfigStore,
         readSettingsGateway: ReadSettingsGateway,
+        eagerLoad: Boolean = true,
     ) {
         this.configStore = configStore
         this.readSettingsGateway = readSettingsGateway
-        configStore.initConfigs()
-        configStore.initShareConfig()
+        if (eagerLoad) {
+            configStore.initConfigs()
+            configStore.initShareConfig()
+        }
     }
 
 

@@ -442,10 +442,11 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
         restoredReadBookRoute = savedInstanceState?.restoreReadBookRoute()
             ?: navRouteTracker.lastReadBookRoute()
         super.onCreate(savedInstanceState)
-        // 快捷方式重建与 WebView 代理同步放到 IO 线程，避免阻塞首帧渲染。
+        // 代理同步轻量放 IO 线程；快捷方式重建延后到首帧绘制后，避免抢占冷启动时间。
         lifecycleScope.launch(Dispatchers.IO) {
-            runCatching { io.legado.app.api.ShortCuts.buildShortCuts(this@MainActivity) }
             runCatching { io.legado.app.embedded.ReaderProxyBridge.syncWebViewProxy(applicationContext) }
+            delay(1500L)
+            runCatching { io.legado.app.api.ShortCuts.buildShortCuts(this@MainActivity) }
         }
 
         if (checkStartupRoute()) return
@@ -471,28 +472,25 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
             }
         }
 
-        lifecycleScope.launch {
-            // 有新版本先提示更新，用户关闭后再走版本更新日志，避免两个弹窗叠在一起
-            if (shouldAutoCheckUpdate) {
-                checkUpdateOnStart()
+        val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
+        window.decorView.post {
+            lifecycleScope.launch {
+                // 等待首帧稳定后再启动版本标记、备份同步、目录自动刷新和封面预热，
+                // 优先保证首次进入阅读首页立刻出图可交互。
+                delay(600L)
+                if (shouldAutoCheckUpdate) {
+                    checkUpdateOnStart()
+                }
+                upVersion()
+                backupSync()
+                if (otherSettingsGateway.currentSettings.autoRefresh && !isAutoRefreshedBook) {
+                    viewModel.upAllBookToc()
+                }
             }
-            //版本更新
-            upVersion()
-            //备份同步
-            backupSync()
-            //自动更新书籍
-            val isAutoRefreshedBook = savedInstanceState?.getBoolean("isAutoRefreshedBook") ?: false
-            if (otherSettingsGateway.currentSettings.autoRefresh && !isAutoRefreshedBook) {
-                viewModel.upAllBookToc()
+            lifecycleScope.launch {
+                delay(450L)
+                runCatching { bookshelfCoverPreloader.preloadCurrentGroupFirstScreen() }
             }
-        }
-
-        // 书架封面预热：必须早于书架首帧发起。卡片请求带了 placeholderMemoryCacheKey，
-        // 内存缓存里已有同一键时 Coil 会在真实加载之前就把缓存图交给 target，于是进入书架
-        // 的第一帧就是封面，而不是"灰底 → 稍后出现"。独立协程，不阻塞上面的启动关键路径；
-        // 预热失败对 UI 无影响（卡片自己的请求会照常决定成功/错误态）。
-        lifecycleScope.launch {
-            runCatching { bookshelfCoverPreloader.preloadCurrentGroupFirstScreen() }
         }
     }
 
@@ -557,7 +555,9 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
     @Composable
     override fun Content() {
         val configuration = LocalAppUiConfiguration.current
-        val predictiveBackEnabled by rememberUpdatedState(configuration.appShell.predictiveBackEnabled)
+        // 统一禁用预见性返回的跟手半透明消散预览，保证不完全回退时不透出上一级界面，
+        // 且所有页面回退动画与 Kiyori 其他工具保持完全一致。
+        val predictiveBackEnabled = false
         val tabletInterface = configuration.appShell.tabletInterface
         val defaultToReadFlow = remember(otherSettingsGateway) {
             otherSettingsGateway.settings
@@ -894,30 +894,30 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                     // 场景级再滑一次会让左栏里的首页跟着从头滑入，看起来像换了页面。
                                     EnterTransition.None togetherWith ExitTransition.None
                                 } else {
-                                    // 对齐 Kiyori 主应用轻位移 + 淡入淡出转场（240ms / 轻微位移，避免整屏拖沓大滑入）。
+                                    // 与 KiyoriMotion.sharedHorizontalTransition 完全一致的水平共享轴动效（220ms 进 / 150ms 出）。
                                     (slideIntoContainer(
                                         towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                         animationSpec = tween(
                                             durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
+                                            easing = KIYORI_EMPHASIZED_DECELERATE_EASING
                                         ),
-                                        initialOffset = { fullWidth -> (fullWidth / 14).coerceAtMost(84) }
+                                        initialOffset = { fullWidth -> (fullWidth * 0.08f).toInt() }
                                     ) + fadeIn(
                                         animationSpec = tween(
-                                            durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
+                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                            easing = KIYORI_EMPHASIZED_DECELERATE_EASING
                                         )
                                     )) togetherWith (slideOutOfContainer(
                                         towards = AnimatedContentTransitionScope.SlideDirection.Start,
                                         animationSpec = tween(
-                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = FastOutLinearInEasing
+                                            durationMillis = NAV_FADE_DURATION_MILLIS,
+                                            easing = KIYORI_EMPHASIZED_ACCELERATE_EASING
                                         ),
-                                        targetOffset = { fullWidth -> (fullWidth / 28).coerceAtMost(40) }
+                                        targetOffset = { fullWidth -> (fullWidth * 0.06f).toInt() }
                                     ) + fadeOut(
                                         animationSpec = tween(
                                             durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = FastOutLinearInEasing
+                                            easing = KIYORI_EMPHASIZED_ACCELERATE_EASING
                                         )
                                     ))
                                 }
@@ -930,64 +930,40 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                             fadeOut(
                                                 animationSpec = tween(
                                                     durationMillis = NAV_FADE_DURATION_MILLIS,
-                                                    easing = FastOutLinearInEasing
+                                                    easing = KIYORI_EMPHASIZED_ACCELERATE_EASING
                                                 )
                                             )
                                 } else {
-                                    // 对齐 Kiyori 主应用对称轻位移返回（移除 0.8f 缩小淡出，保持整体回退手感一致）。
+                                    // 与 KiyoriMotion.sharedHorizontalTransition(forward = false) 完全一致。
                                     (slideIntoContainer(
                                         towards = AnimatedContentTransitionScope.SlideDirection.End,
                                         animationSpec = tween(
                                             durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
+                                            easing = KIYORI_EMPHASIZED_DECELERATE_EASING
                                         ),
-                                        initialOffset = { fullWidth -> (fullWidth / 14).coerceAtMost(84) }
+                                        initialOffset = { fullWidth -> (fullWidth * 0.08f).toInt() }
                                     ) + fadeIn(
                                         animationSpec = tween(
-                                            durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = LinearOutSlowInEasing
+                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
+                                            easing = KIYORI_EMPHASIZED_DECELERATE_EASING
                                         )
                                     )) togetherWith (slideOutOfContainer(
                                         towards = AnimatedContentTransitionScope.SlideDirection.End,
                                         animationSpec = tween(
-                                            durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                            easing = FastOutLinearInEasing
+                                            durationMillis = NAV_FADE_DURATION_MILLIS,
+                                            easing = KIYORI_EMPHASIZED_ACCELERATE_EASING
                                         ),
-                                        targetOffset = { fullWidth -> (fullWidth / 14).coerceAtMost(84) }
+                                        targetOffset = { fullWidth -> (fullWidth * 0.06f).toInt() }
                                     ) + fadeOut(
                                         animationSpec = tween(
                                             durationMillis = NAV_FADE_DURATION_MILLIS,
-                                            easing = FastOutLinearInEasing
+                                            easing = KIYORI_EMPHASIZED_ACCELERATE_EASING
                                         )
                                     ))
                                 }
                             },
                             predictivePopTransitionSpec = { _ ->
-                                (slideIntoContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                        easing = LinearOutSlowInEasing
-                                    ),
-                                    initialOffset = { fullWidth -> (fullWidth / 14).coerceAtMost(84) }
-                                ) + fadeIn(
-                                    animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
-                                        easing = LinearOutSlowInEasing
-                                    )
-                                )) togetherWith (slideOutOfContainer(
-                                    towards = AnimatedContentTransitionScope.SlideDirection.End,
-                                    animationSpec = tween(
-                                        durationMillis = NAV_SLIDE_DURATION_MILLIS,
-                                        easing = FastOutLinearInEasing
-                                    ),
-                                    targetOffset = { fullWidth -> (fullWidth / 14).coerceAtMost(84) }
-                                ) + fadeOut(
-                                    animationSpec = tween(
-                                        durationMillis = NAV_FADE_DURATION_MILLIS,
-                                        easing = FastOutLinearInEasing
-                                    )
-                                ))
+                                EnterTransition.None togetherWith ExitTransition.None
                             },
                             onBack = { MainNavigator.navigateBack(this@MainActivity, backStack) },
                             entryProvider = mainEntryProvider(
@@ -1057,7 +1033,7 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                         morph = readAloudMorph,
                         visible = readAloudPlayerVisible,
                         awaitCapsuleAnchor = pageShellShowCapsule,
-                        predictiveBackEnabled = configuration.appShell.predictiveBackEnabled,
+                        predictiveBackEnabled = false,
                         onDismiss = { readAloudPlayerVisible = false },
                         onSwitchToClassic = { bookUrl ->
                             // 栈顶是阅读界面：让它直接落在经典朗读控制页；
@@ -1115,17 +1091,17 @@ open class MainActivity : BaseComposeActivity(), AudioPlay.CallBack {
                                 morph = readAloudMorph,
                                 visible = audioPlayerVisible,
                                 awaitCapsuleAnchor = pageShellShowCapsule,
-                                predictiveBackEnabled = configuration.appShell.predictiveBackEnabled,
+                                predictiveBackEnabled = false,
                                 onDismiss = { audioPlayerVisible = false },
                             )
                         }
                     }
                 }
-                // 关闭预见性返回时由宿主在导航层之前接管返回：手势不跟手预览，
-                // 松手后走普通出栈，popTransitionSpec 的返回动画照常播放。
+                // 由宿主在导航层之前统一接管返回：彻底取消不完全回退时的渐隐消散预览，
+                // 松手后统一走与 Kiyori 其他工具一致的水平共享轴出栈动画。
                 BackHandler(
                     enabled = shouldHandleActivityBack(
-                        predictiveBackEnabled = configuration.appShell.predictiveBackEnabled,
+                        predictiveBackEnabled = false,
                         playerPresent = playerVisible || morphPresent,
                     )
                 ) {

@@ -33,10 +33,10 @@ fun PrivateConfigScreen(
     onBackClick: () -> Unit,
 ) {
     ReaderSettingsPage(
-        title = "隐私与权限",
+        title = "隐私与锁屏",
         onBack = onBackClick,
     ) {
-        SplicedColumnGroup(title = "访问凭据") {
+        SplicedColumnGroup(title = "私密保护") {
             SwitchSettingItem(
                 title = stringResource(R.string.private_feature_enabled),
                 description = stringResource(R.string.private_feature_enabled_summary),
@@ -75,7 +75,7 @@ fun PrivateConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = "解锁策略") {
+        SplicedColumnGroup(title = "验证与解锁策略") {
             SwitchSettingItem(
                 title = stringResource(R.string.private_verify_on_enter_group),
                 description = stringResource(R.string.private_verify_on_enter_group_summary),
@@ -144,19 +144,11 @@ fun PrivateConfigScreen(
             }
         }
 
-        SplicedColumnGroup(title = "系统权限") {
+        SplicedColumnGroup(title = "通知权限") {
             ClickableSettingItem(
                 title = stringResource(R.string.notification_permission),
                 description = stringResource(R.string.notification_permission_rationale),
                 onClick = { onIntent(PrivateConfigIntent.RequestNotificationPermission) }
-            )
-            ClickableSettingItem(
-                title = stringResource(R.string.background_permission),
-                description = stringResource(
-                    if (state.isBatteryIgnored) R.string.battery_optimization_status_ignored
-                    else R.string.ignore_battery_permission_rationale
-                ),
-                onClick = { onIntent(PrivateConfigIntent.RequestBatteryPermission) }
             )
         }
     }

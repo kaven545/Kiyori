@@ -4,6 +4,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -13,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -22,20 +25,27 @@ import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
 import androidx.compose.material.icons.automirrored.outlined.FormatListBulleted
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.ImageSearch
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Timeline
+import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,7 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.legado.app.R
+import io.legado.app.data.entities.BookGroup
 import io.legado.app.ui.book.info.ChangeCoverSheet
+import io.legado.app.ui.book.info.GroupSelectSheet
 import io.legado.app.ui.theme.LegadoTheme
 import io.legado.app.ui.theme.fadingEdge
 import io.legado.app.ui.widget.components.AppScaffold
@@ -147,6 +159,7 @@ fun BookInfoEditContent(
 ) {
     val context = LocalContext.current
     var showChangeCoverSheet by remember { mutableStateOf(false) }
+    var showGroupSelectSheet by remember { mutableStateOf(false) }
     ChangeCoverSheet(
         show = showChangeCoverSheet,
         name = uiState.name,
@@ -155,6 +168,16 @@ fun BookInfoEditContent(
         onSelect = { coverUrl ->
             viewModel.onCoverUrlChange(coverUrl)
             showChangeCoverSheet = false
+        },
+    )
+    GroupSelectSheet(
+        show = showGroupSelectSheet,
+        groups = uiState.groups,
+        currentGroupId = uiState.group,
+        onDismissRequest = { showGroupSelectSheet = false },
+        onConfirm = { newGroupId ->
+            viewModel.onGroupChange(newGroupId)
+            showGroupSelectSheet = false
         },
     )
 
@@ -220,6 +243,14 @@ fun BookInfoEditContent(
                 )
             }
         }
+        Spacer(modifier = Modifier.height(16.dp))
+        BookGroupEditCard(
+            groups = uiState.groups,
+            selectedGroupId = uiState.group,
+            onToggleGroup = { viewModel.onGroupToggle(it) },
+            onClearGroups = { viewModel.onClearGroups() },
+            onOpenManageSheet = { showGroupSelectSheet = true },
+        )
         Spacer(modifier = Modifier.height(16.dp))
         BookKnowledgeEditCard(
             bookUrl = uiState.book?.bookUrl.orEmpty(),
@@ -291,6 +322,147 @@ fun BookInfoEditContent(
             backgroundColor = LegadoTheme.colorScheme.surfaceInput,
             modifier = Modifier.fillMaxWidth()
         )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun BookGroupEditCard(
+    groups: List<BookGroup>,
+    selectedGroupId: Long,
+    onToggleGroup: (Long) -> Unit,
+    onClearGroups: () -> Unit,
+    onOpenManageSheet: () -> Unit,
+) {
+    val selectedGroups = remember(groups, selectedGroupId) {
+        groups.filter { (selectedGroupId and it.groupId) != 0L }
+    }
+    val summaryText = remember(selectedGroups) {
+        if (selectedGroups.isEmpty()) {
+            "当前未分组，点击下方标签可快速归类"
+        } else {
+            "已选 ${selectedGroups.size} 个分组：${selectedGroups.joinToString("、") { it.groupName }}"
+        }
+    }
+
+    NormalCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.AutoMirrored.Outlined.DriveFileMove,
+                    contentDescription = null,
+                    tint = LegadoTheme.colorScheme.primary,
+                    modifier = Modifier.size(20.dp),
+                )
+                Column(modifier = Modifier.weight(1f)) {
+                    AppText(
+                        text = stringResource(R.string.book_group),
+                        style = LegadoTheme.typography.titleMedium,
+                    )
+                    AppText(
+                        text = summaryText,
+                        style = LegadoTheme.typography.bodySmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                TextButton(
+                    onClick = onOpenManageSheet,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    AppText(
+                        text = "管理分组",
+                        style = LegadoTheme.typography.labelMedium,
+                    )
+                }
+            }
+
+            if (groups.isEmpty()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    AppText(
+                        text = "还没有自定义分组",
+                        style = LegadoTheme.typography.bodySmall,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
+                    )
+                    MediumOutlinedButton(
+                        onClick = onOpenManageSheet,
+                        icon = Icons.Default.Add,
+                        text = stringResource(R.string.group_add),
+                    )
+                }
+            } else {
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    val isUngrouped = selectedGroups.isEmpty()
+                    FilterChip(
+                        selected = isUngrouped,
+                        onClick = { if (!isUngrouped) onClearGroups() },
+                        label = {
+                            AppText(
+                                text = "未分组",
+                                style = LegadoTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        leadingIcon = if (isUngrouped) {
+                            {
+                                Icon(
+                                    imageVector = Icons.Default.Check,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                )
+                            }
+                        } else null,
+                    )
+                    groups.forEach { group ->
+                        val isSelected = (selectedGroupId and group.groupId) != 0L
+                        FilterChip(
+                            selected = isSelected,
+                            onClick = { onToggleGroup(group.groupId) },
+                            label = {
+                                AppText(
+                                    text = group.groupName,
+                                    style = LegadoTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            },
+                            leadingIcon = if (isSelected) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Default.Check,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(FilterChipDefaults.IconSize),
+                                    )
+                                }
+                            } else null,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

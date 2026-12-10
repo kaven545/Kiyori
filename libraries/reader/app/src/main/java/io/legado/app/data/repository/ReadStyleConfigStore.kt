@@ -23,42 +23,90 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
     private val lock = Any()
     private val configList = arrayListOf<ReadBookConfig.Config>()
     private lateinit var shareConfigRef: ReadBookConfig.Config
+    @Volatile
+    private var configsLoaded = false
+    @Volatile
+    private var shareConfigLoaded = false
 
     val configFilePath: String get() = readStyleRepository.configFilePath
     val shareConfigFilePath: String get() = readStyleRepository.shareConfigFilePath
 
     /** 共享排版那一份。 */
-    val shareConfig: ReadBookConfig.Config get() = synchronized(lock) { shareConfigRef }
+    val shareConfig: ReadBookConfig.Config
+        get() {
+            ensureShareLoaded()
+            return synchronized(lock) { shareConfigRef }
+        }
 
     fun initConfigs() {
         val configs = readStyleRepository.readConfigs()
         synchronized(lock) {
             configList.clear()
             configList.addAll(configs)
+            configsLoaded = true
         }
     }
 
     fun initShareConfig() {
+        ensureConfigsLoaded()
         val fallback = synchronized(lock) { configList.getOrNull(READ_STYLE_PRESET_COUNT) } ?: ReadBookConfig.Config()
         val config = readStyleRepository.readShareConfig(fallback)
-        synchronized(lock) { shareConfigRef = config }
+        synchronized(lock) {
+            shareConfigRef = config
+            shareConfigLoaded = true
+        }
+    }
+
+    private fun ensureConfigsLoaded() {
+        if (configsLoaded) return
+        val configs = readStyleRepository.readConfigs()
+        synchronized(lock) {
+            if (!configsLoaded) {
+                configList.clear()
+                configList.addAll(configs)
+                configsLoaded = true
+            }
+        }
+    }
+
+    private fun ensureShareLoaded() {
+        if (shareConfigLoaded) return
+        ensureConfigsLoaded()
+        val fallback = synchronized(lock) { configList.getOrNull(READ_STYLE_PRESET_COUNT) } ?: ReadBookConfig.Config()
+        val config = readStyleRepository.readShareConfig(fallback)
+        synchronized(lock) {
+            if (!shareConfigLoaded) {
+                shareConfigRef = config
+                shareConfigLoaded = true
+            }
+        }
     }
 
     /** 按下标取用。配置文件缺斤少两时先恢复默认，保证 5 份预设始终在。 */
-    fun configAt(index: Int): ReadBookConfig.Config = synchronized(lock) {
-        if (configList.size < READ_STYLE_PRESET_COUNT) {
-            resetAllLocked()
+    fun configAt(index: Int): ReadBookConfig.Config {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
+            if (configList.size < READ_STYLE_PRESET_COUNT) {
+                resetAllLocked()
+            }
+            configList.getOrNull(index) ?: configList[0]
         }
-        configList.getOrNull(index) ?: configList[0]
     }
 
     /** 整份替换（应用预设 / 导入）。共享排版开着时，共享那份跟着换。 */
     fun replaceConfigAt(index: Int, config: ReadBookConfig.Config, alsoShare: Boolean) {
+        ensureConfigsLoaded()
+        if (alsoShare) ensureShareLoaded()
         synchronized(lock) {
-            val replacement = config.copy(id = configList[index].id)
-            configList[index] = replacement
+            if (configList.size < READ_STYLE_PRESET_COUNT) {
+                resetAllLocked()
+            }
+            val target = if (index in configList.indices) index else 0
+            val replacement = config.copy(id = configList[target].id)
+            configList[target] = replacement
             if (alsoShare) {
                 shareConfigRef = replacement
+                shareConfigLoaded = true
             }
         }
     }
@@ -71,6 +119,7 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
      * 否则「读得到、写不进」会成为一类静默失效。
      */
     fun updateStyleAt(index: Int, transform: (ReadBookConfig.Config) -> ReadBookConfig.Config) {
+        ensureConfigsLoaded()
         synchronized(lock) {
             if (configList.size < READ_STYLE_PRESET_COUNT) {
                 resetAllLocked()
@@ -87,6 +136,7 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
         transform: (ReadBookConfig.Config) -> ReadBookConfig.Config,
     ) {
         if (useShare) {
+            ensureShareLoaded()
             synchronized(lock) { shareConfigRef = transform(shareConfigRef) }
         } else {
             updateStyleAt(index, transform)
@@ -94,32 +144,45 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
     }
 
     /** `Config` 的值字段不可变，快照直接共享实例即可。 */
-    fun configsSnapshot(): List<ReadBookConfig.Config> = synchronized(lock) {
-        configList.toList()
+    fun configsSnapshot(): List<ReadBookConfig.Config> {
+        ensureConfigsLoaded()
+        return synchronized(lock) { configList.toList() }
     }
 
-    fun shareConfigSnapshot(): ReadBookConfig.Config = synchronized(lock) { shareConfigRef }
-
-    fun addConfig(config: ReadBookConfig.Config): Int = synchronized(lock) {
-        configList.add(config.copy(id = UUID.randomUUID().toString()))
-        configList.lastIndex
+    fun shareConfigSnapshot(): ReadBookConfig.Config {
+        ensureShareLoaded()
+        return synchronized(lock) { shareConfigRef }
     }
 
-    fun importOrReplaceConfig(config: ReadBookConfig.Config): String = synchronized(lock) {
-        val index = configList.indexOfFirst { it.name == config.name }
-        if (index >= 0) {
-            configList[index] = config.copy(id = configList[index].id)
-        } else {
+    fun addConfig(config: ReadBookConfig.Config): Int {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
             configList.add(config.copy(id = UUID.randomUUID().toString()))
+            configList.lastIndex
         }
-        config.name
+    }
+
+    fun importOrReplaceConfig(config: ReadBookConfig.Config): String {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
+            val index = configList.indexOfFirst { it.name == config.name }
+            if (index >= 0) {
+                configList[index] = config.copy(id = configList[index].id)
+            } else {
+                configList.add(config.copy(id = UUID.randomUUID().toString()))
+            }
+            config.name
+        }
     }
 
     /** 5 份预设不允许删。 */
-    fun deleteConfigAt(index: Int): Boolean = synchronized(lock) {
-        if (configList.size <= READ_STYLE_PRESET_COUNT) return@synchronized false
-        configList.removeAt(index)
-        true
+    fun deleteConfigAt(index: Int): Boolean {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
+            if (configList.size <= READ_STYLE_PRESET_COUNT) return@synchronized false
+            configList.removeAt(index)
+            true
+        }
     }
 
     /**
@@ -129,39 +192,48 @@ class ReadStyleConfigStore(private val readStyleRepository: ReadStyleRepository)
      * 只允许在自建样式区（下标 ≥ [READ_STYLE_PRESET_COUNT]）内移动：前 [READ_STYLE_PRESET_COUNT] 份是内置预设，
      * 既是 `applyPreset(index)` 的取值依据，也是配置缺斤少两时的补齐来源，位置不能变。
      */
-    fun moveStyle(from: Int, to: Int): Boolean = synchronized(lock) {
-        if (!isCustomIndex(from) || !isCustomIndex(to) || from == to) return@synchronized false
-        configList.move(from, to)
-        true
+    fun moveStyle(from: Int, to: Int): Boolean {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
+            if (!isCustomIndex(from) || !isCustomIndex(to) || from == to) return@synchronized false
+            configList.move(from, to)
+            true
+        }
     }
 
     /**
      * 批量删除自建样式（下标按删除前的列表算），返回是否真删了。
      * 选中下标修正与高亮规则解绑由上层负责——本类不知道当前选中哪一份。
      */
-    fun deleteStylesAt(indices: List<Int>): Boolean = synchronized(lock) {
-        val targets = indices.filter { isCustomIndex(it) }.distinct().sortedDescending()
-        if (targets.isEmpty()) return@synchronized false
-        targets.forEach { configList.removeAt(it) }
-        true
+    fun deleteStylesAt(indices: List<Int>): Boolean {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
+            val targets = indices.filter { isCustomIndex(it) }.distinct().sortedDescending()
+            if (targets.isEmpty()) return@synchronized false
+            targets.forEach { configList.removeAt(it) }
+            true
+        }
     }
 
     /**
      * 把 [indices] 里那些样式**整块**搬到边缘（[toTop] = 紧跟预设之后，否则列表末尾），
      * 块内保持它们原来的相对次序。返回是否真的动了。
      */
-    fun moveStylesToEdge(indices: List<Int>, toTop: Boolean): Boolean = synchronized(lock) {
-        val targets = indices.filter { isCustomIndex(it) }.distinct().sorted()
-        if (targets.isEmpty()) return@synchronized false
-        val moving = targets.map { configList[it] }
-        // 从后往前删，避免下标漂移
-        targets.sortedDescending().forEach { configList.removeAt(it) }
-        if (toTop) {
-            configList.addAll(READ_STYLE_PRESET_COUNT, moving)
-        } else {
-            configList.addAll(moving)
+    fun moveStylesToEdge(indices: List<Int>, toTop: Boolean): Boolean {
+        ensureConfigsLoaded()
+        return synchronized(lock) {
+            val targets = indices.filter { isCustomIndex(it) }.distinct().sorted()
+            if (targets.isEmpty()) return@synchronized false
+            val moving = targets.map { configList[it] }
+            // 从后往前删，避免下标漂移
+            targets.sortedDescending().forEach { configList.removeAt(it) }
+            if (toTop) {
+                configList.addAll(READ_STYLE_PRESET_COUNT, moving)
+            } else {
+                configList.addAll(moving)
+            }
+            true
         }
-        true
     }
 
     /** 自建样式区：预设那 [READ_STYLE_PRESET_COUNT] 份钉死，不可拖、不可删。 */

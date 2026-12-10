@@ -2,6 +2,7 @@ package io.legado.app.ui.main
 
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.tween
@@ -34,8 +35,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-internal const val NAV_SLIDE_DURATION_MILLIS = 240
-internal const val NAV_FADE_DURATION_MILLIS = 180
+// 对齐 KiyoriMotion.DURATION_MEDIUM_MS / DURATION_SHORT_MS 与 Expressive 曲线
+internal const val NAV_SLIDE_DURATION_MILLIS = 220
+internal const val NAV_FADE_DURATION_MILLIS = 150
+internal val KIYORI_EMPHASIZED_DECELERATE_EASING = CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f)
+internal val KIYORI_EMPHASIZED_ACCELERATE_EASING = CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f)
 
 /** Keeps parent destinations composed beneath a Nav3 overlay scene. */
 class ModalOverlaySceneStrategy(

@@ -147,10 +147,10 @@ fun BackupConfigScreen(
         onBack = onBackClick,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) {
-        SplicedColumnGroup(title = stringResource(R.string.web_dav_set)) {
+        SplicedColumnGroup(title = "云端同步（WebDAV）") {
             InputSettingItem(
                 title = stringResource(R.string.web_dav_url),
-                description = stringResource(R.string.web_dav_url_s),
+                description = settings.webDavUrl.ifBlank { stringResource(R.string.web_dav_url_s) },
                 value = settings.webDavUrl,
                 defaultValue = "",
                 onConfirm = { onIntent(BackupConfigIntent.SetWebDavUrl(it)) },
@@ -162,12 +162,14 @@ fun BackupConfigScreen(
             )
             InputSettingItem(
                 title = stringResource(R.string.sub_dir),
+                description = settings.webDavDir.ifBlank { "legado" },
                 value = settings.webDavDir,
                 defaultValue = "legado",
                 onConfirm = { onIntent(BackupConfigIntent.SetWebDavDir(it)) },
             )
             InputSettingItem(
                 title = stringResource(R.string.webdav_device_name),
+                description = settings.webDavDeviceName.ifBlank { "未命名设备，留空则使用默认标识" },
                 value = settings.webDavDeviceName,
                 defaultValue = "",
                 onConfirm = { onIntent(BackupConfigIntent.SetWebDavDeviceName(it)) },
@@ -210,7 +212,7 @@ fun BackupConfigScreen(
                 onValueChange = { onIntent(BackupConfigIntent.SetBackupSyncMode(it)) },
             )
         }
-        SplicedColumnGroup(title = stringResource(R.string.backup_restore)) {
+        SplicedColumnGroup(title = "本地备份与恢复") {
             ClickableSettingItem(
                 title = stringResource(R.string.backup_path),
                 description = settings.backupPath ?: stringResource(R.string.select_backup_path),

@@ -35,10 +35,10 @@ fun TranslationConfigScreen(
 ) {
     val settings = state.settings
     ReaderSettingsPage(
-        title = "翻译设置",
+        title = "正文翻译",
         onBack = onBackClick,
     ) {
-        SplicedColumnGroup(title = stringResource(R.string.translation_provider)) {
+        SplicedColumnGroup(title = "翻译引擎与参数") {
             DropdownListSettingItem(
                 title = stringResource(R.string.llm_provider),
                 selectedValue = settings.provider,
@@ -46,8 +46,6 @@ fun TranslationConfigScreen(
                 entryValues = TranslationConstants.providerValues.toTypedArray(),
                 onValueChange = { onIntent(TranslationConfigIntent.SetProvider(it)) },
             )
-        }
-        SplicedColumnGroup(title = stringResource(R.string.translation_options)) {
             DropdownListSettingItem(
                 title = stringResource(R.string.llm_target_language),
                 selectedValue = settings.targetLanguage,
@@ -57,17 +55,19 @@ fun TranslationConfigScreen(
             )
             SliderSettingItem(
                 title = stringResource(R.string.llm_max_chars_per_chunk),
+                description = "单次请求发送的最大正文字符数",
                 value = settings.maxCharsPerChunk.toFloat(),
                 defaultValue = 10000f,
                 valueRange = 1000f..10000f,
                 steps = 17,
+                valueLabel = { "${it.toInt()} 字" },
                 onValueChange = {
                     onIntent(TranslationConfigIntent.SetMaxCharsPerChunk(it.toInt()))
                 },
             )
         }
         if (settings.provider == TranslationConstants.PROVIDER_APP_AI) {
-            SplicedColumnGroup(title = stringResource(R.string.ai_config)) {
+            SplicedColumnGroup(title = "模型服务配置") {
                 ClickableSettingItem(
                     title = stringResource(R.string.translation_app_ai_provider),
                     description = stringResource(R.string.translation_app_ai_provider_summary),

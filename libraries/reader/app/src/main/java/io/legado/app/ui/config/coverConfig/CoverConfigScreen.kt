@@ -63,7 +63,7 @@ fun CoverConfigScreen(
         .firstOrNull { it.id == albumState.selectedAlbumId }
 
     ReaderSettingsPage(
-        title = stringResource(R.string.cover_config),
+        title = "封面外观",
         onBack = onBackClick,
     ) {
         SplicedColumnGroup(title = "加载与默认封面") {
@@ -106,7 +106,7 @@ fun CoverConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = "外观样式与排版") {
+        SplicedColumnGroup(title = "外观样式与筛选") {
             SwitchSettingItem(
                 title = stringResource(R.string.cover_show_shadow),
                 checked = settings.showShadow,
@@ -152,9 +152,7 @@ fun CoverConfigScreen(
                     onIntent(CoverConfigIntent.SetInfoOrientation(value))
                 }
             )
-        }
 
-        SplicedColumnGroup(title = stringResource(R.string.network_book_badge_setting)) {
             DropdownListSettingItem(
                 title = stringResource(R.string.network_book_badge_setting),
                 selectedValue = settings.exploreFilterState.toString(),
@@ -171,7 +169,7 @@ fun CoverConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = stringResource(R.string.day)) {
+        SplicedColumnGroup(title = "日间封面文字") {
             ClickableSettingItem(
                 title = stringResource(R.string.text_color),
                 option = "#${Integer.toHexString(settings.textColor).uppercase()}",
@@ -234,7 +232,7 @@ fun CoverConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = stringResource(R.string.night)) {
+        SplicedColumnGroup(title = "夜间封面文字") {
             ClickableSettingItem(
                 title = stringResource(R.string.text_color),
                 option = "#${Integer.toHexString(settings.textColorDark).uppercase()}",

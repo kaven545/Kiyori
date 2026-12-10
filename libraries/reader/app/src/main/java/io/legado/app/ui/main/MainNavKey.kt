@@ -160,6 +160,9 @@ data class MainRouteCache(val groupId: Long) : MainRoute
 data object MainRouteBookCacheManage : MainRoute
 
 @Serializable
+data class MainRouteBookExport(val initialBookUrl: String? = null) : MainRoute
+
+@Serializable
 data object MainRouteCacheMaintenance : MainRoute
 
 @Serializable
@@ -389,6 +392,7 @@ object MainRouteConst {
     const val ROUTE_IMPORT_REMOTE = "import/remote"
     const val ROUTE_CACHE = "cache"
     const val ROUTE_BOOK_CACHE_MANAGE = "book/cache/manage"
+    const val ROUTE_BOOK_EXPORT = "book/export"
     const val ROUTE_READ_BOOK = "book/read"
     const val ROUTE_READ_MANGA = "book/read/manga"
     const val ROUTE_AUDIO_PLAY = "book/read/audio"

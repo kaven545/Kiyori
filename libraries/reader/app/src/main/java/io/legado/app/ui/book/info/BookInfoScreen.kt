@@ -1064,6 +1064,12 @@ private fun BookInfoOverflowMenu(
                 text = stringResource(R.string.legado_md3_edit),
                 onClick = { onMenuAction(BookInfoMenuAction.Edit) }
             )
+            if (book != null && (book.type and io.legado.app.constant.BookType.video) == 0) {
+                RoundDropdownMenuItem(
+                    text = "导出书籍",
+                    onClick = { onMenuAction(BookInfoMenuAction.ExportBook) }
+                )
+            }
         }
         RoundDropdownMenuItem(
             text = stringResource(R.string.legado_md3_refresh),

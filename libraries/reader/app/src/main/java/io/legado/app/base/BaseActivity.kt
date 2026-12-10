@@ -113,15 +113,11 @@ abstract class BaseActivity<VB : ViewBinding>(
         window.decorView.disableAutoFill()
         AppContextWrapper.applyFont(this)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val enable = !shellGateway.currentSettings.predictiveBackEnabled
-            if (enable) {
-                onBackInvokedDispatcher.registerOnBackInvokedCallback(
-                    OnBackInvokedDispatcher.PRIORITY_DEFAULT
-                ) {
-                    onBackPressedDispatcher.onBackPressed()
-                }
-            } else {
-                //不注册才是启用
+            // 统一关闭系统预见性返回消散动画，保持与 Kiyori 其他工具一致的返回行为。
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(
+                OnBackInvokedDispatcher.PRIORITY_DEFAULT
+            ) {
+                onBackPressedDispatcher.onBackPressed()
             }
         }
 

@@ -45,7 +45,11 @@ class MainViewModel(
                 ::buildMainUiState,
             ).collect { _uiState.value = it }
         }
-        viewModelScope.launch { appStartupMaintenanceUseCase.deleteNotShelfBooks() }
+        // 延迟清理非书架临时书，避免冷启动首帧抢占 Room 写锁拖慢首页加载。
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            kotlinx.coroutines.delay(1500L)
+            appStartupMaintenanceUseCase.deleteNotShelfBooks()
+        }
     }
 
     fun onIntent(intent: MainUiIntent) {

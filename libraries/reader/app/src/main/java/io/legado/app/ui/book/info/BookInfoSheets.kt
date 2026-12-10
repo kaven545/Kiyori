@@ -29,6 +29,7 @@ import androidx.compose.material.icons.outlined.FolderZip
 import androidx.compose.material.icons.outlined.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -116,6 +117,31 @@ fun GroupSelectSheet(
     var selectedGroupId by remember(currentGroupId, show) { mutableLongStateOf(currentGroupId) }
     var editingGroup by remember(show) { mutableStateOf<BookGroup?>(null) }
     var showAddGroup by remember(show) { mutableStateOf(false) }
+    var knownGroupIds by remember(show) { mutableStateOf(groups.map { it.groupId }.toSet()) }
+    var pendingAutoSelectNewGroup by remember(show) { mutableStateOf(false) }
+
+    LaunchedEffect(groups, show) {
+        if (!show) return@LaunchedEffect
+        val currentIds = groups.map { it.groupId }.toSet()
+        val addedIds = currentIds - knownGroupIds
+        val removedIds = knownGroupIds - currentIds
+        if (pendingAutoSelectNewGroup && addedIds.isNotEmpty()) {
+            addedIds.forEach { newId ->
+                selectedGroupId = selectedGroupId or newId
+            }
+            pendingAutoSelectNewGroup = false
+        }
+        if (removedIds.isNotEmpty()) {
+            removedIds.forEach { removedId ->
+                selectedGroupId = selectedGroupId and removedId.inv()
+            }
+        }
+        knownGroupIds = currentIds
+    }
+
+    val selectedCount = remember(groups, selectedGroupId) {
+        groups.count { (selectedGroupId and it.groupId) != 0L }
+    }
 
     AppModalBottomSheet(
         show = show,
@@ -123,7 +149,10 @@ fun GroupSelectSheet(
         title = stringResource(R.string.group_select),
         startAction = {
             MediumTonalButton(
-                onClick = { showAddGroup = true },
+                onClick = {
+                    pendingAutoSelectNewGroup = true
+                    showAddGroup = true
+                },
                 icon = Icons.Default.Add,
                 contentDescription = stringResource(R.string.group_add)
             )
@@ -137,43 +166,85 @@ fun GroupSelectSheet(
         }
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            LazyColumn(
-                modifier = Modifier.heightIn(max = 560.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                items(groups, key = { it.groupId }) { group ->
-                    val isSelected = (selectedGroupId and group.groupId) != 0L
-                    SelectionItemCard(
-                        title = group.groupName,
-                        isSelected = isSelected,
-                        onToggleSelection = {
-                            selectedGroupId = if (isSelected) {
-                                selectedGroupId - group.groupId
-                            } else {
-                                selectedGroupId + group.groupId
-                            }
-                        },
-                        leadingContent = {
-                            AppCheckbox(
-                                checked = isSelected,
-                                onCheckedChange = {
-                                    selectedGroupId = if (it) {
-                                        selectedGroupId + group.groupId
-                                    } else {
-                                        selectedGroupId - group.groupId
-                                    }
-                                }
-                            )
-                        },
-                        trailingAction = {
-                            SmallPlainButton(
-                                onClick = { editingGroup = group },
-                                icon = Icons.Default.Edit,
-                                contentDescription = stringResource(R.string.legado_md3_edit)
-                            )
-                        },
-                        containerColor = LegadoTheme.colorScheme.surfaceContainerLow
+                AppText(
+                    text = if (selectedCount == 0) {
+                        "当前未分组（支持多选）"
+                    } else {
+                        "已选 $selectedCount 个分组"
+                    },
+                    style = LegadoTheme.typography.labelMedium,
+                    color = LegadoTheme.colorScheme.onSurfaceVariant,
+                )
+                if (selectedGroupId != 0L) {
+                    TextButton(
+                        onClick = { selectedGroupId = 0L },
+                    ) {
+                        AppText(
+                            text = "设为未分组",
+                            style = LegadoTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+            if (groups.isEmpty()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AppText(
+                        text = "暂无自定义分组，点击左上角 + 新建分组",
+                        style = LegadoTheme.typography.bodyMedium,
+                        color = LegadoTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            } else {
+                LazyColumn(
+                    modifier = Modifier.heightIn(max = 560.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(groups, key = { it.groupId }) { group ->
+                        val isSelected = (selectedGroupId and group.groupId) != 0L
+                        SelectionItemCard(
+                            title = group.groupName,
+                            isSelected = isSelected,
+                            onToggleSelection = {
+                                selectedGroupId = if (isSelected) {
+                                    selectedGroupId and group.groupId.inv()
+                                } else {
+                                    selectedGroupId or group.groupId
+                                }
+                            },
+                            leadingContent = {
+                                AppCheckbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { checked ->
+                                        selectedGroupId = if (checked) {
+                                            selectedGroupId or group.groupId
+                                        } else {
+                                            selectedGroupId and group.groupId.inv()
+                                        }
+                                    }
+                                )
+                            },
+                            trailingAction = {
+                                SmallPlainButton(
+                                    onClick = { editingGroup = group },
+                                    icon = Icons.Default.Edit,
+                                    contentDescription = stringResource(R.string.legado_md3_edit)
+                                )
+                            },
+                            containerColor = LegadoTheme.colorScheme.surfaceContainerLow
+                        )
+                    }
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -185,6 +256,7 @@ fun GroupSelectSheet(
         onDismissRequest = {
             showAddGroup = false
             editingGroup = null
+            pendingAutoSelectNewGroup = false
         }
     )
 }

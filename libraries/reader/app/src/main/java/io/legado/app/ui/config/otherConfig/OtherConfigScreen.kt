@@ -16,6 +16,7 @@ fun OtherConfigScreen(
     state: OtherConfigUiState,
     onIntent: (OtherConfigIntent) -> Unit,
     onBackClick: () -> Unit,
+    onNavigateToLab: () -> Unit = {},
 ) {
     ReaderSettingsPage(
         title = "常规与高级",
@@ -43,7 +44,7 @@ fun OtherConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = "阅读与音频行为") {
+        SplicedColumnGroup(title = "书架与音频行为") {
             ClickableSettingItem(
                 title = stringResource(R.string.book_tree_uri_t),
                 description = state.defaultBookTreeUri?.takeIf { it.isNotBlank() } ?: "未指定，点击选择本地书籍目录",
@@ -87,7 +88,7 @@ fun OtherConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = "网络与 Web 服务") {
+        SplicedColumnGroup(title = "局域网 Web 服务与上传") {
             SwitchSettingItem(
                 title = stringResource(R.string.web_service_auto_start),
                 description = "打开阅读时自动开启局域网书架与书源管理服务",
@@ -122,7 +123,7 @@ fun OtherConfigScreen(
             )
         }
 
-        SplicedColumnGroup(title = "存储与系统") {
+        SplicedColumnGroup(title = "系统维护与实验功能") {
             SwitchSettingItem(
                 title = stringResource(R.string.auto_clear_expired),
                 description = stringResource(R.string.auto_clear_expired_summary),
@@ -153,6 +154,11 @@ fun OtherConfigScreen(
                 description = stringResource(R.string.add_to_text_context_menu_s),
                 checked = state.processText,
                 onCheckedChange = { onIntent(OtherConfigIntent.ProcessTextChanged(it)) }
+            )
+            ClickableSettingItem(
+                title = "实验室功能",
+                description = "墨水屏显示模式与本地页数估算诊断",
+                onClick = onNavigateToLab,
             )
         }
 

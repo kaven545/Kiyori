@@ -4,10 +4,13 @@ import android.app.Application
 import android.content.Context
 import android.database.sqlite.SQLiteConstraintException
 import android.net.Uri
+import androidx.lifecycle.viewModelScope
 import io.legado.app.base.BaseViewModel
 import io.legado.app.constant.AppLog
 import io.legado.app.constant.BookType
 import io.legado.app.data.entities.Book
+import io.legado.app.data.entities.BookGroup
+import io.legado.app.data.repository.BookGroupRepository
 import io.legado.app.data.repository.BookRepository
 import io.legado.app.help.book.BookHelp
 import io.legado.app.help.book.addType
@@ -26,6 +29,8 @@ import io.legado.app.utils.splitNotBlank
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import java.io.File
 import java.io.FileOutputStream
 
@@ -47,16 +52,30 @@ data class BookInfoEditUiState(
     val originalKindList: List<String> = emptyList(),
     val selectedType: BookInfoEditType = BookInfoEditType.TEXT,
     val fixedType: Boolean = false,
+    val group: Long = 0L,
+    val groups: List<BookGroup> = emptyList(),
+    val groupModified: Boolean = false,
     val book: Book? = null,
 )
 
 class BookInfoEditViewModel(
     application: Application,
     private val bookRepository: BookRepository,
+    private val bookGroupRepository: BookGroupRepository,
 ) : BaseViewModel(application) {
     var book: Book? = null
     private val _uiState = MutableStateFlow(BookInfoEditUiState())
     val uiState: StateFlow<BookInfoEditUiState> = _uiState.asStateFlow()
+
+    init {
+        viewModelScope.launch {
+            bookGroupRepository.flowSelect().collect { groups ->
+                _uiState.update { state ->
+                    state.copy(groups = groups)
+                }
+            }
+        }
+    }
 
     fun loadBook(bookUrl: String) {
         execute {
@@ -70,19 +89,24 @@ class BookInfoEditViewModel(
                 }
                 val sourceKinds = it.kind?.splitNotBlank(",", "\n").orEmpty().distinct()
                 val customTags = it.customTag?.splitNotBlank(",", "\n").orEmpty().distinct()
-                _uiState.value = BookInfoEditUiState(
-                    name = it.name,
-                    author = it.author,
-                    coverUrl = it.getDisplayCover(),
-                    intro = it.getDisplayIntro(),
-                    remark = it.remark,
-                    sourceKindList = sourceKinds,
-                    kindList = customTags,
-                    originalKindList = customTags,
-                    selectedType = selectedType,
-                    fixedType = it.config.fixedType,
-                    book = it
-                )
+                _uiState.update { prev ->
+                    BookInfoEditUiState(
+                        name = it.name,
+                        author = it.author,
+                        coverUrl = it.getDisplayCover(),
+                        intro = it.getDisplayIntro(),
+                        remark = it.remark,
+                        sourceKindList = sourceKinds,
+                        kindList = customTags,
+                        originalKindList = customTags,
+                        selectedType = selectedType,
+                        fixedType = it.config.fixedType,
+                        group = it.group,
+                        groups = prev.groups,
+                        groupModified = false,
+                        book = it,
+                    )
+                }
             }
         }
     }
@@ -120,7 +144,34 @@ class BookInfoEditViewModel(
     }
 
     fun onFixedTypeChange(fixed: Boolean) {
-        _uiState.value = _uiState.value.copy(fixedType = fixed)
+        _uiState.update { it.copy(fixedType = fixed) }
+    }
+
+    fun onGroupToggle(groupId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                group = state.group xor groupId,
+                groupModified = true,
+            )
+        }
+    }
+
+    fun onGroupChange(groupId: Long) {
+        _uiState.update { state ->
+            state.copy(
+                group = groupId,
+                groupModified = true,
+            )
+        }
+    }
+
+    fun onClearGroups() {
+        _uiState.update { state ->
+            state.copy(
+                group = 0L,
+                groupModified = true,
+            )
+        }
     }
 
     fun resetCover() {
@@ -154,7 +205,11 @@ class BookInfoEditViewModel(
                 book.customCoverUrl = if (currentState.coverUrl == book.coverUrl) null else currentState.coverUrl
                 book.customIntro = if (currentState.intro == book.intro) null else currentState.intro
                 book.customTag = currentState.kindList.joinToString(",").ifBlank { null }
-                applyTagGroupRulesForBook(book)
+                book.group = currentState.group
+                // 用户手动调整了分组时保留用户选择，避免标签自动分组规则覆盖手动取消的分组。
+                if (!currentState.groupModified) {
+                    applyTagGroupRulesForBook(book)
+                }
                 BookHelp.updateCacheFolder(oldBook, book)
 
                 if (ReadBook.isCurrentBook(book.bookUrl)) {
