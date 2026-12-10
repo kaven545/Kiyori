@@ -754,6 +754,10 @@
             android:name="com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayForegroundService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+        <activity android:name="com.kiyori.integration.webtoapp.WindowsWebExportActivity"
+            android:exported="false" android:theme="@style/Theme.Kiyori" />
+        <activity android:name="com.kiyori.integration.webtoapp.WebToAppAppearanceActivity"
+            android:exported="false" android:theme="@style/Theme.Kiyori" />
     </application>
 
 </manifest>

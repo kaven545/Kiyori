@@ -18,6 +18,17 @@ from markdown_structure import heading_anchors, local_reference_issues, table_ce
 
 
 class DocumentationTest(unittest.TestCase):
+    def test_webtoapp_only_locked_original_documents_are_exempt(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            subprocess.run(["git", "init", "--quiet", directory], check=True)
+            for relative in ("upstream/README.md", "upstream/unlisted.md", "README.md"):
+                path = root / "libraries/webtoapp" / relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("# Original\n", encoding="utf-8")
+            (root / "libraries/webtoapp/upstream.json").write_text(json.dumps({"files": {"README.md": "digest"}}), encoding="utf-8")
+            self.assertEqual(docs.documents(root), ["libraries/webtoapp/README.md", "libraries/webtoapp/upstream/unlisted.md"])
+
     def test_original_nightmare_documents_require_an_exact_source_lock_entry(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

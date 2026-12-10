@@ -74,6 +74,8 @@ private fun openSourceLicenseUrl(license: String): String =
             "https://opensource.org/license/zlib/"
         license.contains("Unlicense", ignoreCase = true) ->
             "https://unlicense.org/"
+        license == "Android SDK License" ->
+            "https://developer.android.com/studio/terms.html"
         license.contains("JSON license", ignoreCase = true) ->
             "https://github.com/stleary/JSON-java/blob/master/LICENSE"
         license.contains("MPL", ignoreCase = true) ->
@@ -295,7 +297,14 @@ internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
         OpenSourceLibrary("Legado", "上游开源电子书阅读器项目（阅读 3.0）", "GPL-3.0-or-later", "https://github.com/gedoor/legado"),
         OpenSourceLibrary("Legado with MD3", "Kiyori 内置阅读运行时所基于的 Material 3 上游分支", "GPL-3.0-or-later", "https://github.com/HapeLee/legado-with-MD3"),
         OpenSourceLibrary("Mozilla Rhino", "内置阅读书源与规则解析使用的 JavaScript 引擎", "MPL-2.0", "https://github.com/mozilla/rhino"),
-        OpenSourceLibrary("Koin", "内置阅读模块使用的 Kotlin 依赖注入框架", "Apache-2.0", "https://github.com/InsertKoinIO/koin"),
+        OpenSourceLibrary("Koin", "内置阅读与网页打包使用的 Kotlin 依赖注入框架", "Apache-2.0", "https://github.com/InsertKoinIO/koin"),
+        OpenSourceLibrary("WebToApp", "内置网页打包工作台、预览及独立 Android 导出外壳", "Unlicense", "https://github.com/shiaho777/web-to-app"),
+        OpenSourceLibrary("Mozilla GeckoView", "网页打包可选浏览器引擎的 Java 接口与按需运行时", "MPL-2.0", "https://mozilla.github.io/geckoview/"),
+        OpenSourceLibrary("Godot Engine", "网页打包独立外壳的 Godot 运行时支持", "MIT", "https://github.com/godotengine/godot"),
+        OpenSourceLibrary("musl libc", "网页打包本地工具链的动态链接桥", "MIT", "https://musl.libc.org/"),
+        OpenSourceLibrary("Firebase Cloud Messaging", "网页打包项目的可选消息通知适配", "Apache-2.0", "https://github.com/firebase/firebase-android-sdk"),
+        OpenSourceLibrary("AndroidX Credentials", "网页打包上游的可选凭据适配", "Apache-2.0", "https://developer.android.com/identity/sign-in/credential-manager"),
+        OpenSourceLibrary("Google ID for Android", "网页打包上游的可选 Google 身份适配", "Android SDK License", "https://developers.google.com/identity/android-credential-manager"),
         OpenSourceLibrary("Timber", "内置阅读模块使用的 Android 日志工具库", "Apache-2.0", "https://github.com/JakeWharton/timber"),
         OpenSourceLibrary("AboutLibraries", "Android 第三方开源依赖许可信息读取组件", "Apache-2.0", "https://github.com/mikepenz/AboutLibraries"),
         OpenSourceLibrary("hikerView", "浏览器规则解析、插件与播放器参考项目", "未声明许可证", "https://github.com/qiusunshine/hikerView", licenseUrl = "https://github.com/qiusunshine/hikerView"),

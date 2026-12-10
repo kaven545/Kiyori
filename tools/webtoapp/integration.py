@@ -1,0 +1,253 @@
+"""Stage the pinned WebToApp sources without modifying the upstream snapshot."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import xml.etree.ElementTree as ET
+
+ROOT = Path(__file__).resolve().parents[2]
+MODULE = ROOT / "libraries/webtoapp"
+UPSTREAM = MODULE / "upstream"
+REVISION = "6b5a8469439360c62a9bb0851711b346b0a7400d"
+ANDROID = "{http://schemas.android.com/apk/res/android}"
+ET.register_namespace("android", ANDROID[1:-1])
+ET.register_namespace("tools", "http://schemas.android.com/tools")
+
+
+def write(path: Path, data: str | bytes) -> None:
+    if isinstance(data, str):
+        data = data.encode("utf-8")
+    if path.is_file() and path.read_bytes() == data:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def entries(root: Path) -> dict:
+    return {p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+            for p in sorted(root.rglob("*")) if p.is_file()}
+
+
+def import_source(source: Path) -> None:
+    if (MODULE / "upstream.json").exists():
+        raise ValueError("Upstream import already exists; updates require an explicit reviewed revision")
+    for name in ("app/src", "app/build.gradle.kts", "app/proguard-rules.pro", "app/schemas",
+                 "shell/src", "shell/build.gradle.kts", "shell/proguard-rules.pro",
+                 "scripts", "LICENSE", "README.md"):
+        src = source / name
+        if src.is_dir():
+            shutil.copytree(src, UPSTREAM / name)
+        elif src.is_file():
+            write(UPSTREAM / name, src.read_bytes())
+    write(MODULE / "upstream.json", json.dumps({
+        "schema": 1, "repository": "https://github.com/shiaho777/web-to-app",
+        "revision": REVISION, "license": "Unlicense", "files": entries(UPSTREAM)
+    }, ensure_ascii=False, indent=2) + "\n")
+
+
+def audit() -> dict:
+    lock = json.loads((MODULE / "upstream.json").read_text(encoding="utf-8"))
+    actual = entries(UPSTREAM)
+    if lock["revision"] != REVISION or actual != lock["files"]:
+        changed = sorted(k for k in actual.keys() | lock["files"].keys()
+                         if actual.get(k) != lock["files"].get(k))
+        raise ValueError(f"Unreviewed upstream source change: {changed[:12]}")
+    return lock
+
+
+def replace_once(text: str, old: str, new: str, name: str) -> str:
+    if text.count(old) != 1:
+        raise ValueError(f"{name}: expected one patch site, found {text.count(old)}")
+    return text.replace(old, new)
+
+
+def resources(root: Path) -> dict:
+    mapping = {}
+    for p in sorted(root.rglob("*")):
+        if not p.is_file():
+            continue
+        kind = p.parent.name.split("-")[0]
+        if kind == "values":
+            for node in ET.fromstring(p.read_bytes()):
+                name = node.get("name")
+                if name:
+                    typ = node.get("type", node.tag)
+                    typ = "array" if typ in ("string-array", "integer-array") else typ
+                    mapping[typ, name] = "wta_" + name
+        else:
+            mapping[kind, p.name.split(".")[0]] = "wta_" + p.name.split(".")[0]
+    return mapping
+
+
+def adapt_source(relative: Path, text: str) -> str:
+    if ": ComponentActivity()" in text:
+        text = text.replace("import androidx.activity.ComponentActivity", "import com.webtoapp.embedded.WebToAppComponentActivity as ComponentActivity")
+    if ": AppCompatActivity()" in text:
+        text = text.replace("import androidx.appcompat.app.AppCompatActivity", "import com.webtoapp.embedded.WebToAppCompatActivity as AppCompatActivity")
+    if ": DocumentsProvider()" in text:
+        text = text.replace("import android.provider.DocumentsProvider", "import com.webtoapp.embedded.WebToAppDocumentsProvider as DocumentsProvider")
+    text = text.replace("import android.app.Service\n", "import com.webtoapp.embedded.WebToAppService as Service\n")
+    text = text.replace("import org.koin.androidx.compose.koinViewModel", "import org.koin.compose.viewmodel.koinViewModel")
+    text = text.replace("OkHttpClient.Builder()", "OkHttpClient.Builder().proxySelector(com.webtoapp.embedded.WebToAppProxyBridge.selector)")
+    text = text.replace(".menuAnchor()", ".menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable)")
+    text = text.replace("androidx.compose.material3.MenuAnchorType", "androidx.compose.material3.ExposedDropdownMenuAnchorType")
+    text = re.sub(r"\bMenuAnchorType\b", "ExposedDropdownMenuAnchorType", text)
+    text = text.replace("override fun onNewIntent(intent: Intent?)", "override fun onNewIntent(intent: Intent)")
+    if relative.name == "AgentPanel.kt":
+        text = "@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)\n" + text
+    if relative.name == "PreviewSessions.kt":
+        text = replace_once(text, "it.taskInfo.baseIntent.data", "it.taskInfo?.baseIntent?.data", "recent-task-nullability")
+    text = text.replace('}.fileprovider', '}.webtoapp.fileprovider').replace('}.library.documents', '}.webtoapp.library.documents')
+    text = re.sub(r'(const val \w*CHANNEL\w*\s*=\s*")', r'\1webtoapp.', text)
+    text = re.sub(r'(const val \w*NOTIFICATION_ID\w*\s*=\s*)(\d+)(\b)',
+                  lambda m: m[1] + str(0x57540000 + int(m[2])) + m[3], text)
+    text = text.replace(":nodejs", ":webtoapp_nodejs")
+    for name in ("previewSystemCa", "previewSystemAndUserCa", "previewUserCa"):
+        text = text.replace(name, "webtoapp_" + name)
+    if relative.name == "WebToAppApplication.kt":
+        text = replace_once(text, "    override fun attachBaseContext(base: Context) {",
+            "    fun initializeEmbedded(host: Application) {\n"
+            "        attachBaseContext(com.webtoapp.embedded.WebToAppContext.wrap(host))\n"
+            "        onCreate()\n    }\n\n    override fun attachBaseContext(base: Context) {", "application-delegate")
+    if relative.name == "ShellTemplateProvider.kt":
+        text = replace_once(text, "AssetTemplateProvider(context),\n                    SelfAsTemplateProvider(context)",
+                            "AssetTemplateProvider(context)", "shell-only-template")
+    if relative.name == "ApkBuilder.kt":
+        text = replace_once(text, "private val signer = JarSigner(context)",
+                            "private val signer = com.webtoapp.embedded.WebToAppRuntime.createSigner(context)", "legacy-signing-migration")
+        text = replace_once(text,
+            'File(outputDir, "${sanitizeFileName(webApp.name)}_v${config.versionName}.APK")',
+            'File(outputDir, "${sanitizeFileName(webApp.name).take(32)}_v${config.versionName.take(12)}_${java.util.UUID.randomUUID()}.apk")',
+            "immutable-build-output")
+    if relative.name == "PacProxyManager.kt":
+        text = replace_once(text, "ProxyController.getInstance().clearProxyOverride(",
+            "com.webtoapp.embedded.WebToAppProxyBridge.applyWebViewDefault(context,", "shared-webview-default-route")
+    if relative.name == "LongPressHandler.kt":
+        text = text.replace('Environment.DIRECTORY_PICTURES + "/WebToApp"', 'Environment.DIRECTORY_PICTURES + "/Kiyori/WebApps"')
+        text = text.replace('File(picturesDir, "WebToApp")', 'File(picturesDir, "Kiyori/WebApps")')
+    if relative.name == "MainActivity.kt" and relative.parent.name == "ui":
+        text = replace_once(text, "        super.onCreate(savedInstanceState)",
+            "        com.webtoapp.embedded.WebToAppDesign.accept(intent)\n"
+            "        super.onCreate(savedInstanceState)", "appearance-input")
+        text = replace_once(text, "        super.onNewIntent(intent)",
+            "        com.webtoapp.embedded.WebToAppDesign.accept(intent)\n        super.onNewIntent(intent)", "appearance-reentry")
+    if relative.name == "Theme.kt" and relative.parent.name == "theme":
+        text = replace_once(text, "    val context = LocalContext.current\n    val themeManager",
+            "    if (com.webtoapp.embedded.WebToAppDesign.isInstalled) {\n"
+            "        com.webtoapp.embedded.WebToAppDesign.Theme { dark -> content(dark) }\n"
+            "        return\n    }\n    val context = LocalContext.current\n    val themeManager", "host-theme")
+    if relative.name == "AppNavigation.kt":
+        text = replace_once(text, '    com.webtoapp.ui.components.StartupUpdateCheck(\n        onOpenAbout = { navController.navigate(Routes.ABOUT) }\n    )', '', "host-update-owner")
+    if relative.name == "HomeScreen.kt":
+        text = replace_once(text, "        actions = {", "        actions = {\n            com.webtoapp.embedded.WebToAppDesign.HostActions()", "host-actions")
+    if relative.name == "AboutScreen.kt":
+        text = text.replace("!com.webtoapp.BuildConfig.FDROID",
+            "(!com.webtoapp.BuildConfig.FDROID && !com.webtoapp.embedded.WebToAppDesign.isInstalled)")
+        text = replace_once(text, "            IconButton(\n                onClick = showHistory,",
+            "            if (!com.webtoapp.embedded.WebToAppDesign.isInstalled) IconButton(\n                onClick = showHistory,", "no-standalone-updater")
+    if relative.name == "SettingsScreen.kt":
+        text = replace_once(text, "    val context = LocalContext.current", "    if (com.webtoapp.embedded.WebToAppDesign.isInstalled) {\n"
+            "        com.webtoapp.embedded.WebToAppDesign.HostAppearanceSettings(onBack)\n        return\n    }\n"
+            "    val context = LocalContext.current", "shared-appearance-settings")
+    return text
+
+
+def prepare(output: Path) -> None:
+    audit()
+    src = UPSTREAM / "app/src/main"
+    mapping = resources(src / "res")
+    java_names = {(kind, name.replace(".", "_")): new.replace(".", "_")
+                  for (kind, name), new in mapping.items()}
+
+    def xml_refs(text: str) -> str:
+        return re.sub(r"([@?])([\w]+)/([\w.]+)",
+            lambda m: m[1] + m[2] + "/" + mapping.get((m[2], m[3]), m[3]), text)
+
+    for p in sorted(src.rglob("*")):
+        if not p.is_file() or p.name == "AndroidManifest.xml":
+            continue
+        relative = p.relative_to(src)
+        if relative.parts[0] not in {"java", "res", "assets", "proto"}:
+            continue
+        data = p.read_bytes()
+        if p.suffix == ".kt":
+            text = adapt_source(relative, data.decode("utf-8").replace("\r\n", "\n"))
+            text = re.sub(r"(?<!android\.)\bR\.(\w+)\.(\w+)",
+                lambda m: "R." + m[1] + "." + java_names.get((m[1], m[2]), m[2]), text)
+            data = text.encode("utf-8")
+        elif relative.parts[0] == "res":
+            kind = p.parent.name.split("-")[0]
+            if kind == "values":
+                node = ET.fromstring(data)
+                for item in node:
+                    name = item.get("name")
+                    if name:
+                        typ = item.get("type", item.tag)
+                        typ = "array" if typ in ("string-array", "integer-array") else typ
+                        item.set("name", mapping.get((typ, name), name))
+                    if item.tag == "style" and "." in (name or "") and not item.get("parent"):
+                        parent = name.rsplit(".", 1)[0]
+                        item.set("parent", mapping.get(("style", parent), parent))
+                data = xml_refs(ET.tostring(node, encoding="unicode")).encode("utf-8")
+            elif p.suffix == ".xml":
+                data = xml_refs(data.decode("utf-8")).encode("utf-8")
+            relative = relative.with_name("wta_" + relative.name)
+        write(output / relative, data)
+    # Keep the upstream distribution adapters; Firebase remains optional and is not initialized by the host.
+    for p in sorted((UPSTREAM / "app/src/google/java").rglob("*.kt")):
+        write(output / "java" / p.relative_to(UPSTREAM / "app/src/google/java"),
+              adapt_source(p, p.read_text(encoding="utf-8")))
+    manifest = ET.fromstring((src / "AndroidManifest.xml").read_bytes())
+    app = manifest.find("application")
+    app.attrib.clear()
+    for child in list(app):
+        if child.tag == "property" or (child.tag == "meta-data" and child.get(ANDROID + "name") != "com.webtoapp.WTA_APP_MARKER"):
+            app.remove(child)
+            continue
+        name = child.get(ANDROID + "name", "")
+        if name.startswith("."):
+            child.set(ANDROID + "name", "com.webtoapp" + name)
+        if name == "androidx.core.content.FileProvider":
+            child.set(ANDROID + "name", "com.webtoapp.embedded.WebToAppFileProvider")
+        if child.tag in {"activity", "service", "receiver", "provider"}:
+            process = child.get(ANDROID + "process")
+            child.set(ANDROID + "process", ":webtoapp" if not process else ":webtoapp_" + process.lstrip(":"))
+            if child.tag == "activity":
+                # 上游快捷方式启动器先校验宿主 HMAC，必须保留给桌面重放；普通工作台仍为私有。
+                child.set(ANDROID + "exported", "true" if name == ".ui.splash.SplashLauncherActivity" else "false")
+                if name == ".ui.MainActivity":
+                    child.set(ANDROID + "launchMode", "singleTop")
+                    child.set(ANDROID + "label", "网页打包")
+                for intent_filter in list(child.findall("intent-filter")):
+                    child.remove(intent_filter)
+            authority = child.get(ANDROID + "authorities")
+            if authority:
+                child.set(ANDROID + "authorities", authority.replace("${applicationId}", "${applicationId}.webtoapp"))
+    ET.SubElement(app, "service", {ANDROID + "name": "com.webtoapp.embedded.WebToAppBuildService",
+        ANDROID + "exported": "false", ANDROID + "process": ":webtoapp"})
+    write(output / "AndroidManifest.xml", xml_refs(ET.tostring(manifest, encoding="unicode")))
+    write(output / "resource-map.json", json.dumps({f"{k}/{n}": v for (k, n), v in mapping.items()}, indent=2))
+    write(output / "assets/licenses/webtoapp.LICENSE.txt", (UPSTREAM / "LICENSE").read_bytes())
+    print(f"Staged WebToApp: {len(mapping)} isolated resources; upstream audit passed")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("command", choices=("import", "prepare", "audit"))
+    parser.add_argument("--source", type=Path)
+    parser.add_argument("--output", type=Path)
+    args = parser.parse_args()
+    if args.command == "import":
+        import_source(args.source)
+    elif args.command == "prepare":
+        prepare(args.output)
+    else:
+        print(json.dumps({"revision": audit()["revision"], "status": "passed"}))
+
+
+if __name__ == "__main__":
+    main()

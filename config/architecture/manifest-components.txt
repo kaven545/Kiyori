@@ -150,3 +150,5 @@ service	com.kiyori.feature.camera.PhotoQuestionFloatingService
 service	com.kiyori.platform.accessibility.KiyoriAccessibilityService
 permission	android.permission.BIND_ACCESSIBILITY_SERVICE
 action	android.accessibilityservice.AccessibilityService
+activity	com.kiyori.integration.webtoapp.WindowsWebExportActivity
+activity	com.kiyori.integration.webtoapp.WebToAppAppearanceActivity

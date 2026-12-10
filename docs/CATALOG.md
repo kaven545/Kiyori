@@ -934,6 +934,12 @@
 | [04_memory_space_cleanup.md](TODO/user_md_profile/04_memory_space_cleanup.md) | 记忆空间清理 |
 | [index.md](TODO/user_md_profile/index.md) | 用户 Markdown 档案 |
 
+## docs/TODO/webtoapp_integration
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/webtoapp_integration/index.md) | WebToApp 网页打包内置 |
+
 ## docs/TODO/windows_toolkit_refinement
 
 | 文档 | 用途或标题 |
@@ -1005,6 +1011,7 @@
 | [speech_synthesis.md](doc-src/contracts/speech_synthesis.md) | 文字转语音 |
 | [speech_transcription.md](doc-src/contracts/speech_transcription.md) | 语音转文字 |
 | [toolbox_workbench.md](doc-src/contracts/toolbox_workbench.md) | 工具工作台呈现与任务契约 |
+| [webtoapp_packaging.md](doc-src/contracts/webtoapp_packaging.md) | 网页打包内置合同 |
 
 ## docs/doc-src/decisions
 
@@ -1113,6 +1120,7 @@
 | [text_to_speech.md](user-guide/text_to_speech.md) | 文字转语音 |
 | [toolbox.md](user-guide/toolbox.md) | 工具箱 |
 | [video_player.md](user-guide/video_player.md) | 内置视频播放器 |
+| [webpage_packaging.md](user-guide/webpage_packaging.md) | 网页打包 |
 
 ## extensions
 
@@ -1209,6 +1217,12 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [README.md](../libraries/shower/README.md) | Shower 客户端库 |
+
+## libraries/webtoapp
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [README.md](../libraries/webtoapp/README.md) | WebToApp 内置模块 |
 
 ## tools
 

@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
-import com.ai.assistance.operit.core.subpack.KeyStoreHelper
 import com.canhub.cropper.CropImageContract
 import com.canhub.cropper.CropImageContractOptions
 import com.canhub.cropper.CropImageOptions
@@ -39,7 +38,6 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.platform.util.UriSerializer
-import com.kiyori.runtime.subpack.ApkEditor
 import com.kiyori.runtime.subpack.ExeEditor
 import com.kiyori.ui.common.rememberLocal
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -694,66 +692,17 @@ suspend fun exportAndroidApp(
             reportProgress(0.1f, context.getString(R.string.export_prepare_base_apk))
             currentCoroutineContext().ensureActive()
 
-            // 1. 初始化APK编辑器
-            val apkEditor = ApkEditor.fromAsset(context, "subpack/android.apk")
-
-            try {
-                // 2. 修改包名和应用名
-                reportProgress(0.3f, context.getString(R.string.export_modify_app_info))
-                apkEditor.changePackageName(packageName)
-                apkEditor.changeAppName(appName)
-                apkEditor.changeVersionName(versionName)
-                apkEditor.changeVersionCode(versionCode)
-                currentCoroutineContext().ensureActive()
-
-                // 4. 更改图标（如果提供）
-                if (iconUri != null) {
-                    reportProgress(0.4f, context.getString(R.string.export_change_app_icon))
-                    val inputStream =
-                        context.contentResolver.openInputStream(iconUri)
-                            ?: throw IOException("Unable to open selected Android app icon")
-                    inputStream.use(apkEditor::changeIcon)
-                }
-                currentCoroutineContext().ensureActive()
-
-                // 6. 准备签名文件
-                reportProgress(0.5f, context.getString(R.string.export_prepare_signing))
-                val keyStoreFile = KeyStoreHelper.getOrCreateKeystore(context)
-                AppLogger.d(
-                        "ExportDialogs",
-                        "签名使用密钥库: ${keyStoreFile.absolutePath}, 大小: ${keyStoreFile.length()}"
-                )
-
-                // 7. 设置签名信息并执行签名
-                reportProgress(0.6f, context.getString(R.string.export_signing_apk))
-                val outputDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(context)
-                val files = WorkspaceExportFile(outputDir, "WebApp", "apk")
-                exportFiles = files
-                val androidOutputFile = files.temporary
-
-                AppLogger.d("ExportDialogs", "即将签名APK，使用密钥: ${keyStoreFile.absolutePath}, 别名: androidkey")
-                apkEditor
-                        .withSignature(
-                                keyStoreFile,
-                                "android",
-                                "androidkey",
-                                "android"
-                        )
-                        .setOutput(androidOutputFile)
-
-                reportProgress(0.7f, context.getString(R.string.export_pack_web_content))
-                val exportContext = currentCoroutineContext()
-                apkEditor.repackAndSignWithWebContent(webContentDir) { exportContext.ensureActive() }
-                currentCoroutineContext().ensureActive()
-                reportProgress(0.9f, context.getString(R.string.export_finish_packaging))
-                files.publish()
-            } finally {
-                try {
-                    apkEditor.cleanup()
-                } catch (cleanupError: Exception) {
-                    AppLogger.e("ExportDialogs", "清理Android导出工作目录失败", cleanupError)
-                }
-            }
+            // 与工具箱共用独立进程中的 WebToApp owner；只有拿到完整签名产物才发布成功。
+            val generated = com.webtoapp.embedded.WebToAppBuildClient.build(
+                context, webContentDir, packageName, appName, versionName, versionCode.toInt(), iconUri,
+            ) { percent, status -> onProgress(percent / 100f, status) }
+            currentCoroutineContext().ensureActive()
+            val outputDir = com.kiyori.platform.storage.KiyoriExportPreferences.directory(context)
+            val files = WorkspaceExportFile(outputDir, "WebApp", "apk")
+            exportFiles = files
+            generated.inputStream().use { input -> files.temporary.outputStream().use { input.copyTo(it) } }
+            currentCoroutineContext().ensureActive()
+            files.publish()
         }
         withContext(Dispatchers.Main) {
             onProgress(1f, context.getString(R.string.export_completed))
@@ -948,18 +897,6 @@ private suspend fun addDirToZip(
             AppLogger.d("ExportDialogs", "已添加文件到ZIP: $relativePath")
         }
     }
-}
-
-/** 创建或获取应用签名密钥库 */
-private fun createOrGetKeystore(context: Context): File {
-    // 直接使用KeyStoreHelper
-    return KeyStoreHelper.getOrCreateKeystore(context)
-}
-
-/** 验证密钥库文件是否有效 */
-private fun validateKeystore(file: File, type: String, password: String): Boolean {
-    // 直接使用KeyStoreHelper
-    return KeyStoreHelper.validateKeystore(file, type, password)
 }
 
 /** 复制目录及其内容 */

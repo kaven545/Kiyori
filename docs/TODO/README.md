@@ -68,6 +68,7 @@
 | 双应用并存 | [Android 独立身份](android_coexistence/index.md) | 包名、终端、公共目录、服务与迁移验收 |
 | 工程基线 | [正式开发准备](formal_development_readiness/index.md) | 五份准备清单、构建、设备和发行边界 |
 | 工具箱 | [全部工具 UI 与功能完善](toolbox_refinement/index.md) | 紧凑 Material 设计、子页面审查、任务生命周期与功能修复 |
+| 网页打包 | [WebToApp 内置](webtoapp_integration/index.md) | 固定上游工作台、独立进程与模板、统一主题及工作区导出 |
 | 本地图片生成 | [多模型与设备适配](anima_local_generation/index.md) | MT6991 Harem / Neuron、MNN、骁龙 QNN / DiT、模型管理、统一创作与分阶段设备验收 |
 | 图片生成重做 | [Nightmare Mobile 原样内置](nightmare_mobile_integration/index.md) | 固定原版 UI/功能、独立模块与进程、环境准备、原入口替换和逐项一致性验收 |
 | 图片编辑 | [统一专业图片编辑器](image_editor/index.md) | 统一工具入口与迁移、非破坏文档/渲染真源、全套修图/拼图/批量/超分、草稿与多入口闭环 |

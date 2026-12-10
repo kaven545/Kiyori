@@ -1277,8 +1277,6 @@ apps/android/src/main/java/com/kiyori/runtime/player/PlayerSession.kt
 apps/android/src/main/java/com/kiyori/runtime/player/PlayerSettingsStore.kt
 apps/android/src/main/java/com/kiyori/runtime/player/PlayerStoragePolicy.kt
 apps/android/src/main/java/com/kiyori/runtime/player/PlayerSurfaceLeasePolicy.kt
-apps/android/src/main/java/com/kiyori/runtime/subpack/ApkEditor.kt
-apps/android/src/main/java/com/kiyori/runtime/subpack/ApkReverseEngineer.kt
 apps/android/src/main/java/com/kiyori/runtime/subpack/ExeEditor.kt
 apps/android/src/main/java/com/kiyori/runtime/subpack/ExeIconChanger.kt
 apps/android/src/main/java/com/kiyori/runtime/subpack/WorkspaceExportTree.kt

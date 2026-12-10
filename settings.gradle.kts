@@ -18,6 +18,7 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         maven { url = uri("https://jitpack.io") }
+        maven { url = uri("https://maven.mozilla.org/maven2/") }
     }
 }
 
@@ -33,6 +34,7 @@ include(":showerclient")
 include(":quickjs")
 include(":reader", ":reader:book", ":reader:rhino")
 include(":nightmare")
+include(":webtoapp", ":webtoapp:shell")
 
 // Logical module identities stay stable; directories describe repository roles.
 project(":app").projectDir = file("apps/android")
@@ -48,3 +50,5 @@ project(":reader").projectDir = file("libraries/reader/app")
 project(":reader:book").projectDir = file("libraries/reader/modules/book")
 project(":reader:rhino").projectDir = file("libraries/reader/modules/rhino")
 project(":nightmare").projectDir = file("libraries/nightmare")
+project(":webtoapp").projectDir = file("libraries/webtoapp")
+project(":webtoapp:shell").projectDir = file("libraries/webtoapp/shell")

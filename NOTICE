@@ -194,3 +194,16 @@ Script proxy runtime
    Kiyori distributes the fixed JSON rules and their original license text.
    Rule execution delegates media discovery, playback and downloads to the
    existing Kiyori runtime owners; source availability depends on each site.
+
+12. WebToApp embedded webpage packaging workbench
+
+   Source: https://github.com/shiaho777/web-to-app
+   Fixed commit: 6b5a8469439360c62a9bb0851711b346b0a7400d
+   License: Unlicense
+   Original license: libraries/webtoapp/upstream/LICENSE
+   Source digests: libraries/webtoapp/upstream.json
+
+   Kiyori embeds the upstream editor, preview and Android export runtime with
+   process, resource, storage and design adapters. Generated apps use the
+   independent upstream shell template. Third-party dependencies retain their
+   respective licenses; the root Unlicense does not replace those licenses.

@@ -1,5 +1,21 @@
 schema_version = 1
 
+# 网页打包接线只提供纯设计、来源导航及既有设置/Windows UI 的承载；业务归独立模块。
+[[ownership]]
+id = "kiyori-webtoapp-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/webtoapp/**"
+owner = "kiyori-webtoapp-integration"
+sync_zone = "C"
+phase = "webtoapp"
+allowed_import_roots = [
+  "com.webtoapp", "com.kiyori.design.theme", "com.kiyori.ui.components", "com.kiyori.platform.window",
+  "com.kiyori.app.theme.KiyoriTheme", "com.kiyori.feature.settings.screens.ThemeSettingsScreen",
+  "com.kiyori.feature.toolbox.screens.htmlpackager.HtmlPackagerScreen",
+  "com.kiyori.integration.imagegeneration.KiyoriImageGenerationAppearance",
+]
+forbidden_import_roots = ["com.kiyori.data", "com.kiyori.runtime"]
+forbid_inherited_runtime = false
+
 # 共享展示适配器只持有加载、保存和错误状态，不复制持久化事实。
 [[ownership]]
 id = "kiyori-minus-one-quick-tools-preference-ui"

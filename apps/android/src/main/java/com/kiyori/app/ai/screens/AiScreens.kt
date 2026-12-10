@@ -1863,7 +1863,7 @@ sealed class Screen(
                 onError: (String) -> Unit,
                 onGestureConsumed: (Boolean) -> Unit
         ) {
-            HtmlPackagerScreen(onGoBack = onGoBack)
+            com.kiyori.integration.webtoapp.WebToAppRoute(onBack = onGoBack)
         }
     }
 

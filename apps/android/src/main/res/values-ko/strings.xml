@@ -1077,7 +1077,7 @@
     <string name="tool_process_limit_remover">팬텀 프로세스 제한 제거기</string>
     <string name="tool_process_limit_remover_desc">Android 12+의 팬텀 프로세스 수 제한을 관리하여 더 많은 백그라운드 하위 프로세스를 허용합니다</string>
     <string name="tool_html_packager">HTML 패키저</string>
-    <string name="tool_html_packager_desc">HTML 파일과 해당 종속성을 단일 파일로 패키징</string>
+    <string name="tool_html_packager_desc">URL, HTML 또는 프런트엔드 프로젝트를 패키징하고 미리 본 후 Android 앱으로 내보냅니다. Windows 내보내기도 지원합니다</string>
     <string name="tool_autoglm_one_click">AutoGLM 원클릭 구성</string>
     <string name="tool_autoglm_one_click_desc">한 번의 클릭으로 UI 컨트롤러용 autoglm-phone 모델을 구성하고 AutoGLM 툴킷으로 전환</string>
     <string name="tool_autoglm_tool">AutoGLM 실행</string>

@@ -38,6 +38,8 @@ class ScopeClassificationTest(unittest.TestCase):
             "rust-toolchain.toml", "crates/kiyori_search/src/lib.rs", "crates/kiyori_runtime_jni/src/lib.rs",
             "tools/anima/generation_pipeline.cpp", "tools/anima/neuron_runtime.h", "tools/anima/source_lock.json",
             "tools/nightmare_mobile/integration.py", "libraries/nightmare/upstream.json",
+            "tools/webtoapp/integration.py", "libraries/webtoapp/upstream.json",
+            "libraries/webtoapp/src/main/java/com/webtoapp/embedded/WebToAppContext.kt",
             "tools/local_image_generation/source.properties",
             "tools/local_image_generation/native/build_native.py", "tools/local_image_generation/native/anima_native_tiles.hpp",
             "tools/local_image_generation/native/localdream_anima_native.patch", "tools/local_image_generation/native/source-lock.json",

@@ -41,3 +41,6 @@ apps/android/src/main/assets/network/geodata/*.dat binary
 # Keep their original line endings; integration adapters use the normal rules.
 libraries/nightmare/upstream/** -text !eol -whitespace
 libraries/nightmare/foxlet/** -text !eol -whitespace
+
+# WebToApp is a byte-locked upstream snapshot; adapters remain normal project text.
+libraries/webtoapp/upstream/** -text !eol -whitespace

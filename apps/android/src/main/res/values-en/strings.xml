@@ -1360,7 +1360,7 @@
     <string name="tool_process_limit_remover">Phantom Process Limit Remover</string>
     <string name="tool_process_limit_remover_desc">Manage Android 12+ phantom process count limits to allow more background child processes</string>
     <string name="tool_html_packager">Web app export</string>
-    <string name="tool_html_packager_desc">Export a web project as an Android or Windows application</string>
+    <string name="tool_html_packager_desc">Package URLs, HTML or frontend projects, preview and export Android apps, with Windows export also available</string>
 
     <!-- Process Limit Remover Screen -->
     <string name="process_limit_subtitle">Manage Android 12+ phantom process count limits</string>

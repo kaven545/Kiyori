@@ -1159,7 +1159,7 @@
     <string name="tool_process_limit_remover">Hapus Batas Proses Phantom</string>
     <string name="tool_process_limit_remover_desc">Kelola batas jumlah proses phantom di Android 12+, izinkan lebih banyak proses latar belakang</string>
     <string name="tool_html_packager">Pengemas HTML</string>
-    <string name="tool_html_packager_desc">Kemas file HTML dan dependensinya menjadi satu file HTML, mudah dibagikan dan diterapkan</string>
+    <string name="tool_html_packager_desc">Kemas URL, HTML, atau proyek frontend, pratinjau dan ekspor aplikasi Android, dengan ekspor Windows juga tersedia</string>
     <string name="tool_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
     <string name="tool_autoglm_one_click_desc">Konfigurasi model autoglm-phone untuk pengontrol UI dan alihkan toolkit AutoGLM dengan satu klik</string>
     <string name="tool_autoglm_tool">Eksekusi AutoGLM</string>

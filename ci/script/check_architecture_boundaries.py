@@ -7414,6 +7414,9 @@ def check_m05a1_design_theme(
         M05A1_EXPECTED_IMPORT_CONSUMERS.items()
     ):
         expected_consumers = set(baseline_expected_consumers)
+        webtoapp_chrome = "apps/android/src/main/java/com/kiyori/integration/webtoapp/KiyoriWebToAppChrome.kt"
+        if symbol == "resolveKiyoriColorScheme" and (root / webtoapp_chrome).is_file():
+            expected_consumers.add(webtoapp_chrome)
         if (
             symbol == "resolveKiyoriColorScheme"
             and (root / M05A3_APP_THEME_PATH).is_file()
@@ -8705,8 +8708,15 @@ def check_m05a3_root_theme(
     ]
     new_style_count = manifest_values.count(new_style_reference)
     old_style_count = manifest_values.count(old_style_reference)
+    embedded_webtoapp_style_count = sum(
+        node.attrib.get("{http://schemas.android.com/apk/res/android}name") in {
+            "com.kiyori.integration.webtoapp.WindowsWebExportActivity",
+            "com.kiyori.integration.webtoapp.WebToAppAppearanceActivity",
+        } and node.attrib.get("{http://schemas.android.com/apk/res/android}theme") == new_style_reference
+        for node in manifest_root.iter()
+    )
     if (
-        new_style_count != M05A3_MANIFEST_STYLE_REFERENCE_COUNT
+        new_style_count != M05A3_MANIFEST_STYLE_REFERENCE_COUNT + embedded_webtoapp_style_count
         or old_style_count != 0
     ):
         errors.append(

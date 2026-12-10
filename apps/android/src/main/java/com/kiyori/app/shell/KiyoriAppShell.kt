@@ -300,6 +300,7 @@ internal fun KiyoriAppShell(
                 MUSIC_TOOL_ID -> latestOnStateChange(latestState.closeChild().copy(musicVisible = true, musicSessionOpen = true))
                 READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(documentContext)
                 "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(documentContext)
+                "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(documentContext)
                 else -> {
                     // 动态扩展可能被停用或卸载，失效入口给出明确提示而不是崩溃。
                     val entry = minusOneToolboxCatalog.firstOrNull { it.id == tool.toolboxItemId }?.entry

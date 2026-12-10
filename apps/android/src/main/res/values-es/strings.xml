@@ -1620,7 +1620,7 @@
     <string name="tool_process_limit_remover">Eliminar límite de procesos fantasma</string>
     <string name="tool_process_limit_remover_desc">Gestionar el límite de procesos fantasma en Android 12+, permitiendo más procesos secundarios en segundo plano</string>
     <string name="tool_html_packager">Empaquetador HTML</string>
-    <string name="tool_html_packager_desc">Empaqueta archivos HTML y sus dependencias en un solo archivo HTML, fácil de compartir e implementar</string>
+    <string name="tool_html_packager_desc">Empaqueta URL, HTML o proyectos frontend, previsualiza y exporta aplicaciones Android; también permite exportar a Windows</string>
     <string name="tool_autoglm_one_click">Configuración con un clic de AutoGLM</string>
     <string name="tool_autoglm_one_click_desc">Configura el modelo autoglm-phone para el controlador de UI con un clic y cambia al paquete de herramientas AutoGLM</string>
     <string name="tool_autoglm_tool">Ejecución de AutoGLM</string>

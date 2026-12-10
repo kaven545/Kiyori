@@ -72,6 +72,11 @@ def documents(root: Path) -> list[str]:
         if item["path"].endswith(".md")
     } if provenance.is_file() else set()
     nightmare_provenance = root / "libraries/nightmare/upstream.json"
+    webtoapp_provenance = root / "libraries/webtoapp/upstream.json"
+    if webtoapp_provenance.is_file():
+        webtoapp = json.loads(webtoapp_provenance.read_text(encoding="utf-8"))
+        originals.update("libraries/webtoapp/upstream/" + path
+                         for path in webtoapp["files"] if path.endswith(".md"))
     if nightmare_provenance.is_file():
         nightmare = json.loads(nightmare_provenance.read_text(encoding="utf-8"))
         # 仅豁免逐文件来源锁中的原文，自有适配文档继续校验。

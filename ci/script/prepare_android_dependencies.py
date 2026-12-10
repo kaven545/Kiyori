@@ -151,6 +151,9 @@ def extract_archive(archive: Path, repository: Path) -> set[Path]:
         reset_output_root(repository, allowed_root)
         outputs: set[Path] = set()
         for info in stream.infolist():
+            # WebToApp owns the source-built Android shell; retain the Windows input only.
+            if info.filename == "apps/android/src/main/assets/subpack/android.apk":
+                continue
             output = extract_member(stream, info, repository)
             if output is not None:
                 outputs.add(output)

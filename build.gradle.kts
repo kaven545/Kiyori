@@ -1,6 +1,7 @@
 import com.android.build.api.variant.ApplicationAndroidComponentsExtension
 import com.android.build.api.variant.LibraryAndroidComponentsExtension
 import com.kiyori.buildlogic.reader.ReaderMarkdownTransform
+import com.kiyori.buildlogic.tasks.WebToAppGeckoTransform
 
 buildscript {
     val objectboxVersion = "5.4.2"
@@ -30,6 +31,12 @@ plugins {
 subprojects {
     // 变换注册在消费者项目；app 打包与 reader 单测必须解析同一份隔离制品。
     dependencies {
+        attributesSchema.attribute(WebToAppGeckoTransform.attribute)
+        artifactTypes.maybeCreate("aar").attributes.attribute(WebToAppGeckoTransform.attribute, "original")
+        registerTransform(WebToAppGeckoTransform::class) {
+            from.attribute(WebToAppGeckoTransform.attribute, "original")
+            to.attribute(WebToAppGeckoTransform.attribute, "embedded")
+        }
         attributesSchema.attribute(ReaderMarkdownTransform.attribute)
         ReaderMarkdownTransform.modules.filter { it.startsWith("io.noties.markwon:") }.forEach { module ->
             components.withModule(module) {

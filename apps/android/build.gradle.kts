@@ -1138,6 +1138,8 @@ tasks.matching { task -> task.name == "assembleDebug" }.configureEach {
     androidResources.noCompress += listOf("xml", "xcd", "ui", "patch", "rdb", "svg", "sample", "LGPL", "MPL", "zip",
         "COPYING", "LICENSE", "NOTICE", "bootstraprc", "fundamentalrc", "unorc", "versionrc", "empty",
         "oox-drawingml-adj-names", "oox-drawingml-cs-presets", "vml-shape-types")
+    // 旧依赖包可能仍含历史 Android 模板；唯一导出模板由 :webtoapp:shell 从源码生成。
+    androidResources.ignoreAssetsPattern = (androidResources.ignoreAssetsPattern ?: "") + ":android.apk"
 //    aaptOptions {
 //        noCompress += "tflite"
 //    }
@@ -1407,6 +1409,10 @@ dependencies {
     implementation(project(":showerclient"))
     implementation(project(":quickjs"))
     implementation(project(":nightmare"))
+    implementation(project(":webtoapp")) {
+        // 宿主已有去除 EST 的同版本安全制品，不能再传递引入原始 bcpkix JAR。
+        exclude(group = "org.bouncycastle", module = "bcpkix-jdk18on")
+    }
 
     // glTF runtime rendering (Filament)
     implementation(libs.filament.android)

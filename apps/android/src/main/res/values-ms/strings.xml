@@ -1073,7 +1073,7 @@
     <string name="tool_process_limit_remover">Pembuang Had Proses Hantu</string>
     <string name="tool_process_limit_remover_desc">Urus had bilangan proses hantu Android 12+, benarkan lebih banyak proses latar belakang</string>
     <string name="tool_html_packager">Pengepak HTML</string>
-    <string name="tool_html_packager_desc">Kemas fail HTML dan kebergantungannya menjadi satu fail HTML tunggal, mudah untuk dikongsi dan disebarkan</string>
+    <string name="tool_html_packager_desc">Bungkus URL, HTML atau projek frontend, pratonton dan eksport aplikasi Android; eksport Windows juga tersedia</string>
     <string name="tool_autoglm_one_click">Konfigurasi Satu Klik AutoGLM</string>
     <string name="tool_autoglm_one_click_desc">Konfigurasikan model autoglm-phone untuk pengawal UI dan tukar kit alat AutoGLM dengan satu klik</string>
     <string name="tool_autoglm_tool">Pelaksanaan AutoGLM</string>

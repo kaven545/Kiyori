@@ -56,7 +56,7 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HtmlPackagerScreen(onGoBack: () -> Unit) {
+fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
     val context = LocalContext.current
     val observableResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
@@ -287,7 +287,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Button(
-                    onClick = { showExportPlatformDialog = true },
+                    onClick = { if (windowsOnly) showWindowsExportDialog = true else showExportPlatformDialog = true },
                     enabled = selectedIndexFile != null && exportJob == null && !loadingFolder && folderError == null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,

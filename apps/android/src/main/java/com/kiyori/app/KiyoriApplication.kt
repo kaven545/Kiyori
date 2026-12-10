@@ -140,6 +140,11 @@ class KiyoriApplication :
         // UID 判定在 API 24 起可用，不向隔离进程不可访问的系统服务查询进程身份。
         if (!Process.isApplicationUid(Process.myUid())) return
         val processName = CrashProcessIdentity.currentProcessName(this)
+        if (com.webtoapp.embedded.WebToAppRuntime.ownsProcess(processName, packageName)) {
+            com.webtoapp.embedded.WebToAppDesign.install(com.kiyori.integration.webtoapp.KiyoriWebToAppChrome)
+            com.webtoapp.embedded.WebToAppRuntime.initialize(this, processName)
+            return
+        }
         // 隔离进程只接入纯 UI 与跨进程代理桥；不创建宿主 DataStore、数据库、第二个 Mihomo 或任务 owner。
         if (processName == "$packageName:nightmare") {
             com.abrah.nightmare.embedded.NightmareProxyBridge.install(this)
@@ -492,6 +497,7 @@ class KiyoriApplication :
      * 让 Coil 使用我们配置的全局 ImageLoader（带有自定义超时设置）
      */
     override fun newImageLoader(): ImageLoader {
+        if (com.webtoapp.embedded.WebToAppRuntime.initialized) return com.webtoapp.embedded.WebToAppRuntime.imageLoader()
         return imageLoader
     }
 
@@ -626,6 +632,10 @@ class KiyoriApplication :
         }
         // 只有普通应用 UID 才能查询包与进程；脚本隔离服务连 packageName 都不可访问。
         val processName = CrashProcessIdentity.currentProcessName(base)
+        if (com.webtoapp.embedded.WebToAppRuntime.ownsProcess(processName, base.packageName)) {
+            super.attachBaseContext(com.webtoapp.embedded.WebToAppContext.wrap(base))
+            return
+        }
         if (processName == "${base.packageName}:nightmare") {
             super.attachBaseContext(com.abrah.nightmare.embedded.NightmareContext.wrap(base))
             return

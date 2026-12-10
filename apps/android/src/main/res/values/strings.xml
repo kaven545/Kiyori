@@ -1375,7 +1375,7 @@
     <string name="tool_process_limit_remover_desc">管理Android 12+的幻象进程数量限制，允许更多后台子进程</string>
 
     <string name="tool_html_packager">网页打包</string>
-    <string name="tool_html_packager_desc">将网页项目导出为 Android 或 Windows 应用</string>
+    <string name="tool_html_packager_desc">打包网址、HTML 或前端项目，预览并导出 Android 应用，也可导出 Windows 应用</string>
 
     <string name="tool_autoglm_one_click">手机自动化设置</string>
     <string name="tool_autoglm_one_click_desc">选择手机操作模型并检查屏幕执行器</string>

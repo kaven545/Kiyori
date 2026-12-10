@@ -173,7 +173,6 @@ com.ai.assistance.operit.core.player.runtime.toRuntimeId
 com.ai.assistance.operit.core.player.runtime.toRuntimeTrack
 com.ai.assistance.operit.core.player.runtime.validatePlayerExternalAudioTarget
 com.ai.assistance.operit.core.player.toJson
-com.ai.assistance.operit.core.subpack.KeyStoreHelper
 com.ai.assistance.operit.core.tools.ADBResultData
 com.ai.assistance.operit.core.tools.AgentStatusResultData
 com.ai.assistance.operit.core.tools.AppListData
@@ -5688,8 +5687,6 @@ com.kiyori.runtime.player.searchMusicBatch
 com.kiyori.runtime.player.shortPlayerDiagnosticId
 com.kiyori.runtime.player.shouldPausePlayerOnHostBackground
 com.kiyori.runtime.player.shouldReturnFullscreenPlayerToFloating
-com.kiyori.runtime.subpack.ApkEditor
-com.kiyori.runtime.subpack.ApkReverseEngineer
 com.kiyori.runtime.subpack.ExeEditor
 com.kiyori.runtime.subpack.ExeIconChanger
 com.kiyori.runtime.subpack.WorkspaceExportEntry

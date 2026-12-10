@@ -6,9 +6,10 @@ on:
       gradle_task:
         description: Gradle task to run
         required: true
-        default: assembleDebug
+        default: ':app:assembleDebug'
         type: choice
         options:
+          - ':app:assembleDebug'
           - assembleDebug
           - ':app:assembleNightly'
           - ':app:assembleClone'
@@ -55,6 +56,8 @@ on:
       - libraries/quickjs/**
       - libraries/nightmare/**
       - tools/nightmare_mobile/**
+      - libraries/webtoapp/**
+      - tools/webtoapp/**
       - settings.gradle.kts
       - toolchains.json
       - tools/android/**
@@ -293,13 +296,14 @@ jobs:
         run: |
           set -euo pipefail
           case "$EVENT_NAME" in
-            push) gradle_task=assembleDebug ;;
+            push) gradle_task=:app:assembleDebug ;;
             workflow_dispatch) gradle_task="$DISPATCH_GRADLE_TASK" ;;
             *) echo "Unsupported workflow event: $EVENT_NAME" >&2; exit 2 ;;
           esac
           chmod +x ./gradlew
           .venv/bin/python -B tools/nightmare_mobile/integration.py prepare
           .venv/bin/python -B -m unittest discover -s tools/nightmare_mobile -p 'test_*.py'
+          .venv/bin/python -B tools/webtoapp/test_integration.py
           .venv/bin/python -B -m unittest ci.test.test_anima_native_build
           .venv/bin/python -B -m unittest discover -s tools/local_image_generation/native -p 'test_*build*.py'
           .venv/bin/python -B -m unittest discover -s tools/local_image_generation/qnn -p 'test_context_contract.py'
@@ -328,6 +332,8 @@ jobs:
             --report build/reports/android/image-processing-audit.json
           .venv/bin/python -B tools/nightmare_mobile/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
             --report build/reports/android/nightmare-audit.json
+          .venv/bin/python -B tools/webtoapp/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk \
+            --report build/reports/android/webtoapp-audit.json
           python3 -B tools/android/export_android.py
 
       - name: Verify Mihomo interrupted TCP transfers
@@ -341,7 +347,7 @@ jobs:
           !cancelled() &&
           steps.gradle-build.outcome == 'success' &&
           (github.event_name == 'push' || inputs.run_unit_tests)
-        run: ./gradlew :nightmare:testDebugUnitTest :app:testDebugUnitTest --stacktrace --no-build-cache --no-daemon
+        run: ./gradlew :nightmare:testDebugUnitTest :webtoapp:testDebugUnitTest :app:testDebugUnitTest --stacktrace --no-build-cache --no-daemon
 
       - name: Run Android lint
         if: >-
