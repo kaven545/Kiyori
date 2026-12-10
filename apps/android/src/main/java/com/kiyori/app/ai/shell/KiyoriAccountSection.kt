@@ -1191,7 +1191,7 @@ internal fun AccountInputDialog(
 }
 
 internal fun accountPasswordMeetsMinimum(value: String): Boolean =
-    Character.codePointCount(value, 0, value.length) >= 12 && value.toByteArray(Charsets.UTF_8).size <= 512
+    Character.codePointCount(value, 0, value.length) >= 10 && value.toByteArray(Charsets.UTF_8).size <= 512
 
 @Composable
 private fun AccountPasswordField(

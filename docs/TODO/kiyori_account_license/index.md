@@ -7,6 +7,8 @@
 - Android 端升级 `KiyoriAccountRepository` 接入新能力标志、设备重命名、自助撤销设备、活跃会话与安全动态；重构「设置 → 我的账号」身份卡（头像首字母、可一键复制 UID、语义状态标签、未绑邮箱提醒、第三方账号连接分区），新增沉浸式全屏认证流（登录/注册/找回流内切换、实时密码强度条）与可拖拽底部抽屉（授权详情、设备管理、活跃会话、安全动态），并补全中英文账号资源各 160 项键名一致。
 - Android 验收：`KiyoriAccountInputDialogTest`、`AccountCapabilitiesTest`、`AccountDeviceTest`、`KiyoriTicketVerifierTest`、`KiyoriSettingsSearchTest` 及字段合同测试全部通过（20/20；`KiyoriDialogAndFieldContractTest` 中 `onlyTheSharedSkeletonCallsMaterialAlertDialog` 存在与本轮无关的既有 `KiyoriImageGenerationChrome.kt` 告警，未越权修改）；最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 52s），产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 690,208,544 字节，SHA-256 为 `ca97fea8cfca6320623cbf5e15abe87372d7b1e290b08c8a178b18a1fed1fe07`。Android 真机现场联调与真实 SMTP 收信交互保持 `verification_pending`。
 
+- 密码策略与管理员自助改密补充（`Kiyori-Server` `main` 提交 `337f578`）：用户及管理员密码最低长度统一调整为 10 个 Unicode 字符（UTF-8 上限仍为 512 字节）；管理控制台新增 `/admin/security`「账号安全」页面，所有管理员角色均可凭当前密码 + 6 位 TOTP 动态口令自助修改密码并立即撤销全部管理员会话，生产 PostgreSQL 已授予 `kiyori_app` 对 `admin_users.password_hash` 的列级更新权限并通过 `projectsctl update kiyori-server` 上线；隔离 PostgreSQL 18.7 竞态测试 12/12 通过，Android 9/10 字符边界 JVM 测试及最终串行 `:app:assembleDebug`（1m 11s，APK 大小 690,208,544 字节，SHA-256 `f443ac0d62fda42f3186ea087711cc8aaab66e5f034ed74357ebe47c50471564`）全部通过。Android 真机现场与真实 SMTP 收信交互仍保持 `verification_pending`。
+
 ## 2026-12-09 我的账号与后台管理体验
 
 - Android 从 `883c368` 起按身份、设备授权、账号安全组织同一账号入口，为设备列表提供就地重试，补齐设置搜索。沿用现有账号仓库、设置组件、主题和第三方账号入口。

@@ -41,7 +41,7 @@
     <string name="kiyori_account_registration_closed">Registration is currently closed.</string>
     <string name="kiyori_account_registration_conflict">The username or email is already in use.</string>
     <string name="kiyori_account_invalid_fields">Check the format of the username, email, or code.</string>
-    <string name="kiyori_account_password_requirement">Use at least 12 characters and at most 512 UTF-8 bytes.</string>
+    <string name="kiyori_account_password_requirement">Use at least 10 characters and at most 512 UTF-8 bytes.</string>
     <string name="kiyori_account_created">Account created. Enter your password to sign in.</string>
     <string name="kiyori_account_email_bound">Email verified. You can now use it to sign in.</string>
     <string name="kiyori_account_password">Password</string>

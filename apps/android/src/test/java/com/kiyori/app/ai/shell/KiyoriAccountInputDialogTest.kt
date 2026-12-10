@@ -40,14 +40,14 @@ class KiyoriAccountInputDialogTest {
         var submitted: AccountForm? = null
         render(onSubmit = { submitted = it }).use { ui ->
             assertTrue(ui.disabled(ui.register()))
-            ui.fill("12345678901")
+            ui.fill("123456789")
             assertFalse(ui.disabled(ui.register()))
             ui.click(ui.register())
             assertNotNull(ui.fields()[3].config.getOrNull(SemanticsProperties.Error))
             assertNull(submitted)
-            ui.edit(3, "123456789012")
+            ui.edit(3, "1234567890")
             ui.click(ui.register())
-            assertEquals(AccountForm("example_user", "123456789012", "example@example.test", "123456", null), submitted)
+            assertEquals(AccountForm("example_user", "1234567890", "example@example.test", "123456", null), submitted)
         }
     }
 
@@ -76,10 +76,10 @@ class KiyoriAccountInputDialogTest {
             ui.fill("密".repeat(171)) // 513 UTF-8 bytes，不能只按 String.length 判断。
             ui.click(ui.register())
             assertEquals(0, submits)
-            ui.edit(3, "😀".repeat(11))
+            ui.edit(3, "😀".repeat(9))
             ui.click(ui.register())
             assertEquals(0, submits)
-            ui.edit(3, "😀".repeat(12))
+            ui.edit(3, "😀".repeat(10))
             ui.click(ui.register())
             assertEquals(1, submits)
         }

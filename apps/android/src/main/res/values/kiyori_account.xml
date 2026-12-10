@@ -41,7 +41,7 @@
     <string name="kiyori_account_registration_closed">服务暂未开放注册。</string>
     <string name="kiyori_account_registration_conflict">用户名或邮箱已被占用。</string>
     <string name="kiyori_account_invalid_fields">请检查表单中的用户名、邮箱或验证码格式。</string>
-    <string name="kiyori_account_password_requirement">密码至少 12 个字符，UTF-8 编码不超过 512 字节。</string>
+    <string name="kiyori_account_password_requirement">密码至少 10 个字符，UTF-8 编码不超过 512 字节。</string>
     <string name="kiyori_account_created">账号已创建，请输入密码登录。</string>
     <string name="kiyori_account_email_bound">邮箱已验证，可用它登录。</string>
     <string name="kiyori_account_password">密码</string>

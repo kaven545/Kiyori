@@ -173,7 +173,7 @@ internal fun AccountPasswordStrengthBar(password: String, modifier: Modifier = M
         when {
             password.isEmpty() -> 0
             utf8Bytes > 512 -> 1
-            codePoints < 12 -> 1
+            codePoints < 10 -> 1
             else -> {
                 val classes = listOf(
                     password.any { it.isLowerCase() },
@@ -182,8 +182,8 @@ internal fun AccountPasswordStrengthBar(password: String, modifier: Modifier = M
                     password.any { !it.isLetterOrDigit() },
                 ).count { it }
                 when {
-                    codePoints >= 16 && classes >= 3 -> 4
-                    codePoints >= 14 && classes >= 2 -> 3
+                    codePoints >= 14 && classes >= 3 -> 4
+                    codePoints >= 12 && classes >= 2 -> 3
                     else -> 2
                 }
             }
@@ -199,7 +199,7 @@ internal fun AccountPasswordStrengthBar(password: String, modifier: Modifier = M
     val label = when {
         password.isEmpty() -> stringResource(R.string.kiyori_account_password_requirement)
         utf8Bytes > 512 -> stringResource(R.string.kiyori_account_password_strength_too_long)
-        codePoints < 12 -> stringResource(R.string.kiyori_account_password_strength_short, 12 - codePoints)
+        codePoints < 10 -> stringResource(R.string.kiyori_account_password_strength_short, 10 - codePoints)
         level == 2 -> stringResource(R.string.kiyori_account_password_strength_ok)
         level == 3 -> stringResource(R.string.kiyori_account_password_strength_good)
         else -> stringResource(R.string.kiyori_account_password_strength_strong)
