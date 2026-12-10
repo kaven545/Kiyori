@@ -4,6 +4,20 @@ status: verification_pending
 
 # 内置 Legado MD3 阅读
 
+## 2026-12-10 阅读 AI 宿主崩溃修复
+
+- 基线：`main@a3ad9d1b8ab91849519d5fb9a160fbbac6f5de78`；已有三个未跟踪 `.agents` Markdown，保留内容并单独审查提交。用户授权修复、全部提交和推送。
+- 目标与验收：修复阅读 AI 模型配置缺少设置主题和 AI 抽屉目录缺少设置入口两处崩溃；定向回归、Debug 构建、实包身份与签名核验后提交推送。
+- 方案与影响：在 `ReaderHostAiChatActivity` 的模型配置分支提供 `KiyoriSettingsTheme`；主窗口与阅读窗口共用 `selectKiyoriAiDrawerEntries`，保留底部设置、工具箱快捷路由及动态插件顺序。必需设置入口仍严格查找，不以隐藏入口或默认颜色掩盖接线问题。
+- 非目标与风险：不改模型、对话或阅读数据 owner，不升级依赖、不增加兜底、不安装或操作设备；目录投影需保持原对象、顺序与主窗口路由语义。回滚使用本轮独立修复提交的反向提交。
+- 计划：先补齐宿主接线及回归，再更新契约、运行文档检查与串行 Debug 构建，最后审计候选树、提交并核对远端 ref。
+- 定向验证：`:app:testDebugUnitTest` 指定 `KiyoriAiDrawerHostContractTest`、`OperitNavigationIntegrationTest` 和 `AiDrawerShortcutsTest`，共 10 项、0 失败、0 错误、0 跳过；其中宿主主题为静态接线契约，不能替代页面运行实测。日志：`work/crash-reader-ai-tests-20261210.log`。
+- 文档与正式准备：624 份文档检查及 `check_formal_readiness.py --repository . --require-main` 通过。同步本轮触及的主 Composable 摘要与导入快照，独立 `check_m04_root_composition` 通过。
+- 额外架构检查：全仓 `check_architecture_boundaries.py --repository . --require-main` 未通过；存在未修改的 `AiScreens.kt`、番剧等模块导入偏差及多处历史快照漂移。`ReaderHostAiChatActivity` 在起点已没有 ownership 登记，本轮未扩大规则允许范围或把全仓结果记为通过；全仓架构修复另行收敛。
+- 构建与实包：标准 `:app:assembleDebug --no-daemon --console=plain` 成功，332 项任务（29 执行）；日志 `work/crash-reader-ai-debug-20261210.log`。APK 为 `build/android/app/outputs/apk/debug/app-debug.apk`，696,663,298 字节，SHA-256 `ad810d1233f88e7d1be9d82c97ba80efd9ae2c7c625d170d5ca5fff84068167e`。
+- 实包独立核验：`audit_android.py` 使用从 keystore 公钥独立取得的证书锚点，通过身份 `com.kiyori / 0.1.0 / 1`、唯一 launcher、V2 签名、ARM64、80 个原生库的 ELF 16 KB 与 ZIP 16 KB 对齐、必要 JNI/DEX 及 C++ 闭合检查。报告 `work/crash-reader-ai-apk-audit-20261210.json`；`deviceVerified=false`。
+- 交付状态：实现、定向验证、Debug 构建和实包核验完成；按授权提交推送 `main`，最终提交与远端 ref 以 Git 为准。目标手机的直接打开模型配置、聊天内进入模型配置、打开抽屉及设置返回仍为 `verification_pending`。
+
 ## 2026-11-14 我的、发现、登录与阅读工具栏完善
 
 - 基线：干净 `main@900b3aa04e0e747dced0179b42f6e2dd259f6452`，参考只读 `legado-E@8b8de45d7ce7bc387c795a50f6307d93d43fcca0`。用户授权实现、验证、提交与推送。

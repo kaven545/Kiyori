@@ -43,15 +43,16 @@ import com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled
 import com.kiyori.app.ai.components.LocalKiyoriOpenAiDrawer
 import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.LocalTopBarActions
-import com.kiyori.app.ai.navigation.NavigationSurface
 import com.kiyori.app.ai.screens.Screen
 import com.kiyori.app.ai.screens.ScreenRouteRegistry
 import com.kiyori.app.shell.KiyoriModalAiDrawer
+import com.kiyori.app.shell.selectKiyoriAiDrawerEntries
 import com.kiyori.app.theme.KiyoriTheme
 import com.kiyori.data.preferences.UserPreferencesManager
 import com.kiyori.data.repository.ChatHistoryManager
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriSearchGeometry
+import com.kiyori.design.theme.KiyoriSettingsTheme
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.feature.chat.screens.AIChatScreen
@@ -118,9 +119,13 @@ class ReaderHostAiChatActivity : ComponentActivity() {
                     BackHandler(onBack = closeModelConfig)
                     // ModelConfigScreen 自身已经持有唯一的 KiyoriSettingsWorkspacePage 顶栏（模型与API），
                     // 这里直接承载它，避免出现双层顶栏。
-                    ModelConfigScreen(
-                        onBackPressed = closeModelConfig,
-                    )
+                    // 独立窗口没有主设置路由的主题 Provider；在宿主边界投影当前根主题，
+                    // 否则模型页首次读取设置颜色就会崩溃。
+                    KiyoriSettingsTheme {
+                        ModelConfigScreen(
+                            onBackPressed = closeModelConfig,
+                        )
+                    }
                 } else {
                     ReaderHostAiChatContent(
                         bookName = bookName,
@@ -195,11 +200,7 @@ private fun ReaderHostAiChatContent(
         }
     }
     val aiDrawerEntries = remember(navigationModel) {
-        navigationModel.navigationEntries.filter { entry ->
-            entry.surface == NavigationSurface.MAIN_SIDEBAR_TOOLS ||
-                entry.surface == NavigationSurface.MAIN_SIDEBAR_AI ||
-                entry.surface == NavigationSurface.MAIN_SIDEBAR_PLUGINS
-        }
+        selectKiyoriAiDrawerEntries(navigationModel.navigationEntries)
     }
     var isNetworkAvailable by remember { mutableStateOf(false) }
     val defaultNotConnected = stringResource(R.string.not_connected)

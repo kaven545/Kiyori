@@ -261,3 +261,15 @@ internal fun countKiyoriAiDrawerToolboxEntries(
     navigationEntries: List<NavigationEntrySpec>,
 ): Int =
     buildToolboxCatalog(navigationEntries).size
+
+/** 宿主共享同一抽屉目录，包含底部设置及快捷工具路由，避免独立窗口漏掉必需入口。 */
+internal fun selectKiyoriAiDrawerEntries(
+    navigationEntries: List<NavigationEntrySpec>,
+): List<NavigationEntrySpec> =
+    navigationEntries.filter { entry ->
+        entry.surface == NavigationSurface.MAIN_SIDEBAR_AI ||
+            entry.surface == NavigationSurface.TOOLBOX ||
+            entry.surface == NavigationSurface.MAIN_SIDEBAR_TOOLS ||
+            entry.surface == NavigationSurface.MAIN_SIDEBAR_PLUGINS ||
+            entry.entryId == "main.settings"
+    }

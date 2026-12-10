@@ -64,6 +64,10 @@ Jsoup 的旧书源行为以重定位保留，宿主原 Jsoup 不变。不同 Mav
 | 阅读「语音设置 / TTS 中转」与朗读合成 | 主进程 `ReaderHostTtsSettingsActivity` 与同 UID 非导出 `KiyoriTtsBridgeProvider`（`${applicationId}.tts.bridge`），复用宿主唯一 `SpeechServiceProfilesPreferences` + `VoiceServiceFactory`；工具箱「文本转语音」提供 Android 系统 `KiyoriTtsRelayService` 与本机 `127.0.0.1` HTTP 中转服务供其他软件调用 | 返回阅读原页；阅读与外部应用共用唯一语音配置 owner |
 | 文档 TXT/EPUB「阅读」动作 | `DocumentWorkspace.prepareReaderHandoff` → `DocumentReadActivity` → 原版正文路由 | 不增加 `NEW_TASK`，回到原文档会话 |
 
+阅读 AI 主进程窗口在模型配置分支提供 `KiyoriSettingsTheme`，从当前根主题投影设置颜色，
+直接进入与聊天内进入使用同一分支。AI 抽屉与主窗口共用目录投影，保留底部设置入口及
+工具箱快捷路由；宿主只交接原导航项，不复制设置、模型或对话状态。
+
 工作台继续持有可编辑文本、Office 引擎、草稿、最近记录和保存动作。
 MD3 唯一持有书架、目录、正文排版、书签、章节位置、书源、媒体和阅读设置。
 两边的位置坐标不直接转换，也不创建第二份 MD3 进度。

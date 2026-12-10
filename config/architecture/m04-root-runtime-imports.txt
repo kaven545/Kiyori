@@ -8,7 +8,6 @@ com.kiyori.app.ai.navigation.LocalAppNavigationModel
 com.kiyori.app.ai.navigation.LocalOpenBrowser
 com.kiyori.app.ai.navigation.LocalRouteBackGuardRegistry
 com.kiyori.app.ai.navigation.NavigationEntrySpec
-com.kiyori.app.ai.navigation.NavigationSurface
 com.kiyori.app.ai.navigation.RouteEntry
 com.kiyori.app.ai.navigation.RouteEntrySource
 com.kiyori.app.ai.navigation.RouteBackGuardRegistry

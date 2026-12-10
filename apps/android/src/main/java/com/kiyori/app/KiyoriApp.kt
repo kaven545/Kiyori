@@ -34,13 +34,13 @@ import com.kiyori.app.ai.navigation.LocalAppNavigationModel
 import com.kiyori.app.ai.navigation.LocalOpenBrowser
 import com.kiyori.app.ai.navigation.LocalRouteBackGuardRegistry
 import com.kiyori.app.ai.navigation.NavigationEntrySpec
-import com.kiyori.app.ai.navigation.NavigationSurface
 import com.kiyori.app.ai.navigation.RouteBackGuardRegistry
 import com.kiyori.app.ai.navigation.RouteEntry
 import com.kiyori.app.ai.navigation.RouteEntrySource
 import com.kiyori.app.ai.screens.Screen
 import com.kiyori.app.shell.BrowserWorkspaceReturnToken
 import com.kiyori.app.shell.KiyoriAppShell
+import com.kiyori.app.shell.selectKiyoriAiDrawerEntries
 import com.kiyori.app.shell.KiyoriBrowserReturnTarget
 import com.kiyori.app.shell.KiyoriSettingsOrigin
 import com.kiyori.app.shell.KiyoriSettingsPresentation
@@ -288,14 +288,7 @@ fun KiyoriApp(
     }
     val aiDrawerEntries =
         remember(navigationModel) {
-            navigationModel.navigationEntries.filter { entry ->
-                entry.surface == NavigationSurface.MAIN_SIDEBAR_AI ||
-                    // 快捷访问复用同一工具入口与一级子栈缓存，扩展停用时按同一目录清理缓存。
-                    entry.surface == NavigationSurface.TOOLBOX ||
-                    entry.surface == NavigationSurface.MAIN_SIDEBAR_TOOLS ||
-                    entry.surface == NavigationSurface.MAIN_SIDEBAR_PLUGINS ||
-                    entry.entryId == "main.settings"
-            }
+            selectKiyoriAiDrawerEntries(navigationModel.navigationEntries)
         }
     val aiChatDrawerEntry =
         remember(aiDrawerEntries) {
