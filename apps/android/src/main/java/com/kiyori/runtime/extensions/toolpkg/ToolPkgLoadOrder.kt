@@ -29,7 +29,23 @@ internal object ToolPkgLoadOrderResolver {
             override val version: String,
             override val containerPackageName: String? = null
         ) : PackageReference
+
+        data class VirtualHostProvider(
+            override val packageName: String,
+            override val version: String
+        ) : PackageReference {
+            override val containerPackageName: String? = null
+        }
     }
+
+    // Operit2 将工作流、角色卡和记忆拆分为内置 ToolPkg 提供方；Kiyori 原生宿主已直接持有这些能力，
+    // 当市场 API 2.x 插件在 requires 中声明它们且本地未安装同名覆盖包时，由宿主虚拟提供方满足依赖检查。
+    private val virtualHostProviders: Map<String, PackageReference.VirtualHostProvider> =
+        mapOf(
+            "com.operit.workflow" to PackageReference.VirtualHostProvider("com.operit.workflow", "1.0.0"),
+            "com.operit.character_cards" to PackageReference.VirtualHostProvider("com.operit.character_cards", "1.0.0"),
+            "com.operit.memory" to PackageReference.VirtualHostProvider("com.operit.memory", "1.0.0"),
+        )
 
     fun resolve(
         containers: Collection<ToolPkgContainerRuntime>,
@@ -93,6 +109,9 @@ internal object ToolPkgLoadOrderResolver {
                     packageName = packageValue.name,
                     version = packageValue.version
                 )
+            }
+            virtualHostProviders[normalized.lowercase()]?.let { provider ->
+                return provider
             }
             return null
         }
@@ -172,6 +191,7 @@ internal object ToolPkgLoadOrderResolver {
                                 ?.let { addEdge(it, container.packageName) }
                         }
                     }
+                    is PackageReference.VirtualHostProvider -> Unit
                 }
             }
         }

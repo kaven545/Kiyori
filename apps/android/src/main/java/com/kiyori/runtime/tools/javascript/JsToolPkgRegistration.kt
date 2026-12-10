@@ -1072,6 +1072,146 @@ internal fun buildToolPkgRegistrationBridgeScript(): String {
                 })
             });
 
+            var publicApiRegistry = root.__operitPublicApiRegistry;
+            if (!publicApiRegistry || typeof publicApiRegistry !== 'object') {
+                publicApiRegistry = Object.create(null);
+                root.__operitPublicApiRegistry = publicApiRegistry;
+            }
+
+            function registerPublicApi(definition) {
+                if (!definition || typeof definition !== 'object' || Array.isArray(definition)) {
+                    throw new Error('ToolPkg.registerApi expects an object { name, function }');
+                }
+                var apiName = String(definition.name || '').trim();
+                var fn = definition.function;
+                if (!apiName) {
+                    throw new Error('ToolPkg.registerApi requires a non-empty name');
+                }
+                if (typeof fn !== 'function') {
+                    throw new Error('ToolPkg.registerApi requires a function');
+                }
+                var owner = resolveCurrentToolPkgTarget() || '__default__';
+                var key = owner.toLowerCase() + '::' + apiName;
+                publicApiRegistry[key] = fn;
+            }
+
+            function callVirtualHostProvider(providerId, apiName, payload) {
+                var p = payload && typeof payload === 'object' ? payload : {};
+                var toolsRef = root.Tools;
+                if (providerId === 'com.operit.workflow' && toolsRef && toolsRef.Workflow) {
+                    switch (apiName) {
+                        case 'list':
+                        case 'getAll': return Promise.resolve(toolsRef.Workflow.getAll());
+                        case 'get': return Promise.resolve(toolsRef.Workflow.get(p.id || p.workflowId || p.workflow_id));
+                        case 'create': return Promise.resolve(toolsRef.Workflow.create(p.name, p.description || '', p.nodes || null, p.connections || null, p.enabled !== false));
+                        case 'update': return Promise.resolve(toolsRef.Workflow.update(p.id || p.workflowId || p.workflow_id, p));
+                        case 'patch': return Promise.resolve(toolsRef.Workflow.patch(p.id || p.workflowId || p.workflow_id, p));
+                        case 'setEnabled': return Promise.resolve(toolsRef.Workflow.setEnabled(p.id || p.workflowId || p.workflow_id, !!p.enabled));
+                        case 'enable': return Promise.resolve(toolsRef.Workflow.enable(p.id || p.workflowId || p.workflow_id));
+                        case 'disable': return Promise.resolve(toolsRef.Workflow.disable(p.id || p.workflowId || p.workflow_id));
+                        case 'delete': return Promise.resolve(toolsRef.Workflow.delete(p.id || p.workflowId || p.workflow_id));
+                        case 'trigger': return Promise.resolve(toolsRef.Workflow.trigger(p.id || p.workflowId || p.workflow_id));
+                        default: break;
+                    }
+                }
+                if (providerId === 'com.operit.character_cards' && toolsRef) {
+                    switch (apiName) {
+                        case 'list':
+                        case 'listCharacterCards':
+                            return Promise.resolve(
+                                toolsRef.SoftwareSettings && typeof toolsRef.SoftwareSettings.listCharacterCards === 'function'
+                                    ? toolsRef.SoftwareSettings.listCharacterCards()
+                                    : toolsRef.Chat.listCharacterCards()
+                            );
+                        case 'get':
+                        case 'getCharacterCard':
+                            return Promise.resolve(toolsRef.SoftwareSettings.getCharacterCard(p.id || p.characterCardId || p.character_card_id));
+                        default: break;
+                    }
+                }
+                if (providerId === 'com.operit.memory' && toolsRef && toolsRef.Memory) {
+                    switch (apiName) {
+                        case 'query': return Promise.resolve(toolsRef.Memory.query(p));
+                        case 'getByTitle': return Promise.resolve(toolsRef.Memory.getByTitle(p));
+                        case 'create': return Promise.resolve(toolsRef.Memory.create(p));
+                        case 'update': return Promise.resolve(toolsRef.Memory.update(p));
+                        case 'delete': return Promise.resolve(toolsRef.Memory.delete(p));
+                        default: break;
+                    }
+                }
+                return null;
+            }
+
+            function callDependencyApi(targetPackageId, apiName, payload) {
+                var target = String(targetPackageId || '').trim();
+                var method = String(apiName || '').trim();
+                if (!target || !method) {
+                    return Promise.reject(new Error('ToolPkg.callDependency requires targetPackageId and apiName'));
+                }
+                var caller = resolveCurrentToolPkgTarget();
+                if (caller && caller.toLowerCase() === target.toLowerCase()) {
+                    return Promise.reject(new Error('ToolPkg.callDependency cannot invoke the calling package itself'));
+                }
+                var directHandler = publicApiRegistry[target.toLowerCase() + '::' + method];
+                if (typeof directHandler === 'function') {
+                    return Promise.resolve().then(function() {
+                        return directHandler({
+                            payload: payload,
+                            callerPackage: caller || ''
+                        });
+                    });
+                }
+                var virtualResult = callVirtualHostProvider(target.toLowerCase(), method, payload);
+                if (virtualResult !== null) {
+                    return virtualResult;
+                }
+                return Promise.reject(
+                    new Error('Public API not found: ' + target + '.' + method)
+                );
+            }
+
+            var uiApi = {
+                floatingWindows: floatingWindowsApi,
+                navigate: function(route, args) {
+                    var routeId = String(route || '').trim();
+                    if (!routeId) {
+                        return Promise.reject(new Error('ToolPkg.ui.navigate requires a non-empty route'));
+                    }
+                    requireNative('navigateToRoute')(
+                        routeId,
+                        JSON.stringify(args && typeof args === 'object' ? args : {})
+                    );
+                    return Promise.resolve();
+                },
+                listRoutes: function() {
+                    var raw = requireNative('listRoutes')();
+                    try {
+                        var parsed = JSON.parse(String(raw || '[]'));
+                        return Promise.resolve(Array.isArray(parsed) ? parsed : []);
+                    } catch (_e) {
+                        return Promise.resolve([]);
+                    }
+                },
+                getHostRoutes: function() {
+                    var raw = requireNative('listHostRoutes')();
+                    try {
+                        var parsed = JSON.parse(String(raw || '[]'));
+                        return Promise.resolve(Array.isArray(parsed) ? parsed : []);
+                    } catch (_e) {
+                        return Promise.resolve([]);
+                    }
+                }
+            };
+
+            var toolPermissionsApi = {
+                check: function(toolName) {
+                    return toolCall('tool_permissions_check', { tool_name: String(toolName || '') });
+                },
+                listRules: function() {
+                    return toolCall('tool_permissions_list', {});
+                }
+            };
+
             var api = toolPkgApi.namespace('ToolPkg', {
                 registerToolboxUiModule: function(definition) {
                     registerWithNative(
@@ -1103,6 +1243,8 @@ internal fun buildToolPkgRegistrationBridgeScript(): String {
                         JSON.stringify(copyObject(definition, ''))
                     );
                 },
+                registerApi: toolPkgApi.method().since('2.0.0', registerPublicApi),
+                callDependency: toolPkgApi.method().since('2.0.0', callDependencyApi),
                 readResource: readToolPkgResource,
                 getConfigDir: getToolPkgConfigDir,
                 storage: createToolPkgStorage,
@@ -1111,7 +1253,8 @@ internal fun buildToolPkgRegistrationBridgeScript(): String {
                     openAIWebSearch: createOpenAIWebSearchService(),
                     bilibili: createBilibiliService()
                 },
-                ui: { floatingWindows: floatingWindowsApi },
+                ui: uiApi,
+                toolPermissions: toolPermissionsApi,
                 registerChatMessageMenuItem: toolPkgApi.method().since(
                     '1.0.1',
                     buildCustomRegistration(

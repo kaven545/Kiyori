@@ -449,17 +449,19 @@ fun MarketBrowseCard(
                             )
                         }
                         model.toolPkgApiVersion?.let { apiVersion ->
+                            val isV2Api = apiVersion.trim().startsWith("2.")
+                            val v2Tone = KiyoriSemanticTone.GREEN.resolveColors()
                             MarketMetaPill(
                                 text = "API $apiVersion",
-                                containerColor = if (model.isIncompatible) {
-                                    MaterialTheme.colorScheme.errorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                containerColor = when {
+                                    model.isIncompatible -> MaterialTheme.colorScheme.errorContainer
+                                    isV2Api -> v2Tone.container
+                                    else -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
                                 },
-                                contentColor = if (model.isIncompatible) {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                contentColor = when {
+                                    model.isIncompatible -> MaterialTheme.colorScheme.onErrorContainer
+                                    isV2Api -> v2Tone.icon
+                                    else -> MaterialTheme.colorScheme.onPrimaryContainer
                                 }
                             )
                         }

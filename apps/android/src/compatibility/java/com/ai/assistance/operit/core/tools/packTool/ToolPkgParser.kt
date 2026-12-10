@@ -224,6 +224,8 @@ internal data class ToolPkgContainerRuntime(
     val aiProviders: List<ToolPkgAiProviderRuntime>,
     val logoResource: ToolPkgResourceRuntime? = null,
     val category: String = "",
+    val publicApiEntry: String? = null,
+    val hasUnsupportedThemes: Boolean = false,
 )
 
 internal data class ToolPkgLoadResult(
@@ -258,6 +260,8 @@ internal data class ToolPkgManifest(
     val workspaceTemplates: List<ToolPkgManifestWorkspaceTemplate> = emptyList(),
     val distribution: ToolPkgManifestDistribution? = null,
     val category: String = "",
+    @SerialName("public_api") val publicApi: String? = null,
+    val themes: List<JsonElement> = emptyList(),
 ) {
     val logo: String?
         get() =
@@ -478,6 +482,20 @@ internal object ToolPkgArchiveParser {
         if (!entryIndex.containsEntry(normalizedMainEntry)) {
             throw IllegalArgumentException("Cannot find manifest.main entry '${manifest.main}'")
         }
+        val normalizedPublicApiEntry =
+            manifest.publicApi?.trim()?.takeIf { it.isNotEmpty() }?.let { rawPublicApi ->
+                val resolved =
+                    resolveManifestRelativeZipEntryPath(manifestBasePath, rawPublicApi)
+                        ?: throw IllegalArgumentException(
+                            "Invalid manifest.public_api entry '$rawPublicApi'"
+                        )
+                if (!entryIndex.containsEntry(resolved)) {
+                    throw IllegalArgumentException(
+                        "Cannot find manifest.public_api entry '$rawPublicApi'"
+                    )
+                }
+                resolved
+            }
         val mainScriptText =
             readEntryText(normalizedMainEntry)
                 ?: throw IllegalArgumentException("Failed to read manifest.main entry '${manifest.main}'")
@@ -1530,6 +1548,8 @@ internal object ToolPkgArchiveParser {
                 aiProviders = aiProviders,
                 logoResource = logoResource,
                 category = manifest.category.trim(),
+                publicApiEntry = normalizedPublicApiEntry,
+                hasUnsupportedThemes = manifest.themes.isNotEmpty(),
             )
 
         return ToolPkgLoadResult(

@@ -5,78 +5,123 @@ package com.kiyori.runtime.tools.javascript
 /** JavaScript Tools 对象定义 提供了一组便捷的工具调用方法，用于在JavaScript脚本中调用Android工具 */
 fun getJsToolsDefinition(): String {
     return """
+        // API 2.0 VFS 路径与 JSON 结果辅助
+        function __parseV2JsonResult(promise) {
+            return Promise.resolve(promise).then((raw) => {
+                if (typeof raw === 'string') {
+                    const trimmed = raw.trim();
+                    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+                        try { return JSON.parse(trimmed); } catch (_e) {}
+                    }
+                }
+                return raw;
+            });
+        }
+        function __normalizeV2FileTarget(path, environment) {
+            if (typeof path !== 'string') return { path, environment };
+            const isV2 = typeof __operitToolPkgApi === 'object' && __operitToolPkgApi && typeof __operitToolPkgApi.isV2 === 'function' && __operitToolPkgApi.isV2();
+            if (!isV2) return { path, environment };
+            let resolvedPath = path;
+            let resolvedEnv = environment;
+            if (!resolvedEnv && (resolvedPath === '/virtual/linux' || resolvedPath.startsWith('/virtual/linux/'))) {
+                resolvedEnv = 'linux';
+                resolvedPath = resolvedPath.slice('/virtual/linux'.length) || '/';
+            } else if (!resolvedEnv && resolvedPath.startsWith('/storage/emulated/0/')) {
+                resolvedPath = '/sdcard/' + resolvedPath.slice('/storage/emulated/0/'.length);
+            } else if (!resolvedEnv && resolvedPath === '/storage/emulated/0') {
+                resolvedPath = '/sdcard';
+            }
+            return { path: resolvedPath, environment: resolvedEnv };
+        }
         // 工具调用的便捷方法
         var Tools = {
             // 文件系统操作
             Files: {
                 list: (path, environment) => {
-                    const params = { path };
-                    if (environment) params.environment = environment;
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path };
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("list_files", params);
                 },
                 read: (pathOrOptions) => {
                     let params;
                     if (typeof pathOrOptions === 'string') {
                         // Simple form: read(path)
-                        params = { path: pathOrOptions };
+                        const t = __normalizeV2FileTarget(pathOrOptions, undefined);
+                        params = { path: t.path };
+                        if (t.environment) params.environment = t.environment;
                     } else if (pathOrOptions && typeof pathOrOptions === 'object') {
                         // Options form: read({ path, environment?, intent? })
                         params = { ...pathOrOptions };
+                        const t = __normalizeV2FileTarget(params.path, params.environment);
+                        params.path = t.path;
+                        if (t.environment) params.environment = t.environment;
                     } else {
                         params = {};
                     }
                     return toolCall("read_file_full", params);
                 },
                 readBinary: (path, environment) => {
-                    const params = { path };
-                    if (environment) params.environment = environment;
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path };
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("read_file_binary", params);
                 },
                 readPart: (path, startLine, endLine, environment) => {
-                    const params = { path };
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path };
                     if (startLine !== undefined) params.start_line = String(startLine);
                     if (endLine !== undefined) params.end_line = String(endLine);
-                    if (environment) params.environment = environment;
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("read_file_part", params);
                 },
                 write: (path, content, append, environment) => {
-                    const params = { path, content };
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path, content };
                     if (append !== undefined) params.append = append ? "true" : "false";
-                    if (environment) params.environment = environment;
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("write_file", params);
                 },
                 writeBinary: (path, base64Content, environment) => {
-                    const params = { path, base64Content };
-                    if (environment) params.environment = environment;
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path, base64Content };
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("write_file_binary", params);
                 },
                 deleteFile: (path, recursive, environment) => {
-                    const params = { path };
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path };
                     if (recursive !== undefined) params.recursive = recursive ? "true" : "false";
-                    if (environment) params.environment = environment;
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("delete_file", params);
                 },
                 exists: (path, environment) => {
-                    const params = { path };
-                    if (environment) params.environment = environment;
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path };
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("file_exists", params);
                 },
                 move: (source, destination, environment) => {
-                    const params = { source, destination };
-                    if (environment) params.environment = environment;
+                    const s = __normalizeV2FileTarget(source, environment);
+                    const d = __normalizeV2FileTarget(destination, s.environment);
+                    const params = { source: s.path, destination: d.path };
+                    if (d.environment) params.environment = d.environment;
                     return toolCall("move_file", params);
                 },
                 copy: (source, destination, recursive, sourceEnvironment, destEnvironment) => {
-                    const params = { source, destination };
+                    const s = __normalizeV2FileTarget(source, sourceEnvironment);
+                    const d = __normalizeV2FileTarget(destination, destEnvironment);
+                    const params = { source: s.path, destination: d.path };
                     if (recursive !== undefined) params.recursive = recursive ? "true" : "false";
-                    if (sourceEnvironment) params.source_environment = sourceEnvironment;
-                    if (destEnvironment) params.dest_environment = destEnvironment;
+                    if (s.environment) params.source_environment = s.environment;
+                    if (d.environment) params.dest_environment = d.environment;
                     return toolCall("copy_file", params);
                 },
                 mkdir: (path, create_parents, environment) => {
-                    const params = { path };
+                    const t = __normalizeV2FileTarget(path, environment);
+                    const params = { path: t.path };
                     if (create_parents !== undefined) params.create_parents = create_parents ? "true" : "false";
-                    if (environment) params.environment = environment;
+                    if (t.environment) params.environment = t.environment;
                     return toolCall("make_directory", params);
                 },
                 find: (path, pattern, options = {}, environment) => {
@@ -1016,13 +1061,25 @@ fun getJsToolsDefinition(): String {
             },
             // 软件设置
             SoftwareSettings: {
-                readEnvironmentVariable: (key) => {
-                    return toolCall("read_environment_variable", { key: String(key ?? "") });
+                exec: (args) => {
+                    const normalized = Array.isArray(args) ? JSON.stringify(args.map((a) => String(a ?? ""))) : String(args ?? "");
+                    return toolCall("software_settings_exec", { args: normalized });
                 },
-                writeEnvironmentVariable: (key, value) => {
-                    const params = { key: String(key ?? "") };
-                    if (value !== undefined && value !== null) params.value = String(value);
-                    else params.value = "";
+                readEnvironmentVariable: (arg1, arg2) => {
+                    // 兼容 v1 (key) 与 v2 (package_name, key) 双签名
+                    const key = arg2 !== undefined ? String(arg2 ?? "") : String(arg1 ?? "");
+                    const params = { key };
+                    if (arg2 !== undefined && arg1 !== undefined && arg1 !== null) {
+                        params.package_name = String(arg1);
+                    }
+                    return toolCall("read_environment_variable", params);
+                },
+                writeEnvironmentVariable: function(arg1, arg2, arg3) {
+                    // 兼容 v1 (key, value) 与 v2 (package_name, key, value) 双签名
+                    const isV2Args = arguments.length >= 3 || (typeof __operitToolPkgApi === 'object' && __operitToolPkgApi && typeof __operitToolPkgApi.isV2 === 'function' && __operitToolPkgApi.isV2() && arg2 !== undefined && arg3 !== undefined);
+                    const params = isV2Args
+                        ? { package_name: String(arg1 ?? ""), key: String(arg2 ?? ""), value: arg3 !== undefined && arg3 !== null ? String(arg3) : "" }
+                        : { key: String(arg1 ?? ""), value: arg2 !== undefined && arg2 !== null ? String(arg2) : "" };
                     return toolCall("write_environment_variable", params);
                 },
                 listSandboxPackages: () => {
@@ -1706,6 +1763,117 @@ fun getJsToolsDefinition(): String {
                 // 列出所有角色卡
                 listCharacterCards: () => toolCall("list_character_cards", {})
             }),
+            // API 2.0 媒体注册与资源域命名空间
+            Media: {
+                registerFromPath: (pathOrOptions, options = {}) => {
+                    const opts = typeof pathOrOptions === 'string'
+                        ? { ...(options || {}), path: pathOrOptions }
+                        : { ...(pathOrOptions || {}) };
+                    const params = { path: String(opts.path ?? "") };
+                    if (opts.mimeType || opts.mime_type) params.mime_type = String(opts.mimeType || opts.mime_type);
+                    return __parseV2JsonResult(toolCall("media_register_from_path", params));
+                }
+            },
+            Models: {
+                listSummaries: () => __parseV2JsonResult(toolCall("models_list_summaries", {}))
+            },
+            Tts: {
+                listConfigs: () => __parseV2JsonResult(toolCall("tts_list_configs", {})),
+                getCurrentConfigId: () => __parseV2JsonResult(toolCall("tts_get_current_config_id", {})),
+                setCurrentConfigId: (id) => __parseV2JsonResult(toolCall("tts_set_current_config_id", { config_id: String(id ?? "") })),
+                speak: (request = {}) => {
+                    const req = typeof request === 'string' ? { text: request } : (request || {});
+                    const params = { text: String(req.text ?? "") };
+                    if (req.interrupt !== undefined) params.interrupt = !!req.interrupt;
+                    if (req.speed !== undefined) params.speech_rate = String(req.speed);
+                    if (req.pitch !== undefined) params.pitch = String(req.pitch);
+                    return toolCall("test_tts_playback", params);
+                },
+                synthesize: (_request = {}) => Promise.reject(new Error("Tools.Tts.synthesize is not available in this Android host runtime")),
+                cancel: (_id) => Promise.resolve(false)
+            },
+            Stt: {
+                transcribe: (_request = {}) => Promise.reject(new Error("Tools.Stt.transcribe is not available in this Android host runtime"))
+            },
+            Theme: {
+                listConfigs: () => __parseV2JsonResult(toolCall("theme_list_configs", {})),
+                applyConfig: (id) => __parseV2JsonResult(toolCall("theme_apply_config", { id: String(id ?? "") }))
+            },
+            Catalog: {
+                readToolSources: () => __parseV2JsonResult(toolCall("catalog_read_tool_sources", {}))
+            },
+            Storage: {
+                open: (options = {}) => {
+                    const dbPath = String((options && options.path) || 'default.json').trim() || 'default.json';
+                    const storageApi = typeof ToolPkg === 'object' && ToolPkg && typeof ToolPkg.storage === 'function'
+                        ? ToolPkg.storage().privateData
+                        : null;
+                    let versionCounter = 0;
+                    const readAll = () => {
+                        if (!storageApi) return Promise.resolve({});
+                        return storageApi.readJson(dbPath).then((d) => (d && typeof d === 'object' && !Array.isArray(d) ? d : {})).catch(() => ({}));
+                    };
+                    const writeAll = (data) => {
+                        if (!storageApi) return Promise.resolve();
+                        return storageApi.writeJson(dbPath, data);
+                    };
+                    return Promise.resolve({
+                        path: dbPath,
+                        get: (collection, key) => readAll().then((all) => {
+                            const col = all[collection] || {};
+                            return Object.prototype.hasOwnProperty.call(col, key) ? col[key] : null;
+                        }),
+                        put: (collection, key, value) => readAll().then((all) => {
+                            if (!all[collection] || typeof all[collection] !== 'object') all[collection] = {};
+                            versionCounter += 1;
+                            const ver = String(Date.now()) + '-' + versionCounter;
+                            all[collection][key] = { value, version: ver };
+                            return writeAll(all).then(() => ({ version: ver }));
+                        }),
+                        delete: (collection, key) => readAll().then((all) => {
+                            if (all[collection] && Object.prototype.hasOwnProperty.call(all[collection], key)) {
+                                delete all[collection][key];
+                                return writeAll(all).then(() => true);
+                            }
+                            return false;
+                        }),
+                        list: (collection) => readAll().then((all) => {
+                            const col = all[collection] || {};
+                            return Object.keys(col).sort().map((k) => ({ key: k, value: col[k].value, version: col[k].version }));
+                        }),
+                        close: () => Promise.resolve()
+                    });
+                }
+            },
+            device: (nodeId, _options) => {
+                const target = String(nodeId || '').trim();
+                if (!target || target === 'local' || target === 'self') {
+                    return {
+                        Files: Tools.Files,
+                        Net: Tools.Net,
+                        System: Tools.System,
+                        SoftwareSettings: Tools.SoftwareSettings,
+                        Models: Tools.Models,
+                        Tts: Tools.Tts,
+                        Stt: Tools.Stt,
+                        Theme: Tools.Theme,
+                        Catalog: Tools.Catalog,
+                        Media: Tools.Media,
+                        UI: Tools.UI,
+                        Chat: Tools.Chat,
+                        Storage: Tools.Storage,
+                        call: (name, params) => toolCall(name, params || {}),
+                        catalog: () => Tools.Catalog.readToolSources(),
+                        cancel: () => {}
+                    };
+                }
+                throw new Error("Remote device node '" + target + "' is not connected in this Android host runtime");
+            }
         };
+        var tools = Tools;
+        if (typeof globalThis !== 'undefined') {
+            globalThis.Tools = Tools;
+            globalThis.tools = Tools;
+        }
     """.trimIndent()
 }

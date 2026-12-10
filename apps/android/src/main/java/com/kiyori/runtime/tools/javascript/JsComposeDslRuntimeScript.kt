@@ -27,16 +27,20 @@ internal fun buildComposeDslRuntimeWrappedScript(script: String): String {
 
             function __operit_build_compose_response(__bundle, __entry, __actionResult) {
                 var __tree = __entry(__bundle.ctx);
-                if (__operit_is_promise(__tree)) {
-                    return __tree.then(function(__resolvedTree) {
-                        return __operit_wrap_compose_response(
-                            __bundle,
-                            __resolvedTree,
-                            __actionResult
-                        );
-                    });
+                function __finalize_tree(__resolvedTree) {
+                    if (typeof __bundle.flushEffects === 'function') {
+                        __bundle.flushEffects();
+                    }
+                    return __operit_wrap_compose_response(
+                        __bundle,
+                        __resolvedTree,
+                        __actionResult
+                    );
                 }
-                return __operit_wrap_compose_response(__bundle, __tree, __actionResult);
+                if (__operit_is_promise(__tree)) {
+                    return __tree.then(__finalize_tree);
+                }
+                return __finalize_tree(__tree);
             }
 
             function __operitResolveComposeEntry() {

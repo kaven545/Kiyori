@@ -44,6 +44,9 @@ private fun buildRuntimeExposeScript(): String {
             var root = typeof globalThis !== 'undefined'
                 ? globalThis
                 : (typeof window !== 'undefined' ? window : this);
+            if (root && typeof root.global === 'undefined') {
+                try { root.global = root; } catch (_globalAliasError) {}
+            }
             var key = name == null ? '' : String(name).trim();
             if (!key || value === undefined) {
                 return;

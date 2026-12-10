@@ -493,10 +493,31 @@ fun isAppVersionSupported(
     return true
 }
 
+const val KIYORI_OPERIT2_MARKET_COMPAT_VERSION = "2.0.1"
+
+fun supportedMarketHostCompatVersions(): List<String> =
+    listOf(BuildConfig.OPERIT_MARKET_COMPAT_VERSION, KIYORI_OPERIT2_MARKET_COMPAT_VERSION)
+
+fun isAnyAppVersionSupported(
+    appVersions: List<String>,
+    minSupportedAppVersion: String?,
+    maxSupportedAppVersion: String?
+): Boolean {
+    if (appVersions.isEmpty()) return true
+    return appVersions.any { candidate ->
+        isAppVersionSupported(
+            appVersion = candidate,
+            minSupportedAppVersion = minSupportedAppVersion,
+            maxSupportedAppVersion = maxSupportedAppVersion
+        )
+    }
+}
+
 fun MarketV2Entry.isUnsupportedByCurrentMarketCompatibility(): Boolean {
     return latestVersion?.let { version ->
-        !isAppVersionSupported(
-            appVersion = BuildConfig.OPERIT_MARKET_COMPAT_VERSION,
+        // Kiyori 同时实现 Operit 1.x 与 2.0.x 两代宿主扩展契约，不能用单一版本号误拦 1.x (max=1.99.99) 或 2.x (min=2.0.0)。
+        !isAnyAppVersionSupported(
+            appVersions = supportedMarketHostCompatVersions(),
             minSupportedAppVersion = version.minAppVer,
             maxSupportedAppVersion = version.maxAppVer
         )

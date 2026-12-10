@@ -9,11 +9,18 @@ class ToolPkgApiCompatibilityTest {
     @Test fun `host capability support is independent of Kiyori product version`() {
         assertEquals("1.0.0", ToolPkgApiCompatibility.requireSupported("1.0.0").toString())
         assertEquals("1.0.1", ToolPkgApiCompatibility.requireSupported("1.0.1").toString())
+        assertEquals("1.1.0", ToolPkgApiCompatibility.requireSupported("1.1.0").toString())
+        assertEquals("1.2.0", ToolPkgApiCompatibility.requireSupported("1.2.0").toString())
+        assertEquals("2.0.0", ToolPkgApiCompatibility.requireSupported("2.0.0").toString())
+        assertEquals("2.0.1", ToolPkgApiCompatibility.requireSupported("2.0.1").toString())
         assertEquals("1.0.0", ToolPkgManifest(toolpkgId = "test").apiVersion)
+        assertFalse(ToolPkgApiCompatibility.isV2ApiVersion("1.2.0"))
+        assertTrue(ToolPkgApiCompatibility.isV2ApiVersion("2.0.0"))
+        assertTrue(ToolPkgApiCompatibility.isV2ApiVersion("2.0.1"))
     }
 
     @Test fun `explicit invalid and unknown API versions never silently become legacy`() {
-        listOf("", " ", "1", "1.0", "1.0.1+6", "1.0.2", "2.0.0", "-1.0.0", "99999999999999.0.0").forEach { value ->
+        listOf("", " ", "1", "1.0", "1.0.1+6", "1.0.2", "2.0.2", "3.0.0", "-1.0.0", "99999999999999.0.0").forEach { value ->
             assertThrows("version=$value", IllegalArgumentException::class.java) {
                 ToolPkgApiCompatibility.requireSupported(value)
             }

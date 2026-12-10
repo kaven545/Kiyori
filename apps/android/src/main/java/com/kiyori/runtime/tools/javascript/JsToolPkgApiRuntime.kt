@@ -100,7 +100,6 @@ internal fun buildToolPkgApiRuntimeScript(): String {
                     throw new Error(apiName + ' must declare at least one API version variant.');
                 }
                 var normalized = [];
-                var seenSince = {};
                 for (var index = 0; index < variants.length; index += 1) {
                     var variant = variants[index];
                     if (!variant || typeof variant !== 'object' || Array.isArray(variant)) {
@@ -113,17 +112,25 @@ internal fun buildToolPkgApiRuntimeScript(): String {
                         variant.since,
                         apiName + ' variant since'
                     );
-                    if (seenSince[since.text]) {
-                        throw new Error(apiName + ' declares duplicate variant since ' + since.text + '.');
+                    var until = variant.until != null
+                        ? requireVersion(variant.until, apiName + ' variant until')
+                        : null;
+                    if (until && compareVersions(since, until) >= 0) {
+                        throw new Error(
+                            apiName + ' variant range [' + since.text + ', ' + until.text + ') is empty.'
+                        );
                     }
-                    seenSince[since.text] = true;
                     normalized.push({
                         since: since,
+                        until: until,
                         invoke: variant.invoke
                     });
                 }
                 normalized.sort(function(left, right) {
-                    return compareVersions(left.since, right.since);
+                    var cmp = compareVersions(left.since, right.since);
+                    if (cmp !== 0) return cmp;
+                    if (left.until && right.until) return compareVersions(left.until, right.until);
+                    return left.until ? -1 : 1;
                 });
                 return normalized;
             }
@@ -137,7 +144,9 @@ internal fun buildToolPkgApiRuntimeScript(): String {
                 for (var index = 0; index < normalizedVariants.length; index += 1) {
                     var variant = normalizedVariants[index];
                     if (compareVersions(current, variant.since) >= 0) {
-                        selected = variant;
+                        if (!variant.until || compareVersions(current, variant.until) < 0) {
+                            selected = variant;
+                        }
                     }
                 }
                 if (!selected) {
@@ -160,20 +169,71 @@ internal fun buildToolPkgApiRuntimeScript(): String {
 
             function method() {
                 var variants = [];
+                var pendingRanges = [];
                 var builder = {
                     __operitToolPkgApiMethod: true,
                     since: function(apiVersion, invoke) {
-                        variants.push({
-                            since: apiVersion,
-                            invoke: invoke
-                        });
+                        if (typeof invoke === 'function') {
+                            variants.push({
+                                since: apiVersion,
+                                until: null,
+                                invoke: invoke
+                            });
+                        } else {
+                            pendingRanges.push({ since: apiVersion, until: null });
+                        }
+                        return builder;
+                    },
+                    between: function(minInclusive, maxExclusive, invoke) {
+                        if (typeof invoke === 'function') {
+                            variants.push({
+                                since: minInclusive,
+                                until: maxExclusive,
+                                invoke: invoke
+                            });
+                        } else {
+                            pendingRanges.push({ since: minInclusive, until: maxExclusive });
+                        }
+                        return builder;
+                    },
+                    implement: function(invoke) {
+                        if (typeof invoke !== 'function') {
+                            throw new Error('ToolPkg API method implement() requires a function.');
+                        }
+                        if (pendingRanges.length === 0) {
+                            throw new Error('ToolPkg API method implement() requires at least one pending since() or between() range.');
+                        }
+                        for (var i = 0; i < pendingRanges.length; i += 1) {
+                            variants.push({
+                                since: pendingRanges[i].since,
+                                until: pendingRanges[i].until,
+                                invoke: invoke
+                            });
+                        }
+                        pendingRanges = [];
                         return builder;
                     },
                     build: function(apiName) {
+                        if (pendingRanges.length > 0) {
+                            throw new Error(apiName + ' has unbound version ranges; call implement(fn).');
+                        }
                         return versionedMethod(apiName, variants);
                     }
                 };
                 return builder;
+            }
+
+            function isAtLeast(requiredVersion) {
+                var current = parseVersion(currentApiVersion());
+                var required = parseVersion(requiredVersion);
+                if (!current || !required) {
+                    return false;
+                }
+                return compareVersions(current, required) >= 0;
+            }
+
+            function isV2() {
+                return isAtLeast('2.0.0');
             }
 
             function namespace(publicName, members) {
@@ -197,6 +257,8 @@ internal fun buildToolPkgApiRuntimeScript(): String {
             expose('__operitToolPkgApi', {
                 currentCallId: currentCallId,
                 currentVersion: currentApiVersion,
+                isAtLeast: isAtLeast,
+                isV2: isV2,
                 namespace: namespace,
                 method: method
             });

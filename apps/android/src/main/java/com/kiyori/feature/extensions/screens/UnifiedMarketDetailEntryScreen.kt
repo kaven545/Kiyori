@@ -618,8 +618,8 @@ private fun MarketVersionHistoryRow(
                 text =
                     stringResource(
                         R.string.supported_app_versions_colon,
-                        version.minAppVer.orEmpty(),
-                        version.maxAppVer.orEmpty()
+                        version.minAppVer?.takeIf { it.isNotBlank() } ?: "*",
+                        version.maxAppVer?.takeIf { it.isNotBlank() } ?: "*"
                     ),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,

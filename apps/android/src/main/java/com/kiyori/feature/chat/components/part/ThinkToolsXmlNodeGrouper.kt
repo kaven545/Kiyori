@@ -7,13 +7,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -320,19 +315,21 @@ class ThinkToolsXmlNodeGrouper(
                 enter = if (forceExpandGroups) fadeIn(animationSpec = tween(0)) else fadeIn(animationSpec = tween(200)),
                 exit = if (forceExpandGroups) fadeOut(animationSpec = tween(0)) else fadeOut(animationSpec = tween(200))
             ) {
-                Row(
+                // 使用 Box + matchParentSize() 绘制左侧引导线，严禁改用 Row(Modifier.height(IntrinsicSize.Min))：
+                // 子节点中的 CanvasToolSummaryRow / StreamMarkdownRenderer 含 BoxWithConstraints 等 SubcomposeLayout，
+                // 触发固有尺寸查询会在布局阶段直接抛出 IllegalStateException 导致崩溃。
+                Box(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .height(IntrinsicSize.Min)
                             .padding(top = 4.dp, bottom = 8.dp)
                 ) {
                     CanvasIndentedGuide(
-                        modifier = Modifier.width(18.dp).fillMaxHeight(),
+                        modifier = Modifier.matchParentSize(),
                         lineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f),
                         indentStart = 12,
                     )
-                    Column(modifier = Modifier.weight(1f).padding(start = 6.dp)) {
+                    Column(modifier = Modifier.fillMaxWidth().padding(start = 24.dp)) {
                         slice.forEachIndexed { idx, node ->
                             val absoluteIndex = group.startIndex + idx
                             val innerKey = "think-tools-$rendererId-${group.stableKey}-${node.stableId}"

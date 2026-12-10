@@ -5,6 +5,7 @@ import com.kiyori.platform.util.markdown.MarkdownNodeStable
 import com.kiyori.platform.util.markdown.MarkdownProcessorType
 import com.kiyori.runtime.api.chat.llmprovider.OpenAIHostedWebSearchContract
 import com.kiyori.ui.common.markdown.MarkdownGroupedItem
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -106,6 +107,30 @@ class ThinkToolsXmlNodeGrouperTest {
         assertFalse(isOpenAIWebSearchToolName("openai_web_search:search_more"))
         assertFalse(isOpenAIWebSearchToolName("other:openai_web_search:search"))
         assertFalse(isOpenAIWebSearchToolName(null))
+    }
+
+    @Test
+    fun `expanded group guide does not query intrinsic height over SubcomposeLayout children`() {
+        val codeOnly =
+            locateSource("apps/android/src/main/java/com/kiyori/feature/chat/components/part/ThinkToolsXmlNodeGrouper.kt")
+                .lineSequence()
+                .filterNot { it.trimStart().startsWith("//") }
+                .joinToString("\n")
+        assertFalse(
+            "IntrinsicSize height crashes when XML tool rows contain SubcomposeLayout (e.g. BoxWithConstraints)",
+            codeOnly.contains(".height(IntrinsicSize."),
+        )
+        assertTrue(codeOnly.contains("Modifier.matchParentSize()"))
+    }
+
+    private fun locateSource(relativePath: String): String {
+        var directory: File? = File(requireNotNull(System.getProperty("user.dir"))).absoluteFile
+        repeat(5) {
+            val candidate = directory?.let { File(it, relativePath) }
+            if (candidate?.isFile == true) return candidate.readText()
+            directory = directory?.parentFile
+        }
+        throw AssertionError("Repository source not found: $relativePath")
     }
 
     private fun grouper(mode: ToolCollapseMode): ThinkToolsXmlNodeGrouper =

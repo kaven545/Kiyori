@@ -53,6 +53,7 @@ private fun buildExecutionPreludeSource(): String {
         var getToolSessionId = function() { return __operitInvokeCallRuntime('getToolSessionId', arguments); };
         var getToolExecutionContext = function() { return __operitInvokeCallRuntime('getToolExecutionContext', arguments); };
         var getCallerCardId = function() { return __operitInvokeCallRuntime('getCallerCardId', arguments); };
+        var getCallerParticipantId = function() { return __operitInvokeCallRuntime('getCallerParticipantId', arguments); };
         var __handleAsync = function() { return __operitInvokeCallRuntime('handleAsync', arguments); };
         var console = {
             log: function() { return __operitInvokeCallRuntimeConsole('log', arguments); },
@@ -61,8 +62,13 @@ private fun buildExecutionPreludeSource(): String {
             error: function() { return __operitInvokeCallRuntimeConsole('error', arguments); }
         };
         var reportDetailedError = function() { return __operitInvokeCallRuntime('reportDetailedError', arguments); };
+        var global = globalThis;
         var ToolPkg = globalThis.ToolPkg;
         var Tools = globalThis.Tools;
+        var tools = globalThis.Tools;
+        var PluginConfig = globalThis.PluginConfig;
+        var RuntimeContext = globalThis.RuntimeContext;
+        var withContext = globalThis.withContext;
         var Java = globalThis.Java;
         var Android = globalThis.Android;
         var Intent = globalThis.Intent;
@@ -144,6 +150,11 @@ internal fun buildExecutionRuntimeBridgeScript(): String {
                     return text(value);
                 }
                 if (typeof value === 'function') {
+                    // API 2.0 XmlRenderHook 等可直接在对象中返回导出的 Compose DSL 屏幕函数引用；
+                    // 若函数携带 __operit_toolpkg_module_path，则序列化为模块路径而非源码字符串。
+                    if (typeof value.__operit_toolpkg_module_path === 'string' && value.__operit_toolpkg_module_path.trim().length > 0) {
+                        return value.__operit_toolpkg_module_path.trim().replace(/\\/g, '/');
+                    }
                     return text(value);
                 }
                 if (typeof value !== 'object') {
@@ -670,6 +681,10 @@ internal fun buildExecutionRuntimeBridgeScript(): String {
                                     java: root.__operitJavaBridgeForCall(callId),
                                     chatId: readCallValue('__operit_package_chat_id', undefined),
                                     callerCardId: readCallValue('__operit_package_caller_card_id', undefined),
+                                    callerParticipantId: readCallValue(
+                                        '__operit_package_caller_participant_id',
+                                        readCallValue('__operit_package_caller_card_id', undefined)
+                                    ),
                                     language: readCallValue('__operit_package_lang', 'en'),
                                     emitIntermediate: emitIntermediate
                                 });
@@ -677,6 +692,12 @@ internal fun buildExecutionRuntimeBridgeScript(): String {
                             return executionContext;
                         },
                         getCallerCardId: function() { return readCallValue('__operit_package_caller_card_id', undefined); },
+                        getCallerParticipantId: function() {
+                            return readCallValue(
+                                '__operit_package_caller_participant_id',
+                                readCallValue('__operit_package_caller_card_id', undefined)
+                            );
+                        },
                         reportDetailedError: callRuntimeReport,
                         handleAsync: handleAsync,
                         console: {
@@ -1236,8 +1257,168 @@ internal fun buildExecutionRuntimeBridgeScript(): String {
                     toolPkgApi.wasm = wasmApi;
                 }
 
+                function ensureV2RuntimeHelpers() {
+                    if (typeof root.global === 'undefined') {
+                        try { root.global = root; } catch (_gErr) {}
+                    }
+                    if (root.Tools && typeof root.tools === 'undefined') {
+                        try { root.tools = root.Tools; } catch (_tErr) {}
+                    }
+
+                    // PluginConfig (Operit2 API 2.0): proxy-backed JSON persistence under getPluginConfigDir().
+                    if (!root.PluginConfig || typeof root.PluginConfig.use !== 'function') {
+                        var pluginConfigStates = new WeakMap();
+                        var pluginConfigCache = Object.create(null);
+
+                        function sanitizeConfigFileName(name) {
+                            var clean = text(name || 'config').trim().replace(/\.json$/i, '');
+                            clean = clean.replace(/[^a-zA-Z0-9._-]/g, '_');
+                            return (clean || 'config') + '.json';
+                        }
+
+                        function cloneDefaults(defaults) {
+                            if (!defaults || typeof defaults !== 'object' || Array.isArray(defaults)) {
+                                return {};
+                            }
+                            try {
+                                return JSON.parse(JSON.stringify(defaults));
+                            } catch (_cloneErr) {
+                                return Object.assign({}, defaults);
+                            }
+                        }
+
+                        function readConfigFile(filePath) {
+                            if (!root.Tools || !root.Tools.Files || typeof root.Tools.Files.read !== 'function') {
+                                return Promise.resolve(null);
+                            }
+                            return Promise.resolve(root.Tools.Files.read(filePath)).then(function(res) {
+                                var raw = typeof res === 'string' ? res : (res && typeof res.content === 'string' ? res.content : '');
+                                if (!raw || !raw.trim()) return null;
+                                try {
+                                    var parsed = JSON.parse(raw);
+                                    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+                                } catch (_parseErr) {
+                                    return null;
+                                }
+                            }).catch(function() {
+                                return null;
+                            });
+                        }
+
+                        function writeConfigFile(dirPath, filePath, dataObj) {
+                            if (!root.Tools || !root.Tools.Files || typeof root.Tools.Files.write !== 'function') {
+                                return Promise.resolve();
+                            }
+                            var payload = JSON.stringify(dataObj, null, 2);
+                            var ensureDir = typeof root.Tools.Files.mkdir === 'function'
+                                ? Promise.resolve(root.Tools.Files.mkdir(dirPath, true)).catch(function() {})
+                                : Promise.resolve();
+                            return ensureDir.then(function() {
+                                return root.Tools.Files.write(filePath, payload, false);
+                            });
+                        }
+
+                        root.PluginConfig = {
+                            use: function(nameOrDefaults, maybeDefaults) {
+                                var configName = typeof nameOrDefaults === 'string' ? nameOrDefaults : 'config';
+                                var defaults = typeof nameOrDefaults === 'string' ? maybeDefaults : nameOrDefaults;
+                                var dirPath = text(callRuntime.getPluginConfigDir('')).trim();
+                                var fileName = sanitizeConfigFileName(configName);
+                                var filePath = dirPath ? (dirPath.replace(/\/+$/, '') + '/' + fileName) : '';
+                                var cacheKey = filePath || ('__mem__:' + packageTarget + ':' + fileName);
+
+                                if (pluginConfigCache[cacheKey]) {
+                                    var existing = pluginConfigCache[cacheKey];
+                                    var baseDefaults = cloneDefaults(defaults);
+                                    Object.keys(baseDefaults).forEach(function(k) {
+                                        if (!Object.prototype.hasOwnProperty.call(existing.target, k)) {
+                                            existing.target[k] = baseDefaults[k];
+                                        }
+                                    });
+                                    return Promise.resolve(existing.proxy);
+                                }
+
+                                var loadPromise = filePath ? readConfigFile(filePath) : Promise.resolve(null);
+                                return loadPromise.then(function(loaded) {
+                                    var backing = Object.assign(cloneDefaults(defaults), loaded || {});
+                                    var state = {
+                                        target: backing,
+                                        dirPath: dirPath,
+                                        filePath: filePath,
+                                        pendingWrite: Promise.resolve()
+                                    };
+                                    function schedulePersist() {
+                                        if (!state.filePath) return;
+                                        state.pendingWrite = state.pendingWrite.then(function() {
+                                            return writeConfigFile(state.dirPath, state.filePath, state.target);
+                                        }).catch(function(err) {
+                                            try { callRuntime.console.warn('PluginConfig persist failed:', String(err)); } catch (_e) {}
+                                        });
+                                    }
+                                    var proxy = new Proxy(backing, {
+                                        set: function(target, prop, value) {
+                                            target[prop] = value;
+                                            schedulePersist();
+                                            return true;
+                                        },
+                                        deleteProperty: function(target, prop) {
+                                            var ok = delete target[prop];
+                                            schedulePersist();
+                                            return ok;
+                                        }
+                                    });
+                                    state.proxy = proxy;
+                                    pluginConfigStates.set(proxy, state);
+                                    pluginConfigCache[cacheKey] = state;
+                                    return proxy;
+                                });
+                            },
+                            flush: function(configObj) {
+                                var state = configObj && pluginConfigStates.get(configObj);
+                                return state ? Promise.resolve(state.pendingWrite).then(function() {}) : Promise.resolve();
+                            }
+                        };
+                    }
+
+                    // RuntimeContext & withContext (Operit2 API 2.0)
+                    if (!root.RuntimeContext || typeof root.RuntimeContext.withContext !== 'function') {
+                        var registeredHelpers = Object.create(null);
+                        root.RuntimeContext = {
+                            register: function(moduleExports) {
+                                if (!moduleExports || typeof moduleExports !== 'object') return;
+                                Object.keys(moduleExports).forEach(function(key) {
+                                    if (typeof moduleExports[key] === 'function') {
+                                        registeredHelpers[key] = moduleExports[key];
+                                    }
+                                });
+                            },
+                            withContext: function(kind, envs, runner, _options) {
+                                if (typeof runner !== 'function') {
+                                    return Promise.reject(new Error('RuntimeContext.withContext requires a runner function'));
+                                }
+                                try {
+                                    var scope = Object.assign({}, registeredHelpers, envs && typeof envs === 'object' ? envs : {});
+                                    var argNames = Object.keys(scope).filter(function(k) {
+                                        return /^[A-Za-z_${'$'}][A-Za-z0-9_${'$'}]*$/.test(k);
+                                    });
+                                    var argValues = argNames.map(function(k) { return scope[k]; });
+                                    var wrapped = new Function(
+                                        argNames.join(','),
+                                        'return (' + runner.toString() + ')();'
+                                    );
+                                    return Promise.resolve(wrapped.apply(null, argValues));
+                                } catch (error) {
+                                    return Promise.reject(error);
+                                }
+                            }
+                        };
+                        root.withContext = root.RuntimeContext.withContext;
+                    }
+                }
+
                 ensureToolPkgIpcApi();
                 ensureToolPkgWasmApi();
+                ensureV2RuntimeHelpers();
 
                 function canSerializeAsPlainObject(value) {
                     if (!value || typeof value !== 'object') {

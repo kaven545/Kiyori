@@ -213,11 +213,40 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                             : null,
                     actionStore: {},
                     actionCounter: 0,
+                    effectStore: Object.create(null),
+                    pendingEffects: [],
                     stateChangeListeners: [],
                     stateChangeScheduled: false,
                     stateDirty: false,
                     pendingStateChangePromise: null
                 };
+
+                function isApiAtLeast(requiredVersion) {
+                    var root = typeof globalThis !== 'undefined'
+                        ? globalThis
+                        : (typeof window !== 'undefined' ? window : null);
+                    var apiRuntime = root && root.__operitToolPkgApi;
+                    return !!(
+                        apiRuntime &&
+                        typeof apiRuntime.isAtLeast === 'function' &&
+                        apiRuntime.isAtLeast(requiredVersion)
+                    );
+                }
+
+                function depsAreEqual(prevDeps, nextDeps) {
+                    if (!Array.isArray(prevDeps) || !Array.isArray(nextDeps)) {
+                        return false;
+                    }
+                    if (prevDeps.length !== nextDeps.length) {
+                        return false;
+                    }
+                    for (var i = 0; i < prevDeps.length; i += 1) {
+                        if (!Object.is(prevDeps[i], nextDeps[i])) {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
 
                 function registerAction(handler) {
                     runtime.actionCounter += 1;
@@ -388,11 +417,105 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                     if (!memoKey) {
                         throw new Error('useMemo key is required');
                     }
-                    if (!Object.prototype.hasOwnProperty.call(runtime.memoStore, memoKey)) {
+                    var depsKey = '__operit_memo_deps__:' + memoKey;
+                    var hasValue = Object.prototype.hasOwnProperty.call(runtime.memoStore, memoKey);
+                    var hasDeps = Array.isArray(deps);
+                    var shouldCompute = !hasValue;
+                    if (hasValue && hasDeps) {
+                        var prevDeps = runtime.memoStore[depsKey];
+                        if (!depsAreEqual(prevDeps, deps)) {
+                            shouldCompute = true;
+                        }
+                    }
+                    if (shouldCompute) {
                         runtime.memoStore[memoKey] =
                             typeof factory === 'function' ? factory() : factory;
+                        if (hasDeps) {
+                            runtime.memoStore[depsKey] = deps.slice();
+                        }
                     }
                     return runtime.memoStore[memoKey];
+                }
+
+                function useEffect(key, setup, deps) {
+                    var effectKey = String(key || '').trim();
+                    if (!effectKey) {
+                        throw new Error('useEffect key is required');
+                    }
+                    if (typeof setup !== 'function') {
+                        return;
+                    }
+                    var existing = runtime.effectStore[effectKey];
+                    var hasDeps = Array.isArray(deps);
+                    var shouldRun = !existing || !hasDeps || !depsAreEqual(existing.deps, deps);
+                    if (shouldRun) {
+                        runtime.pendingEffects.push({
+                            key: effectKey,
+                            setup: setup,
+                            deps: hasDeps ? deps.slice() : null
+                        });
+                    }
+                }
+
+                function flushEffects() {
+                    if (!runtime.pendingEffects || runtime.pendingEffects.length === 0) {
+                        return;
+                    }
+                    var queue = runtime.pendingEffects.slice();
+                    runtime.pendingEffects = [];
+                    for (var i = 0; i < queue.length; i += 1) {
+                        var entry = queue[i];
+                        var previous = runtime.effectStore[entry.key];
+                        if (previous && typeof previous.cleanup === 'function') {
+                            try {
+                                previous.cleanup();
+                            } catch (cleanupErr) {
+                                try { console.warn('compose_dsl useEffect cleanup failed:', cleanupErr); } catch (_e) {}
+                            }
+                        }
+                        var nextCleanup = null;
+                        try {
+                            var result = entry.setup();
+                            if (typeof result === 'function') {
+                                nextCleanup = result;
+                            }
+                        } catch (effectErr) {
+                            try { console.warn('compose_dsl useEffect setup failed:', effectErr); } catch (_e2) {}
+                        }
+                        runtime.effectStore[entry.key] = {
+                            deps: entry.deps,
+                            cleanup: nextCleanup
+                        };
+                    }
+                }
+
+                function disposeEffects() {
+                    var keys = Object.keys(runtime.effectStore);
+                    for (var i = 0; i < keys.length; i += 1) {
+                        var record = runtime.effectStore[keys[i]];
+                        if (record && typeof record.cleanup === 'function') {
+                            try {
+                                record.cleanup();
+                            } catch (_disposeErr) {}
+                        }
+                    }
+                    runtime.effectStore = Object.create(null);
+                    runtime.pendingEffects = [];
+                }
+
+                function lazyItems(options, itemBuilder) {
+                    var opts = options && typeof options === 'object' ? options : {};
+                    var count = typeof opts.count === 'number' && opts.count > 0 ? Math.floor(opts.count) : 0;
+                    var items = [];
+                    if (typeof itemBuilder === 'function') {
+                        for (var i = 0; i < count; i += 1) {
+                            var node = itemBuilder(i);
+                            if (node != null) {
+                                items.push(node);
+                            }
+                        }
+                    }
+                    return items;
                 }
 
                 function normalizeToolName(targetPackage, toolName) {
@@ -511,40 +634,65 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                         });
                     }
 
+                    function invokeMaybeAsync(fn) {
+                        if (!isApiAtLeast('2.0.1')) {
+                            return fn();
+                        }
+                        try {
+                            return Promise.resolve(fn());
+                        } catch (error) {
+                            return Promise.reject(error);
+                        }
+                    }
+
                     var controller = cloneObject(descriptor);
                     defineMethod(controller, 'toJSON', function() {
                         return cloneObject(descriptor);
                     });
                     defineMethod(controller, 'loadUrl', function(url, headers) {
-                        var finalUrl = String(url || '').trim();
-                        if (!finalUrl) {
-                            throw new Error('webview controller loadUrl requires a non-empty url');
-                        }
-                        invokeControllerCommand('loadUrl', {
-                            url: finalUrl,
-                            headers: headers && typeof headers === 'object' ? headers : {}
+                        return invokeMaybeAsync(function() {
+                            var finalUrl = String(url || '').trim();
+                            if (!finalUrl) {
+                                throw new Error('webview controller loadUrl requires a non-empty url');
+                            }
+                            invokeControllerCommand('loadUrl', {
+                                url: finalUrl,
+                                headers: headers && typeof headers === 'object' ? headers : {}
+                            });
                         });
                     });
                     defineMethod(controller, 'loadHtml', function(html, options) {
-                        invokeControllerCommand('loadHtml', {
-                            html: html == null ? '' : String(html),
-                            options: options && typeof options === 'object' ? options : {}
+                        return invokeMaybeAsync(function() {
+                            invokeControllerCommand('loadHtml', {
+                                html: html == null ? '' : String(html),
+                                options: options && typeof options === 'object' ? options : {}
+                            });
                         });
                     });
                     defineMethod(controller, 'reload', function() {
-                        invokeControllerCommand('reload', {});
+                        return invokeMaybeAsync(function() {
+                            invokeControllerCommand('reload', {});
+                        });
                     });
                     defineMethod(controller, 'stopLoading', function() {
-                        invokeControllerCommand('stopLoading', {});
+                        return invokeMaybeAsync(function() {
+                            invokeControllerCommand('stopLoading', {});
+                        });
                     });
                     defineMethod(controller, 'goBack', function() {
-                        invokeControllerCommand('goBack', {});
+                        return invokeMaybeAsync(function() {
+                            invokeControllerCommand('goBack', {});
+                        });
                     });
                     defineMethod(controller, 'goForward', function() {
-                        invokeControllerCommand('goForward', {});
+                        return invokeMaybeAsync(function() {
+                            invokeControllerCommand('goForward', {});
+                        });
                     });
                     defineMethod(controller, 'clearHistory', function() {
-                        invokeControllerCommand('clearHistory', {});
+                        return invokeMaybeAsync(function() {
+                            invokeControllerCommand('clearHistory', {});
+                        });
                     });
                     defineMethod(controller, 'evaluateJavascript', function(script) {
                         return Promise.resolve(
@@ -554,28 +702,34 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                         );
                     });
                     defineMethod(controller, 'getState', function() {
-                        return invokeControllerCommand('getState', {});
+                        return invokeMaybeAsync(function() {
+                            return invokeControllerCommand('getState', {});
+                        });
                     });
                     defineMethod(controller, 'addJavascriptInterface', function(name, object) {
-                        var interfaceName = String(name || '').trim();
-                        if (!interfaceName) {
-                            throw new Error('webview controller addJavascriptInterface requires a non-empty name');
-                        }
-                        if (!object || typeof object !== 'object' || Array.isArray(object)) {
-                            throw new Error('webview controller addJavascriptInterface requires an object');
-                        }
-                        invokeControllerCommand('addJavascriptInterface', {
-                            name: interfaceName,
-                            object: object
+                        return invokeMaybeAsync(function() {
+                            var interfaceName = String(name || '').trim();
+                            if (!interfaceName) {
+                                throw new Error('webview controller addJavascriptInterface requires a non-empty name');
+                            }
+                            if (!object || typeof object !== 'object' || Array.isArray(object)) {
+                                throw new Error('webview controller addJavascriptInterface requires an object');
+                            }
+                            invokeControllerCommand('addJavascriptInterface', {
+                                name: interfaceName,
+                                object: object
+                            });
                         });
                     });
                     defineMethod(controller, 'removeJavascriptInterface', function(name) {
-                        var interfaceName = String(name || '').trim();
-                        if (!interfaceName) {
-                            throw new Error('webview controller removeJavascriptInterface requires a non-empty name');
-                        }
-                        invokeControllerCommand('removeJavascriptInterface', {
-                            name: interfaceName
+                        return invokeMaybeAsync(function() {
+                            var interfaceName = String(name || '').trim();
+                            if (!interfaceName) {
+                                throw new Error('webview controller removeJavascriptInterface requires a non-empty name');
+                            }
+                            invokeControllerCommand('removeJavascriptInterface', {
+                                name: interfaceName
+                            });
                         });
                     });
                     return controller;
@@ -650,11 +804,17 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                 });
 
                 var ctx = {
+                    Theme: {
+                        colorScheme: MaterialTheme.colorScheme,
+                        isDark: options.isDarkTheme === true
+                    },
                     MaterialTheme: MaterialTheme,
+                    lazyItems: lazyItems,
                     useState: useState,
                     useMutable: useMutable,
                     useRef: useRef,
                     useMemo: useMemo,
+                    useEffect: useEffect,
                     callTool: function(toolName, params) {
                         return toolCall(toolName, params || {});
                     },
@@ -918,7 +1078,9 @@ internal fun buildComposeDslContextBridgeDefinition(): String {
                         return handler(normalizedPayload);
                     },
                     subscribeStateChange: subscribeStateChange,
-                    flushStateChanges: flushPendingStateChanges
+                    flushStateChanges: flushPendingStateChanges,
+                    flushEffects: flushEffects,
+                    disposeEffects: disposeEffects
                 };
             }
 

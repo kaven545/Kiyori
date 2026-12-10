@@ -271,10 +271,12 @@ fun PluginTabContent(
                                             )
                                         }
                                         if (details.apiVersion.isNotBlank()) {
+                                            val isV2Api = details.apiVersion.trim().startsWith("2.")
+                                            val apiTone = if (isV2Api) KiyoriSemanticTone.GREEN.resolveColors() else pluginColors
                                             PluginMetaChip(
                                                 text = "API ${details.apiVersion}",
-                                                containerColor = pluginColors.container,
-                                                contentColor = pluginColors.icon
+                                                containerColor = apiTone.container,
+                                                contentColor = apiTone.icon
                                             )
                                         }
                                     }

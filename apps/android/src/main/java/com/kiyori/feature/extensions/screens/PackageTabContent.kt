@@ -256,12 +256,21 @@ private fun ScriptPackageRow(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (packageEntry.toolCount > 0 || packageEntry.envCount > 0 || !packageEntry.isBuiltIn) {
+            val isV2Script = packageEntry.apiVersion.trim().startsWith("2.")
+            if (packageEntry.toolCount > 0 || packageEntry.envCount > 0 || !packageEntry.isBuiltIn || isV2Script) {
                 Spacer(modifier = Modifier.height(6.dp))
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
+                    if (isV2Script) {
+                        val v2Colors = KiyoriSemanticTone.GREEN.resolveColors()
+                        ScriptMetaBadge(
+                            text = "API ${packageEntry.apiVersion}",
+                            containerColor = v2Colors.container,
+                            contentColor = v2Colors.icon
+                        )
+                    }
                     if (packageEntry.toolCount > 0) {
                         ScriptMetaBadge(
                             text = "${packageEntry.toolCount} 工具",

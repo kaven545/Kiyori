@@ -42,13 +42,28 @@ internal object ToolPkgApiCompatibility {
     const val API_VERSION_1_0_1 = "1.0.1"
     const val API_VERSION_1_1_0 = "1.1.0"
     const val API_VERSION_1_2_0 = "1.2.0"
+    const val API_VERSION_2_0_0 = "2.0.0"
+    const val API_VERSION_2_0_1 = "2.0.1"
 
     // 支持集来自已实现的宿主能力，不依赖产品版本或市场的 minAppVer。
     // 只有 manifest 缺键才使用默认值；显式空值不能被当成旧版插件。
     fun parseDeclaredApiVersion(apiVersion: String): ToolPkgApiVersion = ToolPkgApiVersion.parse(apiVersion)
 
     fun supportedApiVersions(): List<ToolPkgApiVersion> =
-        listOf(LEGACY_API_VERSION, API_VERSION_1_0_1, API_VERSION_1_1_0, API_VERSION_1_2_0).map(ToolPkgApiVersion::parse)
+        listOf(
+            LEGACY_API_VERSION,
+            API_VERSION_1_0_1,
+            API_VERSION_1_1_0,
+            API_VERSION_1_2_0,
+            API_VERSION_2_0_0,
+            API_VERSION_2_0_1
+        ).map(ToolPkgApiVersion::parse)
+
+    fun isV2ApiVersion(apiVersion: String?): Boolean {
+        val normalized = apiVersion?.trim().orEmpty()
+        if (normalized.isEmpty()) return false
+        return runCatching { ToolPkgApiVersion.parse(normalized).major >= 2 }.getOrDefault(false)
+    }
 
     fun supportedApiVersionText(): String = supportedApiVersions().joinToString(", ")
 

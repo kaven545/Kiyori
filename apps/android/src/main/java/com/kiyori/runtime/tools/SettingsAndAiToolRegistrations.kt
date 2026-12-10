@@ -616,4 +616,87 @@ internal fun ToolRegistrationContext.registerSettingsAndAiTools() {
             executor = { tool -> chatManagerTool.getChatMessagesRange(tool) }
     )
 
+    val apiV2DomainTools = com.kiyori.runtime.tools.builtin.ToolPkgApiV2DomainTools(context)
+
+    handler.registerSuspendTool(
+            name = "media_register_from_path",
+            descriptionGenerator = { tool ->
+                val path = tool.parameters.find { it.name == "path" }?.value ?: ""
+                "Register media file from path: $path"
+            },
+            executor = { tool -> apiV2DomainTools.registerMediaFromPath(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "models_list_summaries",
+            descriptionGenerator = { _ -> "List configured model summaries" },
+            executor = { tool -> apiV2DomainTools.listModelSummaries(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "tts_list_configs",
+            descriptionGenerator = { _ -> "List configured TTS profiles" },
+            executor = { tool -> apiV2DomainTools.listTtsConfigs(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "tts_get_current_config_id",
+            descriptionGenerator = { _ -> "Read active TTS configuration id" },
+            executor = { tool -> apiV2DomainTools.getTtsCurrentConfigId(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "tts_set_current_config_id",
+            descriptionGenerator = { tool ->
+                val id = tool.parameters.find { it.name == "config_id" || it.name == "id" }?.value ?: ""
+                "Set active TTS configuration: $id"
+            },
+            executor = { tool -> apiV2DomainTools.setTtsCurrentConfigId(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "theme_list_configs",
+            descriptionGenerator = { _ -> "List host theme configurations" },
+            executor = { tool -> apiV2DomainTools.listThemeConfigs(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "theme_apply_config",
+            descriptionGenerator = { tool ->
+                val id = tool.parameters.find { it.name == "id" }?.value ?: ""
+                "Apply host theme configuration: $id"
+            },
+            executor = { tool -> apiV2DomainTools.applyThemeConfig(tool) }
+    )
+
+    handler.registerSuspendTool(
+            name = "catalog_read_tool_sources",
+            descriptionGenerator = { _ -> "Read canonical builtin, package, skill, and MCP tool sources" },
+            executor = { tool -> apiV2DomainTools.readCatalogToolSources(tool, handler) }
+    )
+
+    handler.registerSuspendTool(
+            name = "software_settings_exec",
+            descriptionGenerator = { tool ->
+                val args = tool.parameters.find { it.name == "args" }?.value ?: ""
+                "Execute software settings command: $args"
+            },
+            executor = { tool -> apiV2DomainTools.execSoftwareSettingsCommand(tool, handler) }
+    )
+
+    handler.registerSuspendTool(
+            name = "tool_permissions_check",
+            descriptionGenerator = { tool ->
+                val name = tool.parameters.find { it.name == "tool_name" }?.value ?: ""
+                "Check tool permission level: $name"
+            },
+            executor = { tool -> apiV2DomainTools.checkToolPermission(tool, handler) }
+    )
+
+    handler.registerSuspendTool(
+            name = "tool_permissions_list",
+            descriptionGenerator = { _ -> "List tool permission rules" },
+            executor = { tool -> apiV2DomainTools.listToolPermissionRules(tool, handler) }
+    )
+
 }
