@@ -7,7 +7,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
-internal data class CodeSearchMatch(val filePath: String, val line: GrepResultData.LineMatch)
+internal data class CodeSearchMatch(
+    val filePath: String,
+    val line: GrepResultData.LineMatch,
+    val matchCount: Int = 1
+)
 
 internal data class NativeCodeSearchResult(val matches: List<CodeSearchMatch>, val filesSearched: Int)
 
@@ -61,7 +65,8 @@ internal object NativeCodeSearch {
                         lineNumber = block.optInt("firstMatchLine", 0),
                         lineContent = block.optString("lineContent"),
                         matchContext = block.optString("matchContext")
-                    )
+                    ),
+                    matchCount = block.optInt("matchCount", 1).coerceAtLeast(1)
                 ))
             }
         }

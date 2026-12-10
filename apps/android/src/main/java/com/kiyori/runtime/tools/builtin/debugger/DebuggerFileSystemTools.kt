@@ -791,18 +791,18 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 )
             }
 
-            // 2. Get total number of lines
-            val wcResult = AndroidShellExecutor.executeShellCommand("cat ${shQuote(path)} | wc -l")
-            if (!wcResult.success) {
+            // 2. Get total number of lines (sed -n '$=' counts actual lines even without a trailing newline, unlike wc -l)
+            val lineCountResult = AndroidShellExecutor.executeShellCommand("sed -n '\$=' ${shQuote(path)}")
+            if (!lineCountResult.success) {
                 return ToolResult(
                         toolName = tool.name,
                         success = false,
                         result = StringResultData(""),
-                        error = "Failed to count lines in file: ${wcResult.stderr}"
+                        error = "Failed to count lines in file: ${lineCountResult.stderr}"
                 )
             }
 
-            val totalLines = wcResult.stdout.trim().split(" ")[0].toIntOrNull() ?: 0
+            val totalLines = lineCountResult.stdout.trim().toIntOrNull() ?: 0
 
             // 3. 计算实际的行号范围（行号从1开始）
             val startLine = maxOf(1, startLineParam).coerceIn(1, maxOf(1, totalLines))
@@ -849,7 +849,8 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                 content = content.substring(0, maxFileSizeBytes)
             }
 
-            var contentWithLineNumbers = addLineNumbers(content, startLine, totalLines)
+            // addLineNumbers 接收 0-based 起始行索引；传入 1-based startLine 会导致行号整体 +1 偏移。
+            var contentWithLineNumbers = addLineNumbers(content, startLine - 1, totalLines, stripTrailingNewline = true)
             if (isTruncated) {
                 contentWithLineNumbers += "\n\n... (file content truncated) ..."
             }
@@ -860,7 +861,7 @@ open class DebuggerFileSystemTools(context: Context) : AccessibilityFileSystemTo
                     result =
                             FilePartContentData(
                                     path = path,
-                                    content = contentWithLineNumbers.trimEnd(),
+                                    content = contentWithLineNumbers,
                                     partIndex = 0, // 保留兼容性，但不再使用
                                     totalParts = 1, // 保留兼容性，但不再使用
                                     startLine = startLine - 1, // To 0-indexed for response

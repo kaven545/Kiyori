@@ -49,8 +49,10 @@ internal class CodeSearchTools(
                 NativeCodeSearchResult(emptyList(), 0)
             }
             val matches = result.matches.take(maxResults)
+            // 每个 SearchBlock 代表一个文件及其实际 matchCount，汇总真实命中行数而非文件个数。
+            val totalMatches = matches.sumOf { it.matchCount }
             ToolProgressBus.update(tool.name, 1f, "Search completed")
-            GrepResultData(path, pattern, matches.groupByFile().take(20), matches.size, result.filesSearched, environment)
+            GrepResultData(path, pattern, matches.groupByFile(), totalMatches, result.filesSearched, environment)
         }
     }
 

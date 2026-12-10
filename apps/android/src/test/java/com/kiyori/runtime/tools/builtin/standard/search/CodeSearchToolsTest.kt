@@ -196,4 +196,120 @@ class CodeSearchToolsTest {
         assertEquals(listOf("/1/1.kt", "/1/0.kt", "/2/29.kt"), result.matches.map { it.filePath })
         assertEquals(3, result.totalMatches)
     }
+
+    @Test
+    fun contextSearchReportsFilesSearchedAndMergesOverlappingBlocks() = runBlocking {
+        var calls = 0
+        val block1 = GrepResultData.LineMatch(
+            lineNumber = 3,
+            lineContent = "line03 NEEDLE one",
+            matchContext = listOf(
+                "     1| line01",
+                "     2| line02",
+                "     3|>line03 NEEDLE one",
+                "     4| line04",
+                "     5| line05",
+                "     6| line06",
+            ).joinToString("\n")
+        )
+        val block2 = GrepResultData.LineMatch(
+            lineNumber = 7,
+            lineContent = "line07 NEEDLE two",
+            matchContext = listOf(
+                "     4| line04",
+                "     5| line05",
+                "     6| line06",
+                "     7|>line07 NEEDLE two",
+                "     8| line08",
+                "     9| line09",
+            ).joinToString("\n")
+        )
+        val search = CodeContextSearch(
+            context = RuntimeEnvironment.getApplication(),
+            readFilePart = { error("no snippet read requested") },
+            runModel = {
+                when (++calls) {
+                    1 -> """{"queries":["NEEDLE two"]}"""
+                    4 -> """{"selected":[0,1]}"""
+                    else -> "{}"
+                }
+            },
+            scanWithStats = { _, query, _ ->
+                if (query.contains("two")) {
+                    NativeCodeSearchResult(listOf(CodeSearchMatch("/dir/probe.txt", block2)), filesSearched = 5)
+                } else {
+                    NativeCodeSearchResult(listOf(CodeSearchMatch("/dir/probe.txt", block1)), filesSearched = 5)
+                }
+            }
+        )
+
+        val result = search.search("grep_context", "/dir", "android", "NEEDLE", "*", 10) {
+            CodeSearchTarget("/dir", "/dir")
+        }
+
+        assertEquals(5, result.filesSearched)
+        assertEquals(1, result.matches.size)
+        val mergedLines = result.matches.single().lineMatches
+        assertEquals(1, mergedLines.size)
+        val rendered = mergedLines.single().matchContext.orEmpty()
+        assertTrue(rendered.contains("     3|>line03 NEEDLE one"))
+        assertTrue(rendered.contains("     7|>line07 NEEDLE two"))
+        assertEquals(1, Regex("""\bline04\b""").findAll(rendered).count())
+        assertEquals(1, Regex("""\bline06\b""").findAll(rendered).count())
+        val formatted = result.toString()
+        assertTrue(formatted.contains("Files Searched: 5"))
+    }
+
+    @Test
+    fun grepResultFormattingKeepsPreNumberedMarkersAndNeverEmitsNonPositiveLineNumbers() {
+        val preNumbered = GrepResultData(
+            searchPath = "/probe.txt",
+            pattern = "NEEDLE",
+            matches = listOf(
+                GrepResultData.FileMatch(
+                    filePath = "/probe.txt",
+                    lineMatches = listOf(
+                        GrepResultData.LineMatch(
+                            lineNumber = 3,
+                            lineContent = "2 matches: line03 NEEDLE one | line07 NEEDLE two...",
+                            matchContext = "     3|>line03 NEEDLE one\n--\n     7|>line07 NEEDLE two"
+                        )
+                    )
+                )
+            ),
+            totalMatches = 2,
+            filesSearched = 1,
+            env = "android"
+        ).toString()
+
+        assertTrue(preNumbered.contains("Total Matches: 2 (in 1 files)"))
+        assertTrue(preNumbered.contains("     3|>line03 NEEDLE one"))
+        assertTrue(preNumbered.contains("\n--\n"))
+        assertTrue(preNumbered.contains("     7|>line07 NEEDLE two"))
+
+        val unnumberedNearStart = GrepResultData(
+            searchPath = "/probe.txt",
+            pattern = "NEEDLE",
+            matches = listOf(
+                GrepResultData.FileMatch(
+                    filePath = "/probe.txt",
+                    lineMatches = listOf(
+                        GrepResultData.LineMatch(
+                            lineNumber = 2,
+                            lineContent = "line02",
+                            matchContext = "line01\nline02\nline03\nline04\nline05\nline06\nline07"
+                        )
+                    )
+                )
+            ),
+            totalMatches = 1,
+            filesSearched = 1,
+            env = "android"
+        ).toString()
+
+        assertFalse(unnumberedNearStart.contains("-1|"))
+        assertFalse(unnumberedNearStart.contains(" 0|"))
+        assertTrue(unnumberedNearStart.contains("     1| line01"))
+        assertTrue(unnumberedNearStart.contains("     2|>line02"))
+    }
 }

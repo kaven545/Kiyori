@@ -81,7 +81,7 @@ const SerpApiSearch = (function () {
     function errorText(error) {
         return error instanceof Error ? error.message : String(error);
     }
-    function configuredKeys() {
+    function configuredKeysOrEmpty() {
         const raw = getEnv(ENV_NAME);
         const keys = [];
         const seen = {};
@@ -92,6 +92,10 @@ const SerpApiSearch = (function () {
                 keys.push(key);
             }
         });
+        return keys;
+    }
+    function configuredKeys() {
+        const keys = configuredKeysOrEmpty();
         if (keys.length === 0) {
             throw new Error("SERPAPI_API_KEYS is empty; configure one or more comma-separated SerpApi API keys.");
         }
@@ -105,13 +109,57 @@ const SerpApiSearch = (function () {
     function nextStartIndex(keyCount) {
         return Number(Java.callStatic("com.ai.assistance.operit.core.tools.javascript.ApiKeyRoundRobin", "nextIndex", ROTATION_NAMESPACE, keyCount));
     }
-    function sanitize(text, keys) {
+    function sanitizeText(text, keys, maxLength) {
         let sanitized = text;
         keys.forEach((key) => {
-            if (key)
-                sanitized = sanitized.split(key).join("[REDACTED]");
+            if (!key)
+                return;
+            sanitized = sanitized.split(key).join("[REDACTED]");
+            const encoded = encodeURIComponent(key);
+            if (encoded !== key) {
+                sanitized = sanitized.split(encoded).join("[REDACTED]");
+            }
         });
-        return sanitized.length > 2000 ? sanitized.slice(0, 2000) + "..." : sanitized;
+        sanitized = sanitized.replace(/([?&](?:serp_)?api_key=)[^&#\s"'<>]+/gi, "$1[REDACTED]");
+        if (maxLength !== undefined && sanitized.length > maxLength) {
+            return sanitized.slice(0, maxLength) + "...";
+        }
+        return sanitized;
+    }
+    function sanitize(text, keys) {
+        return sanitizeText(text, keys, 2000);
+    }
+    function isSensitiveKeyField(fieldName) {
+        const normalized = fieldName.toLowerCase();
+        return normalized === "api_key" || normalized === "serp_api_key" || normalized === "private_api_key";
+    }
+    // 上游 /account.json 与部分 search_metadata URL 会原样回显 api_key，
+    // 返回给模型前必须统一脱敏，保持与 test_keys 一致。
+    function redactValue(value, keys) {
+        if (typeof value === "string") {
+            return sanitizeText(value, keys);
+        }
+        if (Array.isArray(value)) {
+            return value.map((entry) => redactValue(entry, keys));
+        }
+        if (value !== null && typeof value === "object") {
+            const redacted = {};
+            Object.keys(value).forEach((field) => {
+                const entry = value[field];
+                if (entry === undefined)
+                    return;
+                if (isSensitiveKeyField(field)) {
+                    redacted[field] = typeof entry === "string" && entry.trim()
+                        ? maskedKey(entry.trim())
+                        : "[REDACTED]";
+                }
+                else {
+                    redacted[field] = redactValue(entry, keys);
+                }
+            });
+            return redacted;
+        }
+        return value;
     }
     function encodeQuery(params) {
         const parts = [];
@@ -182,19 +230,22 @@ const SerpApiSearch = (function () {
                 response = await requestWithKey(path, query, key);
             }
             catch (error) {
-                console.error("SerpApi network request failed without key switching: " + errorText(error));
-                throw error;
+                const safeMessage = sanitize(errorText(error), keys);
+                console.error("SerpApi network request failed without key switching: " + safeMessage);
+                throw new Error(safeMessage);
             }
             const content = response.text();
             const credentialFailure = keyError(response.statusCode, content);
             if (response.isSuccessful() && !credentialFailure) {
+                const rawData = expectsJson ? parseJson(content) : content;
                 return {
                     success: true,
                     provider: "serpapi",
                     endpoint: path,
                     statusCode: response.statusCode,
                     keyIndex: keyIndex + 1,
-                    data: expectsJson ? parseJson(content) : content
+                    maskedKey: maskedKey(key),
+                    data: redactValue(rawData, keys)
                 };
             }
             attempts.push({
@@ -229,7 +280,7 @@ const SerpApiSearch = (function () {
             return await action();
         }
         catch (error) {
-            const message = errorText(error);
+            const message = sanitize(errorText(error), configuredKeysOrEmpty());
             console.error("serpapi_search." + name + " failed: " + message);
             return { success: false, message, provider: "serpapi", tool: name };
         }
@@ -295,8 +346,8 @@ const SerpApiSearch = (function () {
             };
         }
         catch (error) {
-            const message = errorText(error);
-            console.error("serpapi_search.test_keys key " + (keyIndex + 1) + " failed: " + message);
+            const safeMessage = sanitize(errorText(error), allKeys);
+            console.error("serpapi_search.test_keys key " + (keyIndex + 1) + " failed: " + safeMessage);
             return {
                 category: "serpapi",
                 keyIndex: keyIndex + 1,
@@ -304,7 +355,7 @@ const SerpApiSearch = (function () {
                 success: false,
                 statusCode: 0,
                 durationMs: Date.now() - startedAt,
-                message: sanitize(message, allKeys)
+                message: safeMessage
             };
         }
     }

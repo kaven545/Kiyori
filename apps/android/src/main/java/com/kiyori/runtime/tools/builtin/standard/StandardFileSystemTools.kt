@@ -205,25 +205,70 @@ open class StandardFileSystemTools(protected val context: Context) {
         }
     }
 
-    /** Adds line numbers to a string of content. */
-    protected fun addLineNumbers(content: String): String {
-        val lines = content.lines()
+    /**
+     * 将文本按逻辑行拆分；当文本来自原始文件或以行终止符结尾的命令输出时，
+     * 去除单一末尾换行符，避免在末尾多出一个幽灵空行。
+     */
+    protected fun splitLinesForNumbering(content: String, stripTrailingNewline: Boolean = true): List<String> {
+        if (content.isEmpty()) return emptyList()
+        val normalized = if (stripTrailingNewline) {
+            when {
+                content.endsWith("\r\n") -> content.dropLast(2)
+                content.endsWith('\n') -> content.dropLast(1)
+                content.endsWith('\r') -> content.dropLast(1)
+                else -> content
+            }
+        } else {
+            content
+        }
+        return normalized.lines()
+    }
+
+    /** 按字符上限截断行列表，保留行边界语义（不丢失单行空行）。 */
+    protected fun truncateLinesToCharLimit(lines: List<String>, maxChars: Int): Pair<List<String>, Boolean> {
+        if (lines.isEmpty()) return emptyList<String>() to false
+        val result = ArrayList<String>(lines.size)
+        var used = 0
+        for ((index, line) in lines.withIndex()) {
+            val separator = if (index > 0) 1 else 0
+            if (used + separator + line.length > maxChars) {
+                val remaining = (maxChars - used - separator).coerceAtLeast(0)
+                if (remaining > 0 || result.isEmpty()) {
+                    result.add(line.substring(0, minOf(remaining, line.length)))
+                }
+                return result to true
+            }
+            result.add(line)
+            used += separator + line.length
+        }
+        return result to false
+    }
+
+    /** Adds line numbers to a list of lines, starting from a 0-based line index. */
+    protected fun addLineNumbers(lines: List<String>, startLineZeroBased: Int, totalLines: Int): String {
         if (lines.isEmpty()) return ""
-        val maxDigits = lines.size.toString().length
+        val maxLineNumber = maxOf(totalLines, startLineZeroBased + lines.size)
+        val maxDigits = maxLineNumber.toString().length
         return lines.mapIndexed { index, line ->
-            "${(index + 1).toString().padStart(maxDigits, ' ')}| $line"
+            "${(startLineZeroBased + index + 1).toString().padStart(maxDigits, ' ')}| $line"
         }.joinToString("\n")
     }
 
-    /** Adds line numbers to a string of content, starting from a specific line number. */
-    protected fun addLineNumbers(content: String, startLine: Int, totalLines: Int): String {
-        val lines = content.lines()
-        if (lines.isEmpty()) return ""
-        val maxDigits =
-            if (totalLines > 0) totalLines.toString().length else lines.size.toString().length
-        return lines.mapIndexed { index, line ->
-            "${(startLine + index + 1).toString().padStart(maxDigits, ' ')}| $line"
-        }.joinToString("\n")
+    /** Adds line numbers to a string of content. */
+    protected fun addLineNumbers(content: String): String {
+        val lines = splitLinesForNumbering(content, stripTrailingNewline = true)
+        return addLineNumbers(lines, startLineZeroBased = 0, totalLines = lines.size)
+    }
+
+    /** Adds line numbers to a string of content, starting from a 0-based line index. */
+    protected fun addLineNumbers(
+        content: String,
+        startLine: Int,
+        totalLines: Int,
+        stripTrailingNewline: Boolean = true
+    ): String {
+        val lines = splitLinesForNumbering(content, stripTrailingNewline = stripTrailingNewline)
+        return addLineNumbers(lines, startLineZeroBased = startLine, totalLines = totalLines)
     }
 
     /** 判断是否为需要特殊处理的文件类型 */
@@ -242,24 +287,20 @@ open class StandardFileSystemTools(protected val context: Context) {
         return totalLines
     }
 
-    /** 从文件中读取指定范围的行 */
-    private fun readLinesFromFile(file: File, startLine: Int, endLine: Int): String {
-        val partContent = StringBuilder()
+    /** 从文件中读取指定范围的行（startLine 为 0-based 包含，endLine 为 0-based 不包含） */
+    private fun readLinesFromFile(file: File, startLine: Int, endLine: Int): List<String> {
+        val selected = mutableListOf<String>()
         var currentLine = 0
         file.bufferedReader().useLines { lines ->
-            lines.forEach { line ->
-                if (currentLine >= endLine) return@useLines
+            for (line in lines) {
+                if (currentLine >= endLine) break
                 if (currentLine >= startLine) {
-                    partContent.append(line).append('\n')
+                    selected.add(line)
                 }
                 currentLine++
             }
         }
-        // Remove last newline if content is not empty
-        if (partContent.isNotEmpty()) {
-            partContent.setLength(partContent.length - 1)
-        }
-        return partContent.toString()
+        return selected
     }
 
     /** List files in a directory */
@@ -1120,24 +1161,20 @@ open class StandardFileSystemTools(protected val context: Context) {
                 val endIndex = endLine // endLine 本身就是最后一行的1-based行号，转成exclusive的end需要不减1
 
                 // 3. 获取分段内容
-                val partContent = if (inMemoryLines != null) {
+                val selectedLines = if (inMemoryLines != null) {
                     // 内存模式：直接切片
                     if (totalLines > 0 && startIndex < totalLines) {
-                        inMemoryLines.subList(startIndex, minOf(endIndex, totalLines)).joinToString("\n")
-                    } else ""
+                        inMemoryLines.subList(startIndex, minOf(endIndex, totalLines))
+                    } else emptyList()
                 } else {
                     // 磁盘流模式：读取指定行
-                    if (totalLines > 0) readLinesFromFile(file, startIndex, endIndex) else ""
+                    if (totalLines > 0) readLinesFromFile(file, startIndex, endIndex) else emptyList()
                 }
 
                 // 4. 封装返回结果
-                var truncatedPartContent = partContent
-                val isTruncated = truncatedPartContent.length > maxFileSizeBytes
-                if (isTruncated) {
-                    truncatedPartContent = truncatedPartContent.substring(0, maxFileSizeBytes)
-                }
+                val (boundedLines, isTruncated) = truncateLinesToCharLimit(selectedLines, maxFileSizeBytes)
 
-                var contentWithLineNumbers = addLineNumbers(truncatedPartContent, startIndex, totalLines)
+                var contentWithLineNumbers = addLineNumbers(boundedLines, startIndex, totalLines)
                 if (isTruncated) {
                     contentWithLineNumbers += "\n\n... (file content truncated) ..."
                 }

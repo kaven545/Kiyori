@@ -191,8 +191,9 @@ const ZhipuSearch = (function () {
             try {
                 response = await execute(body, key);
             } catch (error) {
-                console.error("Zhipu network request failed without key switching: " + errorText(error));
-                throw error;
+                const safeMessage = sanitize(errorText(error), keys);
+                console.error("Zhipu network request failed without key switching: " + safeMessage);
+                throw new Error(safeMessage);
             }
             const content = response.text();
             if (response.isSuccessful()) {
@@ -238,7 +239,9 @@ const ZhipuSearch = (function () {
         try {
             return await action();
         } catch (error) {
-            const message = errorText(error);
+            const raw = getEnv(ENV_NAME) ?? "";
+            const keys = raw.split(",").map((entry) => entry.trim()).filter((entry) => entry.length > 0);
+            const message = sanitize(errorText(error), keys);
             console.error("zhipu_search." + name + " failed: " + message);
             return { success: false, message, provider: "zhipu", tool: name };
         }
@@ -276,8 +279,8 @@ const ZhipuSearch = (function () {
                 message: success ? "Official Web Search API is reachable." : sanitize(content, allKeys)
             };
         } catch (error) {
-            const message = errorText(error);
-            console.error("zhipu_search.test_keys key " + (keyIndex + 1) + " failed: " + message);
+            const safeMessage = sanitize(errorText(error), allKeys);
+            console.error("zhipu_search.test_keys key " + (keyIndex + 1) + " failed: " + safeMessage);
             return {
                 category: "zhipu",
                 keyIndex: keyIndex + 1,
@@ -285,7 +288,7 @@ const ZhipuSearch = (function () {
                 success: false,
                 statusCode: 0,
                 durationMs: Date.now() - startedAt,
-                message: sanitize(message, allKeys)
+                message: safeMessage
             };
         }
     }

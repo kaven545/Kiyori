@@ -512,13 +512,25 @@ open class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(cont
             }
 
             val maxFileSizeBytes = ToolExecutionLimits.MAX_FILE_READ_BYTES
-            var truncatedPartContent = partContent
-            val isTruncated = truncatedPartContent.length > maxFileSizeBytes
-            if (isTruncated) {
-                truncatedPartContent = truncatedPartContent.substring(0, maxFileSizeBytes)
+            val expectedLineCount = if (totalLines > 0) (endLine - startLine + 1) else 0
+            // SSHFileSystemProvider.readFileLines 会在末行后附加 '\n'，而 LocalFileSystemProvider 以 '\n' 拼接无末尾换行；
+            // 结合期望行数判断是否去掉单一末尾换行，避免 SSH 出现幽灵空行或误删 Local 末行空内容。
+            val parsedLines = when {
+                expectedLineCount == 0 -> emptyList()
+                expectedLineCount == 1 && partContent.isEmpty() -> listOf("")
+                else -> {
+                    val rawLines = partContent.lines()
+                    val hasTrailingNewline = partContent.endsWith("\n") || partContent.endsWith("\r")
+                    if (hasTrailingNewline && rawLines.size > expectedLineCount) {
+                        splitLinesForNumbering(partContent, stripTrailingNewline = true)
+                    } else {
+                        rawLines
+                    }
+                }
             }
+            val (boundedLines, isTruncated) = truncateLinesToCharLimit(parsedLines, maxFileSizeBytes)
 
-            var contentWithLineNumbers = addLineNumbers(truncatedPartContent, startLine - 1, totalLines)
+            var contentWithLineNumbers = addLineNumbers(boundedLines, startLine - 1, totalLines)
             if (isTruncated) {
                 contentWithLineNumbers += "\n\n... (file content truncated) ..."
             }

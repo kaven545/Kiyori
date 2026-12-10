@@ -35,18 +35,46 @@
 }*/
 
 const timePackage = (function () {
+  const WEEKDAYS_ZH = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+  const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
+  const pad = (n: number) => n.toString().padStart(2, '0');
+
+  function isChineseLocale(): boolean {
+    const lang = typeof getLang === 'function' ? String(getLang() || '') : '';
+    return lang.toLowerCase().startsWith('zh');
+  }
+
+  function formatWeekday(date: Date): string {
+    // QuickJS 不含 ECMA-402 Intl 实现，toLocaleDateString 会忽略 options 并返回日期字符串，
+    // 因此直接基于 getDay() 映射星期名称，避免返回 "MM/DD/YYYY"。
+    const list = isChineseLocale() ? WEEKDAYS_ZH : WEEKDAYS_EN;
+    return list[date.getDay()] ?? WEEKDAYS_EN[date.getDay()];
+  }
+
+  function formatLocalDateTime(date: Date): string {
+    const year = date.getFullYear();
+    const month = pad(date.getMonth() + 1);
+    const day = pad(date.getDate());
+    const hours = pad(date.getHours());
+    const minutes = pad(date.getMinutes());
+    const seconds = pad(date.getSeconds());
+    return `${year}-${month}-${day} ${hours}:${minutes}:${seconds}`;
+  }
+
   async function get_time(): Promise<any> {
     const now = new Date();
 
     return {
       timestamp: now.getTime(),
       iso: now.toISOString(),
-      local: now.toLocaleString(),
+      local: formatLocalDateTime(now),
       date: {
         year: now.getFullYear(),
         month: now.getMonth() + 1,
         day: now.getDate(),
-        weekday: now.toLocaleDateString(undefined, { weekday: 'long' })
+        weekday: formatWeekday(now),
+        weekdayIndex: now.getDay()
       },
       time: {
         hours: now.getHours(),
@@ -58,8 +86,6 @@ const timePackage = (function () {
 
   async function format_time(): Promise<any> {
     const now = new Date();
-
-    const pad = (n: number) => n.toString().padStart(2, '0');
 
     const hours = now.getHours();
     const minutes = now.getMinutes();
@@ -74,6 +100,7 @@ const timePackage = (function () {
     return {
       iso: now.toISOString(),
       date: `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`,
+      weekday: formatWeekday(now),
       time24h,
       time12h
     };

@@ -145,7 +145,7 @@ const TavilySearch = (function () {
         return error instanceof Error ? error.message : String(error);
     }
 
-    function configuredKeys(): string[] {
+    function configuredKeysOrEmpty(): string[] {
         const raw = getEnv(ENV_NAME);
         const keys: string[] = [];
         const seen: Record<string, boolean> = {};
@@ -156,6 +156,11 @@ const TavilySearch = (function () {
                 keys.push(key);
             }
         });
+        return keys;
+    }
+
+    function configuredKeys(): string[] {
+        const keys = configuredKeysOrEmpty();
         if (keys.length === 0) {
             throw new Error("TAVILY_API_KEYS is empty; configure one or more comma-separated Tavily API keys.");
         }
@@ -258,8 +263,9 @@ const TavilySearch = (function () {
             try {
                 response = await executeRequest(spec, key);
             } catch (error) {
-                console.error("Tavily network request failed without key switching: " + errorText(error));
-                throw error;
+                const safeMessage = sanitize(errorText(error), keys);
+                console.error("Tavily network request failed without key switching: " + safeMessage);
+                throw new Error(safeMessage);
             }
             const content = response.text();
             if (response.isSuccessful()) {
@@ -307,7 +313,7 @@ const TavilySearch = (function () {
         try {
             return await action();
         } catch (error) {
-            const message = errorText(error);
+            const message = sanitize(errorText(error), configuredKeysOrEmpty());
             console.error("tavily_search." + name + " failed: " + message);
             return { success: false, message, provider: "tavily", tool: name };
         }
@@ -399,8 +405,8 @@ const TavilySearch = (function () {
                 message: response.isSuccessful() ? "Official Usage endpoint is reachable." : sanitize(content, allKeys)
             };
         } catch (error) {
-            const message = errorText(error);
-            console.error("tavily_search.test_keys key " + (keyIndex + 1) + " failed: " + message);
+            const safeMessage = sanitize(errorText(error), allKeys);
+            console.error("tavily_search.test_keys key " + (keyIndex + 1) + " failed: " + safeMessage);
             return {
                 category: "tavily",
                 keyIndex: keyIndex + 1,
@@ -408,7 +414,7 @@ const TavilySearch = (function () {
                 success: false,
                 statusCode: 0,
                 durationMs: Date.now() - startedAt,
-                message: sanitize(message, allKeys)
+                message: safeMessage
             };
         }
     }

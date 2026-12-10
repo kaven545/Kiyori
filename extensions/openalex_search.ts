@@ -248,12 +248,24 @@ const OpenAlexSearch = (function () {
         };
     }
 
+    function sanitizeSecret(text: string): string {
+        let sanitized = text;
+        const apiKey = getEnv("OPENALEX_API_KEY")?.trim();
+        if (apiKey) {
+            sanitized = sanitized.split(apiKey).join("[REDACTED]");
+            const encoded = encodeURIComponent(apiKey);
+            if (encoded !== apiKey) sanitized = sanitized.split(encoded).join("[REDACTED]");
+        }
+        return sanitized.replace(/([?&]api_key=)[^&#\s"'<>]+/gi, "$1[REDACTED]");
+    }
+
     async function runTool<T>(toolName: string, action: () => Promise<T>): Promise<void> {
         try {
             complete(await action());
         } catch (error: unknown) {
-            console.error(`openalex_search.${toolName} failed: ${errorText(error)}`);
-            complete({ success: false, message: `OpenAlex request failed: ${errorText(error)}` });
+            const safeMessage = sanitizeSecret(errorText(error));
+            console.error(`openalex_search.${toolName} failed: ${safeMessage}`);
+            complete({ success: false, message: `OpenAlex request failed: ${safeMessage}` });
         }
     }
 

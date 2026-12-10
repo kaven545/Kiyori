@@ -243,13 +243,25 @@ const PubMedSearch = (function () {
             return { success: false, message: "ids must contain only decimal PMID values." };
         return fetchSummaries(stableUniqueIds(normalizedIds));
     }
+    function sanitizeSecret(text) {
+        let sanitized = text;
+        const apiKey = configuredValue("PUBMED_API_KEY");
+        if (apiKey) {
+            sanitized = sanitized.split(apiKey).join("[REDACTED]");
+            const encoded = encodeURIComponent(apiKey);
+            if (encoded !== apiKey)
+                sanitized = sanitized.split(encoded).join("[REDACTED]");
+        }
+        return sanitized.replace(/([?&]api_key=)[^&#\s"'<>]+/gi, "$1[REDACTED]");
+    }
     async function runTool(toolName, action) {
         try {
             complete(await action());
         }
         catch (error) {
-            console.error(`pubmed_search.${toolName} failed: ${errorText(error)}`);
-            complete({ success: false, message: `PubMed request failed: ${errorText(error)}` });
+            const safeMessage = sanitizeSecret(errorText(error));
+            console.error(`pubmed_search.${toolName} failed: ${safeMessage}`);
+            complete({ success: false, message: `PubMed request failed: ${safeMessage}` });
         }
     }
     return {

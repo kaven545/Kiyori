@@ -260,53 +260,82 @@ METADATA
 }*/
 
 const dailyLife = (function () {
+    const WEEKDAYS_ZH = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+    const WEEKDAYS_EN = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+    const MONTHS_SHORT_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const MONTHS_LONG_EN = [
+        'January', 'February', 'March', 'April', 'May', 'June',
+        'July', 'August', 'September', 'October', 'November', 'December'
+    ];
+
+    function pad2(n: number): string {
+        return n.toString().padStart(2, '0');
+    }
+
+    function isChineseLocale(): boolean {
+        const lang = typeof getLang === 'function' ? String(getLang() || '') : '';
+        return lang.toLowerCase().startsWith('zh');
+    }
+
+    function formatWeekday(date: Date): string {
+        // QuickJS 不支持 Intl/ECMA-402，toLocaleDateString 会忽略 options 直接返回日期字符串。
+        const weekdays = isChineseLocale() ? WEEKDAYS_ZH : WEEKDAYS_EN;
+        return weekdays[date.getDay()] ?? WEEKDAYS_EN[date.getDay()];
+    }
+
+    function formatDateValue(date: Date, format: string): string {
+        const year = date.getFullYear();
+        const monthIndex = date.getMonth();
+        const month = monthIndex + 1;
+        const day = date.getDate();
+        const hours = pad2(date.getHours());
+        const minutes = pad2(date.getMinutes());
+        const seconds = pad2(date.getSeconds());
+        const zh = isChineseLocale();
+
+        switch (format) {
+            case 'short':
+                return `${year}-${pad2(month)}-${pad2(day)}`;
+            case 'long':
+                return zh
+                    ? `${year}年${month}月${day}日 ${WEEKDAYS_ZH[date.getDay()]} ${hours}:${minutes}:${seconds}`
+                    : `${WEEKDAYS_EN[date.getDay()]}, ${MONTHS_LONG_EN[monthIndex]} ${day}, ${year}, ${hours}:${minutes}:${seconds}`;
+            case 'medium':
+            default:
+                return zh
+                    ? `${year}年${month}月${day}日 ${hours}:${minutes}`
+                    : `${MONTHS_SHORT_EN[monthIndex]} ${day}, ${year}, ${hours}:${minutes}`;
+        }
+    }
+
     /**
      * Get the current date and time in various formats
      * @param params - Optional parameters including format
      */
-    async function get_current_date(params: { format?: string }): Promise<any> {
+    async function get_current_date(params?: { format?: string }): Promise<any> {
         try {
-            const format = params.format || 'medium';
-            const now = new Date();
-
-            let formattedDate: string;
-
-            switch (format) {
-                case 'short':
-                    formattedDate = now.toLocaleDateString();
-                    break;
-                case 'long':
-                    formattedDate = now.toLocaleDateString(undefined, {
-                        weekday: 'long',
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit',
-                        second: '2-digit'
-                    });
-                    break;
-                case 'medium':
-                default:
-                    formattedDate = now.toLocaleDateString(undefined, {
-                        year: 'numeric',
-                        month: 'short',
-                        day: 'numeric',
-                        hour: '2-digit',
-                        minute: '2-digit'
-                    });
-                    break;
+            const rawFormat = (params?.format || 'medium').trim().toLowerCase();
+            if (rawFormat !== 'short' && rawFormat !== 'medium' && rawFormat !== 'long') {
+                return {
+                    success: false,
+                    message: `不支持的 format 参数: ${params?.format}。请使用 short、medium 或 long。`
+                };
             }
+            const now = new Date();
+            const weekday = formatWeekday(now);
+            const formattedDate = formatDateValue(now, rawFormat);
 
             return {
                 timestamp: now.getTime(),
                 iso: now.toISOString(),
+                format: rawFormat,
                 formatted: formattedDate,
                 date: {
                     year: now.getFullYear(),
                     month: now.getMonth() + 1,
                     day: now.getDate(),
-                    weekday: now.toLocaleDateString(undefined, { weekday: 'long' })
+                    weekday,
+                    weekdayIndex: now.getDay()
                 },
                 time: {
                     hours: now.getHours(),
@@ -354,36 +383,103 @@ const dailyLife = (function () {
         }
     }
 
+    const WEATHER_CAPTCHA_PATTERNS: RegExp[] = [
+        /百度安全验证/i,
+        /安全验证码/i,
+        /独立验证/i,
+        /人机身份?验证/i,
+        /请完成(?:安全)?验证/i,
+        /wappass\.baidu\.com/i,
+        /verify\.baidu\.com/i,
+        /\bcaptcha\b/i,
+        /unusual traffic/i,
+        /访问异常.*验证/i
+    ];
+
+    const WEATHER_SIGNAL_PATTERN =
+        /(?:℃|°\s*[CF]?|气温|温度|体感|湿度|风力|风向|空气质量|AQI|PM2\.5|紫外线|降水量?|晴|多云|阴天?|小雨|中雨|大雨|暴雨|雷阵雨|阵雨|小雪|中雪|大雪|雾霾|沙尘|天气预报|weather|temperature|humidity|forecast|celsius|fahrenheit)/i;
+
+    function detectWeatherBlockPage(url: string, title: string, content: string): boolean {
+        const combined = `${url}\n${title}\n${content}`;
+        return WEATHER_CAPTCHA_PATTERNS.some((pattern) => pattern.test(combined));
+    }
+
     /**
      * Search for current weather information
      * @param params - Parameters with optional location
      */
-    async function search_weather(params: { location?: string }): Promise<any> {
+    async function search_weather(params?: { location?: string }): Promise<any> {
         try {
             // Default to "当前天气" if no location is provided
-            const location = params.location || "current";
+            const rawLocation = typeof params?.location === "string" ? params.location.trim() : "";
+            const location = rawLocation || "current";
+            const query = location === "current" ? "当前天气" : `${location} 天气`;
 
             // 构造搜索URL
             const searchUrl = location === "current" ?
                 "https://www.baidu.com/s?wd=当前天气" :
-                `https://www.baidu.com/s?wd=${encodeURIComponent(location + " 天气")}`;
+                `https://www.baidu.com/s?wd=${encodeURIComponent(query)}`;
 
             console.log(`搜索天气信息: ${searchUrl}`);
 
             // 使用visit_web工具直接访问搜索页面
-            const result = await Tools.Net.visit(searchUrl);
+            const rawResult = await Tools.Net.visit(searchUrl);
+            const resultUrl = typeof rawResult === "string" ? searchUrl : (rawResult?.url || searchUrl);
+            const resultTitle = typeof rawResult === "string" ? "" : (rawResult?.title || "");
+            const rawContent = typeof rawResult === "string" ? rawResult : (rawResult?.content || "");
 
-            // 从网页内容中提取有用的信息
-            // 由于结果现在是页面内容而非结构化搜索结果，我们需要提取有用信息
-            const extractedInfo = extractWeatherInfo(result.content);
+            // 校验上游反爬/验证码页面，禁止把空页或验证码页伪装成成功返回。
+            if (detectWeatherBlockPage(resultUrl, resultTitle, rawContent)) {
+                return {
+                    success: false,
+                    error_code: "CAPTCHA_BLOCKED",
+                    message: "获取天气信息失败：上游返回了安全验证/人机校验页面，未获取到真实天气数据。",
+                    query,
+                    location,
+                    timestamp: new Date().toISOString(),
+                    url: resultUrl,
+                    title: resultTitle,
+                    weather_info: ""
+                };
+            }
+
+            // 从网页内容中提取有用的信息并校验是否真的包含天气内容
+            const extractedInfo = extractWeatherInfo(rawContent);
+            if (!extractedInfo) {
+                return {
+                    success: false,
+                    error_code: "EMPTY_WEATHER_CONTENT",
+                    message: "获取天气信息失败：上游页面未返回有效文本内容。",
+                    query,
+                    location,
+                    timestamp: new Date().toISOString(),
+                    url: resultUrl,
+                    title: resultTitle,
+                    weather_info: ""
+                };
+            }
+
+            if (!WEATHER_SIGNAL_PATTERN.test(extractedInfo)) {
+                return {
+                    success: false,
+                    error_code: "WEATHER_DATA_MISSING",
+                    message: `获取天气信息失败：未从搜索结果中识别到有效天气数据（请检查地点 "${location}" 是否有效，或改用 qweather 工具包）。`,
+                    query,
+                    location,
+                    timestamp: new Date().toISOString(),
+                    url: resultUrl,
+                    title: resultTitle,
+                    weather_info: ""
+                };
+            }
 
             return {
                 success: true,
-                query: location === "current" ? "当前天气" : `${location} 天气`,
-                location: location,
+                query,
+                location,
                 timestamp: new Date().toISOString(),
-                url: result.url,
-                title: result.title,
+                url: resultUrl,
+                title: resultTitle,
                 weather_info: extractedInfo,
                 note: "天气数据来自网页内容提取，仅供参考。"
             };
@@ -401,15 +497,16 @@ const dailyLife = (function () {
      * @returns 提取的天气信息
      */
     function extractWeatherInfo(content: string): string {
-        // 直接返回页面内容的一部分，保留更多原始信息
-        // 移除一些可能的HTML标签，但不做过度处理
+        if (!content) return "";
+        // 先剔除脚本与样式块再移除标签，避免把 JS/CSS 噪音当作天气正文。
         const cleanContent = content
-            .replace(/<\/?[^>]+(>|$)/g, " ") // 简单移除HTML标签
-            .replace(/\s+/g, " ")            // 压缩多余空白
+            .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, " ")
+            .replace(/<style\b[^>]*>[\s\S]*?<\/style>/gi, " ")
+            .replace(/<\/?[^>]+(>|$)/g, " ")
+            .replace(/\s+/g, " ")
             .trim();
 
-        // 返回更大篇幅的内容
-        const maxLength = 1500; // 返回更多内容
+        const maxLength = 1500;
 
         return cleanContent.length > maxLength ?
             cleanContent.substring(0, maxLength) + "..." :

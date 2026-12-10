@@ -325,3 +325,115 @@ test('DuckDuckGo rejects invalid limits without a request and reports fetch fail
     assert.equal(host.requests.length, 0);
     assert.equal((await script.invoke('fetch_content', { url: 'https://example.test' })).success, false);
 });
+
+test('time and daily_life compute weekday and date formats without relying on Intl toLocaleDateString options', async () => {
+    // 模拟 QuickJS 无 ECMA-402 Intl 时 toLocaleDateString 忽略 options 并恒返回 MM/DD/YYYY
+    const quickJsDate = class extends Date {
+        toLocaleDateString() {
+            return `${this.getMonth() + 1}/${this.getDate()}/${this.getFullYear()}`;
+        }
+    };
+    for (const [lang, expectedWeekday] of [['zh', /^星期[日一二三四五六]$/], ['en', /^(Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday)$/]]) {
+        const timeScript = await load('time', { Date: quickJsDate, getLang: () => lang });
+        const timeResult = await timeScript.invoke('get_time');
+        assert.match(timeResult.date.weekday, expectedWeekday);
+        assert.doesNotMatch(timeResult.date.weekday, /^\d+\/\d+\/\d+$/);
+
+        const dailyScript = await load('daily_life', { Date: quickJsDate, getLang: () => lang });
+        const shortRes = await dailyScript.invoke('get_current_date', { format: 'short' });
+        const mediumRes = await dailyScript.invoke('get_current_date', { format: 'medium' });
+        const longRes = await dailyScript.invoke('get_current_date', { format: 'long' });
+        assert.equal(shortRes.success, true);
+        assert.equal(mediumRes.success, true);
+        assert.equal(longRes.success, true);
+        assert.match(shortRes.data.date.weekday, expectedWeekday);
+        assert.notEqual(shortRes.data.formatted, mediumRes.data.formatted);
+        assert.notEqual(mediumRes.data.formatted, longRes.data.formatted);
+        assert.notEqual(shortRes.data.formatted, longRes.data.formatted);
+
+        const invalidRes = await dailyScript.invoke('get_current_date', { format: 'invalid_fmt' });
+        assert.equal(invalidRes.success, false);
+    }
+});
+
+test('daily_life search_weather fails explicitly on Baidu CAPTCHA, empty content, and non-weather pages', async () => {
+    const responses = [
+        { url: 'https://wappass.baidu.com/static/captcha/tuxing.html', title: '百度安全验证', content: '安全验证码-独立验证' },
+        { url: 'https://www.baidu.com/s?wd=foo', title: '百度一下', content: '   ' },
+        { url: 'https://www.baidu.com/s?wd=xyz123', title: '百度一下', content: '<div>没有找到相关条目，请换个关键词重试</div>' },
+        { url: 'https://www.baidu.com/s?wd=%E4%B8%8A%E6%B5%B7+%E5%A4%A9%E6%B0%94', title: '上海 天气', content: '<div>上海 8°C 多云 湿度 60% 东北风 2级</div>' },
+    ];
+    const script = await load('daily_life', {
+        Tools: { Net: { visit: async () => responses.shift() } },
+    });
+
+    const captcha = await script.invoke('search_weather', { location: '不存在的城市' });
+    assert.equal(captcha.success, false);
+    assert.equal(captcha.error_code, 'CAPTCHA_BLOCKED');
+
+    const empty = await script.invoke('search_weather', { location: '空白页' });
+    assert.equal(empty.success, false);
+    assert.equal(empty.error_code, 'EMPTY_WEATHER_CONTENT');
+
+    const missing = await script.invoke('search_weather', { location: 'xyz123' });
+    assert.equal(missing.success, false);
+    assert.equal(missing.error_code, 'WEATHER_DATA_MISSING');
+
+    const valid = await script.invoke('search_weather', { location: '上海' });
+    assert.equal(valid.success, true);
+    assert.match(valid.weather_info, /上海 8°C 多云/);
+});
+
+test('serpapi_search redacts api_key from account payload, nested URLs, and network errors', async () => {
+    const secret = '200647d50000111122223333444455556666777788889999aaaabbbbccccb3929';
+    const responses = [
+        {
+            statusCode: 200,
+            isSuccessful: () => true,
+            text: () => JSON.stringify({
+                account_id: 'acc_1',
+                api_key: secret,
+                plan_name: 'Free Plan',
+                search_metadata: {
+                    json_endpoint: `https://serpapi.com/searches/123.json?api_key=${secret}`,
+                },
+            }),
+        },
+        new Error(`GET https://serpapi.com/account.json?api_key=${secret} timed out`),
+    ];
+    const client = {
+        get: async () => {
+            const next = responses.shift();
+            if (next instanceof Error) throw next;
+            return next;
+        },
+    };
+    const builder = Object.fromEntries(['connectTimeout', 'readTimeout', 'writeTimeout', 'followRedirects', 'retryOnConnectionFailure'].map(k => [k, () => builder]));
+    builder.build = () => client;
+
+    const script = await load('serpapi_search', {
+        OkHttp: { newBuilder: () => builder },
+        Java: { callStatic: () => 0 },
+        getEnv: name => (name === 'SERPAPI_API_KEYS' ? secret : undefined),
+    });
+
+    const account = await script.invoke('account');
+    assert.equal(account.success, true);
+    assert.equal(account.maskedKey, '2006...3929');
+    assert.equal(account.data.api_key, '2006...3929');
+    assert.doesNotMatch(JSON.stringify(account), new RegExp(secret));
+    assert.match(account.data.search_metadata.json_endpoint, /api_key=\[REDACTED\]/);
+
+    const failed = await script.invoke('account');
+    assert.equal(failed.success, false);
+    assert.doesNotMatch(JSON.stringify(failed), new RegExp(secret));
+    assert.doesNotMatch(JSON.stringify(script.logs), new RegExp(secret));
+});
+
+test('modified extension js outputs match bundled Android asset packages byte for byte', async () => {
+    for (const name of ['time', 'daily_life', 'google_search', 'serpapi_search', 'tavily_search', 'brave_search', 'zhipu_search', 'openalex_search', 'pubmed_search']) {
+        const ext = await readFile(new URL(`../../extensions/${name}.js`, import.meta.url), 'utf8');
+        const asset = await readFile(new URL(`../../apps/android/src/main/assets/packages/${name}.js`, import.meta.url), 'utf8');
+        assert.equal(asset, ext, `asset drift for ${name}.js`);
+    }
+});

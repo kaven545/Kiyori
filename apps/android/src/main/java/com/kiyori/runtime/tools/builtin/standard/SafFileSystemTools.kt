@@ -1536,22 +1536,52 @@ class SafFileSystemTools(
         )
     }
 
-    private fun addLineNumbers(content: String): String {
-        val lines = content.lines()
-        if (lines.isEmpty()) return ""
-        val maxDigits = lines.size.toString().length
-        return lines.mapIndexed { index, line ->
-            "${(index + 1).toString().padStart(maxDigits, ' ')}| $line"
-        }.joinToString("\n")
+    private fun splitLinesForNumbering(content: String, stripTrailingNewline: Boolean = true): List<String> {
+        if (content.isEmpty()) return emptyList()
+        val normalized = if (stripTrailingNewline) {
+            when {
+                content.endsWith("\r\n") -> content.dropLast(2)
+                content.endsWith('\n') -> content.dropLast(1)
+                content.endsWith('\r') -> content.dropLast(1)
+                else -> content
+            }
+        } else {
+            content
+        }
+        return normalized.lines()
     }
 
-    private fun addLineNumbers(content: String, startLineZeroBased: Int, totalLines: Int): String {
-        val lines = content.lines()
+    private fun truncateLinesToCharLimit(lines: List<String>, maxChars: Int): Pair<List<String>, Boolean> {
+        if (lines.isEmpty()) return emptyList<String>() to false
+        val result = ArrayList<String>(lines.size)
+        var used = 0
+        for ((index, line) in lines.withIndex()) {
+            val separator = if (index > 0) 1 else 0
+            if (used + separator + line.length > maxChars) {
+                val remaining = (maxChars - used - separator).coerceAtLeast(0)
+                if (remaining > 0 || result.isEmpty()) {
+                    result.add(line.substring(0, minOf(remaining, line.length)))
+                }
+                return result to true
+            }
+            result.add(line)
+            used += separator + line.length
+        }
+        return result to false
+    }
+
+    private fun addLineNumbers(lines: List<String>, startLineZeroBased: Int, totalLines: Int): String {
         if (lines.isEmpty()) return ""
-        val maxDigits = if (totalLines > 0) totalLines.toString().length else lines.size.toString().length
+        val maxLineNumber = maxOf(totalLines, startLineZeroBased + lines.size)
+        val maxDigits = maxLineNumber.toString().length
         return lines.mapIndexed { index, line ->
             "${(startLineZeroBased + index + 1).toString().padStart(maxDigits, ' ')}| $line"
         }.joinToString("\n")
+    }
+
+    private fun addLineNumbers(content: String): String {
+        val lines = splitLinesForNumbering(content, stripTrailingNewline = true)
+        return addLineNumbers(lines, startLineZeroBased = 0, totalLines = lines.size)
     }
 
     private suspend fun readUpToBytes(uri: Uri, maxBytes: Int): Pair<ByteArray, Boolean> {
@@ -1669,18 +1699,15 @@ class SafFileSystemTools(
                 val startIndex = startLine - 1
                 val endExclusive = endLine
 
-                var partContent = if (totalLines > 0 && startIndex < totalLines) {
-                    allLines.subList(startIndex, minOf(endExclusive, totalLines)).joinToString("\n")
+                val selectedLines = if (totalLines > 0 && startIndex < totalLines) {
+                    allLines.subList(startIndex, minOf(endExclusive, totalLines))
                 } else {
-                    ""
+                    emptyList()
                 }
 
-                val isTruncated = partContent.length > maxFileSizeBytes
-                if (isTruncated) {
-                    partContent = partContent.substring(0, maxFileSizeBytes)
-                }
+                val (boundedLines, isTruncated) = truncateLinesToCharLimit(selectedLines, maxFileSizeBytes)
 
-                var contentWithLineNumbers = addLineNumbers(partContent, startIndex, totalLines)
+                var contentWithLineNumbers = addLineNumbers(boundedLines, startIndex, totalLines)
                 if (isTruncated) {
                     contentWithLineNumbers += "\n\n... (file content truncated) ..."
                 }

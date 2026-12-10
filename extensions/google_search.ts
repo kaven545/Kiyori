@@ -113,10 +113,39 @@ const googleSearch = (function () {
 
     // 解析相关逻辑已移除，直接返回 visit 的纯文本结果
 
+    const CAPTCHA_PATTERNS: RegExp[] = [
+        /\/sorry\/index/i,
+        /unusual traffic/i,
+        /detected unusual traffic/i,
+        /\brecaptcha\b/i,
+        /not a robot/i,
+        /人机身份?验证/i,
+        /安全验证/i,
+    ];
+
+    function isCaptchaPage(result: VisitWebResultData): boolean {
+        const combined = `${result.url || ''}\n${result.title || ''}\n${result.content || ''}`;
+        return CAPTCHA_PATTERNS.some((pattern) => pattern.test(combined));
+    }
+
     async function performSearch(url: string, includeLinks: boolean = false, sourceName: string) {
         try {
             const result = await fetchHtmlViaWebVisit(url);
-            const content = result.content || '';
+            const content = (result.content || '').trim();
+
+            if (isCaptchaPage(result)) {
+                return {
+                    success: false,
+                    message: `${sourceName} 搜索失败: 上游返回了人机验证/验证码页面，未获取到真实搜索结果。`
+                };
+            }
+
+            if (!content) {
+                return {
+                    success: false,
+                    message: `${sourceName} 搜索失败: 上游页面未返回有效正文内容。`
+                };
+            }
 
             let parts: string[] = [];
             if (result.visitKey) {

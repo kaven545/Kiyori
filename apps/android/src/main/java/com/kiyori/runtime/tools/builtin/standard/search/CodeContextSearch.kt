@@ -15,6 +15,7 @@ import com.kiyori.data.preferences.ModelConfigManager
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.FunctionalPrompts
 import com.kiyori.runtime.tools.ToolProgressBus
+import java.util.TreeMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -26,15 +27,29 @@ internal class CodeContextSearch(
     private val context: Context,
     private val readFilePart: suspend (AITool) -> ToolResult,
     private val runModel: suspend (String) -> String = { runCodeSearchModel(context, it) },
-    private val scan: suspend (CodeSearchTarget, String, String) -> List<CodeSearchMatch> =
-        { target, query, filePattern ->
+    private val scan: (suspend (CodeSearchTarget, String, String) -> List<CodeSearchMatch>)? = null,
+    private val scanWithStats: suspend (CodeSearchTarget, String, String) -> NativeCodeSearchResult = { target, query, filePattern ->
+        if (scan != null) {
+            val matches = scan.invoke(target, query, filePattern)
+            NativeCodeSearchResult(matches, matches.map(CodeSearchMatch::filePath).distinct().size)
+        } else {
             NativeCodeSearch.search(target, query, filePattern, caseInsensitive = true, contextLines = 3, maxResults = 30)
-                .matches
         }
+    }
 ) {
     private data class Candidate(val match: CodeSearchMatch, val query: String, val round: Int) {
         val location get() = match.filePath to match.line.lineNumber
     }
+
+    private data class NumberedLine(val matched: Boolean, val text: String)
+
+    private data class ParsedBlock(
+        val firstMatchLine: Int,
+        val lineContent: String,
+        val minLine: Int,
+        val maxLine: Int,
+        val lines: TreeMap<Int, NumberedLine>
+    )
 
     suspend fun search(
         toolName: String,
@@ -51,6 +66,7 @@ internal class CodeContextSearch(
         val initialQuery = listOf(intent.take(60)).filter { it.isNotBlank() }
         var queries = normalizeQueries(initialQuery).ifEmpty { initialQuery }
         val candidates = LinkedHashMap<Pair<String, Int>, Candidate>()
+        val maxFilesSearched = AtomicInteger(0)
 
         for (round in 1..3) {
             val base = 0.1f + (round - 1) * 0.25f
@@ -58,7 +74,7 @@ internal class CodeContextSearch(
             val batch = if (runnableQueries.isEmpty()) {
                 emptyList()
             } else {
-                searchRound(toolName, targetForRound(round), runnableQueries, filePattern, round, base)
+                searchRound(toolName, targetForRound(round), runnableQueries, filePattern, round, base, maxFilesSearched)
             }
             val digestCandidates = batch.take(24)
             val planPrompt = FunctionalPrompts.grepContextRefineWithReadPrompt(
@@ -117,8 +133,10 @@ internal class CodeContextSearch(
             }
         }
 
+        val mergedMatches = mergeOverlappingMatches(selected.map(Candidate::match))
+        val filesSearched = maxOf(maxFilesSearched.get(), mergedMatches.size)
         ToolProgressBus.update(toolName, 1f, "Search completed, found ${selected.size}")
-        return GrepResultData(path, intent, selected.map(Candidate::match).groupByFile(), selected.size, 0, environment)
+        return GrepResultData(path, intent, mergedMatches, selected.size, filesSearched, environment)
     }
 
     private suspend fun searchRound(
@@ -127,19 +145,21 @@ internal class CodeContextSearch(
         queries: List<String>,
         filePattern: String,
         round: Int,
-        progressBase: Float
+        progressBase: Float,
+        maxFilesSearched: AtomicInteger
     ): List<Candidate> = coroutineScope {
         val completedQueries = AtomicInteger()
         val batches = queries.map { query ->
             async {
-                val matches = scan(target, query, filePattern)
+                val result = scanWithStats(target, query, filePattern)
+                maxFilesSearched.accumulateAndGet(result.filesSearched, ::maxOf)
                 val completed = completedQueries.incrementAndGet()
                 ToolProgressBus.update(
                     toolName,
                     progressBase + 0.2f * completed / queries.size,
                     "Searching (round $round/3) (query $completed/${queries.size})"
                 )
-                matches.take(30).map { Candidate(it, query, round) }
+                result.matches.take(30).map { Candidate(it, query, round) }
             }
         }.awaitAll()
 
@@ -148,6 +168,103 @@ internal class CodeContextSearch(
             val match = candidate.match
             seen.add(Triple(match.filePath, match.line.lineNumber, match.line.matchContext.orEmpty().take(120)))
         }
+    }
+
+    /**
+     * 同一文件内来自多轮查询或片段扩读的候选经常在行号区间上重叠（例如 1-6 与 4-9）。
+     * 对带行号的上下文按文件合并重叠或相邻区间，消除重复块并保留所有命中行标记。
+     */
+    internal fun mergeOverlappingMatches(matches: List<CodeSearchMatch>): List<GrepResultData.FileMatch> {
+        if (matches.isEmpty()) return emptyList()
+        return matches.groupBy(CodeSearchMatch::filePath, CodeSearchMatch::line).map { (filePath, lineMatches) ->
+            val parsed = lineMatches.map { it to parseNumberedBlock(it) }
+            if (parsed.size <= 1 || parsed.any { it.second == null }) {
+                GrepResultData.FileMatch(filePath, lineMatches)
+            } else {
+                val sorted = parsed.mapNotNull { it.second }.sortedWith(compareBy<ParsedBlock> { it.minLine }.thenBy { it.maxLine })
+                val merged = mutableListOf<ParsedBlock>()
+                for (block in sorted) {
+                    val last = merged.lastOrNull()
+                    if (last != null && block.minLine <= last.maxLine + 1) {
+                        for ((lineNum, lineEntry) in block.lines) {
+                            val existing = last.lines[lineNum]
+                            if (existing == null) {
+                                last.lines[lineNum] = lineEntry
+                            } else {
+                                last.lines[lineNum] = NumberedLine(
+                                    matched = existing.matched || lineEntry.matched,
+                                    text = existing.text.ifEmpty { lineEntry.text }
+                                )
+                            }
+                        }
+                        merged[merged.lastIndex] = last.copy(
+                            firstMatchLine = minOf(last.firstMatchLine, block.firstMatchLine),
+                            maxLine = maxOf(last.maxLine, block.maxLine)
+                        )
+                    } else {
+                        merged.add(block)
+                    }
+                }
+                GrepResultData.FileMatch(filePath, merged.map(::renderMergedBlock))
+            }
+        }
+    }
+
+    private fun parseNumberedBlock(lineMatch: GrepResultData.LineMatch): ParsedBlock? {
+        val contextText = lineMatch.matchContext ?: return null
+        if (contextText.isBlank()) return null
+        val lines = TreeMap<Int, NumberedLine>()
+        for (rawLine in contextText.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.isEmpty() || trimmed == "--" || trimmed == "...") continue
+            val pipeIndex = rawLine.indexOf('|')
+            if (pipeIndex <= 0) return null
+            val lineNum = rawLine.substring(0, pipeIndex).trim().toIntOrNull() ?: return null
+            val afterPipe = rawLine.substring(pipeIndex + 1)
+            val isMarked = afterPipe.startsWith(">")
+            val text = when {
+                isMarked -> afterPipe.substring(1)
+                afterPipe.startsWith(" ") -> afterPipe.substring(1)
+                else -> afterPipe
+            }
+            val existing = lines[lineNum]
+            lines[lineNum] = NumberedLine(
+                matched = (existing?.matched == true) || isMarked || lineNum == lineMatch.lineNumber,
+                text = text
+            )
+        }
+        if (lines.isEmpty()) return null
+        return ParsedBlock(
+            firstMatchLine = lineMatch.lineNumber,
+            lineContent = lineMatch.lineContent,
+            minLine = lines.firstKey(),
+            maxLine = lines.lastKey(),
+            lines = lines
+        )
+    }
+
+    private fun renderMergedBlock(block: ParsedBlock): GrepResultData.LineMatch {
+        val width = maxOf(6, block.maxLine.toString().length)
+        val rendered = buildString {
+            var previousLine: Int? = null
+            for ((lineNum, entry) in block.lines) {
+                if (previousLine != null) {
+                    append('\n')
+                    if (lineNum > previousLine + 1) {
+                        append("--\n")
+                    }
+                }
+                append(lineNum.toString().padStart(width, ' '))
+                append(if (entry.matched) "|>" else "| ")
+                append(entry.text)
+                previousLine = lineNum
+            }
+        }
+        return GrepResultData.LineMatch(
+            lineNumber = block.firstMatchLine,
+            lineContent = block.lineContent,
+            matchContext = rendered
+        )
     }
 
     private suspend fun readSnippets(

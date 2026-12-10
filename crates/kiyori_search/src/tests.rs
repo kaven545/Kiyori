@@ -53,7 +53,10 @@ fn mapped_root_file_preserves_line_numbers_and_context() {
     let block = &response.blocks[0];
     assert_eq!(block.file_path, path.to_string_lossy());
     assert_eq!(block.first_match_line, 2);
-    assert_eq!(block.match_context, "before\nneedle\nafter");
+    assert_eq!(
+        block.match_context,
+        "     1| before\n     2|>needle\n     3| after"
+    );
 }
 
 #[test]
@@ -165,19 +168,25 @@ fn streaming_context_matches_existing_union_and_unicode_preview_rules() {
         let mut request = fixture.options(path.clone());
         request.context_lines = count;
         let block = search(&request).unwrap().blocks.remove(0);
-        // 原实现按全文件集合合并上下文，此处作为迁移 parity 基准，不作为生产读取路径。
+        // 原实现按全文件集合合并上下文，此处按真实 1-based 行号与匹配标记比对 parity。
+        let hit_set: std::collections::BTreeSet<_> = hits.iter().copied().collect();
         let mut indexes = std::collections::BTreeSet::new();
         for number in &hits {
             indexes.extend(number.saturating_sub(count).max(1)..=(number + count).min(lines.len()));
         }
-        let expected = indexes
-            .into_iter()
-            .map(|number| legacy_clip_text(lines[number - 1], 400))
-            .collect::<Vec<_>>()
-            .join("\n");
+        let mut expected = ContextPreview::default();
+        let mut previous = 0usize;
+        for number in indexes {
+            if previous > 0 && number > previous + 1 {
+                expected.push_separator();
+            }
+            let clipped = legacy_clip_text(lines[number - 1], 400);
+            expected.push_numbered_line(number, hit_set.contains(&number), &clipped);
+            previous = number;
+        }
         assert_eq!(
             block.match_context,
-            legacy_clip_text(&expected, 4000),
+            expected.finish(),
             "context={count}"
         );
         assert_eq!(block.match_count, hits.len());
@@ -283,7 +292,8 @@ fn many_matching_lines_count_all_hits_with_bounded_result_preview() {
     .unwrap()
     .unwrap();
     assert_eq!(block.match_count, 100_000);
-    assert_eq!(block.match_context.chars().count(), 4003);
+    assert!(block.match_context.chars().count() <= 4004);
+    assert!(block.match_context.ends_with("..."));
     assert!(block.line_content.starts_with("100000 matches:"));
 }
 
@@ -304,7 +314,73 @@ fn final_line_crlf_and_invalid_utf8_keep_existing_projection() {
     let path = fixture.write("encoding.txt", b"before\r\nneedle\xff\r\nend");
     let block = search(&fixture.options(path)).unwrap().blocks.remove(0);
     assert_eq!(block.line_content, "needle\u{fffd}");
-    assert_eq!(block.match_context, "before\nneedle\u{fffd}\nend");
+    assert_eq!(
+        block.match_context,
+        "     1| before\n     2|>needle\u{fffd}\n     3| end"
+    );
+}
+
+#[test]
+fn multi_match_file_preserves_exact_line_numbers_markers_separators_and_counts() {
+    let fixture = Fixture::new();
+    let content = [
+        "line01 filler",
+        "line02 filler",
+        "line03 NEEDLE one",
+        "line04 filler",
+        "line05 filler",
+        "line06 filler",
+        "line07 NEEDLE two",
+        "line08 filler",
+        "line09 filler",
+        "line10 end",
+    ]
+    .join("\n")
+        + "\n";
+    let path = fixture.write("grep-probe.txt", content.as_bytes());
+
+    let mut req0 = fixture.options(path.clone());
+    req0.patterns = vec!["NEEDLE".into()];
+    req0.context_lines = 0;
+    let block0 = search(&req0).unwrap().blocks.remove(0);
+    assert_eq!(block0.match_count, 2);
+    assert_eq!(block0.first_match_line, 3);
+    assert_eq!(
+        block0.match_context,
+        "     3|>line03 NEEDLE one\n--\n     7|>line07 NEEDLE two"
+    );
+
+    let mut req2 = fixture.options(path.clone());
+    req2.patterns = vec!["NEEDLE".into()];
+    req2.context_lines = 2;
+    let block2 = search(&req2).unwrap().blocks.remove(0);
+    assert_eq!(block2.match_count, 2);
+    assert_eq!(block2.first_match_line, 3);
+    assert_eq!(
+        block2.match_context,
+        [
+            "     1| line01 filler",
+            "     2| line02 filler",
+            "     3|>line03 NEEDLE one",
+            "     4| line04 filler",
+            "     5| line05 filler",
+            "     6| line06 filler",
+            "     7|>line07 NEEDLE two",
+            "     8| line08 filler",
+            "     9| line09 filler",
+        ]
+        .join("\n")
+    );
+
+    let mut req_filler = fixture.options(path);
+    req_filler.patterns = vec!["filler".into()];
+    req_filler.context_lines = 0;
+    let block_filler = search(&req_filler).unwrap().blocks.remove(0);
+    assert_eq!(block_filler.match_count, 7);
+    assert_eq!(block_filler.first_match_line, 1);
+    assert!(block_filler.match_context.contains("     1|>line01 filler"));
+    assert!(block_filler.match_context.contains("     9|>line09 filler"));
+    assert!(!block_filler.match_context.contains("NEEDLE"));
 }
 
 #[test]

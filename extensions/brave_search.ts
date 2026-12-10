@@ -350,8 +350,9 @@ const BraveSearch = (function () {
             try {
                 response = await execute(spec, key);
             } catch (error) {
-                console.error("Brave network request failed without key switching: " + errorText(error));
-                throw error;
+                const safeMessage = sanitize(errorText(error), keys);
+                console.error("Brave network request failed without key switching: " + safeMessage);
+                throw new Error(safeMessage);
             }
             const content = response.text();
             if (response.isSuccessful()) {
@@ -398,11 +399,22 @@ const BraveSearch = (function () {
         };
     }
 
+    function allConfiguredKeys(): string[] {
+        const categories = ["search", "answers", "suggest", "spellcheck"];
+        const collected: string[] = [];
+        categories.forEach((cat) => {
+            configuredKeys(cat, false).forEach((key) => {
+                if (collected.indexOf(key) < 0) collected.push(key);
+            });
+        });
+        return collected;
+    }
+
     async function runTool(name: string, action: () => Promise<BraveObject>): Promise<BraveObject> {
         try {
             return await action();
         } catch (error) {
-            const message = errorText(error);
+            const message = sanitize(errorText(error), allConfiguredKeys());
             console.error("brave_search." + name + " failed: " + message);
             return { success: false, message, provider: "brave", tool: name };
         }
@@ -540,8 +552,8 @@ const BraveSearch = (function () {
                 message: success ? "Official " + category + " endpoint is reachable." : sanitize(content, allKeys)
             };
         } catch (error) {
-            const message = errorText(error);
-            console.error("brave_search.test_keys " + category + " key " + (keyIndex + 1) + " failed: " + message);
+            const safeMessage = sanitize(errorText(error), allKeys);
+            console.error("brave_search.test_keys " + category + " key " + (keyIndex + 1) + " failed: " + safeMessage);
             return {
                 category,
                 keyIndex: keyIndex + 1,
@@ -549,7 +561,7 @@ const BraveSearch = (function () {
                 success: false,
                 statusCode: 0,
                 durationMs: Date.now() - startedAt,
-                message: sanitize(message, allKeys)
+                message: safeMessage
             };
         }
     }

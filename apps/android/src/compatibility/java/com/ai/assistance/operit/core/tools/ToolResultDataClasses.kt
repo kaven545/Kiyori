@@ -1798,6 +1798,11 @@ data class GrepResultData(
         return trimmed.substring(0, separatorIndex).trim().toIntOrNull()
     }
 
+    private fun isPreNumberedMetaLine(line: String): Boolean {
+        val trimmed = line.trim()
+        return trimmed.isEmpty() || trimmed == "--" || trimmed == "..."
+    }
+
     private fun markPreNumberedContextLine(line: String): String {
         val separatorIndex = line.indexOf('|')
         if (separatorIndex < 0) return line
@@ -1844,8 +1849,8 @@ data class GrepResultData(
                     if (lineMatch.matchContext != null && lineMatch.matchContext.isNotBlank()) {
                         val contextLines = lineMatch.matchContext.lines()
                         val isPreNumberedContext =
-                            contextLines.any { it.isNotBlank() } &&
-                                contextLines.all { it.isBlank() || parsePreNumberedLineNumber(it) != null }
+                            contextLines.any { parsePreNumberedLineNumber(it) != null } &&
+                                contextLines.all { isPreNumberedMetaLine(it) || parsePreNumberedLineNumber(it) != null }
 
                         if (isPreNumberedContext) {
                             contextLines.forEach { contextLine ->
@@ -1858,10 +1863,13 @@ data class GrepResultData(
                                 sb.appendLine(renderedLine)
                             }
                         } else {
-                            val centerIndex = contextLines.size / 2
+                            // 兼容未带行号的旧上下文，保证推导行号下界 >= 1，避免负数或 0 行号。
+                            val safeMatchLine = maxOf(1, lineMatch.lineNumber)
+                            val centerIndex = minOf(contextLines.size / 2, safeMatchLine - 1)
+                            val startLineNum = safeMatchLine - centerIndex
 
                             contextLines.forEachIndexed { idx, contextLine ->
-                                val actualLineNum = lineMatch.lineNumber - centerIndex + idx
+                                val actualLineNum = startLineNum + idx
                                 val lineNumStr = String.format(java.util.Locale.getDefault(), "%6d", actualLineNum)
 
                                 if (idx == centerIndex) {

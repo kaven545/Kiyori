@@ -181,13 +181,25 @@ const OpenAlexSearch = (function () {
             data_quality_notice: DATA_QUALITY_NOTICE,
         };
     }
+    function sanitizeSecret(text) {
+        let sanitized = text;
+        const apiKey = getEnv("OPENALEX_API_KEY")?.trim();
+        if (apiKey) {
+            sanitized = sanitized.split(apiKey).join("[REDACTED]");
+            const encoded = encodeURIComponent(apiKey);
+            if (encoded !== apiKey)
+                sanitized = sanitized.split(encoded).join("[REDACTED]");
+        }
+        return sanitized.replace(/([?&]api_key=)[^&#\s"'<>]+/gi, "$1[REDACTED]");
+    }
     async function runTool(toolName, action) {
         try {
             complete(await action());
         }
         catch (error) {
-            console.error(`openalex_search.${toolName} failed: ${errorText(error)}`);
-            complete({ success: false, message: `OpenAlex request failed: ${errorText(error)}` });
+            const safeMessage = sanitizeSecret(errorText(error));
+            console.error(`openalex_search.${toolName} failed: ${safeMessage}`);
+            complete({ success: false, message: `OpenAlex request failed: ${safeMessage}` });
         }
     }
     return {

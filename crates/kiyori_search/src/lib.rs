@@ -320,7 +320,10 @@ fn search_reader(
             if !context.overflow {
                 for (number, preview) in &previous {
                     if *number > last_context_line {
-                        context.push_line(preview);
+                        if last_context_line > 0 && *number > last_context_line + 1 {
+                            context.push_separator();
+                        }
+                        context.push_numbered_line(*number, false, preview);
                         last_context_line = *number;
                     }
                 }
@@ -343,7 +346,10 @@ fn search_reader(
                 };
                 push_clipped_text(&mut preview, text, 400);
                 if need_output {
-                    context.push_line(&preview);
+                    if last_context_line > 0 && line_number > last_context_line + 1 {
+                        context.push_separator();
+                    }
+                    context.push_numbered_line(line_number, matched, &preview);
                     last_context_line = line_number;
                 }
                 if need_ring {
@@ -379,32 +385,78 @@ struct ContextPreview {
     chars: usize,
     lines: usize,
     overflow: bool,
+    overflow_at_line_boundary: bool,
 }
 
 impl ContextPreview {
-    fn push_line(&mut self, line: &str) {
+    const MAX_CHARS: usize = 4000;
+
+    fn push_separator(&mut self) {
+        if self.overflow {
+            return;
+        }
+        let needed = usize::from(self.lines > 0) + 2;
+        if self.chars + needed > Self::MAX_CHARS {
+            self.overflow = true;
+            self.overflow_at_line_boundary = true;
+            return;
+        }
         if self.lines > 0 {
-            self.push("\n");
+            self.text.push('\n');
+            self.chars += 1;
         }
         self.lines += 1;
-        self.push(line);
+        self.text.push_str("--");
+        self.chars += 2;
     }
+
+    // 统一在搜索阶段输出真实 1-based 行号与匹配标记（|> 为命中行，| 为上下文行），
+    // 避免上层按中心行反推导致行号偏移、负数行号及误标非匹配行。
+    fn push_numbered_line(&mut self, line_number: usize, matched: bool, content: &str) {
+        if self.overflow {
+            return;
+        }
+        let marker = if matched { "|>" } else { "| " };
+        let prefix = format!("{line_number:>6}{marker}");
+        let prefix_chars = prefix.chars().count();
+        let newline_chars = usize::from(self.lines > 0);
+        if self.chars + newline_chars + prefix_chars > Self::MAX_CHARS {
+            self.overflow = true;
+            self.overflow_at_line_boundary = true;
+            return;
+        }
+        if self.lines > 0 {
+            self.text.push('\n');
+            self.chars += 1;
+        }
+        self.lines += 1;
+        self.text.push_str(&prefix);
+        self.chars += prefix_chars;
+        self.push(content);
+    }
+
     fn push(&mut self, text: &str) {
         if self.overflow {
             return;
         }
         for character in text.chars() {
-            if self.chars == 4000 {
+            if self.chars == Self::MAX_CHARS {
                 self.overflow = true;
+                self.overflow_at_line_boundary = false;
                 return;
             }
             self.text.push(character);
             self.chars += 1;
         }
     }
+
     fn finish(mut self) -> String {
         if self.overflow {
-            self.text.push_str("...");
+            if self.overflow_at_line_boundary && !self.text.is_empty() {
+                self.text.push_str("\n...");
+            } else {
+                self.text.push_str("...");
+            }
         }
         self.text
     }
