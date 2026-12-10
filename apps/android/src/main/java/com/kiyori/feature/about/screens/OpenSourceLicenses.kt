@@ -298,7 +298,7 @@ internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
         OpenSourceLibrary("Legado with MD3", "Kiyori 内置阅读运行时所基于的 Material 3 上游分支", "GPL-3.0-or-later", "https://github.com/HapeLee/legado-with-MD3"),
         OpenSourceLibrary("Mozilla Rhino", "内置阅读书源与规则解析使用的 JavaScript 引擎", "MPL-2.0", "https://github.com/mozilla/rhino"),
         OpenSourceLibrary("Koin", "内置阅读与网页打包使用的 Kotlin 依赖注入框架", "Apache-2.0", "https://github.com/InsertKoinIO/koin"),
-        OpenSourceLibrary("WebToApp", "内置网页打包工作台、预览及独立 Android 导出外壳", "Unlicense", "https://github.com/shiaho777/web-to-app"),
+        OpenSourceLibrary("WebToApp", "内置网页打包工作台、预览及独立 Android 导出外壳（基线 6b5a846）", "Unlicense", "https://github.com/shiaho777/web-to-app"),
         OpenSourceLibrary("Mozilla GeckoView", "网页打包可选浏览器引擎的 Java 接口与按需运行时", "MPL-2.0", "https://mozilla.github.io/geckoview/"),
         OpenSourceLibrary("Godot Engine", "网页打包独立外壳的 Godot 运行时支持", "MIT", "https://github.com/godotengine/godot"),
         OpenSourceLibrary("musl libc", "网页打包本地工具链的动态链接桥", "MIT", "https://musl.libc.org/"),

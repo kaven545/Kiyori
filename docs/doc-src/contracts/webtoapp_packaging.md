@@ -21,14 +21,32 @@
 上游快捷方式启动器保留导出能力，桌面重放的 payload 必须先通过原版 HMAC 校验；
 普通工作台与预览 Activity 不导出，不注册第二个系统浏览器或启动器。
 
-宿主通过 `WebToAppChrome` 注入 Kiyori 色板、Typography、Shapes 和状态栏。
-外观输入由主进程已解析的 Intent 快照交接，子进程不打开宿主 DataStore。
-工作台的外观设置委托主进程既有主题设置页，返回后应用新快照。
-原版项目配置中面向生成应用的外观选项仍归项目模型，不改变宿主主题。
-上游更新检查不接管 Kiyori 安装包。模块的可选 AI 配置独立于 Kiyori 主 AI 凭据，不自动复制密钥。
+宿主通过 `WebToAppChrome`（`KiyoriWebToAppChrome`）向 `:webtoapp` 注入 Kiyori 唯一设计系统：
+色板、Typography、Shapes、动效与减弱动效偏好、`KiyoriAlertDialog`、`KiyoriModalBottomDrawer`、
+`KiyoriSearchField`、`KiyoriBottomBarRow/Item`、`KiyoriTopBarIconButton/Actions`、`KiyoriSettingsGroupCard`
+与 `KiyoriSettingsIconBadge`。外观与语言快照由主进程 `WebToAppLauncher` 经 Intent 交接，
+子进程不打开宿主 DataStore；首次进入直接同步 Kiyori 语言并进入三栏工作台（项目 / 工具 / 设置），
+不再展示独立语言选择、三页产品引导、启动权限弹窗、上游“关于”宣传页或独立 AI Key 配置页。
+
+通用能力经非导出主进程桥接窗口复用 Kiyori 唯一 owner，并保留 `:webtoapp` 返回栈：
+外观设置委托 `WebToAppAppearanceActivity`，AI 协作委托 `WebToAppHostAiChatActivity`（复用
+`AIChatScreen` / `ModelConfigScreen`），文件浏览委托 `WebToAppHostFilesActivity`（复用
+`FileManagerSessionStore`），系统权限与开源协议委托 `WebToAppHostUtilitiesActivity`，
+Windows 导出委托 `WindowsWebExportActivity`（HTML/前端项目直接交接本地目录，无需二次导入）。
+APK 构建由进程级 `WebToAppBuildSessionManager` 持有可取消、可重入会话，支持原子发布到
+`Download/Kiyori/WebApps/`。
 
 网络客户端通过非导出的主进程网络代理桥查询唯一 Kiyori 网络 owner；不创建第二个 Mihomo。
 生成的应用保留自己的网络配置，不连接 Kiyori 代理桥。
+
+## AI 协作与 `web_packager` 工具
+
+主进程注册内置工具 `web_packager`（`StandardWebPackagerTools` + `assets/packages/web_packager.js` +
+`Tools.System.webPackager`），通过非导出同 UID 跨进程服务 `WebToAppAgentService`（`:webtoapp`）
+直接操作唯一 `WebAppRepository`、`AppCategoryRepository`、`ApkExportPreflight` 与 `ApkBuilder`：
+支持查询/筛选项目、读取完整配置与构建历史、创建网址/多网页/本地目录或内联 HTML 应用、
+更新与删除项目、管理分类、清理缓存、构建预检、打包已签名 Android APK 并默认原子导出至
+`Download/Kiyori/WebApps/`、导出 Windows 桌面应用，以及拉起工作台直达指定项目页面。
 
 ## 独立模板与依赖
 

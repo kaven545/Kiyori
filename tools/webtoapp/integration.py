@@ -17,6 +17,25 @@ ANDROID = "{http://schemas.android.com/apk/res/android}"
 ET.register_namespace("android", ANDROID[1:-1])
 ET.register_namespace("tools", "http://schemas.android.com/tools")
 
+# 上游 UI/设计/入口文件已由 libraries/webtoapp/src/main/java 中的 Kiyori 原生实现完整替代，
+# 构建暂存阶段跳过这些同名上游文件；upstream/ 原始快照与 upstream.json 校验保持完全不变。
+REPLACED_UPSTREAM_SOURCES = frozenset({
+    "java/com/webtoapp/ui/MainActivity.kt",
+    "java/com/webtoapp/ui/design/WtaTokens.kt",
+    "java/com/webtoapp/ui/design/WtaMotion.kt",
+    "java/com/webtoapp/ui/design/WtaDialog.kt",
+    "java/com/webtoapp/ui/design/WtaScaffold.kt",
+    "java/com/webtoapp/ui/design/WtaCard.kt",
+    "java/com/webtoapp/ui/design/WtaShapes.kt",
+    "java/com/webtoapp/ui/animation/NavigationTransitions.kt",
+    "java/com/webtoapp/ui/screens/HomeScreen.kt",
+    "java/com/webtoapp/ui/screens/BuildApkScreen.kt",
+    "java/com/webtoapp/ui/screens/SettingsScreen.kt",
+    "java/com/webtoapp/ui/screens/AboutScreen.kt",
+    "java/com/webtoapp/ui/screens/AboutLegalSheets.kt",
+    "java/com/webtoapp/ui/screens/AiSettingsScreen.kt",
+})
+
 
 def write(path: Path, data: str | bytes) -> None:
     if isinstance(data, str):
@@ -129,30 +148,34 @@ def adapt_source(relative: Path, text: str) -> str:
     if relative.name == "LongPressHandler.kt":
         text = text.replace('Environment.DIRECTORY_PICTURES + "/WebToApp"', 'Environment.DIRECTORY_PICTURES + "/Kiyori/WebApps"')
         text = text.replace('File(picturesDir, "WebToApp")', 'File(picturesDir, "Kiyori/WebApps")')
-    if relative.name == "MainActivity.kt" and relative.parent.name == "ui":
-        text = replace_once(text, "        super.onCreate(savedInstanceState)",
-            "        com.webtoapp.embedded.WebToAppDesign.accept(intent)\n"
-            "        super.onCreate(savedInstanceState)", "appearance-input")
-        text = replace_once(text, "        super.onNewIntent(intent)",
-            "        com.webtoapp.embedded.WebToAppDesign.accept(intent)\n        super.onNewIntent(intent)", "appearance-reentry")
     if relative.name == "Theme.kt" and relative.parent.name == "theme":
         text = replace_once(text, "    val context = LocalContext.current\n    val themeManager",
             "    if (com.webtoapp.embedded.WebToAppDesign.isInstalled) {\n"
             "        com.webtoapp.embedded.WebToAppDesign.Theme { dark -> content(dark) }\n"
             "        return\n    }\n    val context = LocalContext.current\n    val themeManager", "host-theme")
     if relative.name == "AppNavigation.kt":
-        text = replace_once(text, '    com.webtoapp.ui.components.StartupUpdateCheck(\n        onOpenAbout = { navController.navigate(Routes.ABOUT) }\n    )', '', "host-update-owner")
-    if relative.name == "HomeScreen.kt":
-        text = replace_once(text, "        actions = {", "        actions = {\n            com.webtoapp.embedded.WebToAppDesign.HostActions()", "host-actions")
-    if relative.name == "AboutScreen.kt":
-        text = text.replace("!com.webtoapp.BuildConfig.FDROID",
-            "(!com.webtoapp.BuildConfig.FDROID && !com.webtoapp.embedded.WebToAppDesign.isInstalled)")
-        text = replace_once(text, "            IconButton(\n                onClick = showHistory,",
-            "            if (!com.webtoapp.embedded.WebToAppDesign.isInstalled) IconButton(\n                onClick = showHistory,", "no-standalone-updater")
-    if relative.name == "SettingsScreen.kt":
-        text = replace_once(text, "    val context = LocalContext.current", "    if (com.webtoapp.embedded.WebToAppDesign.isInstalled) {\n"
-            "        com.webtoapp.embedded.WebToAppDesign.HostAppearanceSettings(onBack)\n        return\n    }\n"
-            "    val context = LocalContext.current", "shared-appearance-settings")
+        text = replace_once(text, "fun AppNavigation() {", "fun AppNavigation(initialRoute: String = Routes.HOME) {", "initial-route-param")
+        text = replace_once(text, '    com.webtoapp.ui.components.StartupUpdateCheck(\n        onOpenAbout = { navController.navigate(Routes.ABOUT) }\n    )',
+            '    LaunchedEffect(initialRoute) {\n'
+            '        if (initialRoute.isNotBlank() && initialRoute != Routes.HOME) {\n'
+            '            runCatching { navController.navigate(initialRoute) { launchSingleTop = true } }\n'
+            '        }\n'
+            '    }', "host-update-owner")
+        text = replace_once(text,
+            '            composable(Routes.AGENT) {\n'
+            '                AgentScreen(\n'
+            '                    onBack = { navController.popBackStackSafely() },\n'
+            '                    onOpenAiSettings = { navController.navigate(Routes.AI_SETTINGS) },\n'
+            '                    onAddModel = { navController.navigate("${Routes.AI_SETTINGS}?addModel=true") },\n'
+            '                    onOpenApp = { appId -> navController.navigate(Routes.editApp(appId)) }\n'
+            '                )\n'
+            '            }',
+            '            composable(Routes.AGENT) {\n'
+            '                LaunchedEffect(Unit) {\n'
+            '                    com.webtoapp.embedded.WebToAppDesign.openAiChat(context = context)\n'
+            '                    navController.popBackStackSafely()\n'
+            '                }\n'
+            '            }', "host-agent-route")
     return text
 
 
@@ -172,6 +195,11 @@ def prepare(output: Path) -> None:
             continue
         relative = p.relative_to(src)
         if relative.parts[0] not in {"java", "res", "assets", "proto"}:
+            continue
+        if relative.as_posix() in REPLACED_UPSTREAM_SOURCES:
+            stale = output / relative
+            if stale.exists():
+                stale.unlink()
             continue
         data = p.read_bytes()
         if p.suffix == ".kt":
@@ -228,6 +256,8 @@ def prepare(output: Path) -> None:
             if authority:
                 child.set(ANDROID + "authorities", authority.replace("${applicationId}", "${applicationId}.webtoapp"))
     ET.SubElement(app, "service", {ANDROID + "name": "com.webtoapp.embedded.WebToAppBuildService",
+        ANDROID + "exported": "false", ANDROID + "process": ":webtoapp"})
+    ET.SubElement(app, "service", {ANDROID + "name": "com.webtoapp.embedded.WebToAppAgentService",
         ANDROID + "exported": "false", ANDROID + "process": ":webtoapp"})
     write(output / "AndroidManifest.xml", xml_refs(ET.tostring(manifest, encoding="unicode")))
     write(output / "resource-map.json", json.dumps({f"{k}/{n}": v for (k, n), v in mapping.items()}, indent=2))

@@ -56,22 +56,68 @@ import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
+fun HtmlPackagerScreen(
+    onGoBack: () -> Unit,
+    windowsOnly: Boolean = false,
+    initialSourceDir: File? = null,
+    initialEntryFile: String? = null,
+    initialAppName: String? = null,
+) {
     val context = LocalContext.current
     val observableResources = LocalResources.current
     val coroutineScope = rememberCoroutineScope()
     val toolHandler = AIToolHandler.getInstance(context)
 
     var webProjectUri by remember { mutableStateOf<Uri?>(null) }
-    var folderName by remember { mutableStateOf("") }
+    var localSourceDir by remember(initialSourceDir) {
+        mutableStateOf(initialSourceDir?.takeIf { it.isDirectory })
+    }
+    var folderName by remember(initialSourceDir, initialAppName) {
+        mutableStateOf(
+            initialAppName?.takeIf { it.isNotBlank() }
+                ?: initialSourceDir?.name.orEmpty(),
+        )
+    }
     var loadingFolder by remember { mutableStateOf(false) }
     var folderError by remember { mutableStateOf<String?>(null) }
     var folderJob by remember { mutableStateOf<Job?>(null) }
     var folderGeneration by remember { mutableLongStateOf(0) }
     val active = com.kiyori.ui.components.LocalIsCurrentScreen.current
     var htmlFiles by remember { mutableStateOf<List<DocumentFile>>(emptyList()) }
+    var localHtmlEntryNames by remember { mutableStateOf<List<String>>(emptyList()) }
     var selectedIndexFile by remember { mutableStateOf<DocumentFile?>(null) }
+    var selectedLocalEntryName by remember(initialEntryFile) { mutableStateOf<String?>(initialEntryFile?.takeIf { it.isNotBlank() }) }
     var isIndexFileDropdownExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(localSourceDir) {
+        val dir = localSourceDir ?: return@LaunchedEffect
+        loadingFolder = true
+        folderError = null
+        try {
+            val entries = withContext(Dispatchers.IO) {
+                dir.listFiles().orEmpty()
+                    .filter { it.isFile && it.extension.lowercase(java.util.Locale.ROOT) in setOf("html", "htm") }
+                    .map { it.name }
+                    .sortedBy { it.lowercase(java.util.Locale.ROOT) }
+            }
+            localHtmlEntryNames = entries
+            selectedLocalEntryName = when {
+                !initialEntryFile.isNullOrBlank() && entries.any { it.equals(initialEntryFile, ignoreCase = true) } ->
+                    entries.first { it.equals(initialEntryFile, ignoreCase = true) }
+                entries.any { it.equals("index.html", ignoreCase = true) } ->
+                    entries.first { it.equals("index.html", ignoreCase = true) }
+                else -> entries.firstOrNull()
+            }
+            if (entries.isEmpty()) folderError = "当前项目目录中没有可用的 HTML / HTM 入口文件，可重新选择目录。"
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            com.kiyori.platform.util.AppLogger.e("HtmlPackager", "Unable to scan handed-off project directory", failure)
+            folderError = "无法读取当前项目目录，请重新选择本地目录。"
+        } finally {
+            loadingFolder = false
+        }
+    }
 
     var showExportPlatformDialog by remember { mutableStateOf(false) }
     var showExportDialog by remember { mutableStateOf(false) }
@@ -111,8 +157,13 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
 
     fun startExport(export: suspend (File) -> Unit) {
         if (exportJob != null) return
-        val sourceUri = webProjectUri ?: return
-        val entryName = selectedIndexFile?.name ?: return
+        val sourceUri = webProjectUri
+        val handedOffDir = localSourceDir
+        val entryName = when {
+            sourceUri != null -> selectedIndexFile?.name
+            handedOffDir != null -> selectedLocalEntryName
+            else -> null
+        } ?: return
         showProgressDialog = true
         exportProgress = 0f
         exportStatus = observableResources.getString(R.string.export_copy_web_content)
@@ -125,8 +176,14 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
                     val target = File(context.cacheDir, "html_packager_${java.util.UUID.randomUUID()}")
                     temporary = target
                     check(target.mkdirs()) { "Unable to create HTML export directory" }
-                    val sourceDocumentUri = DocumentsContract.buildDocumentUriUsingTree(sourceUri, DocumentsContract.getTreeDocumentId(sourceUri))
-                    copyDocumentTreeTo(context, sourceDocumentUri, target)
+                    if (sourceUri != null) {
+                        val sourceDocumentUri = DocumentsContract.buildDocumentUriUsingTree(sourceUri, DocumentsContract.getTreeDocumentId(sourceUri))
+                        copyDocumentTreeTo(context, sourceDocumentUri, target)
+                    } else if (handedOffDir != null) {
+                        copyLocalDirectoryForExport(handedOffDir, target)
+                    } else {
+                        error("No export source directory selected")
+                    }
                     prepareHtmlProjectEntry(target, entryName)
                     target
                 }
@@ -154,6 +211,9 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
         if (active && uri != null && exportJob == null) {
             folderJob?.cancel()
             val generation = ++folderGeneration
+            localSourceDir = null
+            localHtmlEntryNames = emptyList()
+            selectedLocalEntryName = null
             webProjectUri = uri
             htmlFiles = emptyList()
             selectedIndexFile = null
@@ -203,7 +263,10 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
                     Text(stringResource(R.string.htmlpackager_select_folder))
                 }
                 if (loadingFolder) LinearProgressIndicator(Modifier.fillMaxWidth())
-                if (webProjectUri != null && !loadingFolder) {
+                val hasSelectedProject = webProjectUri != null || localSourceDir != null
+                val availableEntryCount = if (webProjectUri != null) htmlFiles.size else localHtmlEntryNames.size
+                val activeEntryName = if (webProjectUri != null) selectedIndexFile?.name else selectedLocalEntryName
+                if (hasSelectedProject && !loadingFolder) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -217,8 +280,8 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f),
                         )
-                        if (htmlFiles.isNotEmpty()) {
-                            KiyoriStatusBadge("${htmlFiles.size} 个入口")
+                        if (availableEntryCount > 0) {
+                            KiyoriStatusBadge("$availableEntryCount 个入口")
                         }
                     }
                 }
@@ -234,22 +297,24 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
             }
 
             // Step 2: Select Index File
+            val availableEntryCount = if (webProjectUri != null) htmlFiles.size else localHtmlEntryNames.size
+            val activeEntryName = if (webProjectUri != null) selectedIndexFile?.name else selectedLocalEntryName
             ToolboxSection("2 · 设置启动页面", Icons.Outlined.Web) {
                 Text(
-                    "找到 ${htmlFiles.size} 个 HTML / HTM 入口。请选择项目根目录；相对资源将一并复制。",
+                    "找到 $availableEntryCount 个 HTML / HTM 入口。请选择项目根目录；相对资源将一并复制。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 ExposedDropdownMenuBox(
                     expanded = isIndexFileDropdownExpanded,
                     onExpandedChange = {
-                        if (exportJob == null && !loadingFolder && htmlFiles.isNotEmpty()) {
+                        if (exportJob == null && !loadingFolder && availableEntryCount > 0) {
                             isIndexFileDropdownExpanded = !isIndexFileDropdownExpanded
                         }
                     },
                 ) {
                     KiyoriCompactTextField(
-                        value = selectedIndexFile?.name ?: "",
+                        value = activeEntryName ?: "",
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(stringResource(R.string.htmlpackager_main_html)) },
@@ -257,23 +322,38 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
                         modifier = Modifier
                             .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
                             .fillMaxWidth(),
-                        enabled = webProjectUri != null && htmlFiles.isNotEmpty() && exportJob == null && !loadingFolder,
+                        enabled = (webProjectUri != null || localSourceDir != null) && availableEntryCount > 0 && exportJob == null && !loadingFolder,
                     )
                     ExposedDropdownMenu(
                         expanded = isIndexFileDropdownExpanded,
                         onDismissRequest = { isIndexFileDropdownExpanded = false },
                     ) {
-                        htmlFiles.forEach { file ->
-                            DropdownMenuItem(
-                                text = { Text(file.name ?: "") },
-                                onClick = {
-                                    selectedIndexFile = file
-                                    isIndexFileDropdownExpanded = false
-                                },
-                                trailingIcon = if (selectedIndexFile?.uri == file.uri) {
-                                    { Icon(Icons.Outlined.Check, contentDescription = null) }
-                                } else null,
-                            )
+                        if (webProjectUri != null) {
+                            htmlFiles.forEach { file ->
+                                DropdownMenuItem(
+                                    text = { Text(file.name ?: "") },
+                                    onClick = {
+                                        selectedIndexFile = file
+                                        isIndexFileDropdownExpanded = false
+                                    },
+                                    trailingIcon = if (selectedIndexFile?.uri == file.uri) {
+                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                    } else null,
+                                )
+                            }
+                        } else {
+                            localHtmlEntryNames.forEach { entry ->
+                                DropdownMenuItem(
+                                    text = { Text(entry) },
+                                    onClick = {
+                                        selectedLocalEntryName = entry
+                                        isIndexFileDropdownExpanded = false
+                                    },
+                                    trailingIcon = if (selectedLocalEntryName == entry) {
+                                        { Icon(Icons.Outlined.Check, contentDescription = null) }
+                                    } else null,
+                                )
+                            }
                         }
                     }
                 }
@@ -288,7 +368,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
                 )
                 Button(
                     onClick = { if (windowsOnly) showWindowsExportDialog = true else showExportPlatformDialog = true },
-                    enabled = selectedIndexFile != null && exportJob == null && !loadingFolder && folderError == null,
+                    enabled = activeEntryName != null && exportJob == null && !loadingFolder && folderError == null,
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     shape = KiyoriUiShapes.control,
                 ) {
@@ -324,10 +404,13 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
         )
     }
 
-    val workDirForDialog = remember(webProjectUri) {
-        context.cacheDir.resolve("html_export_${java.util.UUID.nameUUIDFromBytes(webProjectUri.toString().toByteArray())}")
+    val sourceKey = webProjectUri?.toString() ?: localSourceDir?.absolutePath.orEmpty()
+    val hasValidEntry = (webProjectUri != null && selectedIndexFile != null) ||
+        (localSourceDir != null && selectedLocalEntryName != null)
+    val workDirForDialog = remember(sourceKey) {
+        context.cacheDir.resolve("html_export_${java.util.UUID.nameUUIDFromBytes(sourceKey.toByteArray())}")
     }
-    if (active && showExportDialog && webProjectUri != null && selectedIndexFile != null) {
+    if (active && showExportDialog && hasValidEntry) {
         AndroidExportDialog(
             workDir = workDirForDialog,
             onDismiss = { showExportDialog = false },
@@ -345,7 +428,7 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
             }
         )
     }
-    if (active && showWindowsExportDialog && webProjectUri != null && selectedIndexFile != null) {
+    if (active && showWindowsExportDialog && hasValidEntry) {
         WindowsExportDialog(
             workDir = workDirForDialog,
             onDismiss = { showWindowsExportDialog = false },
@@ -387,6 +470,33 @@ fun HtmlPackagerScreen(onGoBack: () -> Unit, windowsOnly: Boolean = false) {
                 toolHandler.executeTool(openFileTool)
             }
         )
+    }
+}
+
+/** 仅复制本地目录内的真实文件（拒绝符号链接逃逸），保持原项目文件只读不变。 */
+private suspend fun copyLocalDirectoryForExport(sourceDir: File, destDir: File) {
+    val rootCanonical = sourceDir.canonicalFile
+    check(rootCanonical.isDirectory) { "Project directory is unavailable" }
+    sourceDir.walkTopDown().forEach { file ->
+        currentCoroutineContext().ensureActive()
+        require(!java.nio.file.Files.isSymbolicLink(file.toPath())) { "Symbolic links are not supported for Windows export" }
+        val canonical = file.canonicalFile
+        require(canonical == rootCanonical || canonical.path.startsWith(rootCanonical.path + File.separator)) {
+            "Path escapes project directory"
+        }
+        val relative = file.relativeTo(sourceDir)
+        if (relative.path.isEmpty()) return@forEach
+        val target = File(destDir, relative.path)
+        if (file.isDirectory) {
+            check(target.isDirectory || target.mkdirs()) { "Unable to create export subdirectory" }
+        } else {
+            target.parentFile?.let { parent ->
+                check(parent.isDirectory || parent.mkdirs()) { "Unable to create export parent directory" }
+            }
+            file.inputStream().use { input ->
+                FileOutputStream(target).use { output -> input.copyTo(output) }
+            }
+        }
     }
 }
 

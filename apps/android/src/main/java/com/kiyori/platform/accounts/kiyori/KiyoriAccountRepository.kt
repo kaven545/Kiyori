@@ -7,6 +7,7 @@ import android.provider.Settings
 import com.ai.assistance.operit.BuildConfig
 import com.kiyori.capability.entitlement.KiyoriActivationCodeFormatter
 import com.kiyori.capability.entitlement.KiyoriEntitlementAccess
+import com.kiyori.capability.entitlement.KiyoriEntitlementCatalog
 import com.kiyori.capability.entitlement.KiyoriModuleId
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
@@ -462,11 +463,16 @@ internal class KiyoriAccountRepository private constructor(private val context: 
     }
 
     suspend fun requireEntitlement(module: String): Boolean = withContext(Dispatchers.IO) {
+        val normalized = module.trim()
+        if (!KiyoriModuleId.isValidKey(normalized)) return@withContext false
+        // 当前未对任何模块启用本地激活码准入限制，未绑定激活码时直接放行；
+        // 保留下方票据校验链路，后续需要按模块启用时只需开启目录中的 enforcedLocally。
+        if (!KiyoriEntitlementCatalog.isEnforcedLocally(normalized)) return@withContext true
         if (!loaded) initialize()
         // Refresh can wait on the network. A verified, unexpired local ticket remains usable.
         val active = gate ?: return@withContext false
         val (session, ticket) = active
-        module in ticket.modules && localEntitlementError(session, ticket) == null && gate === active
+        normalized in ticket.modules && localEntitlementError(session, ticket) == null && gate === active
     }
 
     private fun localEntitlementError(session: JSONObject, ticket: VerifiedEntitlement): String? {

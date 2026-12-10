@@ -4,9 +4,44 @@ status: verification_pending
 
 # WebToApp 网页打包内置
 
-## 目标与范围
+## Kiyori 完整重构与 AI Agent 工具交付（2026-12-11）
 
-将 `shiaho777/web-to-app@6b5a8469439360c62a9bb0851711b346b0a7400d` 的现有工作台、项目模型、预览和 Android 导出能力内置为工具箱“网页打包”。保留 `toolbox.html_packager`，不从零重写上游功能，不要求安装外部 WebToApp。用户已授权本轮实现、验证、提交和推送。
+已在保持 `libraries/webtoapp/upstream/` 原始快照与 `upstream.json` 逐文件 SHA-256 校验不变的前提下，
+通过 `tools/webtoapp/integration.py` 的 `REPLACED_UPSTREAM_SOURCES` 清洁替换机制与宿主 `KiyoriWebToAppChrome`，
+完成网页打包工作台的全面产品化重构与 AI 工具接入：
+
+- **设计系统与动效全面对齐 Kiyori**：统一 `WtaTokens`（4/8/12/16/28dp 圆角与 48dp 命中区）、`WtaMotion` / `NavigationTransitions`（150/220/320ms 与 `rememberKiyoriReducedMotion` 同步）、`WtaDialog`（委托 `KiyoriAlertDialog`）、`WtaScaffold`（纯 `surface` 顶栏、0.5dp 分割线与 `canSwipeBack` 保护）、`WtaCard` 与 `WtaShapes`（移除持续变形装饰背景）；真实接通 `LocalShowDescriptions`。
+- **零门槛启动与去重复用**：移除独立首次语言选择页、三页产品引导、启动权限弹窗、上游“关于”宣传页与重复 AI Key 配置；语言自动跟随 Kiyori；新增非导出主进程桥接窗口 `WebToAppHostAiChatActivity`（复用 `AIChatScreen` / `ModelConfigScreen`）、`WebToAppHostFilesActivity`（复用 `FileManagerSessionStore`）、`WebToAppHostUtilitiesActivity`（复用集中式权限与开源协议页），并升级 `WindowsWebExportActivity` / `HtmlPackagerScreen` 支持 HTML/前端项目目录直接交接。
+- **全新三栏工作台与可恢复构建会话**：重构 `HomeScreen`（顶栏左返回 + AI/搜索/视图切换，底栏复用 `KiyoriBottomBarRow`：项目 / 工具 / 设置；新建项目与项目操作统一采用 `KiyoriModalBottomDrawer`）与 `BuildApkScreen`（显式 `Loading/NotFound/Ready`、进程级 `WebToAppBuildSessionManager` 支持取消/后台继续/旋转重入、统一安装与原子导出到 `Download/Kiyori/WebApps/`）。
+- **完善 Kiyori AI Agent 工具**：新增非导出跨进程 `WebToAppAgentService`（`:webtoapp`）与主进程 `StandardWebPackagerTools`（工具名 `web_packager`）、`Tools.System.webPackager` 与 `assets/packages/web_packager.js`，完整支持项目增删改查、内联或本地 HTML 创建、分类管理、预检、签名 APK 构建与公开导出、Windows 导出及直达工作台。
+- **账户激活码限制取消**：将 `KiyoriEntitlementCatalog` 全部内置模块设为 `enforcedLocally = false`，未绑定激活码时不限制任何模块或功能，同时保留完整账号与激活码基础设施供后续启用。
+
+本轮验证证据（2026-12-11）：
+
+- `python -m unittest discover -s tools/webtoapp -p "test_*.py" -v`：7/7 通过（含上游快照完整性与替换边界）。
+- `.\gradlew.bat :webtoapp:testDebugUnitTest --no-daemon --console=plain`：通过。
+- `.\gradlew.bat :app:testDebugUnitTest --tests KiyoriEntitlementCatalogTest --tests ToolRegistrationInventoryTest --tests StandardWebPackagerToolsTest --no-daemon --console=plain`：10/10 通过。
+- `.\gradlew.bat :app:assembleDebug --no-daemon --console=plain`：成功，429 tasks；`verifySingleDebugLauncher` / `verifyDebugScriptProxyRuntimePackaging` / `verifyDebugPlayerRuntimePackaging` 通过；实际 Debug APK `695,760,896` 字节，SHA-256 `2bd3ebecd7e860dc4a33295fb93b99ff4722455a977953500ee73cf13a3c04b7`。
+- `tools/webtoapp/audit_apk.py build/android/app/outputs/apk/debug/app-debug.apk`：通过，33 个模块组件位于 `:webtoapp*` 进程，独立模板 `8,923,371` 字节（14,735 类，SHA-256 `dc5202ae726570d313d9e9528cac0b80f810e997c066017b61fbb745dc05268d`），`hostClassesAbsentFromTemplate = true`。
+- 真机交互、生成应用独立安装、旧签名覆盖升级与跨进程 AI 实机调用保持 `verification_pending`。
+
+## 前置只读分析（2026-12-11）
+
+已完成只读分析，并编写[完整重构分析与 Gemini 设计交接报告](01_kiyori_refactor_analysis.md)。
+报告整理真实架构、UI/动画与功能问题、Kiyori 复用、兼容边界、设计开放项和验收矩阵，
+供接收者独立设计后续最佳方案。报告中的名称与导航属于建议，未作为已接受设计实施。
+本轮仅文档写入，不实施工具重构，不提交推送；下述 2026-12-10 证据保持历史含义。
+
+本轮文档交付验证：
+
+- `check_documentation.py --repository . --base 5778c180d0d5a9aacc831f682e16b74b45646d3c --write-catalogs`：629 份文档，0 个问题；`git diff --check` 通过。
+- 按仓库规则串行执行 `:app:assembleDebug --no-daemon --console=plain`：1m 43s 成功，429 tasks；实际 APK 691,900,741 字节，SHA-256 `a668ba101f7727e93020ca20259033d99fb7c4da9e053b904e4de54f1f5347d4`。
+- 实际 `tools/webtoapp/audit_apk.py` 通过：32 个模块组件、独立模板一致、模板无宿主类；报告在忽略的 `build/reports/android/webtoapp-report-documentation-audit.json`。
+- 未重跑模块 JVM、全仓架构、设备或生成应用安装验收；上述构建与实包结果只验证现有代码，不表示分析报告中提出的重构已实施。
+
+## 首轮内置目标与范围（2026-12-10）
+
+将 `shiaho777/web-to-app@6b5a8469439360c62a9bb0851711b346b0a7400d` 的现有工作台、项目模型、预览和 Android 导出能力内置为工具箱“网页打包”。保留 `toolbox.html_packager`，不从零重写上游功能，不要求安装外部 WebToApp。用户已授权该轮实现、验证、提交和推送；这项历史授权不扩大当前报告任务。
 
 ## 设计与阶段
 

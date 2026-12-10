@@ -72,6 +72,9 @@ class IntegrationTest(unittest.TestCase):
         bridge = [s for s in app.findall("service") if s.get(wta.ANDROID + "name").endswith("WebToAppBuildService")]
         self.assertEqual(len(bridge), 1)
         self.assertEqual(bridge[0].get(wta.ANDROID + "exported"), "false")
+        agent_bridge = [s for s in app.findall("service") if s.get(wta.ANDROID + "name").endswith("WebToAppAgentService")]
+        self.assertEqual(len(agent_bridge), 1)
+        self.assertEqual(agent_bridge[0].get(wta.ANDROID + "exported"), "false")
 
     def test_resources_cannot_override_host_names(self):
         for file in (self.output / "res").rglob("*"):
@@ -92,8 +95,13 @@ class IntegrationTest(unittest.TestCase):
     def test_builder_and_home_use_the_host_adapters(self):
         java = self.output / "java/com/webtoapp"
         self.assertIn("WebToAppRuntime.createSigner(context)", (java / "core/apkbuilder/ApkBuilder.kt").read_text(encoding="utf-8"))
-        self.assertIn("WebToAppDesign.HostActions()", (java / "ui/screens/HomeScreen.kt").read_text(encoding="utf-8"))
-        self.assertNotIn("StartupUpdateCheck(", (java / "ui/navigation/AppNavigation.kt").read_text(encoding="utf-8"))
+        # 已被 Kiyori 原生实现完整替代的上游页面不得重复输出到暂存目录
+        self.assertFalse((java / "ui/screens/HomeScreen.kt").exists())
+        self.assertFalse((java / "ui/screens/BuildApkScreen.kt").exists())
+        self.assertFalse((java / "ui/MainActivity.kt").exists())
+        nav_source = (java / "ui/navigation/AppNavigation.kt").read_text(encoding="utf-8")
+        self.assertNotIn("StartupUpdateCheck(", nav_source)
+        self.assertIn("WebToAppDesign.openAiChat", nav_source)
 
 
 if __name__ == "__main__":

@@ -8,6 +8,7 @@
 | --- | --- |
 | [2026-12-10-ai-chat-extensions-market-redesign.md](../.agents/project-memory/2026-12-10-ai-chat-extensions-market-redesign.md) | AI 对话、扩展中心、Operit Market v2 / API 2.0 兼容与设置重构记录 |
 | [2026-12-10-tool-reliability-and-search-fixes.md](../.agents/project-memory/2026-12-10-tool-reliability-and-search-fixes.md) | QuickJS 扩展运行时与文件/搜索工具约束 |
+| [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | WebToApp 网页打包重构、AI 工具与激活码策略（2026-12-11） |
 
 ## .agents/rules
 
@@ -938,6 +939,7 @@
 
 | 文档 | 用途或标题 |
 | --- | --- |
+| [01_kiyori_refactor_analysis.md](TODO/webtoapp_integration/01_kiyori_refactor_analysis.md) | Kiyori 网页打包工具完整重构分析与设计交接报告 |
 | [index.md](TODO/webtoapp_integration/index.md) | WebToApp 网页打包内置 |
 
 ## docs/TODO/windows_toolkit_refinement

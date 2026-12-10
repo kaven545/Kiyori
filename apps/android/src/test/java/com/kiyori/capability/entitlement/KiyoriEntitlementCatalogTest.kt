@@ -38,8 +38,10 @@ class KiyoriEntitlementCatalogTest {
             ),
         )
         assertEquals("toolbox.future_plugin", KiyoriEntitlementCatalog.resolveDisplayName("toolbox.future_plugin"))
-        assertTrue(KiyoriEntitlementCatalog.isEnforcedLocally(KiyoriModuleId.TOOLBOX_MODEL))
+        // 当前未对任何模块启用激活码限制，确保未绑定激活码时不阻断使用。
+        assertFalse(KiyoriEntitlementCatalog.isEnforcedLocally(KiyoriModuleId.TOOLBOX_MODEL))
         assertFalse(KiyoriEntitlementCatalog.isEnforcedLocally("toolbox.media_studio"))
+        assertTrue(KiyoriEntitlementCatalog.allBuiltin().none { it.enforcedLocally })
     }
 
     @Test

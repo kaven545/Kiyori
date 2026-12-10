@@ -15,6 +15,7 @@ class ToolRegistrationInventoryTest {
                 Mockito.mockConstruction(StandardMusicLibraryTools::class.java),
                 Mockito.mockConstruction(StandardMediaStudioTools::class.java),
                 Mockito.mockConstruction(StandardQuestionBankTools::class.java),
+                Mockito.mockConstruction(StandardWebPackagerTools::class.java),
                 Mockito.mockConstruction(StandardMusicPlaybackTools::class.java),
                 Mockito.mockConstruction(StandardWorkflowTools::class.java),
                 Mockito.mockConstruction(StandardChatManagerTool::class.java),
@@ -35,7 +36,7 @@ class ToolRegistrationInventoryTest {
                 assertEquals(expected.size, registrations.size)
                 assertEquals(expected.associateWith { 1 }, registrations.groupingBy { it }.eachCount())
                 for (name in listOf("list_files", "grep_code", "browser_snapshot", "http_request", "music_library",
-                    "question_bank", "create_workflow", "get_character_card", "tap", "bluetooth_connect", "proxy", "package_proxy")) {
+                    "question_bank", "web_packager", "create_workflow", "get_character_card", "tap", "bluetooth_connect", "proxy", "package_proxy")) {
                     assertNotNull(name, handler.getToolExecutor(name))
                 }
                 for (name in listOf("grep_code", "grep_context", "sleep", "music_play", "create_workflow")) {
@@ -111,6 +112,7 @@ class ToolRegistrationInventoryTest {
         calculate
         call_chat_model
         capture_screenshot
+        catalog_read_tool_sources
         clear_active_character_card
         click_element
         close_all_virtual_displays
@@ -181,7 +183,9 @@ class ToolRegistrationInventoryTest {
         long_press
         make_directory
         manage_cookies
+        media_register_from_path
         media_studio
+        models_list_summaries
         modify_system_setting
         move_file
         multipart_request
@@ -222,6 +226,7 @@ class ToolRegistrationInventoryTest {
         set_speech_services_config
         share_file
         sleep
+        software_settings_exec
         start_app
         start_chat_service
         stop_app
@@ -231,9 +236,16 @@ class ToolRegistrationInventoryTest {
         tap
         test_model_config_connection
         test_tts_playback
+        theme_apply_config
+        theme_list_configs
         toast
+        tool_permissions_check
+        tool_permissions_list
         trigger_tasker_event
         trigger_workflow
+        tts_get_current_config_id
+        tts_list_configs
+        tts_set_current_config_id
         uninstall_app
         unzip_files
         update_character_card
@@ -244,6 +256,7 @@ class ToolRegistrationInventoryTest {
         update_workflow
         use_package
         visit_web
+        web_packager
         write_environment_variable
         write_file
         write_file_binary

@@ -7,6 +7,7 @@ import android.net.Uri
 import android.os.Binder
 import android.os.Bundle
 import android.os.Process
+import com.kiyori.capability.entitlement.KiyoriEntitlementCatalog
 import com.kiyori.capability.entitlement.KiyoriModuleId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -29,11 +30,12 @@ class KiyoriEntitlementProvider : ContentProvider() {
         val allowed =
             method == "require_entitlement" &&
                 KiyoriModuleId.isValidKey(moduleKey) &&
-                runBlocking(Dispatchers.IO) {
-                    withTimeoutOrNull(1_500) {
-                        repository.requireEntitlement(moduleKey)
-                    } == true
-                }
+                (!KiyoriEntitlementCatalog.isEnforcedLocally(moduleKey) ||
+                    runBlocking(Dispatchers.IO) {
+                        withTimeoutOrNull(1_500) {
+                            repository.requireEntitlement(moduleKey)
+                        } == true
+                    })
         return Bundle().apply {
             putBoolean("allowed", allowed)
             putString("module", moduleKey)

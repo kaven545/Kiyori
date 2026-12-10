@@ -957,6 +957,15 @@ fun getJsToolsDefinition(): String {
                         return JSON.parse(result);
                     }
                 },
+                webPackager: {
+                    request: async (action, options = {}) => {
+                        if (!options || typeof options !== "object" || Array.isArray(options)) {
+                            throw new Error("webPackager.request requires an options object");
+                        }
+                        const result = await toolCall("web_packager", { request: JSON.stringify({ ...options, action }) });
+                        return JSON.parse(result);
+                    }
+                },
                 music: {
                     request: async (action, options = {}) => {
                         if (!options || typeof options !== "object" || Array.isArray(options)) {

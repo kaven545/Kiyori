@@ -9,7 +9,7 @@ import java.util.Locale
  * 不直接触碰底层账号凭据、Keystore 私钥或服务端 HTTP 细节。
  */
 object KiyoriModuleId {
-    /** 当前强制准入的图片生成与本地模型工具工作台（对应 Nightmare Mobile 进程）。 */
+    /** 图片生成与本地模型工具工作台（对应 Nightmare Mobile 进程）；当前开发阶段不强制激活码限制。 */
     const val TOOLBOX_MODEL = "toolbox.model"
 
     /** 与 Kiyori-Server `modules.key` 约束保持一致的模块标识正则。 */
@@ -48,7 +48,8 @@ object KiyoriEntitlementCatalog {
                 defaultDisplayName = "图片生成与模型工具",
                 defaultSummary = "本地图片与视频创作工作台、工作流节点推理与模型工具权限",
                 category = KiyoriEntitlementCategory.MODEL_TOOLS,
-                enforcedLocally = true,
+                // 当前不对未绑定激活码的账户限制任何模块与功能，保留契约供后续版本启用。
+                enforcedLocally = false,
             ),
         ).associateBy(KiyoriModuleDescriptor::key)
 

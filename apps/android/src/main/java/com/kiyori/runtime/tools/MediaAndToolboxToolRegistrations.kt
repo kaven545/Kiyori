@@ -27,6 +27,13 @@ internal fun ToolRegistrationContext.registerMediaAndToolboxTools() {
         descriptionGenerator = { _ -> "Use Kiyori Question Bank (search, browse, author, import, study records)" },
         executor = { tool -> questionBankTools.execute(tool) }
     )
+    // 网页打包工作台（网址/多网页/HTML 项目管理、预检、Android APK 签名构建与 Windows 导出）
+    val webPackagerTools = com.kiyori.runtime.tools.builtin.standard.StandardWebPackagerTools(context)
+    handler.registerSuspendTool(
+        name = "web_packager",
+        descriptionGenerator = { _ -> "Use Kiyori Web Packager (manage web/HTML projects, preflight, build signed APK & Windows app)" },
+        executor = { tool -> webPackagerTools.execute(tool) }
+    )
     val musicPlaybackTools = ToolGetter.getMusicPlaybackTools(context)
 
     handler.registerSuspendTool(

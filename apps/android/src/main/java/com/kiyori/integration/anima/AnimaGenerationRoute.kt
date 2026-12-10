@@ -17,6 +17,7 @@ import com.kiyori.app.ai.shell.KiyoriAccountSection
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
 import com.kiyori.app.ai.shell.KiyoriSettingsRow
 import com.kiyori.app.ai.shell.KiyoriSettingsRowKind
+import com.kiyori.capability.entitlement.KiyoriEntitlementCatalog
 import com.kiyori.integration.imagegeneration.NightmareLauncher
 import com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository
 import com.kiyori.platform.accounts.kiyori.MODEL_TOOL_ENTITLEMENT
@@ -25,6 +26,10 @@ import com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage
 /** 保留旧路由身份，实际工作台完整交由同 APK 的原版 Activity。 */
 @Composable
 fun AnimaGenerationRoute(onBack: () -> Unit) {
+    if (!KiyoriEntitlementCatalog.isEnforcedLocally(MODEL_TOOL_ENTITLEMENT)) {
+        NightmareRoute(false, onBack)
+        return
+    }
     val context = LocalContext.current
     val owner = remember(context) { KiyoriAccountRepository.getInstance(context) }
     val view by owner.view.collectAsStateWithLifecycle()
