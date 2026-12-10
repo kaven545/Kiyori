@@ -1,5 +1,12 @@
 # Kiyori 账号、卡密与模型授权
 
+## 2026-12-10 企业级账号中心、自助安全与双端体验升级
+
+- 服务端（`Kiyori-CN/Kiyori-Server` `main` 提交 `03f6382`、`8d7c5b9`）在零数据库迁移下新增邮箱换绑（校验当前密码 + 新邮箱验证码并注销旧找回码）、设备重命名、凭当前密码自助撤销非当前设备、活跃会话列表与单会话/全端下线、近期安全动态与分场景双版本 HTML+纯文本验证码邮件；根路径 `/` 上线同源「Kiyori 账号中心」Web 门户（`/login`、`/register`、`/recover`、`/account/*`），`/admin` 全面升级为企业级管理控制台（含语义状态徽章、按状态过滤的上下文操作模态、用户 360° 详情页、一次性卡密保险箱、近期审计流与浅/深色切换），严格保持零外部 CDN 与 `style-src 'self'; script-src 'self'` CSP。
+- 服务端验收：隔离 PostgreSQL 18.7 上 `go vet ./...`、`go test -race -count=1 -v ./...` 12 项全部通过（含新增 `TestPortalAndSelfServiceSecurityHTTP` 与分场景邮件模板测试）；`projectsctl update kiyori-server` 滚动部署成功，Nginx 更新移除根路径重定向并覆盖新认证限流路径；公网浏览器实测 `https://kiyori.newapi.com.cn/`、`/recover`、`/admin/login` 均返回 HTTP 200，0 控制台 CSP 报错，暗黑主题与条件字段切换正常。
+- Android 端升级 `KiyoriAccountRepository` 接入新能力标志、设备重命名、自助撤销设备、活跃会话与安全动态；重构「设置 → 我的账号」身份卡（头像首字母、可一键复制 UID、语义状态标签、未绑邮箱提醒、第三方账号连接分区），新增沉浸式全屏认证流（登录/注册/找回流内切换、实时密码强度条）与可拖拽底部抽屉（授权详情、设备管理、活跃会话、安全动态），并补全中英文账号资源各 160 项键名一致。
+- Android 验收：`KiyoriAccountInputDialogTest`、`AccountCapabilitiesTest`、`AccountDeviceTest`、`KiyoriTicketVerifierTest`、`KiyoriSettingsSearchTest` 及字段合同测试全部通过（20/20；`KiyoriDialogAndFieldContractTest` 中 `onlyTheSharedSkeletonCallsMaterialAlertDialog` 存在与本轮无关的既有 `KiyoriImageGenerationChrome.kt` 告警，未越权修改）；最终串行 `:app:assembleDebug --no-daemon --console=plain` 成功（1m 52s），产物 `build/android/app/outputs/apk/debug/app-debug.apk` 大小 690,208,544 字节，SHA-256 为 `ca97fea8cfca6320623cbf5e15abe87372d7b1e290b08c8a178b18a1fed1fe07`。Android 真机现场联调与真实 SMTP 收信交互保持 `verification_pending`。
+
 ## 2026-12-09 我的账号与后台管理体验
 
 - Android 从 `883c368` 起按身份、设备授权、账号安全组织同一账号入口，为设备列表提供就地重试，补齐设置搜索。沿用现有账号仓库、设置组件、主题和第三方账号入口。

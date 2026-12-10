@@ -146,7 +146,7 @@ internal fun buildKiyoriSettingsSearchCatalog(resolveString: (Int) -> String): L
         addEntry("files.$panel", panel.title, "设置 › 文件管理器", "打开文件管理器设置", page(KiyoriSettingsRoute.FILE_MANAGER))
     }
     addEntry("files.open", "按格式设置默认打开方式", "设置 › 文件管理器", "文件格式、默认应用与每次询问", page(KiyoriSettingsRoute.FILE_MANAGER))
-    addEntry("account.kiyori", "Kiyori 账号", "设置 › 我的账号", "登录、注册、找回账号与管理本机授权", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "密码 邮箱 UID 卡密 激活 设备 换绑 昵称")
+    addEntry("account.kiyori", "Kiyori 账号", "设置 › 我的账号", "登录、注册、找回账号、设备会话与本机授权", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "密码 邮箱 换绑邮箱 UID 卡密 激活 设备 换绑 重命名 撤销 会话 下线 安全动态 昵称 网页账号中心")
     addEntry("account.doubao", "豆包账号", "设置 › 我的账号", "登录豆包以使用语音服务", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "语音 豆包 Doubao")
     addEntry("account.bilibili", "哔哩哔哩账号", "设置 › 我的账号", "登录、Cookie 与浏览器导入", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS), "B站 Bilibili")
     addEntry("account.github", "GitHub 账号", "设置 › 我的账号", "连接或退出 GitHub", detail(KiyoriSettingsDetail.ACCOUNT_CONNECTIONS_SETTINGS))

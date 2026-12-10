@@ -419,6 +419,9 @@ internal fun KiyoriAccountConnectionsSettingsPage(
         item(key = "kiyori_account") {
             KiyoriAccountSection()
         }
+        item(key = "connected_services_header") {
+            KiyoriConnectedServicesSectionHeader()
+        }
         item(key = "github_account") {
             KiyoriGitHubAccountSection()
         }

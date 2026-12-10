@@ -35,4 +35,25 @@ class AccountCapabilitiesTest {
         flags.put("email_registration_enabled", true).put("registration_status", "open")
         assertEquals(RegistrationAvailability.OPEN, AccountCapabilities.fromRegistrationPolicy(flags).registration)
     }
+
+    @Test
+    fun enterpriseSelfServiceCapabilitiesDefaultOffAndParseWhenPresent() {
+        val legacy = AccountCapabilities.fromRegistrationPolicy(JSONObject("""{"email_registration_enabled":true}"""))
+        assertFalse(legacy.emailChange)
+        assertFalse(legacy.deviceManagement)
+        assertFalse(legacy.sessionManagement)
+        assertFalse(legacy.activityLog)
+
+        val enterprise = AccountCapabilities.fromRegistrationPolicy(
+            JSONObject(
+                """{"email_registration_enabled":true,"email_binding_enabled":true,"email_change_enabled":true,
+                    "self_service_bindings":true,"account_management_enabled":true,"email_recovery_enabled":true,
+                    "device_management_enabled":true,"session_management_enabled":true,"activity_log_enabled":true}""",
+            ),
+        )
+        assertTrue(enterprise.emailChange)
+        assertTrue(enterprise.deviceManagement)
+        assertTrue(enterprise.sessionManagement)
+        assertTrue(enterprise.activityLog)
+    }
 }

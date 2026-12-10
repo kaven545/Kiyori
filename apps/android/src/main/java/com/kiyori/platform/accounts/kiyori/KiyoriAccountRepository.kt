@@ -54,10 +54,14 @@ internal enum class RegistrationAvailability { OPEN, CLOSED, EMAIL_UNAVAILABLE, 
 internal data class AccountCapabilities(
     val registration: RegistrationAvailability,
     val emailBinding: Boolean = false,
+    val emailChange: Boolean = false,
     val selfServiceBindings: Boolean = false,
     val administratorMigration: Boolean = false,
     val accountManagement: Boolean = false,
     val emailRecovery: Boolean = false,
+    val deviceManagement: Boolean = false,
+    val sessionManagement: Boolean = false,
+    val activityLog: Boolean = false,
 ) {
     companion object {
         fun fromRegistrationPolicy(flags: JSONObject): AccountCapabilities = AccountCapabilities(
@@ -68,10 +72,14 @@ internal data class AccountCapabilities(
                 else -> RegistrationAvailability.SERVER_UPGRADE_REQUIRED
             },
             emailBinding = flags.optBoolean("email_binding_enabled"),
+            emailChange = flags.optBoolean("email_change_enabled"),
             selfServiceBindings = flags.optBoolean("self_service_bindings"),
             administratorMigration = !flags.has("self_service_bindings") && flags.has("registration_enabled"),
             accountManagement = flags.optBoolean("account_management_enabled"),
             emailRecovery = flags.optBoolean("email_recovery_enabled"),
+            deviceManagement = flags.optBoolean("device_management_enabled"),
+            sessionManagement = flags.optBoolean("session_management_enabled"),
+            activityLog = flags.optBoolean("activity_log_enabled"),
         )
     }
 }
@@ -84,6 +92,8 @@ internal data class AccountLicense(
     val deviceId: String?,
     val expiresAt: Instant?,
     val availableAt: Instant?,
+    val modules: List<String> = emptyList(),
+    val startsAt: Instant? = null,
 )
 
 // Android JSONObject 可把显式 JSON null 转成字符串 "null"。可选时间和绑定 ID 必须保持空值。
@@ -104,6 +114,46 @@ internal data class AccountDevice(
             bound = device.optionalText("license_id") != null,
             revoked = device.optionalText("revoked_at") != null,
             lastSeenAt = device.optionalText("last_seen_at")?.let(Instant::parse),
+        )
+    }
+}
+
+internal data class AccountSession(
+    val id: String,
+    val deviceId: String?,
+    val deviceName: String,
+    val kind: String,
+    val current: Boolean,
+    val createdAt: Instant,
+    val expiresAt: Instant,
+    val lastSeenAt: Instant?,
+) {
+    companion object {
+        fun fromJson(session: JSONObject) = AccountSession(
+            id = session.getString("id"),
+            deviceId = session.optionalText("device_id"),
+            deviceName = session.optionalText("device_name").orEmpty(),
+            kind = session.optString("kind", "device"),
+            current = session.optBoolean("current", false),
+            createdAt = Instant.parse(session.getString("created_at")),
+            expiresAt = Instant.parse(session.getString("expires_at")),
+            lastSeenAt = session.optionalText("last_seen_at")?.let(Instant::parse),
+        )
+    }
+}
+
+internal data class AccountActivityEvent(
+    val id: String,
+    val action: String,
+    val actorKind: String,
+    val at: Instant,
+) {
+    companion object {
+        fun fromJson(event: JSONObject) = AccountActivityEvent(
+            id = event.getString("id"),
+            action = event.getString("action"),
+            actorKind = event.optString("actor_kind", "user"),
+            at = Instant.parse(event.getString("at")),
         )
     }
 }
@@ -132,6 +182,9 @@ internal class KiyoriAccountRepository private constructor(private val context: 
     @Volatile private var gate: Pair<JSONObject, VerifiedEntitlement>? = null
     private var cache: JSONObject? = null
     private var verified: VerifiedEntitlement? = null
+
+    val originUrl: String?
+        get() = origin?.toString()?.trimEnd('/')
 
     suspend fun initialize() = serialized { loadLocked() }
 
@@ -275,10 +328,49 @@ internal class KiyoriAccountRepository private constructor(private val context: 
         List(items.length()) { AccountDevice.fromJson(items.getJSONObject(it)) }
     }
 
+    suspend fun renameDevice(deviceId: String, label: String): AccountDevice = serialized {
+        require(deviceId.matches(uuidPattern))
+        val updated = json("devices/$deviceId", "PATCH", JSONObject().put("label", label.trim()), currentSessionLocked())
+        AccountDevice.fromJson(updated)
+    }
+
+    suspend fun revokeOwnDevice(deviceId: String, currentPassword: String) = serialized {
+        require(deviceId.matches(uuidPattern))
+        post("devices/$deviceId/revoke", JSONObject().put("current_password", currentPassword), currentSessionLocked())
+        Unit
+    }
+
+    suspend fun sessions(): List<AccountSession> = serialized {
+        val items = JSONArray(call("sessions", "GET", null, currentSessionLocked()))
+        List(items.length()) { AccountSession.fromJson(items.getJSONObject(it)) }
+    }
+
+    suspend fun revokeSession(sessionId: String) = serialized {
+        require(sessionId.matches(uuidPattern))
+        call("sessions/$sessionId", "DELETE", null, currentSessionLocked())
+        Unit
+    }
+
+    suspend fun revokeOtherSessions(): Int = serialized {
+        val response = post("sessions/revoke-others", JSONObject(), currentSessionLocked())
+        response.optInt("revoked", 0)
+    }
+
+    suspend fun activity(): List<AccountActivityEvent> = serialized {
+        val items = JSONArray(call("me/activity", "GET", null, currentSessionLocked()))
+        List(items.length()) { AccountActivityEvent.fromJson(items.getJSONObject(it)) }
+    }
+
     suspend fun licenses(): List<AccountLicense> = serialized {
         val items = JSONArray(call("licenses", "GET", null, currentSessionLocked()))
         List(items.length()) { index ->
             val license = items.getJSONObject(index)
+            val moduleArray = license.optJSONArray("modules")
+            val modules = if (moduleArray != null) {
+                List(moduleArray.length()) { moduleArray.getString(it) }
+            } else {
+                emptyList()
+            }
             AccountLicense(
                 id = license.getString("id"),
                 plan = license.getString("plan"),
@@ -287,6 +379,8 @@ internal class KiyoriAccountRepository private constructor(private val context: 
                 deviceId = license.optionalText("device_id"),
                 expiresAt = license.optionalText("expires_at")?.let(Instant::parse),
                 availableAt = license.optionalText("available_at")?.let(Instant::parse),
+                modules = modules,
+                startsAt = license.optionalText("starts_at")?.let(Instant::parse),
             )
         }
     }
