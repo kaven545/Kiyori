@@ -119,6 +119,105 @@ H 已推送为 `7354473271068bca1313d94e266f90894748930f`。
 补充平面字符验证。重新运行四个 `java -Xcheck:jni` 入口全部通过。没有加载真实模型，
 没有变更搜索生产输出。Android 存储权限和映射路径仍待设备验收。
 
+### 本地独立审查与验收清单
+
+I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
+交接文档不能包含自身提交哈希，最终 SHA 以本次取回的远端分支尖端为准。若用户另给出
+交付 SHA，先比对；若不同，先分离新增提交的来源。以下命令在独立检出目录的仓库根执行。
+
+1. 取回基线和候选，逐个审查 `git show <sha>`，确认父链、精确文件、生成物与源代码同步。
+   先审查再整改，禁止自动合并。对比后续 main 在同一状态机、JNI、MCP 和构建文件的差异。
+2. A、B 重点核对精确大整数、授权撤销顺序、零 attempt、旧行补齐及取消结果未知。
+   C 至 E 在独立本地回环复现同号多连接、跨包 UTF-8、注册替换和重启竞态，再检查日志。
+   F、G 独立检查断流原始字节、写入回执、末次快照、进程恢复及 JNI 制品版本一致性。
+   H 对比实际模型编译夹具和 v2 摘要，I 核对上层不重复加行号。
+3. 云端仅按固定提交取得相关源文件及完整 Rust 工作区，按 Git blob 校验。GitHub 接口能够读取
+   固定终端提交，未完整克隆。无已配置 Android SDK、NDK、Gradle 缓存及固定预编译输入，
+   `apps/android/libs` 在 Git 树中仅有占位文件。按[构建指南](../../doc-src/dev-core/BUILDING.md)
+   准备 libs、models、subpack、jniLibs 四份归档、M9 播放器、办公引擎和 Nightmare 固定来源，
+   核对工具链和摘要。不要使用宿主 .so 替代 Android 库，不清理本地私有输入。
+
+```powershell
+$base = 'a1eb534bceae279cc0c6d672680f9b3fef71ac99'
+$branch = 'codex/engineering-maturity-20261212'
+git fetch origin main $branch
+$tip = git rev-parse "origin/$branch"
+git log --reverse --format="%H %s" "$base..$tip"
+git diff --check "$base..$tip"
+git diff --name-status "$base..$tip"
+git log --oneline "$base..origin/main"
+git status --short --branch
+if ((git rev-parse HEAD) -ne $tip) { throw 'Use a separate checkout at the reviewed tip' }
+if (git status --porcelain --ignore-submodules=none) { throw 'Preserve existing changes before verification' }
+git submodule update --init --recursive -- libraries/terminal
+git submodule status -- libraries/terminal
+```
+
+确认当前 HEAD 为已审查候选，工作区干净，gitlink 与本节起点一致。脚本均逐条检查退出码。
+本分支不使用 `--require-main`，该参数留给以后实际 main 的正式检查。云端缺完整候选树，
+未运行全仓门禁、完整 Python、文档目录、WebChat 及 fresh clone。2026-12-12 项目虚拟环境
+Python 3.12 补充运行 `ci.test.test_android_audit`、`test_android_build_mode`、`test_android_export`
+和 `test_documentation` 四组共 52 项通过，三份变更文档的 `style_issues` 通过。
+
+```powershell
+. .\tools\android\activate.ps1 -HostTests
+$py = '.\.venv\Scripts\python.exe'
+& $py -B tools/android/check_environment.py --host-tests
+& $py -B ci/script/check_fresh_clone.py --repository .
+& $py -B ci/script/check_formal_readiness.py --repository .
+& $py -B ci/script/check_architecture_boundaries.py --repository .
+& $py -B ci/script/check_documentation.py --repository . --base $base
+& $py -B -m unittest discover -s ci/test -p 'test_*.py'
+& $py -B ci/script/normalize_lint_baseline.py --check
+cargo test --locked --workspace --features kiyori_core/anima-tokenizer
+cargo clippy --locked --workspace --all-targets --features kiyori_core/anima-tokenizer -- -D warnings
+cargo fmt --all -- --check
+cargo build --locked -p kiyori_search_jni -p kiyori_runtime_jni
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_runtime/com/kiyori/platform/ai/KiyoriResponsesCore.java target/debug/kiyori_runtime_jni.dll
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_runtime/com/kiyori/platform/memory/KiyoriMemoryCore.java target/debug/kiyori_runtime_jni.dll
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_runtime/com/kiyori/platform/anima/AnimaTokenizerBridge.java target/debug/kiyori_runtime_jni.dll
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java target/debug/kiyori_search_jni.dll
+npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
+npm --prefix tools/mcp_bridge test
+git diff --exit-code -- apps/android/src/main/assets/bridge
+npm --prefix apps/web-chat run typecheck
+npm run build:webchat
+```
+
+所有 Android Gradle 单测、instrumentation 编译及执行、全模块 Lint、Release 和 Debug 均未在
+云端运行。按[完整矩阵](../../doc-src/dev-core/QUALITY_VALIDATION.md)准备输入后串行运行。
+先看定向用例，再看全部测试 XML、跳过数与各模块 Lint 报告。编译 instrumentation 后，
+实际设备运行需用户选择隔离设备和测试账号，单独授权安装，不自动覆盖旧安装。
+
+```powershell
+. .\tools\android\activate.ps1
+& $py -B tools/android/check_environment.py
+.\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --no-daemon --console=plain
+.\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
+.\gradlew.bat :app:assembleRelease --no-daemon --console=plain
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
+$apk = 'build/android/app/outputs/apk/debug/app-debug.apk'
+& $py -B tools/android/check_android_mode.py $apk
+& $py -B tools/android/export_android.py
+apksigner verify --verbose --print-certs $apk
+zipalign -c -P 16 -v 4 $apk
+Get-FileHash -Algorithm SHA256 $apk
+$report = "work/android-audit-$(Get-Date -Format yyyyMMdd-HHmmss).json"
+& $py -B tools/android/audit_android.py $apk --expected-certificate-sha256 $trustedCertificateSha256 --report $report
+```
+
+签名锚点 `$trustedCertificateSha256` 从本地已知可信公钥或历史证书独立取得。核对
+`com.kiyori`、版本 0.1.0 / 1、唯一 launcher、V2、arm64、JNI、16 KB、辅助 APK 和 runtime。
+Release 分开查 non-debuggable、签名状态及实际包内容，不套用 Debug 审计。默认关闭 R8 与
+资源裁剪，普通 Release 通过不能代替优化验证。对照现有 native 保留规则与动态反射入口，
+在单独候选上验证 mapping、缺失类、启动和工具恢复，出现问题不得把开关带入正式版本。
+
+用户参与验收使用不含真实资料的测试会话，分别覆盖真实供应商断流、取消、重启续接、
+权限撤销和并行工具、中文及 emoji、MCP 插件停启、文件搜索、旧数据升级与回退。
+确认同一副作用不重发，未确认结果不宣称成功，记录脱敏证据。代码回滚在审查分支按
+`git revert <sha>` 从新到旧，处理共享 TODO 冲突时保留证据。代码回滚不能撤销外部副作用
+或恢复设备数据。不得强推、直接更新 main 或未经授权合并发布。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。
