@@ -2745,13 +2745,13 @@ open class OpenAIProvider(
     }
 
     private suspend fun persistResponsesEventBeforeEmission(
-        payload: JSONObject,
+        rawEvent: String,
         session: ResponsesPersistenceSession,
         streamingState: StreamingState,
     ): JSONObject {
         val executionState = session.executionState
         // 同一 Rust 会话准备可见投影与持久快照；原 Room writer 仍原子持有事实与审计。
-        val result = executionState.commitProjectedEvent(payload) { event, candidate ->
+        val result = executionState.commitRawEvent(rawEvent) { event, candidate ->
             val now = System.currentTimeMillis()
             val outcome = session.repository.appendEvent(
                 localExecutionId = executionState.localExecutionId,
@@ -2952,8 +2952,8 @@ open class OpenAIProvider(
             val eventReader = ServerSentEventReader(reader)
             while (true) {
                 checkCancellation(context, session)
-                val data = try {
-                    eventReader.readData()?.trim()
+                val eventData = try {
+                    eventReader.readData()
                 } catch (timeout: java.io.InterruptedIOException) {
                     checkCancellation(context, session)
                     // finish_reason 已确认生成成功；只为可选 usage 尾块等待一个有限窗口。
@@ -2963,6 +2963,7 @@ open class OpenAIProvider(
                 } ?: break
                 // 停止可能发生在阻塞读取期间；尾行保留不能让迟到的终态覆盖主动取消。
                 checkCancellation(context, session)
+                val data = eventData.trim()
                 if (data.isEmpty()) continue
                 if (data == "[DONE]") {
                     state.chatDoneReceived = true
@@ -3003,7 +3004,7 @@ open class OpenAIProvider(
                     if (useResponsesApi) {
                         if (responsesPersistenceSession != null) {
                             val projection = persistResponsesEventBeforeEmission(
-                                payload = jsonResponse,
+                                rawEvent = eventData,
                                 session = responsesPersistenceSession,
                                 streamingState = state,
                             )

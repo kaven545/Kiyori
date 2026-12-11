@@ -31,6 +31,37 @@ class OpenAIResponsesCommitBoundaryTest {
     )
 
     @Test
+    fun writerBindsTheJoinedSseDataBeforeJsonNormalization() = runBlocking {
+        val first = """ {"type":"response.created", "sequence_number":1, """
+        val last = """  "response":{"id":"r","metadata":{"trace":"中😀","value":1.200e+2}}}  """
+        val reader = ServerSentEventReader("data: $first\r\ndata: $last\r\n\r\n".reader().buffered(3))
+        val raw = requireNotNull(reader.readData())
+        assertEquals("$first\n$last", raw)
+        val live = state()
+        lateinit var saved: ProviderExecutionEventEntity
+        val result = live.commitRawEvent(raw) { event, _ ->
+            assertEquals(raw, event.payloadJson)
+            saved = stored(event)
+            ProviderEventAppendOutcome.Appended(saved)
+        }
+        assertTrue(result.appended)
+        try {
+            live.commitRawEvent(raw.trim()) { _, _ -> ProviderEventAppendOutcome.Duplicate(saved) }
+            throw AssertionError("A different representation matched the original receipt")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(1L, live.lastAppliedSequence)
+    }
+
+    @Test
+    fun decimalSequenceCannotBecomeAnIntegerBeforeProtocolValidation() = runBlocking {
+        val raw = """{"type":"response.created","sequence_number":1.0,"response_id":"r"}"""
+        try {
+            state().commitRawEvent(raw) { _, _ -> throw AssertionError("Decimal sequence reached writer") }
+            throw AssertionError("Decimal sequence accepted")
+        } catch (_: OpenAIResponsesProtocolException) { }
+    }
+
+    @Test
     fun recoveryValidatesEveryReceiptAndChecksFinalCursorBeforeContinuing() = runBlocking {
         val history = mutableListOf<ProviderExecutionEventEntity>()
         val live = state()

@@ -242,6 +242,20 @@ Q 已推送为 `9892df601b586fd272405f52c5c61b74cb474bee`。回读确认截至 Q
 中文、emoji、混合标点另作对照。未计 JNI 转码、Kotlin 切片或设备峰值。
 本地检查知识导入时的正文拼接、引用位置、空白片段以及超限错误，禁止用真实私有文档做夹具。
 
+### S · 事件原文与 writer 回执一致
+
+R 已推送为 `923a210a039d32bb5b2ce97956fe049f53dafd65`。
+OpenAIProvider 原来先 trim 再通过 JSONObject 重写 SSE data。实测重排了键、空白和
+数字拼写，原文回执测试失败。改由原文进入 Rust 协议校验、Room 事件和审计输入；
+对照核实 repository 按原文求摘要，DAO 同时比对摘要与文本。旧记录按原存储文本重放，
+若旧版归一化记录与上游重复帧拼写不同会安全拒绝，禁止回退到宽松等价。
+本地重点复查同序号重传、旧库恢复、前后空白、多行 UTF-8 及超限时的错误归属。
+
+2026-12-12 用固定 Kotlin 编译器、项目真实源文件、Android 平台编译类路径、主机 JNI 与
+JUnitCore 运行 OpenAIResponsesCommitBoundaryTest 和 ServerSentEventReaderTest，修改前
+新增用例使 14 项中 1 项失败，修复后 14 项通过。G 的恢复测试已在主机执行。
+写入回调按测试夹具独立计算回执，未启动 Room，未编译完整 OpenAIProvider 或运行 Android 测试。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
