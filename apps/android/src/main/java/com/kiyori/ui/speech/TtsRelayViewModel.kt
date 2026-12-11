@@ -16,6 +16,7 @@ import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -44,6 +45,8 @@ internal class TtsRelayViewModel(application: Application) : AndroidViewModel(ap
 
     private var previewJob: Job? = null
     private var mediaPlayer: MediaPlayer? = null
+    private var activePreviewFile: File? = null
+    private var previewGeneration: Long = 0L
 
     init {
         viewModelScope.launch {
@@ -117,13 +120,26 @@ internal class TtsRelayViewModel(application: Application) : AndroidViewModel(ap
         KiyoriTtsRelayEngine.clearLogs()
     }
 
+    fun stopPreview() {
+        previewGeneration++
+        previewJob?.cancel()
+        previewJob = null
+        releasePlayer()
+        _state.update { current ->
+            if (current.previewing) current.copy(previewing = false, previewMessage = null) else current
+        }
+    }
+
     fun previewRelay(sampleText: String = "你好，这里是 Kiyori 统一语音中转测试，当前音色已就绪。") {
         if (_state.value.previewing) return
+        val generation = ++previewGeneration
         previewJob?.cancel()
         releasePlayer()
         _state.update { it.copy(previewing = true, previewError = null, previewMessage = "正在合成试听音频…") }
         previewJob = viewModelScope.launch {
             val outFile = File(getApplication<Application>().cacheDir, "relay-preview-${UUID.randomUUID()}.audio")
+            var localPlayer: MediaPlayer? = null
+            var handedOffToPlayer = false
             try {
                 val result = KiyoriTtsRelayEngine.synthesizeToAudioFile(
                     context = getApplication(),
@@ -134,24 +150,42 @@ internal class TtsRelayViewModel(application: Application) : AndroidViewModel(ap
                     preferMp3 = false,
                     rejectSimpleTtsRecursion = false,
                 )
+                // 在 IO 线程完成数据源绑定与同步 prepare，避免阻塞主线程造成试听卡顿。
+                val prepared = withContext(Dispatchers.IO) {
+                    val mp = MediaPlayer()
+                    localPlayer = mp
+                    mp.setDataSource(result.file.absolutePath)
+                    mp.prepare()
+                    mp
+                }
                 withContext(Dispatchers.Main) {
-                    val player = MediaPlayer().apply {
-                        setDataSource(result.file.absolutePath)
-                        setOnCompletionListener {
-                            it.release()
-                            if (mediaPlayer === it) mediaPlayer = null
-                            outFile.delete()
-                        }
-                        setOnErrorListener { mp, _, _ ->
-                            mp.release()
-                            if (mediaPlayer === mp) mediaPlayer = null
-                            outFile.delete()
-                            true
-                        }
-                        prepare()
-                        start()
+                    if (generation != previewGeneration) {
+                        runCatching { prepared.release() }
+                        localPlayer = null
+                        return@withContext
                     }
-                    mediaPlayer = player
+                    prepared.setOnCompletionListener {
+                        runCatching { it.release() }
+                        if (mediaPlayer === it) {
+                            mediaPlayer = null
+                            activePreviewFile = null
+                        }
+                        runCatching { outFile.delete() }
+                    }
+                    prepared.setOnErrorListener { mp, _, _ ->
+                        runCatching { mp.release() }
+                        if (mediaPlayer === mp) {
+                            mediaPlayer = null
+                            activePreviewFile = null
+                        }
+                        runCatching { outFile.delete() }
+                        true
+                    }
+                    mediaPlayer = prepared
+                    activePreviewFile = outFile
+                    handedOffToPlayer = true
+                    localPlayer = null
+                    prepared.start()
                     _state.update {
                         it.copy(
                             previewing = false,
@@ -160,31 +194,47 @@ internal class TtsRelayViewModel(application: Application) : AndroidViewModel(ap
                     }
                 }
             } catch (cancelled: CancellationException) {
-                outFile.delete()
+                withContext(NonCancellable) {
+                    if (generation == previewGeneration) {
+                        _state.update { it.copy(previewing = false) }
+                    }
+                }
                 throw cancelled
             } catch (error: Exception) {
-                outFile.delete()
-                _state.update {
-                    it.copy(
-                        previewing = false,
-                        previewMessage = null,
-                        previewError = KiyoriTtsRelayEngine.sanitizeError(error),
-                    )
+                if (generation == previewGeneration) {
+                    _state.update {
+                        it.copy(
+                            previewing = false,
+                            previewMessage = null,
+                            previewError = KiyoriTtsRelayEngine.sanitizeError(error),
+                        )
+                    }
+                }
+            } finally {
+                if (!handedOffToPlayer) {
+                    localPlayer?.let { mp -> runCatching { mp.release() } }
+                    runCatching { outFile.delete() }
                 }
             }
         }
     }
 
     private fun releasePlayer() {
-        runCatching {
-            mediaPlayer?.stop()
-            mediaPlayer?.release()
-        }
+        val player = mediaPlayer
+        val file = activePreviewFile
         mediaPlayer = null
+        activePreviewFile = null
+        if (player != null) {
+            // stop() 在未启动状态下会抛 IllegalStateException，必须与 release() 隔离以免泄漏 native 实例。
+            runCatching { player.stop() }
+            runCatching { player.release() }
+        }
+        if (file != null) {
+            runCatching { file.delete() }
+        }
     }
 
     override fun onCleared() {
-        previewJob?.cancel()
-        releasePlayer()
+        stopPreview()
     }
 }

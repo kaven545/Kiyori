@@ -227,6 +227,8 @@ object MediaPoolManager {
         }
     }
 
+    private const val DEFAULT_MAX_MEMORY_BYTES = 32L * 1024L * 1024L
+
     var maxPoolSize = 12
         set(value) {
             if (value > 0) {
@@ -235,6 +237,16 @@ object MediaPoolManager {
             }
         }
 
+    /** 媒体内存缓存总字节预算；超限时仅淘汰 RAM 副本，磁盘保留至 maxPoolSize 以免历史消息 ID 失效。 */
+    var maxMemoryBytes: Long = DEFAULT_MAX_MEMORY_BYTES
+        set(value) {
+            if (value > 0L) {
+                field = value
+                synchronized(this) { enforceMemoryBudgetLocked() }
+            }
+        }
+
+    private var currentMemoryBytes: Long = 0L
     private var cacheDir: File? = null
 
     data class MediaData(
@@ -242,12 +254,19 @@ object MediaPoolManager {
         val mimeType: String
     )
 
+    @Synchronized
     fun initialize(cacheDirPath: File, preloadNow: Boolean = true) {
-        cacheDir = OperitPaths.mediaPoolDir(cacheDirPath)
-        if (!cacheDir!!.exists()) {
-            cacheDir!!.mkdirs()
-            AppLogger.d(TAG, "创建媒体缓存目录: ${cacheDir!!.absolutePath}")
+        val targetDir = OperitPaths.mediaPoolDir(cacheDirPath)
+        if (!targetDir.exists()) {
+            targetDir.mkdirs()
+            AppLogger.d(TAG, "创建媒体缓存目录: ${targetDir.absolutePath}")
         }
+        if (cacheDir?.absolutePath != targetDir.absolutePath) {
+            mediaPool.clear()
+            currentMemoryBytes = 0L
+        }
+        cacheDir = targetDir
+        trimDiskCache()
         if (preloadNow) {
             loadAllFromDisk()
         }
@@ -258,16 +277,43 @@ object MediaPoolManager {
         loadAllFromDisk()
     }
 
-    private val mediaPool = object : LinkedHashMap<String, MediaData>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, MediaData>?): Boolean {
-            val shouldRemove = size > maxPoolSize
-            if (shouldRemove && eldest != null) {
-                AppLogger.d(TAG, "池子已满，移除最旧的媒体: ${eldest.key}")
-                deleteFromDisk(eldest.key)
-            }
-            return shouldRemove
+    private val mediaPool = LinkedHashMap<String, MediaData>(16, 0.75f, true)
+
+    private fun estimateBytes(data: MediaData): Long = data.base64.length.toLong() + 128L
+
+    private fun putInMemoryLocked(id: String, data: MediaData) {
+        mediaPool.remove(id)?.let { old -> currentMemoryBytes = (currentMemoryBytes - estimateBytes(old)).coerceAtLeast(0L) }
+        mediaPool[id] = data
+        currentMemoryBytes += estimateBytes(data)
+        enforceMemoryBudgetLocked()
+    }
+
+    private fun enforceMemoryBudgetLocked() {
+        val iterator = mediaPool.entries.iterator()
+        while (mediaPool.size > 1 && (mediaPool.size > maxPoolSize || currentMemoryBytes > maxMemoryBytes) && iterator.hasNext()) {
+            val eldest = iterator.next()
+            currentMemoryBytes = (currentMemoryBytes - estimateBytes(eldest.value)).coerceAtLeast(0L)
+            iterator.remove()
+            AppLogger.d(TAG, "媒体池内存预算触发淘汰(保留磁盘): ${eldest.key}")
         }
     }
+
+    /** 仅释放内存缓存，不删除磁盘持久化文件，避免历史消息中的媒体 ID 永久失效。 */
+    @Synchronized
+    fun trimMemory() {
+        val released = mediaPool.size
+        mediaPool.clear()
+        currentMemoryBytes = 0L
+        if (released > 0) {
+            AppLogger.d(TAG, "响应内存回收，已释放 $released 项媒体内存缓存（磁盘保留）")
+        }
+    }
+
+    @Synchronized
+    fun size(): Int = mediaPool.size
+
+    @Synchronized
+    fun memoryBytes(): Long = currentMemoryBytes
 
     suspend fun addMedia(filePath: String, mimeType: String): String =
         withContext(Dispatchers.IO) {
@@ -318,7 +364,7 @@ object MediaPoolManager {
             val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
             val id = UUID.randomUUID().toString()
             val mediaData = MediaData(base64 = base64, mimeType = effectiveMimeType)
-            mediaPool[id] = mediaData
+            putInMemoryLocked(id, mediaData)
             saveToDisk(id, mediaData)
             AppLogger.d(TAG, "成功添加媒体到池子: $id, mimeType=$mimeType, sizeBytes=${bytes.size}")
             id
@@ -358,7 +404,7 @@ object MediaPoolManager {
                 val id = UUID.randomUUID().toString()
                 val normalizedBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 val mediaData = MediaData(base64 = normalizedBase64, mimeType = mimeType)
-                mediaPool[id] = mediaData
+                putInMemoryLocked(id, mediaData)
                 saveToDisk(id, mediaData)
                 AppLogger.d(TAG, "成功从base64添加媒体到池子: $id, mimeType=$mimeType, sizeChars=${base64.length}")
                 return id
@@ -406,7 +452,7 @@ object MediaPoolManager {
             val id = UUID.randomUUID().toString()
             val normalizedBase64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
             val mediaData = MediaData(base64 = normalizedBase64, mimeType = transcoded.mimeType)
-            mediaPool[id] = mediaData
+            putInMemoryLocked(id, mediaData)
             saveToDisk(id, mediaData)
             AppLogger.d(TAG, "成功从base64添加媒体到池子(已压缩): $id, mimeType=${transcoded.mimeType}, sizeChars=${base64.length}")
             id
@@ -419,10 +465,14 @@ object MediaPoolManager {
     @Synchronized
     fun getMedia(id: String): MediaData? {
         val cached = mediaPool[id]
-        if (cached != null) return cached
+        if (cached != null) {
+            touchDiskEntry(id)
+            return cached
+        }
 
         val loaded = loadOneFromDisk(id) ?: return null
-        mediaPool[id] = loaded
+        putInMemoryLocked(id, loaded)
+        touchDiskEntry(id)
         return loaded
     }
 
@@ -448,7 +498,9 @@ object MediaPoolManager {
 
     @Synchronized
     fun removeMedia(id: String) {
-        mediaPool.remove(id)
+        mediaPool.remove(id)?.let { removed ->
+            currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
+        }
         deleteFromDisk(id)
     }
 
@@ -459,8 +511,29 @@ object MediaPoolManager {
             val b64File = File(dir, "$id.b64")
             metaFile.writeText(data.mimeType)
             b64File.writeText(data.base64)
+            trimDiskCache(keepId = id)
         } catch (e: Exception) {
             AppLogger.e(TAG, "保存媒体到磁盘失败: $id", e)
+        }
+    }
+
+    private fun touchDiskEntry(id: String) {
+        cacheDir?.let { File(it, "$id.meta").setLastModified(System.currentTimeMillis()) }
+    }
+
+    private fun trimDiskCache(keepId: String? = null) {
+        val entries = cacheDir?.listFiles { file ->
+            file.isFile && file.name.endsWith(".meta")
+        } ?: return
+        entries.sortedWith(
+            compareByDescending<File> { it.name.removeSuffix(".meta") == keepId }
+                .thenByDescending { it.lastModified() },
+        ).drop(maxPoolSize).forEach { file ->
+            val id = file.name.removeSuffix(".meta")
+            mediaPool.remove(id)?.let { removed ->
+                currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
+            }
+            deleteFromDisk(id)
         }
     }
 
@@ -478,10 +551,10 @@ object MediaPoolManager {
         val dir = cacheDir ?: return
         try {
             val metaFiles = dir.listFiles { file -> file.isFile && file.name.endsWith(".meta") } ?: return
-            metaFiles.forEach { metaFile ->
+            metaFiles.sortedBy { it.lastModified() }.forEach { metaFile ->
                 val id = metaFile.name.removeSuffix(".meta")
                 val loaded = loadOneFromDisk(id) ?: return@forEach
-                mediaPool[id] = loaded
+                putInMemoryLocked(id, loaded)
             }
             AppLogger.d(TAG, "从磁盘加载媒体缓存完成: size=${mediaPool.size}")
         } catch (e: Exception) {

@@ -17,29 +17,23 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 
+private const val LOG_PREVIEW_TAIL_BYTES = 128 * 1024
+
 private suspend fun readApplicationLogPreview(
     context: Context,
     source: LogConsoleSource = LogConsoleSource.APPLICATION,
 ): List<String> = withContext(Dispatchers.IO) {
     when (source) {
-        LogConsoleSource.APPLICATION, LogConsoleSource.EXTENSIONS -> {
-            val snapshot = File.createTempFile("kiyori_log_preview_", ".snapshot", context.cacheDir)
-            try {
-                val copied = if (source == LogConsoleSource.APPLICATION) {
-                    AppLogger.copyApplicationLogSnapshot(snapshot)
-                } else {
-                    AppLogger.copyExtensionLogSnapshot(snapshot)
-                }
-                if (!copied) emptyList()
-                else {
-                    ensureActive()
-                    readLogTail(snapshot)
-                }
-            } finally {
-                if (!snapshot.delete() && snapshot.exists()) {
-                    AppLogger.w("LogcatPreview", "Unable to remove owned temporary snapshot")
-                }
-            }
+        LogConsoleSource.APPLICATION -> {
+            // 直接在原日志锁下读取有界尾部，消除每 2 秒复制整份应用日志的读写放大。
+            val tail = AppLogger.readApplicationLogTail(LOG_PREVIEW_TAIL_BYTES)
+            ensureActive()
+            parseRedactedLogTail(tail)
+        }
+        LogConsoleSource.EXTENSIONS -> {
+            val tail = AppLogger.readExtensionLogTail(LOG_PREVIEW_TAIL_BYTES)
+            ensureActive()
+            parseRedactedLogTail(tail)
         }
         LogConsoleSource.READER -> {
             val latest = readerLogsDir(context)

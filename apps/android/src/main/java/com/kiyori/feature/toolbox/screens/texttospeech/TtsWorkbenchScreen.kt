@@ -97,18 +97,26 @@ internal fun TtsWorkbenchScreen(onSettings: () -> Unit, onBack: () -> Unit) {
             profilesModel.reload()
         } else {
             model.cancel()
+            relayModel.stopPreview()
         }
     }
-    DisposableEffect(model, lifecycle) {
+    DisposableEffect(model, relayModel, lifecycle) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
                 Lifecycle.Event.ON_RESUME -> relayModel.refreshSystemEngineStatus()
-                Lifecycle.Event.ON_STOP -> if (!exporting) model.cancel()
+                Lifecycle.Event.ON_STOP -> if (!exporting) {
+                    model.cancel()
+                    relayModel.stopPreview()
+                }
                 else -> Unit
             }
         }
         lifecycle.addObserver(observer)
-        onDispose { lifecycle.removeObserver(observer); model.cancel() }
+        onDispose {
+            lifecycle.removeObserver(observer)
+            model.cancel()
+            relayModel.stopPreview()
+        }
     }
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->

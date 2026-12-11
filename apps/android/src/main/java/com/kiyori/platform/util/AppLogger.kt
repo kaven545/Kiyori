@@ -98,6 +98,12 @@ object AppLogger {
 
     suspend fun clearApplicationLog() = KiyoriLogger.clearApplicationLog()
 
+    suspend fun readApplicationLogTail(maximumBytes: Int = 128 * 1024): String =
+        KiyoriLogger.readApplicationLogTail(maximumBytes)
+
+    suspend fun readExtensionLogTail(maximumBytes: Int = 128 * 1024): String =
+        KiyoriLogger.readExtensionLogTail(maximumBytes)
+
     suspend fun copyApplicationLogSnapshot(destination: File): Boolean =
         KiyoriLogger.copyApplicationLogSnapshot(destination)
 

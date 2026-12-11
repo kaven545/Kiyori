@@ -107,13 +107,16 @@ import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import com.kiyori.runtime.api.speech.SherpaSttModels
 import com.kiyori.runtime.api.speech.SpeechPcmAudio
+import com.kiyori.runtime.api.speech.SpeechServiceFactory.SpeechServiceType
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriStatusBadge
 import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.SherpaSttModelCard
 import com.kiyori.ui.speech.SpeechCapabilityBadges
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
@@ -144,6 +147,7 @@ internal fun SpeechToTextScreen(
     val scope = rememberCoroutineScope()
     val state by model.state.collectAsState()
     val profiles by profilesModel.state.collectAsState()
+    val sherpaModelState by SherpaSttModels.state.collectAsState()
     val profile = state.activeProfile ?: profiles.snapshot?.current
     val currentScreen = LocalIsCurrentScreen.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -348,6 +352,15 @@ internal fun SpeechToTextScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+
+                        // 本地 Sherpa NCNN 模型按需下载/离线导入卡片
+                        if (selected.serviceType == SpeechServiceType.SHERPA_NCNN) {
+                            SherpaSttModelCard(
+                                allowDelete = false,
+                                enabled = !state.busy && !profiles.saving,
+                                onFeedback = feedback::show,
+                            )
+                        }
 
                         // 配置不完整内联提醒 + 快速跳转设置
                         if (profileValidationRes != null) {
@@ -770,9 +783,10 @@ internal fun SpeechToTextScreen(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val isRecordingPhase = state.phase == TranscriptionPhase.RECORDING
+                        val localModelReady = profile?.serviceType != SpeechServiceType.SHERPA_NCNN || sherpaModelState.isReady
                         val primaryEnabled = profile != null &&
                             !profiles.saving &&
-                            (!state.busy || isRecordingPhase) &&
+                            (isRecordingPhase || (!state.busy && localModelReady)) &&
                             (!fileMode || (uri != null && !fileExceedsLimit))
 
                         Button(

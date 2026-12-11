@@ -68,6 +68,7 @@ import com.kiyori.ui.components.LocalIsCurrentScreen
 import com.kiyori.ui.components.rememberKiyoriSnackbarFeedback
 import com.kiyori.ui.components.settings.KiyoriSettingsWorkspacePage
 import com.kiyori.ui.components.settings.SettingsTextField
+import com.kiyori.ui.speech.SherpaSttModelCard
 import com.kiyori.ui.speech.SpeechCapabilityBadges
 import com.kiyori.ui.speech.SpeechConfigCard
 import com.kiyori.ui.speech.SpeechProfileDropdown
@@ -268,6 +269,15 @@ internal fun SpeechToTextSettingsScreen(onBack: () -> Unit, onWorkbench: () -> U
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+
+                    // 本地 Sherpa NCNN 按需离线模型管理（支持下载、离线导入与释放空间）
+                    if (edited.serviceType == SpeechServiceType.SHERPA_NCNN) {
+                        SherpaSttModelCard(
+                            allowDelete = true,
+                            enabled = !state.saving,
+                            onFeedback = feedback::show,
+                        )
+                    }
 
                     // 豆包网页版账号状态说明
                     if (edited.serviceType == SpeechServiceType.DOUBAO_WEB_STT) {

@@ -103,3 +103,15 @@
 
 # 文件原子不覆盖 JNI 名称属于固定调用边界。
 -keep class com.ai.assistance.operit.core.tools.defaultTool.standard.NativeNoReplaceCommit { *; }
+
+# MaterialIconNameResolver 通过 Class.forName 按名称动态解析 Filled/Outlined 图标（服务 ToolPkg/插件导航契约）。
+-keep class androidx.compose.material.icons.filled.** { *; }
+-keep class androidx.compose.material.icons.outlined.** { *; }
+
+# Rust / Sherpa / MNN / Office 原生 JNI 桥接入口保留二进制名称与回调签名。
+-keep class com.k2fsa.sherpa.ncnn.** { *; }
+-keep class com.kiyori.runtime.api.chat.llmprovider.**Native* { *; }
+-keep class com.kiyori.runtime.search.**Native* { *; }
+-keepclasseswithmembers class * {
+    native <methods>;
+}

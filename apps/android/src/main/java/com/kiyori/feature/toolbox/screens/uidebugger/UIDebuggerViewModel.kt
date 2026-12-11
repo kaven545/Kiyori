@@ -16,12 +16,16 @@ import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
 /** UI调试工具的ViewModel，负责处理与AITool的交互 */
@@ -33,10 +37,15 @@ class UIDebuggerViewModel : ViewModel() {
     private var statusBarHeight: Int = 0
     private val TAG = "UIDebuggerViewModel"
     private var windowInteractionController: (suspend (Boolean) -> Unit)? = null
+    private var windowInteractionOwner: Any? = null
     private lateinit var context: Context
-    
+
     // Activity监听相关
+    private val listenerMutex = Mutex()
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile
     private var currentActionListener: ActionListener? = null
+    private var listeningControlJob: Job? = null
     private var lastEventTimestamp: Long = 0
     private var connectionCheckJob: kotlinx.coroutines.Job? = null
 
@@ -62,10 +71,44 @@ class UIDebuggerViewModel : ViewModel() {
     }
 
     /**
-     * 设置窗口交互控制器
+     * 设置窗口交互控制器；记录归属服务实例，避免旧服务销毁时清除新服务控制器。
      */
-    fun setWindowInteractionController(controller: (suspend (Boolean) -> Unit)?) {
+    fun setWindowInteractionController(controller: (suspend (Boolean) -> Unit)?, owner: Any? = null) {
+        if (controller == null) {
+            if (owner == null || windowInteractionOwner === owner) {
+                this.windowInteractionController = null
+                this.windowInteractionOwner = null
+            }
+            return
+        }
         this.windowInteractionController = controller
+        this.windowInteractionOwner = owner
+    }
+
+    /**
+     * 悬浮窗服务退出时的显式租约清理：释放服务闭包引用并幂等停止后台 dumpsys/无障碍监听，
+     * 防止单例 ViewModel 不在 Service.viewModelStore 中而导致后台轮询与服务引用泄漏。
+     */
+    fun onServiceStopped(owner: Any? = null) {
+        setWindowInteractionController(null, owner)
+        listeningControlJob?.cancel()
+        listeningControlJob = null
+        cleanupScope.launch {
+            listenerMutex.withLock {
+                val listener = currentActionListener
+                currentActionListener = null
+                if (listener != null) {
+                    try {
+                        listener.stopListening()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        AppLogger.e(TAG, "服务退出时停止Activity监听失败", error)
+                    }
+                }
+                _uiState.update { it.copy(isActivityListening = false) }
+            }
+        }
     }
 
     /** 初始化ViewModel */
@@ -255,75 +298,86 @@ class UIDebuggerViewModel : ViewModel() {
      * 启动Activity监听
      */
     fun startActivityListening() {
-        viewModelScope.launch {
-            try {
-                AppLogger.d(TAG, "开始启动Activity监听...")
-                
-                // 如果已经在监听，直接返回
-                if (currentActionListener?.isListening() == true) {
-                    AppLogger.d(TAG, "监听器已在运行，同步UI状态")
-                    _uiState.update { it.copy(isActivityListening = true) } // 同步UI状态
-                    showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_already_running))
-                    return@launch
-                }
+        listeningControlJob?.cancel()
+        listeningControlJob = viewModelScope.launch {
+            listenerMutex.withLock {
+                try {
+                    AppLogger.d(TAG, "开始启动Activity监听...")
 
-                // 先停止现有的监听器，避免重复监听
-                currentActionListener?.let { existingListener ->
-                    AppLogger.d(TAG, "停止现有监听器")
-                    existingListener.stopListening()
-                    currentActionListener = null
-                }
-
-                AppLogger.d(TAG, "获取最高权限的监听器...")
-                val (listener, status) = ActionListenerFactory.getHighestAvailableListener(context)
-                AppLogger.d(TAG, "获取到监听器类型: ${listener::class.simpleName}, 权限状态: ${status.granted}")
-                
-                if (!status.granted) {
-                    AppLogger.w(TAG, "权限不足: ${status.reason}")
-                    showActionFeedback(
-                        context.getString(
-                            R.string.uidebugger_activity_monitor_permission_insufficient,
-                            status.reason
-                        )
-                    )
-                    return@launch
-                }
-
-                currentActionListener = listener
-                AppLogger.d(TAG, "开始启动监听器...")
-                val result = listener.startListening { event ->
-                    AppLogger.v(TAG, "监听器回调触发: ${event.actionType} - ${event.elementInfo?.packageName}")
-                    // 处理监听到的事件
-                    handleActionEvent(event)
-                }
-
-                if (result.success) {
-                    AppLogger.d(TAG, "监听器启动成功")
-                    _uiState.update { 
-                        it.copy(
-                            isActivityListening = true,
-                            showActivityMonitor = true,
-                            activityEvents = emptyList() // 清空之前的事件
-                        ) 
+                    // 如果已经在监听，直接返回
+                    if (currentActionListener?.isListening() == true) {
+                        AppLogger.d(TAG, "监听器已在运行，同步UI状态")
+                        _uiState.update { it.copy(isActivityListening = true) } // 同步UI状态
+                        showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_already_running))
+                        return@withLock
                     }
-                    showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_started))
-                } else {
-                    AppLogger.e(TAG, "监听器启动失败: ${result.message}")
+
+                    // 先停止现有的监听器，避免重复监听
+                    currentActionListener?.let { existingListener ->
+                        AppLogger.d(TAG, "停止现有监听器")
+                        existingListener.stopListening()
+                        currentActionListener = null
+                    }
+
+                    AppLogger.d(TAG, "获取最高权限的监听器...")
+                    val (listener, status) = ActionListenerFactory.getHighestAvailableListener(context)
+                    AppLogger.d(TAG, "获取到监听器类型: ${listener::class.simpleName}, 权限状态: ${status.granted}")
+
+                    if (!status.granted) {
+                        AppLogger.w(TAG, "权限不足: ${status.reason}")
+                        showActionFeedback(
+                            context.getString(
+                                R.string.uidebugger_activity_monitor_permission_insufficient,
+                                status.reason
+                            )
+                        )
+                        return@withLock
+                    }
+
+                    currentActionListener = listener
+                    AppLogger.d(TAG, "开始启动监听器...")
+                    val result = listener.startListening { event ->
+                        AppLogger.v(TAG, "监听器回调触发: ${event.actionType} - ${event.elementInfo?.packageName}")
+                        // 处理监听到的事件
+                        handleActionEvent(event)
+                    }
+
+                    if (result.success) {
+                        AppLogger.d(TAG, "监听器启动成功")
+                        _uiState.update {
+                            it.copy(
+                                isActivityListening = true,
+                                showActivityMonitor = true,
+                                activityEvents = emptyList() // 清空之前的事件
+                            )
+                        }
+                        showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_started))
+                    } else {
+                        currentActionListener = null
+                        AppLogger.e(TAG, "监听器启动失败: ${result.message}")
+                        showActionFeedback(
+                            context.getString(
+                                R.string.uidebugger_activity_monitor_start_failed_with_reason,
+                                result.message
+                            )
+                        )
+                    }
+                } catch (cancelled: CancellationException) {
+                    currentActionListener?.let { listener ->
+                        currentActionListener = null
+                        cleanupScope.launch { runCatching { listener.stopListening() } }
+                    }
+                    throw cancelled
+                } catch (e: Exception) {
+                    currentActionListener = null
+                    AppLogger.e(TAG, "启动Activity监听失败", e)
                     showActionFeedback(
                         context.getString(
                             R.string.uidebugger_activity_monitor_start_failed_with_reason,
-                            result.message
+                            e.message ?: ""
                         )
                     )
                 }
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "启动Activity监听失败", e)
-                showActionFeedback(
-                    context.getString(
-                        R.string.uidebugger_activity_monitor_start_failed_with_reason,
-                        e.message ?: ""
-                    )
-                )
             }
         }
     }
@@ -332,28 +386,34 @@ class UIDebuggerViewModel : ViewModel() {
      * 停止Activity监听
      */
     fun stopActivityListening() {
-        viewModelScope.launch {
-            try {
-                val stopped = currentActionListener?.stopListening() ?: false
-                if (stopped) {
-                    _uiState.update { 
+        listeningControlJob?.cancel()
+        listeningControlJob = viewModelScope.launch {
+            listenerMutex.withLock {
+                try {
+                    val listener = currentActionListener
+                    currentActionListener = null
+                    val stopped = listener?.stopListening() ?: false
+                    _uiState.update {
                         it.copy(
                             isActivityListening = false
-                        ) 
+                        )
                     }
-                    showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_stopped))
-                } else {
-                    showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_stop_failed))
-                }
-                currentActionListener = null
-            } catch (e: Exception) {
-                AppLogger.e(TAG, "停止Activity监听失败", e)
-                showActionFeedback(
-                    context.getString(
-                        R.string.uidebugger_activity_monitor_stop_failed_with_reason,
-                        e.message ?: ""
+                    if (stopped) {
+                        showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_stopped))
+                    } else {
+                        showActionFeedback(context.getString(R.string.uidebugger_activity_monitor_stop_failed))
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (e: Exception) {
+                    AppLogger.e(TAG, "停止Activity监听失败", e)
+                    showActionFeedback(
+                        context.getString(
+                            R.string.uidebugger_activity_monitor_stop_failed_with_reason,
+                            e.message ?: ""
+                        )
                     )
-                )
+                }
             }
         }
     }
@@ -441,18 +501,7 @@ class UIDebuggerViewModel : ViewModel() {
      * ViewModel清理时停止监听
      */
     override fun onCleared() {
-        val listener = currentActionListener
-        currentActionListener = null
-        // onCleared 时 viewModelScope 已取消，清理任务必须独立完成，不能再投递到该 scope。
-        CoroutineScope(Dispatchers.IO).launch {
-            try {
-                listener?.stopListening()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                AppLogger.e(TAG, "ViewModel清理时停止监听失败", error)
-            }
-        }
+        onServiceStopped(owner = null)
         // 注意：不要在这里清除单例实例，因为可能有其他地方还在使用
     }
 }

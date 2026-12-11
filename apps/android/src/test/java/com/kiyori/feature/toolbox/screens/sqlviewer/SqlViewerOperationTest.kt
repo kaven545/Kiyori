@@ -2,8 +2,10 @@ package com.kiyori.feature.toolbox.screens.sqlviewer
 
 import android.content.Context
 import android.database.Cursor
+import android.os.CancellationSignal
 import androidx.lifecycle.ViewModelStore
 import androidx.sqlite.db.SupportSQLiteDatabase
+import androidx.sqlite.db.SupportSQLiteQuery
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.*
@@ -19,7 +21,10 @@ class SqlViewerOperationTest {
         val store = ViewModelStore()
         try {
             val database = mock<SupportSQLiteDatabase>()
-            whenever(database.query(any<String>())).thenAnswer {
+            val capturedQueries = mutableListOf<String>()
+            whenever(database.query(any<SupportSQLiteQuery>(), anyOrNull<CancellationSignal>())).thenAnswer { invocation ->
+                val query = invocation.getArgument<SupportSQLiteQuery>(0)
+                capturedQueries.add(query.sql)
                 mock<Cursor>().also { cursor ->
                     whenever(cursor.columnNames).thenReturn(arrayOf("id"))
                     whenever(cursor.moveToNext()).thenReturn(true, false)
@@ -33,17 +38,35 @@ class SqlViewerOperationTest {
             state.runQuery("SELECT another FROM chats", 50, 0, true, false)
             assertTrue(state.state.value.isRunning)
             runCurrent()
-            verify(database, times(1)).query(any<String>())
+            verify(database, times(1)).query(any<SupportSQLiteQuery>(), anyOrNull<CancellationSignal>())
             assertFalse(state.state.value.isRunning)
             state.runQuery("SELECT invalid", 0, 0, true, false)
             assertNotNull(state.state.value.error)
             state.loadNextPage()
             state.loadNextPage()
             runCurrent()
-            verify(database).query("SELECT * FROM (\nSELECT id FROM chats\n) LIMIT 1 OFFSET 1")
+            assertTrue(capturedQueries.contains("SELECT * FROM (\nSELECT id FROM chats\n) LIMIT 1 OFFSET 1"))
             assertEquals(2, state.state.value.result!!.rows.size)
             assertEquals(1, state.state.value.pageSize)
             assertNull(state.state.value.error)
+        } finally { store.clear(); Dispatchers.resetMain() }
+    }
+
+    @Test fun `cancelQuery stops in-flight query and prevents stale publication`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(dispatcher)
+        val store = ViewModelStore()
+        try {
+            val database = mock<SupportSQLiteDatabase>()
+            val state = SqlViewerViewModel(mock<Context>(), { database }, dispatcher)
+            store.put("sql", state)
+            state.runQuery("SELECT id FROM chats", 50, 0, true, false)
+            assertTrue(state.state.value.isRunning)
+            state.cancelQuery()
+            assertFalse(state.state.value.isRunning)
+            assertEquals("查询已取消", state.state.value.message)
+            runCurrent()
+            verify(database, never()).query(any<SupportSQLiteQuery>(), anyOrNull<CancellationSignal>())
         } finally { store.clear(); Dispatchers.resetMain() }
     }
 }

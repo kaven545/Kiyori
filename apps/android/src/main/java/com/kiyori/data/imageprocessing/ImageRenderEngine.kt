@@ -603,53 +603,118 @@ internal object ImageRenderEngine {
         out[2] = (b1 + m).coerceIn(0f, 1f)
     }
 
-    /** 边缘保护双边降噪（3×3 空间 + 颜色相似性加权），与简单模糊有真实区别。 */
+    /**
+     * 边缘保护双边降噪（3×3 空间 + 颜色相似性加权），与简单模糊有真实区别。
+     * 采用 64 行条带滑窗 + 原始上边界行缓存与精确指数查表：
+     * 像素结果与整图双数组算法等价，但 32 MP 图峰值缓冲从 ~244 MiB 降至 ~3 MiB 且避免亿级 exp() 调用。
+     */
     private fun applyEdgePreservingDenoise(bitmap: Bitmap, strength: Float, ensureActive: () -> Unit) {
         val w = bitmap.width
         val h = bitmap.height
         if (w < 3 || h < 3) return
-        val src = IntArray(w * h)
-        bitmap.getPixels(src, 0, w, 0, 0, w, h)
-        val dst = IntArray(w * h)
         val sigmaColor = (14f + strength * 42f)
         val invTwoSigmaSq = 1f / (2f * sigmaColor * sigmaColor)
         val blend = strength.coerceIn(0f, 1f)
 
-        for (y in 0 until h) {
-            if (y and 31 == 0) ensureActive()
-            val rowOff = y * w
-            for (x in 0 until w) {
-                val center = src[rowOff + x]
-                val ca = (center ushr 24) and 0xFF
-                if (ca == 0) { dst[rowOff + x] = center; continue }
-                val cr = (center ushr 16) and 0xFF
-                val cg = (center ushr 8) and 0xFF
-                val cb = center and 0xFF
-                var sumR = 0f; var sumG = 0f; var sumB = 0f; var sumW = 0f
-                for (dy in -1..1) {
-                    val ny = (y + dy).coerceIn(0, h - 1) * w
-                    for (dx in -1..1) {
-                        val nx = (x + dx).coerceIn(0, w - 1)
-                        val p = src[ny + nx]
-                        val pa = (p ushr 24) and 0xFF
-                        if (pa == 0) continue
-                        val pr = (p ushr 16) and 0xFF
-                        val pg = (p ushr 8) and 0xFF
-                        val pb = p and 0xFF
-                        val dr = pr - cr; val dg = pg - cg; val db = pb - cb
-                        val colorDistSq = (dr * dr + dg * dg + db * db).toFloat()
-                        val spatialW = if (dx == 0 && dy == 0) 2.0f else if (dx == 0 || dy == 0) 1.0f else 0.7f
-                        val weight = spatialW * exp(-colorDistSq * invTwoSigmaSq) * (pa / 255f)
-                        sumR += pr * weight; sumG += pg * weight; sumB += pb * weight; sumW += weight
-                    }
-                }
-                val outR = if (sumW > 0f) (cr + ((sumR / sumW) - cr) * blend).roundToInt().coerceIn(0, 255) else cr
-                val outG = if (sumW > 0f) (cg + ((sumG / sumW) - cg) * blend).roundToInt().coerceIn(0, 255) else cg
-                val outB = if (sumW > 0f) (cb + ((sumB / sumW) - cb) * blend).roundToInt().coerceIn(0, 255) else cb
-                dst[rowOff + x] = (ca shl 24) or (outR shl 16) or (outG shl 8) or outB
+        // colorDistSq 为整数 [0, 195075]；超过 exp(-14) 截断阈值后权重 < 8.3e-7，预建精确查表消除逐像素 exp()。
+        val maxLutDistSq = minOf(195_075, kotlin.math.ceil(14.0 * 2.0 * sigmaColor * sigmaColor).toInt())
+        val expLut = FloatArray(maxLutDistSq + 1) { distSq -> exp(-distSq.toFloat() * invTwoSigmaSq) }
+        val alphaLut = FloatArray(256) { it / 255f }
+
+        val stripHeight = 64
+        val srcStrip = IntArray((stripHeight + 2) * w)
+        val dstStrip = IntArray(stripHeight * w)
+        val prevBottomOrigRow = IntArray(w)
+
+        var stripY = 0
+        while (stripY < h) {
+            ensureActive()
+            val rows = minOf(stripHeight, h - stripY)
+            val hasTopHalo = stripY > 0
+            val hasBottomHalo = stripY + rows < h
+            val topHaloRows = if (hasTopHalo) 1 else 0
+            val bottomHaloRows = if (hasBottomHalo) 1 else 0
+            val readRows = rows + bottomHaloRows
+            val srcTotalRows = topHaloRows + readRows
+
+            if (hasTopHalo) {
+                System.arraycopy(prevBottomOrigRow, 0, srcStrip, 0, w)
             }
+            bitmap.getPixels(srcStrip, topHaloRows * w, w, 0, stripY, w, readRows)
+
+            // 写回本条带前保存最后一行原始像素，供下一条带作为未降噪的上边界 halo 行。
+            if (hasBottomHalo) {
+                System.arraycopy(srcStrip, (topHaloRows + rows - 1) * w, prevBottomOrigRow, 0, w)
+            }
+
+            for (localY in 0 until rows) {
+                if ((localY and 15) == 0) ensureActive()
+                val srcY = localY + topHaloRows
+                val rowOff = srcY * w
+                val dstRowOff = localY * w
+                val nyPrev = (srcY - 1).coerceAtLeast(0) * w
+                val nyCurr = rowOff
+                val nyNext = (srcY + 1).coerceAtMost(srcTotalRows - 1) * w
+
+                for (x in 0 until w) {
+                    val center = srcStrip[rowOff + x]
+                    val ca = (center ushr 24) and 0xFF
+                    if (ca == 0) {
+                        dstStrip[dstRowOff + x] = center
+                        continue
+                    }
+                    val cr = (center ushr 16) and 0xFF
+                    val cg = (center ushr 8) and 0xFF
+                    val cb = center and 0xFF
+                    val xLeft = if (x > 0) x - 1 else 0
+                    val xRight = if (x + 1 < w) x + 1 else w - 1
+
+                    var sumR = 0f
+                    var sumG = 0f
+                    var sumB = 0f
+                    var sumW = 0f
+
+                    for (dy in -1..1) {
+                        val ny = when (dy) {
+                            -1 -> nyPrev
+                            0 -> nyCurr
+                            else -> nyNext
+                        }
+                        for (dx in -1..1) {
+                            val nx = when (dx) {
+                                -1 -> xLeft
+                                0 -> x
+                                else -> xRight
+                            }
+                            val p = srcStrip[ny + nx]
+                            val pa = (p ushr 24) and 0xFF
+                            if (pa == 0) continue
+                            val pr = (p ushr 16) and 0xFF
+                            val pg = (p ushr 8) and 0xFF
+                            val pb = p and 0xFF
+                            val dr = pr - cr
+                            val dg = pg - cg
+                            val db = pb - cb
+                            val colorDistSq = dr * dr + dg * dg + db * db
+                            val colorW = if (colorDistSq <= maxLutDistSq) expLut[colorDistSq] else 0f
+                            if (colorW == 0f) continue
+                            val spatialW = if (dx == 0 && dy == 0) 2.0f else if (dx == 0 || dy == 0) 1.0f else 0.7f
+                            val weight = spatialW * colorW * alphaLut[pa]
+                            sumR += pr * weight
+                            sumG += pg * weight
+                            sumB += pb * weight
+                            sumW += weight
+                        }
+                    }
+                    val outR = if (sumW > 0f) (cr + ((sumR / sumW) - cr) * blend).roundToInt().coerceIn(0, 255) else cr
+                    val outG = if (sumW > 0f) (cg + ((sumG / sumW) - cg) * blend).roundToInt().coerceIn(0, 255) else cg
+                    val outB = if (sumW > 0f) (cb + ((sumB / sumW) - cb) * blend).roundToInt().coerceIn(0, 255) else cb
+                    dstStrip[dstRowOff + x] = (ca shl 24) or (outR shl 16) or (outG shl 8) or outB
+                }
+            }
+            bitmap.setPixels(dstStrip, 0, w, 0, stripY, w, rows)
+            stripY += rows
         }
-        bitmap.setPixels(dst, 0, w, 0, 0, w, h)
     }
 
     /** 清晰度：基于较大半径模糊的高频中调局部对比增强（预乘 alpha 安全）。 */

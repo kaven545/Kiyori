@@ -30,6 +30,7 @@ class ImagePoolPersistenceTest {
     @After fun clean() {
         ImagePoolManager.clear()
         ImagePoolManager.maxPoolSize = 20
+        ImagePoolManager.maxMemoryBytes = 24L * 1024L * 1024L
     }
 
     private fun add(): String {
@@ -108,5 +109,26 @@ class ImagePoolPersistenceTest {
         ImagePoolManager.removeImage("../outside")
         assertEquals("private", outside.readText())
         assertTrue(outsideMeta.exists())
+    }
+
+    @Test fun trimMemoryAndByteBudgetEvictRamWithoutDeletingDiskHistory() {
+        val first = add()
+        val second = add()
+        val firstSnapshot = ImagePoolManager.getImage(first)
+        assertNotNull(firstSnapshot)
+        assertEquals(2, ImagePoolManager.size())
+        assertTrue(ImagePoolManager.memoryBytes() > 0L)
+
+        // trimMemory 仅释放 RAM，不得删除历史消息引用的磁盘文件。
+        ImagePoolManager.trimMemory()
+        assertEquals(0, ImagePoolManager.size())
+        assertEquals(0L, ImagePoolManager.memoryBytes())
+        assertEquals(firstSnapshot, ImagePoolManager.getImage(first))
+        assertNotNull(ImagePoolManager.getImage(second))
+
+        // 收缩字节预算只淘汰内存中最旧项，磁盘上仍可重新懒加载。
+        ImagePoolManager.maxMemoryBytes = 1L
+        assertEquals(1, ImagePoolManager.size())
+        assertEquals(firstSnapshot, ImagePoolManager.getImage(first))
     }
 }

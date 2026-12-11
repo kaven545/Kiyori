@@ -36,6 +36,7 @@ class UIDebuggerService : Service(), ViewModelStoreOwner {
     private lateinit var viewModel: UIDebuggerViewModel
 
     private var floatingChatService: FloatingChatService? = null
+    private var bindRequested = false
     private var isBound = false
 
     private val connection = object : ServiceConnection {
@@ -44,16 +45,19 @@ class UIDebuggerService : Service(), ViewModelStoreOwner {
             val chatService = binder.getService()
             floatingChatService = chatService
             isBound = true
-            viewModel.setWindowInteractionController { visible ->
-                // 控制悬浮窗的可见性，从而控制其可交互性
-                chatService.setFloatingWindowVisible(visible)
-            }
+            viewModel.setWindowInteractionController(
+                controller = { visible ->
+                    // 控制悬浮窗的可见性，从而控制其可交互性
+                    chatService.setFloatingWindowVisible(visible)
+                },
+                owner = this@UIDebuggerService,
+            )
         }
 
         override fun onServiceDisconnected(arg0: ComponentName) {
             isBound = false
             floatingChatService = null
-            viewModel.setWindowInteractionController(null)
+            viewModel.setWindowInteractionController(null, owner = this@UIDebuggerService)
         }
     }
 
@@ -75,7 +79,7 @@ class UIDebuggerService : Service(), ViewModelStoreOwner {
 
         // Bind to FloatingChatService
         Intent(this, FloatingChatService::class.java).also { intent ->
-            bindService(intent, connection, Context.BIND_AUTO_CREATE)
+            bindRequested = bindService(intent, connection, Context.BIND_AUTO_CREATE)
         }
     }
 
@@ -95,6 +99,10 @@ class UIDebuggerService : Service(), ViewModelStoreOwner {
         lifecycleOwner.handleLifecycleEvent(androidx.lifecycle.Lifecycle.Event.ON_DESTROY)
         isServiceRunning.value = false
         windowManager.remove()
+        // 单例 ViewModel 不在 Service.viewModelStore 中；显式释放服务交互闭包并停止监听租约。
+        if (::viewModel.isInitialized) {
+            viewModel.onServiceStopped(owner = this)
+        }
         viewModelStore.clear()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             @Suppress("DEPRECATION")
@@ -104,11 +112,13 @@ class UIDebuggerService : Service(), ViewModelStoreOwner {
             stopForeground(true)
         }
 
-        // Unbind from FloatingChatService
-        if (isBound) {
-            unbindService(connection)
+        // Unbind from FloatingChatService (含尚未回调 onServiceConnected 即停止的边界)
+        if (bindRequested || isBound) {
+            runCatching { unbindService(connection) }
+            bindRequested = false
             isBound = false
         }
+        floatingChatService = null
     }
 
     private fun createNotificationChannel() {

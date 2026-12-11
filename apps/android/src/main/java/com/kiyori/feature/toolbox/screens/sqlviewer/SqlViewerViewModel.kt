@@ -2,9 +2,13 @@ package com.kiyori.feature.toolbox.screens.sqlviewer
 
 import android.content.Context
 import android.database.Cursor
+import android.database.sqlite.SQLiteBlobTooBigException
+import android.os.CancellationSignal
+import android.os.OperationCanceledException
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import androidx.sqlite.db.SimpleSQLiteQuery
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.db.AppDatabase
@@ -12,6 +16,9 @@ import com.kiyori.platform.util.AppLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -46,6 +53,10 @@ class SqlViewerViewModel(
     private val _state = MutableStateFlow(State())
     private val queryGeneration = java.util.concurrent.atomic.AtomicLong()
     val state: StateFlow<State> = _state.asStateFlow()
+
+    private val queryLock = Any()
+    private var activeQueryJob: Job? = null
+    private var activeCancellationSignal: CancellationSignal? = null
 
     private val database by lazy(databaseFactory)
     private val _tables = MutableStateFlow<List<String>>(emptyList())
@@ -105,16 +116,18 @@ class SqlViewerViewModel(
         val effectiveSql = plan.sql
 
         val generation = queryGeneration.incrementAndGet()
+        val signal = CancellationSignal()
         _state.value = _state.value.copy(requestId = generation, isRunning = true, error = null, message = null, affectedRows = null)
 
-        viewModelScope.launch(ioDispatcher) {
+        val job = viewModelScope.launch(ioDispatcher) {
             try {
                 if (plan.returnsRows) {
                     val existingRows = if (append) previous.result?.rows.orEmpty() else emptyList()
-                    val queryResult = executeQuery(effectiveSql, existingRows)
+                    val queryResult = executeQuery(effectiveSql, existingRows, signal)
                     check(!append || previous.result?.columns == queryResult.columns) { "Query columns changed; run the query again before loading more rows" }
                     withContext(Dispatchers.Main) {
-                        _state.value = _state.value.let { current ->
+                        _state.update { current ->
+                            if (current.requestId != generation) return@update current
                             val mergedRows =
                                 if (append && current.result != null) {
                                     current.result.rows + queryResult.rows
@@ -131,41 +144,104 @@ class SqlViewerViewModel(
                                 lastFetchCount = queryResult.rows.size
                             )
                         }
-                        _history.value = (listOf(trimmed) + _history.value).distinct().take(12)
+                        if (_state.value.requestId == generation) {
+                            _history.value = (listOf(trimmed) + _history.value).distinct().take(12)
+                        }
                     }
                 } else {
                     database.execSQL(trimmed)
                     val affected = queryChanges()
                     withContext(Dispatchers.Main) {
-                        _state.value = _state.value.copy(
-                            isRunning = false,
-                            result = null,
-                            affectedRows = affected,
-                            message = "OK",
-                            lastBaseQuery = trimmed,
-                            canPaginate = false,
-                            currentOffset = 0,
-                            pageSize = pageSize,
-                            lastFetchCount = 0
-                        )
-                        _history.value = (listOf(trimmed) + _history.value).distinct().take(12)
+                        _state.update { current ->
+                            if (current.requestId != generation) return@update current
+                            current.copy(
+                                isRunning = false,
+                                result = null,
+                                affectedRows = affected,
+                                message = "OK",
+                                lastBaseQuery = trimmed,
+                                canPaginate = false,
+                                currentOffset = 0,
+                                pageSize = pageSize,
+                                lastFetchCount = 0
+                            )
+                        }
+                        if (_state.value.requestId == generation) {
+                            _history.value = (listOf(trimmed) + _history.value).distinct().take(12)
+                        }
                     }
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
+            } catch (_: OperationCanceledException) {
+                withContext(Dispatchers.Main) {
+                    _state.update { current ->
+                        if (current.requestId != generation) current
+                        else current.copy(isRunning = false, message = "查询已取消", error = null, affectedRows = null)
+                    }
+                }
             } catch (e: Exception) {
                 withContext(Dispatchers.Main) {
-                    _state.value = _state.value.copy(
-                        isRunning = false,
-                        error = e.message ?: "Unknown error",
-                        message = null,
-                        affectedRows = null
-                    )
+                    _state.update { current ->
+                        if (current.requestId != generation) current
+                        else current.copy(
+                            isRunning = false,
+                            error = e.message ?: "Unknown error",
+                            message = null,
+                            affectedRows = null
+                        )
+                    }
+                }
+            } finally {
+                synchronized(queryLock) {
+                    if (activeCancellationSignal === signal) {
+                        activeCancellationSignal = null
+                    }
                 }
             }
-        }.invokeOnCompletion {
+        }
+        synchronized(queryLock) {
+            activeQueryJob = job
+            activeCancellationSignal = signal
+        }
+        job.invokeOnCompletion {
+            synchronized(queryLock) {
+                if (activeQueryJob === job) {
+                    activeQueryJob = null
+                }
+                if (activeCancellationSignal === signal) {
+                    activeCancellationSignal = null
+                }
+            }
             _state.update { current -> if (current.requestId == generation) current.copy(isRunning = false) else current }
         }
+    }
+
+    /** 主动取消当前正在执行的只读查询，通过 SQLite CancellationSignal 中断底层游标扫描，不关闭共享连接。 */
+    fun cancelQuery() {
+        val signal: CancellationSignal?
+        val job: Job?
+        synchronized(queryLock) {
+            signal = activeCancellationSignal
+            job = activeQueryJob
+            activeCancellationSignal = null
+            activeQueryJob = null
+        }
+        if (signal == null && job == null && !_state.value.isRunning) return
+        queryGeneration.incrementAndGet()
+        runCatching { signal?.cancel() }
+        job?.cancel()
+        _state.update { current ->
+            if (current.isRunning) {
+                current.copy(isRunning = false, message = "查询已取消", error = null, affectedRows = null)
+            } else {
+                current
+            }
+        }
+    }
+
+    override fun onCleared() {
+        cancelQuery()
     }
 
     fun loadNextPage() {
@@ -174,12 +250,19 @@ class SqlViewerViewModel(
         runQuery(current.lastBaseQuery, current.pageSize, current.currentOffset + current.lastFetchCount, true, true)
     }
 
-    private fun executeQuery(sql: String, existingRows: List<List<String>>): QueryResult {
-        database.query(sql).use { cursor ->
+    private suspend fun executeQuery(
+        sql: String,
+        existingRows: List<List<String>>,
+        cancellationSignal: CancellationSignal,
+    ): QueryResult {
+        val queryContext = currentCoroutineContext()
+        queryContext.ensureActive()
+        database.query(SimpleSQLiteQuery(sql), cancellationSignal).use { cursor ->
             val columns = cursor.columnNames.toList()
             val rows = mutableListOf<List<String>>()
             var characters = existingRows.sumOf { row -> row.sumOf { it.length.toLong() } }
             while (cursor.moveToNext()) {
+                queryContext.ensureActive()
                 // 不通过省略单元格掩盖超量；失败明确引导缩小查询，旧成功结果仍保留。
                 check(existingRows.size + rows.size < 5_000) { "结果超过 5000 行，请启用分页或添加 WHERE / LIMIT。" }
                 val row = buildList {
@@ -197,15 +280,20 @@ class SqlViewerViewModel(
     }
 
     private fun readCell(cursor: Cursor, index: Int): String {
-        return when (cursor.getType(index)) {
-            android.database.Cursor.FIELD_TYPE_NULL -> "NULL"
-            android.database.Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index).toString()
-            android.database.Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(index).toString()
-            android.database.Cursor.FIELD_TYPE_BLOB -> {
-                val blob = cursor.getBlob(index)
-                "BLOB(${blob.size})"
+        return try {
+            when (cursor.getType(index)) {
+                android.database.Cursor.FIELD_TYPE_NULL -> "NULL"
+                android.database.Cursor.FIELD_TYPE_INTEGER -> cursor.getLong(index).toString()
+                android.database.Cursor.FIELD_TYPE_FLOAT -> cursor.getDouble(index).toString()
+                android.database.Cursor.FIELD_TYPE_BLOB -> {
+                    val blob = cursor.getBlob(index)
+                    "BLOB(${blob?.size ?: 0} B)"
+                }
+                else -> cursor.getString(index) ?: ""
             }
-            else -> cursor.getString(index) ?: ""
+        } catch (_: SQLiteBlobTooBigException) {
+            // 超出 CursorWindow 上限的大 BLOB 给出明确可操作提示，避免整次诊断查询崩溃。
+            "BLOB(>CursorWindow 上限，请使用 length(col) 查看大小)"
         }
     }
 

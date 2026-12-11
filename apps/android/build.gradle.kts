@@ -1139,7 +1139,18 @@ tasks.matching { task -> task.name == "assembleDebug" }.configureEach {
         "COPYING", "LICENSE", "NOTICE", "bootstraprc", "fundamentalrc", "unorc", "versionrc", "empty",
         "oox-drawingml-adj-names", "oox-drawingml-cs-presets", "vml-shape-types")
     // 旧依赖包可能仍含历史 Android 模板；唯一导出模板由 :webtoapp:shell 从源码生成。
-    androidResources.ignoreAssetsPattern = (androidResources.ignoreAssetsPattern ?: "") + ":android.apk"
+    // Sherpa NCNN 语音模型（~125.6 MiB）已改为按需下载/离线导入，默认不打入首包 APK（可经 -Pkiyori.bundleSherpaSttModel=true 显式内嵌）。
+    val bundleSherpaSttModel =
+        providers.gradleProperty("kiyori.bundleSherpaSttModel").map { it.equals("true", ignoreCase = true) }.getOrElse(false)
+    val ignoredAssetPatterns = buildList {
+        add("android.apk")
+        if (!bundleSherpaSttModel) {
+            add("sherpa-ncnn-streaming-zipformer-bilingual-zh-en-2023-02-13")
+        }
+    }
+    androidResources.ignoreAssetsPattern =
+        listOfNotNull(androidResources.ignoreAssetsPattern?.takeIf { it.isNotBlank() }, *ignoredAssetPatterns.toTypedArray())
+            .joinToString(":")
 //    aaptOptions {
 //        noCompress += "tflite"
 //    }

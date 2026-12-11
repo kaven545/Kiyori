@@ -49,6 +49,8 @@ object ImagePoolManager {
             maxLongEdge = DEFAULT_MAX_LONG_EDGE
         )
 
+    private const val DEFAULT_MAX_MEMORY_BYTES = 24L * 1024L * 1024L
+
     var maxPoolSize = 20
         set(value) {
             if (value > 0) {
@@ -56,6 +58,17 @@ object ImagePoolManager {
                 AppLogger.d(TAG, "池子大小限制已更新为: $value")
             }
         }
+
+    /** 内存缓存总字节预算（按 Base64 字符估算）；仅淘汰内存副本，绝不删除仍在磁盘上的历史池 ID。 */
+    var maxMemoryBytes: Long = DEFAULT_MAX_MEMORY_BYTES
+        set(value) {
+            if (value > 0L) {
+                field = value
+                synchronized(this) { enforceMemoryBudgetLocked() }
+            }
+        }
+
+    private var currentMemoryBytes: Long = 0L
 
     private var cacheDir: File? = null
     private val cacheIdPattern = Regex("[A-Za-z0-9_-]{1,128}")
@@ -80,17 +93,26 @@ object ImagePoolManager {
         val mimeType: String
     )
 
-    private val imagePool =
-        object : LinkedHashMap<String, ImageData>(16, 0.75f, true) {
-            override fun removeEldestEntry(eldest: Map.Entry<String, ImageData>?): Boolean {
-                val shouldRemove = size > maxPoolSize
-                if (shouldRemove && eldest != null) {
-                    AppLogger.d(TAG, "池子已满，移除最旧的图片: ${eldest.key}")
-                    deleteFromDisk(eldest.key)
-                }
-                return shouldRemove
-            }
+    private val imagePool = LinkedHashMap<String, ImageData>(16, 0.75f, true)
+
+    private fun estimateBytes(data: ImageData): Long = data.base64.length.toLong() + 128L
+
+    private fun putInMemoryLocked(id: String, data: ImageData) {
+        imagePool.remove(id)?.let { old -> currentMemoryBytes = (currentMemoryBytes - estimateBytes(old)).coerceAtLeast(0L) }
+        imagePool[id] = data
+        currentMemoryBytes += estimateBytes(data)
+        enforceMemoryBudgetLocked()
+    }
+
+    private fun enforceMemoryBudgetLocked() {
+        val iterator = imagePool.entries.iterator()
+        while (imagePool.size > 1 && (imagePool.size > maxPoolSize || currentMemoryBytes > maxMemoryBytes) && iterator.hasNext()) {
+            val eldest = iterator.next()
+            currentMemoryBytes = (currentMemoryBytes - estimateBytes(eldest.value)).coerceAtLeast(0L)
+            iterator.remove()
+            AppLogger.d(TAG, "图片池内存预算触发淘汰(保留磁盘): ${eldest.key}")
         }
+    }
 
     fun defaultRegistrationOptions(): ImageRegistrationOptions = DEFAULT_REGISTRATION_OPTIONS.copy()
 
@@ -104,6 +126,7 @@ object ImagePoolManager {
 
         if (cacheDir?.absolutePath != targetDir.absolutePath) {
             imagePool.clear()
+            currentMemoryBytes = 0L
         }
         cacheDir = targetDir
         // XML 只保存池 ID。启动时清盘会让仍在历史消息中的图片永久失效；
@@ -195,7 +218,7 @@ object ImagePoolManager {
         imagePool[id]?.let {
             val normalized = normalizeImageDataMimeTypeIfNeeded(id, it)
             if (normalized !== it) {
-                imagePool[id] = normalized
+                putInMemoryLocked(id, normalized)
                 saveToDisk(id, normalized)
             }
             AppLogger.d(TAG, "从内存缓存获取图片: $id")
@@ -207,7 +230,7 @@ object ImagePoolManager {
         if (imageData != null) {
             val normalized = normalizeImageDataMimeTypeIfNeeded(id, imageData)
             AppLogger.d(TAG, "从磁盘缓存加载图片到内存: $id")
-            imagePool[id] = normalized
+            putInMemoryLocked(id, normalized)
             if (normalized !== imageData) {
                 saveToDisk(id, normalized)
             }
@@ -225,21 +248,37 @@ object ImagePoolManager {
     @Synchronized
     fun removeImage(id: String) {
         if (!cacheIdPattern.matches(id)) return
-        if (imagePool.remove(id) != null) {
+        imagePool.remove(id)?.let { removed ->
+            currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
             AppLogger.d(TAG, "从内存缓存移除图片: $id")
         }
         deleteFromDisk(id)
     }
 
+    /** 仅释放内存缓存以响应系统内存压力；磁盘池保留，避免破坏历史消息中的池 ID 引用。 */
+    @Synchronized
+    fun trimMemory() {
+        val released = imagePool.size
+        imagePool.clear()
+        currentMemoryBytes = 0L
+        if (released > 0) {
+            AppLogger.d(TAG, "响应内存回收，已释放 $released 张图片内存缓存（磁盘保留）")
+        }
+    }
+
     @Synchronized
     fun clear() {
         imagePool.clear()
+        currentMemoryBytes = 0L
         clearDiskCache()
         AppLogger.d(TAG, "清空图片池和磁盘缓存")
     }
 
     @Synchronized
     fun size(): Int = imagePool.size
+
+    @Synchronized
+    fun memoryBytes(): Long = currentMemoryBytes
 
     @Synchronized
     fun preloadFromDisk() {
@@ -337,7 +376,7 @@ object ImagePoolManager {
                 )
 
             val id = UUID.randomUUID().toString()
-            imagePool[id] = imageData
+            putInMemoryLocked(id, imageData)
             saveToDisk(id, imageData)
 
             AppLogger.d(
@@ -660,7 +699,7 @@ object ImagePoolManager {
             for (file in files) {
                 val id = file.nameWithoutExtension
                 val imageData = loadFromDisk(id) ?: continue
-                imagePool[id] = imageData
+                putInMemoryLocked(id, imageData)
                 loadedCount++
             }
             AppLogger.d(TAG, "从磁盘加载了 $loadedCount 张图片到内存")
@@ -694,7 +733,9 @@ object ImagePoolManager {
         entries.sortedWith(compareByDescending<File> { it.nameWithoutExtension == keepId }
             .thenByDescending { it.lastModified() }).drop(maxPoolSize).forEach { file ->
             val id = file.nameWithoutExtension
-            imagePool.remove(id)
+            imagePool.remove(id)?.let { removed ->
+                currentMemoryBytes = (currentMemoryBytes - estimateBytes(removed)).coerceAtLeast(0L)
+            }
             deleteFromDisk(id)
         }
     }

@@ -421,13 +421,8 @@ class KiyoriApplication :
                 "【启动计时】全局图片加载器初始化完成（异步/串行） - ${System.currentTimeMillis() - imageLoaderStartTime}ms",
             )
 
-            val imagePreloadStartTime = System.currentTimeMillis()
-            withContext(Dispatchers.IO) { ImagePoolManager.preloadFromDisk() }
-            KiyoriLogger.d(TAG, "【启动计时】图片池磁盘预加载完成（异步/串行） - ${System.currentTimeMillis() - imagePreloadStartTime}ms")
-
-            val mediaPreloadStartTime = System.currentTimeMillis()
-            withContext(Dispatchers.IO) { MediaPoolManager.preloadFromDisk() }
-            KiyoriLogger.d(TAG, "【启动计时】媒体池磁盘预加载完成（异步/串行） - ${System.currentTimeMillis() - mediaPreloadStartTime}ms")
+            // 图片池与媒体池已在 initialize(preloadNow = false) 完成磁盘容量裁剪，按 ID 懒加载；
+            // 启动阶段不再全量读取历史 Base64 到 JVM 堆，避免冷启 IO 与内存峰值抬升。
 
             val toolStartTime = System.currentTimeMillis()
             val toolHandler = AIToolHandler.getInstance(this@KiyoriApplication)
@@ -576,21 +571,15 @@ class KiyoriApplication :
     @Suppress("DEPRECATION")
     private fun initializeAppLanguage() {
         try {
-            // 同步获取已保存的语言设置
-            val languageCode = runBlocking {
+            // 优先复用 UserPreferencesManager 唯一 owner 内的已确认语言投影，避免冷启动重复阻塞 DataStore。
+            val languageCode =
                 try {
-                    // 使用更安全的方式检查preferencesManager
                     val manager = runCatching { preferencesManager }.getOrNull()
-                    if (manager != null) {
-                        manager.appLanguage.first()
-                    } else {
-                        UserPreferencesManager.DEFAULT_LANGUAGE
-                    }
+                    manager?.getCurrentLanguage() ?: UserPreferencesManager.DEFAULT_LANGUAGE
                 } catch (e: Exception) {
                     KiyoriLogger.e(TAG, "获取语言设置失败", e)
                     UserPreferencesManager.DEFAULT_LANGUAGE
                 }
-            }
 
             KiyoriLogger.d(TAG, "获取语言设置: $languageCode")
 
@@ -726,6 +715,8 @@ class KiyoriApplication :
         if (!mainApplicationInitialized) {
             return
         }
+        ImagePoolManager.trimMemory()
+        MediaPoolManager.trimMemory()
         AppLifecycleHookPluginRegistry.dispatchAsync(
             event = AppLifecycleEvent.APPLICATION_LOW_MEMORY,
             params = AppLifecycleHookParams(applicationContext)
@@ -736,6 +727,10 @@ class KiyoriApplication :
         super.onTrimMemory(level)
         if (!mainApplicationInitialized) {
             return
+        }
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN) {
+            ImagePoolManager.trimMemory()
+            MediaPoolManager.trimMemory()
         }
         AppLifecycleHookPluginRegistry.dispatchAsync(
             event = AppLifecycleEvent.APPLICATION_TRIM_MEMORY,

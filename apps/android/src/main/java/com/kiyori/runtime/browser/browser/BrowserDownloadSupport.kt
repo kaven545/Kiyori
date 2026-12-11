@@ -2913,7 +2913,12 @@ internal class BrowserDownloadManager private constructor(
         event: WebDownloadEvent?,
         forceUi: Boolean
     ) {
-        publishTaskSnapshots()
+        val isTerminal =
+            task.status == BrowserDownloadStatus.COMPLETED ||
+                task.status == BrowserDownloadStatus.FAILED ||
+                task.status == BrowserDownloadStatus.CANCELED
+        val immediate = forceUi || event != null || isTerminal
+        publishTaskSnapshots(force = immediate)
         if (event != null) {
             lastEvent = event
             lastEventAt = System.currentTimeMillis()
@@ -2928,12 +2933,7 @@ internal class BrowserDownloadManager private constructor(
                 )
             }
         }
-        dispatchUiRefresh(
-            force =
-                forceUi ||
-                    task.status == BrowserDownloadStatus.COMPLETED ||
-                    task.status == BrowserDownloadStatus.FAILED
-        )
+        dispatchUiRefresh(force = immediate)
         persistState(
             force =
                 forceUi ||
@@ -2942,7 +2942,15 @@ internal class BrowserDownloadManager private constructor(
         )
     }
 
-    private fun publishTaskSnapshots() {
+    @Volatile
+    private var lastSnapshotPublishAt: Long = 0L
+
+    private fun publishTaskSnapshots(force: Boolean = true) {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSnapshotPublishAt < 250L) {
+            return
+        }
+        lastSnapshotPublishAt = now
         _taskSnapshots.value =
             synchronized(tasks) {
                 tasks.values

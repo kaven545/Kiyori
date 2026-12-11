@@ -153,6 +153,22 @@ class MemoryViewModel(
     private val simulationGeneration = AtomicLong(0)
     private val documentSearchGeneration = AtomicLong(0)
 
+    /** 记忆库按空间 key 驻留于外围 ViewModelStore；不可见或切走空间时仅标记脏位，回到可见再合并刷新。 */
+    @Volatile
+    private var screenVisible: Boolean = true
+    @Volatile
+    private var pendingExternalRefresh: Boolean = false
+
+    fun setScreenVisible(visible: Boolean) {
+        val wasVisible = screenVisible
+        screenVisible = visible
+        if (visible && !wasVisible && pendingExternalRefresh) {
+            pendingExternalRefresh = false
+            refreshCurrentSearch()
+            loadFolderPaths()
+        }
+    }
+
     init {
         loadSearchSettings()
         loadCloudEmbeddingSettings()
@@ -162,6 +178,10 @@ class MemoryViewModel(
         loadFolderPaths()
         viewModelScope.launch {
             repository.observeChanges().debounce(150).collect {
+                if (!screenVisible) {
+                    pendingExternalRefresh = true
+                    return@collect
+                }
                 // 外部写入刷新已应用查询，不提交用户尚未搜索的输入草稿。
                 // 语义检索首次会顺带补写文档索引路径，因此可能多触发一轮；补写后条件不再成立，
                 // 不会持续自激。真正的死循环只会出现在「每次查询都写库」的实现里。

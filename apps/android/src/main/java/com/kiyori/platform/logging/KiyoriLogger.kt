@@ -40,6 +40,20 @@ object KiyoriLogger {
     private const val TOOLPKG_LOG_TAG = "ToolPkg"
     private const val MAX_LOG_MESSAGE_CHARS = 12_000
     private const val MAX_LOG_THROWABLE_CHARS = 24_000
+    private const val MAX_PENDING_LOG_ENTRIES = 2_048
+
+    private data class PendingLogEntry(
+        val timestampMs: Long,
+        val priority: Int,
+        val tag: String,
+        val normalizedMessage: String,
+        val throwableText: String?,
+    )
+
+    private val pendingLock = Any()
+    private val pendingEntries = ArrayDeque<PendingLogEntry>(64)
+    private var drainScheduled = false
+    private var droppedPendingCount = 0L
 
     private val dateFormat = SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US)
     private val startupFileDateFormat = SimpleDateFormat("yyyyMMdd_HHmmss_SSS", Locale.US)
@@ -114,6 +128,7 @@ object KiyoriLogger {
 
     /** 配置和写入排在同一队列；关闭成功返回后，已排队日志也不会继续写公共副本。 */
     suspend fun setPackageLoggingEnabled(enabled: Boolean) = awaitLogFileOperation(fileLogExecutor) {
+        drainPendingLogsSync()
         val preferences = requireNotNull(packageLogPreferences) { "Logger is not initialized" }
         if (!preferences.edit().putBoolean(PACKAGE_LOG_ENABLED_KEY, enabled).commit()) {
             // SharedPreferences 提交失败也可能已更改内存值；恢复失败必须明确报告未知磁盘状态。
@@ -229,30 +244,56 @@ object KiyoriLogger {
     /** 排在已有写入之后读取有界尾部；调用方过滤自己的事件，不复制整个应用日志。 */
     suspend fun readApplicationLogTail(maximumBytes: Int = 1024 * 1024): String = awaitLogFileOperation(fileLogExecutor) {
         require(maximumBytes in 1..2 * 1024 * 1024)
+        drainPendingLogsSync()
         val file = resolveLogFile()
         if (file == null) "" else withApplicationLogLock(file) { readApplicationLogTailFile(file, maximumBytes) }
     }
 
+    /** 倒序读取最新扩展日志的有界尾部，避免预览时把全部扩展日志整份复制到临时文件。 */
+    suspend fun readExtensionLogTail(maximumBytes: Int = 128 * 1024): String = awaitLogFileOperation(fileLogExecutor) {
+        require(maximumBytes in 1..2 * 1024 * 1024)
+        drainPendingLogsSync()
+        val root = requireNotNull(packageLogRootProvider) { "Logger is not initialized" }.invoke()
+        val files = KiyoriPackageLogFiles.managedFiles(root)
+        if (files.isEmpty()) return@awaitLogFileOperation ""
+        var remaining = maximumBytes
+        val chunks = ArrayDeque<String>()
+        for (index in files.indices.reversed()) {
+            if (remaining <= 0) break
+            val file = files[index]
+            val part = readApplicationLogTailFile(file, remaining)
+            if (part.isNotEmpty()) {
+                chunks.addFirst(part)
+                remaining -= part.toByteArray(Charsets.UTF_8).size
+            }
+        }
+        chunks.joinToString("\n")
+    }
+
     /** 用户操作与已排队写入有明确先后；启动时的容错重置不作为UI清除结果。 */
     suspend fun clearApplicationLog() = awaitLogFileOperation(fileLogExecutor) {
+        drainPendingLogsSync()
         val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }
         withApplicationLogLock(file) { clearApplicationLogFile(file) }
         logFile = null
     }
 
     suspend fun clearAnimaDiagnosticLog() = awaitLogFileOperation(fileLogExecutor) {
+        drainPendingLogsSync()
         val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }
         withApplicationLogLock(file) { clearAnimaDiagnosticLogFile(file) }
     }
 
     /** 快照完成后再交给导出端，公开文件写入不会长时间占住日志队列。 */
     suspend fun copyApplicationLogSnapshot(destination: File): Boolean = awaitLogFileOperation(fileLogExecutor) {
+        drainPendingLogsSync()
         val file = requireNotNull(resolveLogFile()) { "Application log is unavailable" }
         withApplicationLogLock(file) { copyApplicationLogFile(file, destination) }
     }
 
     /** 读取/清理都排入原日志队列；只处理 owner 命名的普通文件，不跟随链接。 */
     suspend fun copyExtensionLogSnapshot(destination: File): Boolean = awaitLogFileOperation(fileLogExecutor) {
+        drainPendingLogsSync()
         val root = requireNotNull(packageLogRootProvider) { "Logger is not initialized" }.invoke()
         val files = KiyoriPackageLogFiles.managedFiles(root)
         destination.outputStream().use { output ->
@@ -262,6 +303,7 @@ object KiyoriLogger {
     }
 
     suspend fun clearExtensionLogs() = awaitLogFileOperation(fileLogExecutor) {
+        drainPendingLogsSync()
         val root = requireNotNull(packageLogRootProvider) { "Logger is not initialized" }.invoke()
         KiyoriPackageLogFiles.managedFiles(root).forEach { java.nio.file.Files.delete(it.toPath()) }
         packageLogFile = null
@@ -351,97 +393,154 @@ object KiyoriLogger {
         if (!enableFileLogging) {
             return
         }
-        try {
-            fileLogExecutor.execute {
-                writeToFileSync(priority, tag, msg, tr)
-            }
-        } catch (_: RejectedExecutionException) {
-        }
-    }
-
-    private fun writeToFileSync(
-        priority: Int,
-        tag: String,
-        msg: String,
-        tr: Throwable?,
-    ) {
-        if (!enableFileLogging) {
-            return
-        }
-        val file = resolveLogFile() ?: return
-
-        val time = dateFormat.format(Date())
-        val normalizedMessage = normalizeLogMessage(msg)
-        val throwableText =
-            tr?.let {
-                KiyoriLogTextFormatter.format(it, MAX_LOG_THROWABLE_CHARS)
-            }
-        val levelChar =
-            when (priority) {
-                VERBOSE -> 'V'
-                DEBUG -> 'D'
-                INFO -> 'I'
-                WARN -> 'W'
-                ERROR -> 'E'
-                ASSERT -> 'A'
-                else -> '?'
-            }
-
-        val builder =
-            StringBuilder()
-                .append(time)
-                .append(" ")
-                .append(levelChar)
-                .append("/")
-                .append(tag)
-                .append(": ")
-                .append(normalizedMessage)
-
-        if (throwableText != null) {
-            builder.append("\n").append(throwableText)
-        }
-        builder.append('\n')
-
-        try {
-            withApplicationLogLock(file) {
-                FileWriter(file, true).use { writer -> writer.write(builder.toString()) }
-            }
-        } catch (_: IOException) {
-            // 文件写入失败不能递归调用 logger，否则会形成无限日志链。
-        }
-
-        writeToPackageLogIfNeeded(
+        // 入队前先按上限截断超大消息并格式化异常，防止无界大字符串滞留在排队队列中。
+        val entry = PendingLogEntry(
+            timestampMs = System.currentTimeMillis(),
+            priority = priority,
             tag = tag,
-            msg = normalizedMessage,
-            throwableText = throwableText,
-            time = time,
-            levelChar = levelChar,
+            normalizedMessage = normalizeLogMessage(msg),
+            throwableText = tr?.let { KiyoriLogTextFormatter.format(it, MAX_LOG_THROWABLE_CHARS) },
         )
+        val shouldSchedule: Boolean
+        synchronized(pendingLock) {
+            if (pendingEntries.size >= MAX_PENDING_LOG_ENTRIES) {
+                if (priority < WARN) {
+                    droppedPendingCount++
+                    return
+                }
+                // 高优先级告警/错误优先保留：先淘汰队列中最早的低优先级条目。
+                val lowIdx = pendingEntries.indexOfFirst { it.priority < WARN }
+                if (lowIdx >= 0) {
+                    pendingEntries.removeAt(lowIdx)
+                } else {
+                    pendingEntries.removeFirst()
+                }
+                droppedPendingCount++
+            }
+            pendingEntries.addLast(entry)
+            shouldSchedule = !drainScheduled
+            if (shouldSchedule) {
+                drainScheduled = true
+            }
+        }
+        if (shouldSchedule) {
+            try {
+                fileLogExecutor.execute { drainPendingLogsSync() }
+            } catch (_: RejectedExecutionException) {
+                synchronized(pendingLock) { drainScheduled = false }
+            }
+        }
     }
 
-    private fun writeToPackageLogIfNeeded(
-        tag: String,
+    /** 将队列中累积的日志合并为单次跨进程锁与单次 FileWriter 追加，显著降低高并发日志 IO/争锁开销。 */
+    private fun drainPendingLogsSync() {
+        while (true) {
+            val batch: List<PendingLogEntry>
+            val dropped: Long
+            synchronized(pendingLock) {
+                if (pendingEntries.isEmpty() && droppedPendingCount == 0L) {
+                    drainScheduled = false
+                    return
+                }
+                batch = ArrayList(pendingEntries)
+                pendingEntries.clear()
+                dropped = droppedPendingCount
+                droppedPendingCount = 0L
+            }
+            if (!enableFileLogging) {
+                continue
+            }
+            val file = resolveLogFile() ?: continue
+            val appBuffer = StringBuilder(batch.size * 96 + 128)
+            val packageBuffer = if (packageLoggingEnabled.value) StringBuilder() else null
+
+            if (dropped > 0L) {
+                val time = dateFormat.format(Date())
+                appBuffer.append(time)
+                    .append(" W/KiyoriLogger: 日志写入队列达到上限(")
+                    .append(MAX_PENDING_LOG_ENTRIES)
+                    .append(")，已丢弃 ")
+                    .append(dropped)
+                    .append(" 条低优先级日志\n")
+            }
+
+            for (entry in batch) {
+                val time = dateFormat.format(Date(entry.timestampMs))
+                val levelChar =
+                    when (entry.priority) {
+                        VERBOSE -> 'V'
+                        DEBUG -> 'D'
+                        INFO -> 'I'
+                        WARN -> 'W'
+                        ERROR -> 'E'
+                        ASSERT -> 'A'
+                        else -> '?'
+                    }
+                appBuffer.append(time)
+                    .append(' ')
+                    .append(levelChar)
+                    .append('/')
+                    .append(entry.tag)
+                    .append(": ")
+                    .append(entry.normalizedMessage)
+                if (entry.throwableText != null) {
+                    appBuffer.append('\n').append(entry.throwableText)
+                }
+                appBuffer.append('\n')
+
+                if (packageBuffer != null && shouldMirrorToPackageLog(entry.tag, entry.normalizedMessage)) {
+                    appendPackageLogLine(
+                        builder = packageBuffer,
+                        msg = entry.normalizedMessage,
+                        throwableText = entry.throwableText,
+                        time = time,
+                        levelChar = levelChar,
+                    )
+                }
+            }
+
+            if (appBuffer.isNotEmpty()) {
+                try {
+                    withApplicationLogLock(file) {
+                        FileWriter(file, true).use { writer -> writer.write(appBuffer.toString()) }
+                    }
+                } catch (_: IOException) {
+                    // 文件写入失败不能递归调用 logger，否则会形成无限日志链。
+                }
+            }
+
+            if (packageBuffer != null && packageBuffer.isNotEmpty()) {
+                val pkgFile = resolvePackageLogFile()
+                if (pkgFile != null) {
+                    try {
+                        packageLogFile = KiyoriPackageLogFiles.append(pkgFile, packageBuffer.toString())
+                    } catch (failure: Exception) {
+                        // 不能递归调用本 logger；系统日志保留失败事实，不改写到其他目录。
+                        Log.e("KiyoriLogger", "Cannot write package diagnostics", failure)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun appendPackageLogLine(
+        builder: StringBuilder,
         msg: String,
         throwableText: String?,
         time: String,
         levelChar: Char,
     ) {
-        if (!packageLoggingEnabled.value || !shouldMirrorToPackageLog(tag, msg)) {
-            return
-        }
-        val file = resolvePackageLogFile() ?: return
         val packageId = extractFirstMatch(msg, packageIdRegexes)
         val scriptId = extractFirstMatch(msg, scriptRegexes)
         val pluginId = extractFirstMatch(msg, pluginRegexes)
 
-        val builder =
-            StringBuilder()
-                .append(time)
-                .append(" ")
-                .append(levelChar)
-                .append("/")
-                .append(TOOLPKG_LOG_TAG)
-                .append(" ")
+        builder
+            .append(time)
+            .append(" ")
+            .append(levelChar)
+            .append("/")
+            .append(TOOLPKG_LOG_TAG)
+            .append(" ")
 
         if (!packageId.isNullOrBlank()) {
             builder.append("[PKG:").append(packageId).append("]")
@@ -456,18 +555,10 @@ object KiyoriLogger {
             builder.append(" ")
         }
         builder.append(msg)
-
         if (throwableText != null) {
             builder.append("\n").append(throwableText)
         }
         builder.append('\n')
-
-        try {
-            packageLogFile = KiyoriPackageLogFiles.append(file, builder.toString())
-        } catch (failure: Exception) {
-            // 不能递归调用本 logger；系统日志保留失败事实，不改写到其他目录。
-            Log.e("KiyoriLogger", "Cannot write package diagnostics", failure)
-        }
     }
 
     private fun shouldMirrorToPackageLog(

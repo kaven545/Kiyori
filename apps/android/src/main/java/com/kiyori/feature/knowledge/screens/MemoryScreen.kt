@@ -22,6 +22,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -105,6 +106,10 @@ fun MemoryScreen() {
     val isCurrentScreen = LocalIsCurrentScreen.current
     LaunchedEffect(isCurrentScreen) {
         if (!isCurrentScreen) showFolderNavigator = false
+    }
+    DisposableEffect(viewModel, isCurrentScreen) {
+        viewModel.setScreenVisible(isCurrentScreen)
+        onDispose { viewModel.setScreenVisible(false) }
     }
     var spaceBusy by remember { mutableStateOf(false) }
     var spaceError by remember { mutableStateOf<String?>(null) }

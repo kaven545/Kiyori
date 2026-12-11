@@ -3,6 +3,7 @@ package com.kiyori.feature.toolbox.screens.uidebugger
 import android.content.Intent
 import android.net.Uri
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
@@ -99,7 +100,11 @@ fun UIDebuggerScreen(navController: NavController, viewModel: UIDebuggerViewMode
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
-                        onClick = { perform("悬浮检查器已启动") { context.startService(Intent(context, UIDebuggerService::class.java)) } },
+                        onClick = {
+                            perform("悬浮检查器已启动") {
+                                ContextCompat.startForegroundService(context, Intent(context, UIDebuggerService::class.java))
+                            }
+                        },
                         enabled = overlayAllowed && !running,
                         shape = KiyoriUiShapes.control,
                     ) {

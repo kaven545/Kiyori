@@ -15,6 +15,7 @@ import com.k2fsa.sherpa.ncnn.getFeatureExtractorConfig
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.api.speech.SpeechPrerollStore
+import java.io.Closeable
 import java.io.File
 import java.io.IOException
 import kotlin.math.abs
@@ -51,6 +52,7 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
     }
 
     private var recognizer: SherpaNcnn? = null
+    private var modelLease: Closeable? = null
     private var audioRecord: AudioRecord? = null
     private var recordingJob: Job? = null
     private val scope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
@@ -122,8 +124,10 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                     } else {
                         AppLogger.e(TAG, "Failed to create sherpa-ncnn recognizer")
                         _recognitionState.value = SpeechService.RecognitionState.ERROR
-                        _recognitionError.value =
-                            SpeechService.RecognitionError(-1, "Failed to initialize recognizer")
+                        if (_recognitionError.value.message.isBlank()) {
+                            _recognitionError.value =
+                                SpeechService.RecognitionError(-1, "Failed to initialize recognizer")
+                        }
                         false
                     }
                 }
@@ -139,21 +143,32 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
     }
 
     private fun createRecognizer() {
-        val localModelDir: File
-        try {
-            val modelDirName = "sherpa-ncnn-streaming-zipformer-bilingual-zh-en-2023-02-13"
-            val assetModelDir = "models/$modelDirName"
-            val targetDir = File(OperitPaths.sherpaNcnnModelsDir(context), modelDirName)
-            localModelDir = AssetCopyUtils.copyAssetDirRecursive(
-                context,
-                assetModelDir,
-                targetDir
-            )
+        val lease = SherpaSttModels.acquireLease()
+        val localModelDir: File = try {
+            SherpaSttModels.resolveReadyModelDir(context) ?: run {
+                if (SherpaSttModels.hasBundledAssets(context)) {
+                    val targetDir = File(OperitPaths.sherpaNcnnModelsDir(context), SherpaSttModels.MODEL_DIR_NAME)
+                    AssetCopyUtils.copyAssetDirRecursive(
+                        context,
+                        SherpaSttModels.ASSET_MODEL_DIR,
+                        targetDir,
+                    )
+                } else {
+                    lease.close()
+                    _recognitionState.value = SpeechService.RecognitionState.ERROR
+                    _recognitionError.value = SpeechService.RecognitionError(
+                        SherpaSttModels.ERROR_CODE_MODEL_NOT_INSTALLED,
+                        SherpaSttModels.MODEL_NOT_INSTALLED_MESSAGE,
+                    )
+                    return
+                }
+            }
         } catch (e: IOException) {
-            AppLogger.e(TAG, "Failed to copy model assets.", e)
+            lease.close()
+            AppLogger.e(TAG, "Failed to prepare model files.", e)
             _recognitionState.value = SpeechService.RecognitionState.ERROR
             _recognitionError.value =
-                    SpeechService.RecognitionError(-1, "Failed to prepare model files.")
+                SpeechService.RecognitionError(-1, "准备本地语音模型文件失败，请重新下载或导入离线模型。")
             return
         }
 
@@ -196,11 +211,18 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
                         hotwordsScore = 1.5f
                 )
 
-        recognizer =
+        try {
+            recognizer =
                 SherpaNcnn(
-                        config = recognizerConfig,
-                        assetManager = null // Force using newFromFile
+                    config = recognizerConfig,
+                    assetManager = null // Force using newFromFile
                 )
+            modelLease?.close()
+            modelLease = lease
+        } catch (error: Throwable) {
+            lease.close()
+            throw error
+        }
     }
 
     /**
@@ -430,7 +452,9 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
         recordingJob = null
         clearAndReleaseAudioRecord()
         val recognizerToRelease = recognizer
+        val leaseToRelease = modelLease
         recognizer = null
+        modelLease = null
         _isInitialized.value = false
         _recognitionState.value = SpeechService.RecognitionState.UNINITIALIZED
         _volumeLevelFlow.value = 0f
@@ -438,8 +462,14 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
         scope.cancel()
         if (recognizerToRelease != null) {
             CoroutineScope(Dispatchers.IO).launch {
-                runCatching { recognizerToRelease.release() }
+                try {
+                    runCatching { recognizerToRelease.release() }
+                } finally {
+                    runCatching { leaseToRelease?.close() }
+                }
             }
+        } else {
+            runCatching { leaseToRelease?.close() }
         }
     }
 
@@ -465,7 +495,9 @@ class SherpaSpeechProvider(private val context: Context) : SpeechService {
 
     override suspend fun transcribePcm(file: File, languageCode: String, onProgress: (Float) -> Unit): String {
         SpeechPcmAudio.validate(file)
-        check(initialize()) { "本地识别引擎初始化失败" }
+        check(initialize()) {
+            _recognitionError.value.message.ifBlank { "本地识别引擎初始化失败" }
+        }
         return recognitionMutex.withLock {
             check(currentState == SpeechService.RecognitionState.IDLE) { "本地语音引擎正在使用，请结束其他语音任务" }
             _recognitionState.value = SpeechService.RecognitionState.PROCESSING

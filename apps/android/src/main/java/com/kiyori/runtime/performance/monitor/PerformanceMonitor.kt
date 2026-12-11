@@ -4,6 +4,12 @@ import android.content.Context
 import android.os.Build
 import com.kiyori.platform.util.AppLogger
 import java.io.File
+import java.io.FileOutputStream
+import java.nio.file.AtomicMoveNotSupportedException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -68,6 +75,43 @@ class PerformanceMonitor private constructor(private val context: Context) {
     private var previews = 0
     private var sampler: Job? = null
     private var writer: PerformanceRecords.Writer? = null
+    private val serviceSessionSeq = AtomicLong(0L)
+    @Volatile
+    private var activeServiceSession = 0L
+
+    /** 单写入者 latest-wins 偏好持久化通道，避免并发覆盖同一临时文件。 */
+    private val pendingPrefs = Channel<Pair<Long, OverlayConfig>>(Channel.CONFLATED)
+
+    init {
+        scope.launch(Dispatchers.IO) {
+            for ((intervalMs, overlayConfig) in pendingPrefs) {
+                writePrefsAtomically(prefsFile, intervalMs, overlayConfig)
+            }
+        }
+    }
+
+    /** 前台服务启动时登记新代际，防止旧服务延迟 onDestroy 误撤新服务租约。 */
+    fun registerServiceSession(): Long {
+        val token = serviceSessionSeq.incrementAndGet()
+        activeServiceSession = token
+        return token
+    }
+
+    /** 服务销毁时按代际撤销记录与悬浮窗租约，同时保留前台工作台合法预览。 */
+    fun releaseServiceSession(token: Long) = scope.launch {
+        controls.withLock {
+            if (token != activeServiceSession) return@withLock
+            stopSampler()
+            closeWriter()
+            mutableState.value = state.value.copy(
+                recording = false,
+                overlay = false,
+                recordId = null,
+                recordStartedMs = null,
+            )
+            reconcile()
+        }
+    }
 
     fun attach() = control {
         previews++
@@ -327,30 +371,62 @@ class PerformanceMonitor private constructor(private val context: Context) {
         }.getOrDefault(1_000L to OverlayConfig())
 
     private fun savePrefs(intervalMs: Long, overlayConfig: OverlayConfig) {
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                if (!storageRoot.isDirectory) storageRoot.mkdirs()
-                val json = JSONObject()
-                    .put("interval_ms", intervalMs)
-                    .put("overlay_style", overlayConfig.style.name)
-                    .put("overlay_opacity", overlayConfig.opacity.toDouble())
-                    .put("overlay_snap", overlayConfig.snapToEdge)
-                    .put("show_fps", overlayConfig.showFps)
-                    .put("show_cpu", overlayConfig.showCpu)
-                    .put("show_gpu", overlayConfig.showGpu)
-                    .put("show_memory", overlayConfig.showMemory)
-                    .put("show_temp_power", overlayConfig.showTempPower)
-                val tmp = File(storageRoot, "prefs.json.tmp")
-                tmp.writeText(json.toString(), Charsets.UTF_8)
-                tmp.renameTo(prefsFile)
-            }.onFailure { error ->
-                AppLogger.w("PerformanceMonitor", "保存监控偏好失败: ${error.message}")
-            }
-        }
+        pendingPrefs.trySend(intervalMs to overlayConfig)
     }
 
     companion object {
         const val HISTORY_WINDOW = 180
+
+        /** 供唯一写入通道与测试复用的受检原子写盘：唯一临时文件 + fsync + 原子替换。 */
+        internal fun writePrefsAtomically(
+            target: File,
+            intervalMs: Long,
+            overlayConfig: OverlayConfig,
+        ): Boolean {
+            val parent = target.parentFile ?: return false
+            if (!parent.isDirectory && !parent.mkdirs()) {
+                AppLogger.w("PerformanceMonitor", "保存监控偏好失败: 无法创建目录 ${parent.absolutePath}")
+                return false
+            }
+            val json = JSONObject()
+                .put("interval_ms", intervalMs)
+                .put("overlay_style", overlayConfig.style.name)
+                .put("overlay_opacity", overlayConfig.opacity.toDouble())
+                .put("overlay_snap", overlayConfig.snapToEdge)
+                .put("show_fps", overlayConfig.showFps)
+                .put("show_cpu", overlayConfig.showCpu)
+                .put("show_gpu", overlayConfig.showGpu)
+                .put("show_memory", overlayConfig.showMemory)
+                .put("show_temp_power", overlayConfig.showTempPower)
+            val tmp = File(parent, "${target.name}.${UUID.randomUUID()}.tmp")
+            return try {
+                FileOutputStream(tmp).use { fos ->
+                    fos.write(json.toString().toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    runCatching { fos.fd.sync() }
+                }
+                try {
+                    Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.ATOMIC_MOVE,
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                } catch (_: AtomicMoveNotSupportedException) {
+                    Files.move(
+                        tmp.toPath(),
+                        target.toPath(),
+                        StandardCopyOption.REPLACE_EXISTING,
+                    )
+                }
+                true
+            } catch (error: Exception) {
+                AppLogger.w("PerformanceMonitor", "保存监控偏好失败: ${error.message}")
+                false
+            } finally {
+                runCatching { if (tmp.exists()) tmp.delete() }
+            }
+        }
 
         @Volatile
         private var instance: PerformanceMonitor? = null

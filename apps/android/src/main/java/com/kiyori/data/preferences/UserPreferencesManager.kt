@@ -296,24 +296,52 @@ class UserPreferencesManager private constructor(private val context: Context) {
         const val DEFAULT_LONG_PASTED_TEXT_FILE_THRESHOLD = 3000
     }
 
+    /**
+     * 同 owner 内的已确认语言同步投影：唯一真相仍为 DataStore，启动期 attachBaseContext /
+     * initializeAppLanguage 命中后可跳过重复 runBlocking DataStore 冷读。
+     */
+    @Volatile
+    private var cachedLanguageCode: String? = null
+    private val languageMirrorPrefs by lazy {
+        context.getSharedPreferences("kiyori_language_confirmed_mirror", Context.MODE_PRIVATE)
+    }
+
     // 获取应用语言设置
-    val appLanguage: Flow<String> = 
+    val appLanguage: Flow<String> =
             context.userPreferencesDataStore.data.map { preferences ->
-                preferences[APP_LANGUAGE] ?: DEFAULT_LANGUAGE
+                val resolved = preferences[APP_LANGUAGE] ?: DEFAULT_LANGUAGE
+                if (cachedLanguageCode != resolved) {
+                    cachedLanguageCode = resolved
+                    runCatching { languageMirrorPrefs.edit().putString("app_language", resolved).apply() }
+                }
+                resolved
             }
-    
+
     // 保存应用语言设置
     suspend fun saveAppLanguage(languageCode: String) {
         context.userPreferencesDataStore.edit { preferences ->
             preferences[APP_LANGUAGE] = languageCode
         }
+        cachedLanguageCode = languageCode
+        runCatching { languageMirrorPrefs.edit().putString("app_language", languageCode).apply() }
     }
-    
+
     // 同步获取当前语言设置
     fun getCurrentLanguage(): String {
-        return runBlocking {
+        cachedLanguageCode?.let { return it }
+        runCatching { languageMirrorPrefs.getString("app_language", null) }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { mirrored ->
+                cachedLanguageCode = mirrored
+                return mirrored
+            }
+        val resolved = runBlocking {
             appLanguage.first()
         }
+        cachedLanguageCode = resolved
+        runCatching { languageMirrorPrefs.edit().putString("app_language", resolved).apply() }
+        return resolved
     }
 
     suspend fun saveUiAccessibilityMode(enabled: Boolean) {

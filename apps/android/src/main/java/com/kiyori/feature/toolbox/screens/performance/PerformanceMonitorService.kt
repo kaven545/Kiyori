@@ -107,6 +107,12 @@ class PerformanceMonitorService : Service() {
     private var observation: Job? = null
     private var lastLockedFlag: Boolean = false
     private var lastNotificationSignature: String = ""
+    private var serviceSessionToken: Long = 0L
+
+    override fun onCreate() {
+        super.onCreate()
+        serviceSessionToken = monitor.registerServiceSession()
+    }
 
     override fun onBind(intent: Intent?) = null
 
@@ -439,7 +445,13 @@ class PerformanceMonitorService : Service() {
     override fun onDestroy() {
         scope.cancel()
         hideOverlay()
-        monitor.endRecordingFromService()
+        // 撤销当前服务代际持有的全部后台记录与悬浮窗租约，避免窗口移除后采样仍在后台空转；
+        // 若工作台预览仍在前台，reconcile 会保留预览采样且旧服务销毁不会误伤新服务。
+        if (serviceSessionToken != 0L) {
+            monitor.releaseServiceSession(serviceSessionToken)
+        } else {
+            monitor.stopAllServiceLeases()
+        }
         super.onDestroy()
     }
 

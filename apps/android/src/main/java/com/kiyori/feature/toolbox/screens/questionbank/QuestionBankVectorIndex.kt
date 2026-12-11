@@ -22,6 +22,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
@@ -395,8 +396,12 @@ class QuestionBankVectorIndex(private val rootDir: File) {
             fetched
         }
 
+        val searchContext = currentCoroutineContext()
+        searchContext.ensureActive()
+
         // 网络请求完成后在读锁内原子核对最新清单并流式扫描磁盘矩阵，防止并发删除/压缩破坏文件偏移
         ioLock.read {
+            searchContext.ensureActive()
             val meta = readValidatedManifestLocked() ?: return@read emptyList()
             val ids = meta.ids
             val dims = meta.dims
@@ -427,6 +432,8 @@ class QuestionBankVectorIndex(private val rootDir: File) {
                 var rowIndex = 0
                 val totalRows = ids.size
                 while (rowIndex < totalRows) {
+                    // 每读取一块磁盘矩阵前协作检查取消，确保切词/离页时立即退出并释放读锁。
+                    searchContext.ensureActive()
                     val rowsToRead = minOf(rowsPerChunk, totalRows - rowIndex)
                     val bytesToRead = rowsToRead * rowBytes
                     chunkByteBuf.clear()
@@ -437,6 +444,7 @@ class QuestionBankVectorIndex(private val rootDir: File) {
                     chunkByteBuf.asFloatBuffer().get(chunkFloats, 0, rowsToRead * dims)
 
                     for (localRow in 0 until rowsToRead) {
+                        if ((localRow and 63) == 0) searchContext.ensureActive()
                         val base = localRow * dims
                         var s0 = 0f
                         var s1 = 0f

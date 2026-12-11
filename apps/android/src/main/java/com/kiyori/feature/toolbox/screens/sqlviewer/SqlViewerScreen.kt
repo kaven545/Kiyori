@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
+import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.material3.*
@@ -130,13 +131,25 @@ fun SqlViewerScreen(navController: NavController? = null) {
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (state.result != null) {
+                    if (state.isRunning) {
+                        OutlinedButton(
+                            onClick = viewModel::cancelQuery,
+                            shape = KiyoriUiShapes.control,
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                            modifier = Modifier.heightIn(min = 48.dp),
+                        ) {
+                            Icon(Icons.Outlined.Stop, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("取消查询", style = MaterialTheme.typography.labelMedium)
+                        }
+                    } else if (state.result != null) {
                         IconButton(
                             onClick = {
                                 if (sqlViewerRequiresConfirmation(sqlText)) confirmation = sqlText
                                 else viewModel.runQuery(sqlText, pageSize ?: state.pageSize, 0, enablePaging, append = false)
                             },
-                            enabled = !state.isRunning && sqlText.isNotBlank(),
+                            enabled = sqlText.isNotBlank(),
                         ) {
                             Icon(Icons.Outlined.Refresh, "重新执行", modifier = Modifier.size(20.dp))
                         }
