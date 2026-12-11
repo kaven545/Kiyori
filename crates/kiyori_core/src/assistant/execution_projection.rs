@@ -42,6 +42,7 @@ pub struct ExecutionProjection {
     items: BTreeMap<u32, Arc<OutputItem>>,
     item_bytes: usize,
     usage: Option<Arc<Value>>,
+    usage_updated: bool,
     error_code: Option<String>,
     error_message: Option<String>,
 }
@@ -56,6 +57,7 @@ impl Default for ExecutionProjection {
             items: BTreeMap::new(),
             item_bytes: 0,
             usage: None,
+            usage_updated: false,
             error_code: None,
             error_message: None,
         }
@@ -73,6 +75,7 @@ impl ExecutionProjection {
     ) -> Result<Self, Error> {
         let mut next = self.clone();
         next.usage = usage;
+        next.usage_updated = event["response"]["usage"].is_object();
         next.response_id = Some(response_id.to_owned());
         next.sequence = Some(sequence);
         let kind = text(event, "type")?;
@@ -263,6 +266,19 @@ impl ExecutionProjection {
             self.status,
             "COMPLETED" | "FAILED" | "INCOMPLETE" | "CANCELLED" | "EXPIRED"
         )
+    }
+
+    /// 无新观测的普通 delta 不重复投影。终态也交付恢复期间已经确认的累计用量。
+    /// None 表示没有更新，显式 JSON null 表示当前计数不足以继续采用旧投影。
+    pub fn usage_update(&self) -> Option<Value> {
+        if !self.usage_updated && !self.is_terminal() {
+            return None;
+        }
+        let usage = self.usage.as_deref()?;
+        if usage.as_object()?.is_empty() {
+            return None;
+        }
+        Some(super::usage::parse_usage(usage).map_or(Value::Null, |counts| counts.snapshot()))
     }
 
     /// 只给宿主事务构造 message_provider_states；快照不包含授权或成功执行的声明。

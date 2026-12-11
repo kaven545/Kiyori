@@ -83,11 +83,54 @@ class KiyoriCommittedResponsesStreamTest {
             assertFalse(stream.snapshot().getJSONObject("usage").has("output_tokens"))
             val result = stream.confirm(receipt(execution, failed).put("duplicate", false))
             assertEquals(true, result.getBoolean("generationFailed"))
+            val observed = result.getJSONObject("usage")
+            assertEquals(100, observed.getInt("totalInputTokens"))
+            assertEquals(72, observed.getInt("cachedInputTokens"))
+            assertEquals(7, observed.getInt("outputTokens"))
+            assertEquals(true, observed.getBoolean("cacheWriteTokensReported"))
             checkUsage(stream.snapshot())
         }
         KiyoriCommittedResponsesStream(execution).use { stream ->
             for (raw in listOf(first, failed)) stream.replayEvent(raw, receipt(execution, raw))
             checkUsage(stream.snapshot())
+        }
+    }
+
+    @Test
+    fun committedUsageIsCumulativeButNotPublishedOnReplaysOrOrdinaryDeltas() {
+        val execution = "usage"
+        val first = """{"sequence_number":0,"type":"response.created","response":{"id":"response","usage":{"input_tokens":80,"input_tokens_details":{"cached_tokens":45}}}}"""
+        val progress = """{"sequence_number":1,"type":"response.in_progress","response":{"id":"response","usage":{"output_tokens":9}}}"""
+        val done = """{"sequence_number":2,"type":"response.completed","response":{"id":"response","status":"completed"}}"""
+        KiyoriCommittedResponsesStream(execution).use { stream ->
+            fun commit(raw: String, duplicate: Boolean = false): JSONObject {
+                assertFalse(stream.prepare(raw).has("usage"))
+                return stream.confirm(receipt(execution, raw).put("duplicate", duplicate))
+            }
+            assertEquals(45, commit(first).getJSONObject("usage").getInt("cachedInputTokens"))
+            assertFalse(commit(first, true).has("usage"))
+            assertFalse(commit(delta(1, "text")).has("usage"))
+        }
+        KiyoriCommittedResponsesStream(execution).use { stream ->
+            for (raw in listOf(first, progress)) stream.replayEvent(raw, receipt(execution, raw))
+            stream.prepare(done)
+            val result = stream.confirm(receipt(execution, done).put("duplicate", false)).getJSONObject("usage")
+            assertEquals(80, result.getInt("totalInputTokens"))
+            assertEquals(45, result.getInt("cachedInputTokens"))
+            assertEquals(9, result.getInt("outputTokens"))
+        }
+    }
+
+    @Test
+    fun invalidExactCountRevokesThePreviousProjectionAfterConfirmation() {
+        val first = """{"sequence_number":0,"type":"response.created","response":{"id":"response","usage":{"input_tokens":80}}}"""
+        val invalid = """{"sequence_number":1,"type":"response.in_progress","response":{"id":"response","usage":{"input_tokens":1.00000000000000000001}}}"""
+        KiyoriCommittedResponsesStream("exec").use { stream ->
+            stream.replayEvent(first, receipt("exec", first))
+            stream.prepare(invalid)
+            val result = stream.confirm(receipt("exec", invalid).put("duplicate", false))
+            assertEquals(true, result.has("usage"))
+            assertEquals(true, result.isNull("usage"))
         }
     }
 

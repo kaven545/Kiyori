@@ -124,16 +124,21 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
                     .as_bool()
                     .ok_or("RESPONSES_JNI_INVALID_RECEIPT")?;
                 let receipt = identity(&receipt)?;
-                match stream.confirm(&receipt, duplicate) {
+                let mut result = match stream.confirm(&receipt, duplicate) {
                     Ok(update) => {
-                        Ok(json!({"update": update.map(update_json), "generationFailed": false}))
+                        json!({"update": update.map(update_json), "generationFailed": false})
                     }
                     // 失败终态已由 writer 提交；交给原宿主保留供应商错误详情与用量，不生成工具。
                     Err(CommitError::Protocol(ResponseProtocolError::Tools(
                         ToolProtocolError::GenerationFailed,
-                    ))) => Ok(json!({"update": null, "generationFailed": true})),
-                    Err(error) => Err(error.to_string()),
+                    ))) => json!({"update": null, "generationFailed": true}),
+                    Err(error) => return Err(error.to_string()),
+                };
+                // 只在确认后发布共享核心计算的累计计数，重复回执不能触发第二次回调。
+                if !duplicate && let Some(usage) = stream.committed_projection().usage_update() {
+                    result["usage"] = usage;
                 }
+                Ok(result)
             })()
         }
         2 => stream
