@@ -335,13 +335,13 @@ class McpBridge {
     /**
      * 连接到远程MCP服务 (HTTP/SSE)
      */
-    private async connectToRemoteService(serviceName: string, endpoint: string, connectionType: 'httpStream' | 'sse' = 'httpStream'): Promise<void> {
+    private async connectToRemoteService(serviceName: string): Promise<void> {
         if (this.isServiceActive(serviceName)) {
             console.log(`Service ${serviceName} is already connected`);
             return;
         }
 
-        console.log(`Connecting to remote MCP service ${serviceName} at ${endpoint}`);
+        console.log(`Connecting to remote MCP service ${serviceName}`);
         this.spawnServiceHelper(serviceName);
     }
 
@@ -744,7 +744,13 @@ class McpBridge {
                         const services = this.getServiceList().map(service => {
                             const tools = this.mcpToolsMap.get(service.name) || [];
                             return {
-                                ...service,
+                                // 只投影服务目录。原始注册还包含凭据、环境变量及可能带令牌的 URL/命令。
+                                name: service.name,
+                                type: service.type,
+                                description: service.description,
+                                created: service.created,
+                                lastUsed: service.lastUsed,
+                                connectionType: service.connectionType,
                                 active: this.isServiceActive(service.name),
                                 ready: this.serviceReadyMap.get(service.name) || false,
                                 toolCount: tools.length,
@@ -854,7 +860,7 @@ class McpBridge {
                                 serviceInfo.cwd
                             );
                         } else if (serviceInfo.type === 'remote') {
-                            this.connectToRemoteService(spawnServiceName, serviceInfo.endpoint!, serviceInfo.connectionType);
+                            this.connectToRemoteService(spawnServiceName);
                         }
                     } else if (serviceCommand) {
 
@@ -1310,7 +1316,8 @@ class McpBridge {
                                 }) + '\n');
                             }
                         } catch (e) {
-                            console.error(`Failed to parse client message: ${e}`);
+                            // JSON.parse 的错误消息可能回显输入片段。
+                            console.error('Invalid MCP client frame', e instanceof Error ? e.name : 'InvalidFrame');
 
                             // 发送错误响应
                             socket.write(JSON.stringify({
@@ -1318,7 +1325,7 @@ class McpBridge {
                                 id: null,
                                 error: {
                                     code: -32700,
-                                    message: `Invalid JSON: ${e}`
+                                    message: 'Invalid JSON'
                                 }
                             }) + '\n');
                         }

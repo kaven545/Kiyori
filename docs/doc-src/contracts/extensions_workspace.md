@@ -216,6 +216,9 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
   `unregister`、该桥的 `shutdown`、`reset` 和变更配置的重新注册同时清除旧缓存。
   重复注册相同配置不打断执行。仅当前 helper 的回调能发布 ready、错误或触发重连，
   停止时给等待中的启动和工具请求返回失败，已交给 helper 的调用按结果未知处理，不自动重发。
+- bridge 的服务目录仅投影名称、类型、描述、连接类型、时间、运行状态和工具信息。
+  启动命令、参数、目录、环境变量、端点、认证头及令牌仅供连接使用，不能随目录返回。
+  连接日志不拼接完整端点，坏帧诊断不回显 JSON 输入片段。
 - `MCPToolParameter` 仅对文本输入应用 schema 转换；结构化 JSON 保留解析后的真实类型和 null 位置，不重新解释 quoted string。默认 ToolExecutor 流在 collect 时才 invoke，提前取消没有工具副作用。
 
 ## 工作区

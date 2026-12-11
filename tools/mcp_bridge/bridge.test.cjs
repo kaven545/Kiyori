@@ -183,6 +183,37 @@ async function verifyBridge(t) {
     }
     assert.equal(checks.length, 3);
     t.diagnostic('Bundled bridge verified on stdio, Streamable HTTP and SSE.');
+    await t.test('service discovery omits private connection settings', async () => {
+      const marker = 'private-fixture-only';
+      await withPeer(port, async (peer, read) => {
+        peer.write(marker + '\n');
+        const response = await read();
+        assert.equal(response.error.code, -32700);
+        assert.equal(JSON.stringify(response).includes(marker), false);
+      });
+      const registrations = [
+        { name: 'preview-local', type: 'local', command: marker, args: [marker], cwd: marker, env: { FIXTURE: marker } },
+        { name: 'preview-remote', type: 'remote', endpoint: 'http://127.0.0.1/' + marker,
+          bearerToken: marker, headers: { 'X-Fixture': marker } },
+      ];
+      for (const registration of registrations) {
+        assert.equal((await command('register', registration)).success, true);
+      }
+      const listing = await command('list', {});
+      assert.equal(listing.success, true);
+      assert.equal(JSON.stringify(listing).includes(marker), false);
+      assert.equal(logs.includes(marker), false);
+      for (const { name, type } of registrations) {
+        const summary = listing.result.services.find(service => service.name === name);
+        assert.equal(summary.type, type);
+        assert.equal(summary.active, false);
+        assert.equal(summary.ready, false);
+        assert.equal(summary.toolCount, 0);
+        assert.deepEqual(summary.tools, []);
+        assert.equal(JSON.stringify(await command('list', { name })).includes(marker), false);
+        assert.equal((await command('unregister', { name })).success, true);
+      }
+    });
     const local = { name: 'lifecycle', type: 'local', command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
     await t.test('unspawn preserves registration and permits immediate restart', async () => {
       const { name } = local;
