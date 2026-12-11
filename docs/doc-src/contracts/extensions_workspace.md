@@ -208,6 +208,9 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - `MCPBridgeClient.callTool` 每命令最多提交一次。超时、连接错误、无响应或异常不能证明服务没执行；后续明确调用可重新连接，首个响应不被替换。
 - `disconnect()` 只清本地 connected 标记，不停止服务或关闭共享 bridge socket；ping 失败清连接标记。
 - `MCPBridge` 为普通命令持有一条串行连接，spawn 使用短连接。资源先发布再 connect，失败释放；取消关闭该 socket，阻止晚到响应污染下一命令。
+- `MCPBridgeClient` 构造的命令使用非空字符串 ID。连接在发送前固定 ID，拒绝显式空值、
+  空白或非字符串。响应必须原样返回同类型同值的 ID，不匹配即关闭连接并保留结果未知，
+  不能跳过错包继续读取或重发。未携带 ID 的既有底层调用仍按单次收发处理。
 - 线协议保持 newline-delimited JSON 与既有 host/port/keepalive。日志不记录参数值和响应正文。
 - TCP bridge 按连接连续解码 UTF-8，不能按网络分片转换工具参数。工具调用的客户端 ID
   只用于原 socket 回包，helper 使用独立 IPC ID，结果还须匹配派发时的子进程。
