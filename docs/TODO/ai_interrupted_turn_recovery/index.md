@@ -7,6 +7,30 @@ observed_at: 2026-09-03 Asia/Shanghai
 
 # AI 中断后会话损坏：根因、回合收口与恢复方案
 
+## 2026-12-12 云端运行时专项与本地交接
+
+状态为 `verification_pending`。开发分支 `codex/engineering-maturity-20261212`，
+起点为 `main` 的 `a1eb534bceae279cc0c6d672680f9b3fef71ac99`，终端固定在
+`bbf95230005c3e11ac142d7b9b5be4639db49f04`。分支仅供复核，不合并、不发布。
+
+先用真实提交会话复现工具参数快照冲突，再核对取消、恢复及 JNI 句柄隔离，
+以离线分帧、故障注入和连续长流验证提交边界。每包单独提交，按依赖逆序 revert。
+不改变产品版本、Room 表、工具权限或模型重试政策。长期行为见
+[Android Rust 合同](../../doc-src/contracts/android_rust_runtime_boundary.md)。
+
+### A · Responses 工具参数与持久快照
+
+基线工具组允许等价 JSON 重排，`execution_projection.rs` 的文本前缀规则却在
+`function_call_arguments.done` 抛出 `Protocol(TextConflict)`。已让函数参数快照调用
+`responses_tools.rs` 的原比较器。通过真实 prepare、confirm、重放验证稀疏下标、
+Unicode 及大整数原文，冲突时检查游标和候选。回执由夹具模拟，未运行 Room。
+
+2026-12-12 在 Rust 1.100.0 上运行 `cargo test --locked --workspace --features kiyori_core/anima-tokenizer`，
+基线 126 项通过，新增回归先复现 1 项失败，修复后 128 项通过。全工作区同特性
+`cargo clippy --locked --workspace --all-targets --features kiyori_core/anima-tokenizer -- -D warnings`
+及改动文件 rustfmt 通过。`cargo fmt --all -- --check` 仍报告未改动的
+`responses_request.rs` 和 `kiyori_search/src/tests.rs` 两处既有格式差异。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。

@@ -1,5 +1,6 @@
 //! 唯一 writer 的可重建消息快照。规则属于共享核心，快照本身不证明事务或授予工具执行权。
 use super::responses::{ResponseProtocolError as Error, missing_suffix};
+use super::responses_tools::arguments_update;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
@@ -124,7 +125,11 @@ impl ExecutionProjection {
                         "delta"
                     },
                 )?;
-                item["arguments"] = json!(merge_text(existing, incoming, kind.ends_with(".done"))?);
+                item["arguments"] = if kind.ends_with(".done") {
+                    argument_snapshot(existing, incoming)?
+                } else {
+                    Value::String(merge_text(existing, incoming, false)?)
+                };
                 next.put_item(output, item)?;
             }
             "response.output_text.delta"
@@ -315,13 +320,17 @@ impl ExecutionProjection {
         // item/response 快照可以只包含已知前缀；不能抹掉已经确认并落盘的后续 delta。
         if let Some(previous) = existing.get("arguments").filter(|value| !value.is_null()) {
             let previous = previous.as_str().ok_or(Error::InvalidField)?;
-            let value = match merged.get("arguments").filter(|value| !value.is_null()) {
-                None => previous.to_owned(),
+            merged["arguments"] = match merged.get("arguments").filter(|value| !value.is_null()) {
+                None => Value::String(previous.to_owned()),
                 Some(value) => {
-                    merge_text(previous, value.as_str().ok_or(Error::InvalidField)?, true)?
+                    let incoming = value.as_str().ok_or(Error::InvalidField)?;
+                    if existing.get("type").and_then(Value::as_str) == Some("function_call") {
+                        argument_snapshot(previous, incoming)?
+                    } else {
+                        Value::String(merge_text(previous, incoming, true)?)
+                    }
                 }
             };
-            merged["arguments"] = json!(value);
         }
         for field in ["content", "summary"] {
             if let Some(previous) = existing.get(field).filter(|value| !value.is_null()) {
@@ -414,6 +423,15 @@ fn bind_field(target: &mut Value, field: &str, incoming: Option<&Value>) -> Resu
     target[field] = json!(value);
     Ok(())
 }
+// 与工具组共用精确 JSON 比较。等价快照沿用已收集原文，不能把普通正文也按 JSON 合并。
+fn argument_snapshot(previous: &str, incoming: &str) -> Result<Value, Error> {
+    Ok(Value::String(
+        arguments_update(previous, incoming)?
+            .unwrap_or(previous)
+            .to_owned(),
+    ))
+}
+
 fn merge_text(previous: &str, incoming: &str, snapshot: bool) -> Result<String, Error> {
     let suffix = if snapshot {
         missing_suffix(previous, incoming)?
@@ -659,6 +677,100 @@ mod tests {
         assert_eq!(state.items.len(), 1);
         assert!(state.items.contains_key(&7));
         assert_eq!(state.snapshot()["status"], "COMPLETED");
+    }
+
+    #[test]
+    fn equivalent_tool_snapshots_keep_original_arguments_through_commit_and_replay() {
+        let original = r#"{"z":9007199254740993,"a":"中😀"}"#;
+        let reordered = r#"{ "a":"中😀", "z":9007199254740993 }"#;
+        let item = |args: &str| json!({"type":"function_call","id":"f","call_id":"c","name":"echo","arguments":args});
+        let mut live = CommittedResponsesStream::new("execution".into()).unwrap();
+        let mut replay = CommittedResponsesStream::new("execution".into()).unwrap();
+        for raw in [
+            created(),
+            event(
+                1,
+                "response.output_item.added",
+                json!({"output_index":4,"item":item("")}),
+            ),
+            event(
+                2,
+                "response.function_call_arguments.delta",
+                json!({"output_index":4,"item_id":"f","delta":original}),
+            ),
+            event(
+                3,
+                "response.function_call_arguments.done",
+                json!({"output_index":4,"item_id":"f","arguments":reordered}),
+            ),
+            event(
+                4,
+                "response.output_item.done",
+                json!({"output_index":4,"item":item(reordered)}),
+            ),
+            event(
+                5,
+                "response.completed",
+                json!({"response":{"id":"r","status":"completed","output":[item(reordered)]}}),
+            ),
+        ] {
+            let receipt = live.prepare(&raw).unwrap();
+            if receipt.sequence_number >= 2 {
+                assert_eq!(
+                    live.pending_projection().unwrap().snapshot()["outputItems"][0]["arguments"],
+                    original
+                );
+            }
+            let update = live.confirm(&receipt, false).unwrap().unwrap();
+            if receipt.sequence_number == 5 {
+                let tools = update.completed_tools.unwrap();
+                assert_eq!(tools.len(), 1);
+                assert_eq!(tools[0].arguments, original);
+                assert_eq!(tools[0].output_index, 4);
+            } else {
+                assert!(update.completed_tools.is_none());
+            }
+            replay.replay_committed(&raw, &receipt).unwrap();
+            assert_eq!(
+                live.committed_projection().snapshot(),
+                replay.committed_projection().snapshot()
+            );
+        }
+        live.finish().unwrap();
+        replay.finish().unwrap();
+    }
+
+    #[test]
+    fn conflicting_tool_snapshot_never_advances_the_writer() {
+        for changed in [
+            r#"{"n":9007199254740992}"#,
+            r#"{"n":"9007199254740993"}"#,
+            "{bad",
+        ] {
+            let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+            commit(&mut stream, &created());
+            commit(
+                &mut stream,
+                &event(
+                    1,
+                    "response.function_call_arguments.delta",
+                    json!({"output_index":0,"item_id":"f","delta":r#"{"n":9007199254740993}"#}),
+                ),
+            );
+            let before = stream.committed_projection().snapshot();
+            let done = event(
+                2,
+                "response.function_call_arguments.done",
+                json!({"output_index":0,"item_id":"f","arguments":changed}),
+            );
+            assert!(matches!(
+                stream.prepare(&done),
+                Err(CommitError::Protocol(_))
+            ));
+            assert_eq!(stream.committed_projection().snapshot(), before);
+            assert!(stream.pending_projection().is_err());
+            assert_eq!(stream.prepare(&done), Err(CommitError::Closed));
+        }
     }
 
     #[test]

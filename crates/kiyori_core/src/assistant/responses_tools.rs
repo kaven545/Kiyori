@@ -429,7 +429,7 @@ fn bind(
     owners.insert(new.to_owned(), index);
     Ok(())
 }
-fn arguments_update<'a>(
+pub(super) fn arguments_update<'a>(
     previous: &str,
     snapshot: &'a str,
 ) -> Result<Option<&'a str>, ToolProtocolError> {
