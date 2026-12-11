@@ -272,10 +272,17 @@ open class OpenAIProvider(
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit
     ) {
         if (usage == null) return
-        val parsed = usageObservation.observe(usage)
+        publishUsageCounters(usageObservation.observe(usage), usage.length() > 0, onTokensUpdated)
+    }
+
+    private suspend fun publishUsageCounters(
+        parsed: OpenAIResponsesPayloadAdapter.UsageCounts?,
+        invalidateMissing: Boolean,
+        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
+    ) {
         if (parsed == null) {
             // 新观测含无效总数时不能沿用此前完整快照作为最终供应商证据。
-            if (usage.length() > 0) {
+            if (invalidateMissing) {
                 latestProviderUsageSnapshot = null
                 tokenCacheManager.updateActualTokens(0, 0)
             }
@@ -2420,9 +2427,17 @@ open class OpenAIProvider(
         emitter: StreamEmitter,
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
     ) {
+        // 已确认用量来自同一 Rust 会话。不得用末帧的局部字段重新合并一次。
+        if (projection.has("usage")) {
+            publishUsageCounters(
+                OpenAIResponsesPayloadAdapter.decodeUsageProjection(projection),
+                invalidateMissing = true,
+                onTokensUpdated = onTokensUpdated,
+            )
+        }
         if (projection.getBoolean("generationFailed")) {
             // 保留供应商失败详情、截断原因及真实用量；此分支没有成功或工具候选。
-            processResponsesStreamingEvent(context, event, state, emitter, onTokensUpdated)
+            processResponsesStreamingEvent(context, event, state, emitter, onCompatibleUsage = null)
             return
         }
         val update = projection.optJSONObject("update") ?: return // writer 确认的重复事件不重发。
@@ -2464,7 +2479,6 @@ open class OpenAIProvider(
                 "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
             }
             emitCompletedTools((0 until calls.length()).map { calls.getJSONObject(it) }, state, emitter)
-            applyUsageToCounters(event.optJSONObject("response")?.optJSONObject("usage"), onTokensUpdated)
             state.hasCompletedResponsesTerminal = true
         }
     }
@@ -2482,7 +2496,7 @@ open class OpenAIProvider(
         jsonResponse: JSONObject,
         state: StreamingState,
         emitter: StreamEmitter,
-        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit
+        onCompatibleUsage: (suspend (JSONObject) -> Unit)?,
     ) {
         val eventType = jsonResponse.optString("type", "")
 
@@ -2497,6 +2511,12 @@ open class OpenAIProvider(
                 throw OpenAIResponsesProtocolException("Responses stream changed response identity")
             }
             state.remoteResponseId = observedResponseId
+        }
+
+        // 兼容端点也可在 created、in_progress 等非终态先上报一部分累计用量。
+        if (onCompatibleUsage != null) {
+            jsonResponse.optJSONObject("response")?.optJSONObject("usage")?.let { onCompatibleUsage(it) }
+            throwIfOpenAiErrorPayload(context, jsonResponse)
         }
 
         if (eventType.startsWith("response.image_generation_call.")) {
@@ -2678,14 +2698,12 @@ open class OpenAIProvider(
                 // completed 携带完整 response 快照。部分兼容网关会省略中间文本或 function_call
                 // 事件，因此这里只补齐尚未发出的尾部，不撤回或重复已经确认的内容。
                 reconcileCompletedResponsesOutput(responseObj, state, emitter)
-                applyUsageToCounters(usage, onTokensUpdated)
                 state.hasCompletedResponsesTerminal = true
             }
 
             "response.failed", "response.error", "error" -> {
                 val error = jsonResponse.optJSONObject("error")
                 val responseObj = jsonResponse.optJSONObject("response")
-                applyUsageToCounters(responseObj?.optJSONObject("usage"), onTokensUpdated)
                 val errorMessage =
                     error?.optString("message", "")
                         ?.takeIf { it.isNotBlank() }
@@ -2734,7 +2752,6 @@ open class OpenAIProvider(
                         ?: responseObj?.optString("status", "")
                             ?.takeIf { it.isNotBlank() }
                         ?: eventType
-                applyUsageToCounters(responseObj?.optJSONObject("usage"), onTokensUpdated)
                 throw OpenAIResponsesTerminalException(
                     eventType = eventType,
                     message = context.getString(R.string.openai_error_response_failed, details),
@@ -3005,8 +3022,10 @@ open class OpenAIProvider(
                             else -> false
                         }
                     // 有序语义失败事件也属于账本事实；通用 error 检查不能在 Room 提交之前短路。
-                    // 不带序号的 HTTP/供应商错误仍按原错误入口处理，不虚构 durable 事件身份。
-                    if (!durableResponsesFailure) throwIfOpenAiErrorPayload(context, jsonResponse)
+                    // 兼容端点也需先记录失败用量。持久路径无序号的错误仍走原错误入口。
+                    if (!useResponsesApi || (responsesPersistenceSession != null && !durableResponsesFailure)) {
+                        throwIfOpenAiErrorPayload(context, jsonResponse)
+                    }
 
                     if (useResponsesApi) {
                         if (responsesPersistenceSession != null) {
@@ -3018,7 +3037,9 @@ open class OpenAIProvider(
                             processCommittedResponsesStreamingEvent(context, jsonResponse, projection, state, emitter, onTokensUpdated)
                         } else {
                             // 非 background 端点没有远端序号/持久化合同，继续由原显式能力路径处理。
-                            processResponsesStreamingEvent(context, jsonResponse, state, emitter, onTokensUpdated)
+                            processResponsesStreamingEvent(context, jsonResponse, state, emitter) { usage ->
+                                applyUsageToCounters(usage, onTokensUpdated)
+                            }
                         }
                         // response.completed 已是终态；不能再等待中转关闭 socket 或额外 [DONE]，
                         // 否则后续 idle timeout 会把已完成回答误报为传输中断。

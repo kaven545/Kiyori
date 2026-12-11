@@ -31,6 +31,31 @@ class OpenAIResponsesCommitBoundaryTest {
     )
 
     @Test
+    fun committedCountsMatchWriterSnapshotAndDoNotRepeatOnDuplicates() = runBlocking {
+        val live = state()
+        val created = """{"type":"response.created","sequence_number":1,"response":{"id":"r","usage":{"input_tokens":80,"input_tokens_details":{"cached_tokens":41}}}}"""
+        val progress = """{"type":"response.in_progress","sequence_number":2,"response":{"id":"r","usage":{"output_tokens":9}}}"""
+        val failed = """{"type":"response.failed","sequence_number":3,"response":{"id":"r","usage":{"output_tokens":11}}}"""
+        lateinit var saved: ProviderExecutionEventEntity
+        suspend fun commit(raw: String) = live.commitRawEvent(raw) { event, candidate ->
+            assertEquals(80, JSONObject(requireNotNull(candidate.usageJson)).getInt("input_tokens"))
+            saved = stored(event)
+            ProviderEventAppendOutcome.Appended(saved)
+        }.projection
+        assertEquals(41, commit(created).getJSONObject("usage").getInt("cachedInputTokens"))
+        assertEquals(9, commit(progress).getJSONObject("usage").getInt("outputTokens"))
+        val duplicate = live.commitRawEvent(progress) { _, _ -> ProviderEventAppendOutcome.Duplicate(saved) }
+        assertFalse(duplicate.projection.has("usage"))
+        val terminal = commit(failed)
+        assertTrue(terminal.getBoolean("generationFailed"))
+        val counts = terminal.getJSONObject("usage")
+        assertEquals(41, counts.getInt("cachedInputTokens"))
+        assertEquals(80, counts.getInt("totalInputTokens"))
+        assertEquals(11, counts.getInt("outputTokens"))
+        assertEquals(11, JSONObject(requireNotNull(live.usageJson)).getInt("output_tokens"))
+    }
+
+    @Test
     fun sseLimitAndNativeLimitAgreeOnExactPayloadAndFirstExtraByte() = runBlocking {
         val body = """{"type":"response.created","sequence_number":1,"response":{"id":"r"},"note":"中😀"}"""
         val limit = OpenAIResponsesExecutionState.MAX_EVENT_BYTES

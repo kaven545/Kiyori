@@ -294,6 +294,19 @@ J 已修复快照，JNI 确认结果仍只提供正文、工具与失败标记�
 Rust 工作区 151 项、Clippy、主机 Responses Java JNI、定向 rustfmt 通过。
 本地须同步安装本提交及其后续消费端对应的 Android JNI，不能混用旧 so。
 
+### W · Android 消费用量与兼容端点失败顺序
+
+V 已推送为 `224f28b6afcefc16e03ac5bd480ddcb359ddcc20`。
+OpenAIProvider 先前只读取末帧局部用量，兼容路径的顶层 error 还会短路计数。
+持久路径只消费 V 的确认投影；兼容流在身份检查后先观察 usage，再沿用原错误解析。
+本包依赖 V，回滚时先撤本包再撤 V。重点检查取消时旧 owner 不更新、大数字的精度、
+分桶覆盖、已报告输出后的估算抑制和失败用量只记一次。
+
+2026-12-12 主机提交边界、delta、SSE 共 22 项通过，包含进度、重复及失败的累计用量。
+真实 OpenAIProvider 与 OpenAIProviderUsageStreamingRegressionTest 做了 Kotlin PSI 语法检查，
+未完成应用类型检查。新增两项 MockWebServer 兼容流回归待本地执行；一并运行
+OpenAIResponsesSubmissionFaultInjectionTest 与 OpenAIUsageObservationTest，复查真机统计面板。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
