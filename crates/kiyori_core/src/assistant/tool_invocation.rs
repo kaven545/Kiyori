@@ -324,7 +324,8 @@ impl ToolInvocationReceipt {
         match (command, self.state) {
             (C::Inspect, _) => {}
             (C::Approve, S::Pending) => next.state = S::Approved,
-            (C::Deny, S::Pending) => {
+            // 同一代际再次校验权限时，领取前的拒绝必须撤销旧批准。已领取的执行另走取消协议。
+            (C::Deny, S::Pending | S::Approved) => {
                 next.state = S::Denied;
                 next.error = Some("TOOL_AUTHORIZATION_DENIED".into());
             }
@@ -351,6 +352,11 @@ impl ToolInvocationReceipt {
                 if self.error.as_deref() != payload {
                     return Err(ToolInvocationError::IdentityConflict);
                 }
+            }
+            // Pending/Approved 也可进入 Cancelling，重启后还可成为 Unknown。
+            // attempt 0 从未交给执行者，不能凭状态名称制造可复用结果或执行失败。
+            (C::Complete | C::Fail, S::Running | S::Cancelling | S::Unknown) if attempt == 0 => {
+                return Err(ToolInvocationError::InvalidTransition);
             }
             (C::Complete, S::Running | S::Cancelling | S::Unknown) => {
                 let result = payload
@@ -725,6 +731,51 @@ mod tests {
             ToolInvocationState::Pending
         );
     }
+    #[test]
+    fn denial_before_claim_revokes_approval_but_cannot_rewrite_a_claim() {
+        use ToolInvocationCommand as C;
+        let approved = step(&pending(), C::Approve, None);
+        let denied = step(&approved, C::Deny, None);
+        assert_eq!(denied.decision(), ToolInvocationDecision::Denied);
+        assert_eq!(step(&denied, C::Approve, None), denied);
+        assert_eq!(step(&denied, C::Claim, None), denied);
+        let running = step(&approved, C::Claim, None);
+        assert_eq!(step(&running, C::Deny, None), running);
+        let completed = step(&running, C::Complete, Some("42"));
+        assert_eq!(step(&completed, C::Deny, None), completed);
+    }
+
+    #[test]
+    fn unclaimed_cancellation_never_acquires_an_owner_result_after_restart() {
+        use ToolInvocationCommand as C;
+        for initial in [pending(), step(&pending(), C::Approve, None)] {
+            let cancelling = step(&initial, C::RequestCancel, None);
+            let cancelled = step(&cancelling, C::ConfirmCancelled, None);
+            assert_eq!(cancelled.decision(), ToolInvocationDecision::Cancelled);
+            for row in [
+                step(&cancelling, C::Recover, None),
+                step(&cancelling, C::MarkUnknown, None),
+                cancelling,
+            ] {
+                let wire = receipt_to_json(&row, row.decision());
+                let restored = receipt_from_json(&wire).unwrap();
+                assert_eq!(restored.execution_attempt, 0);
+                assert_eq!(step(&restored, C::Claim, None), restored);
+                for command in [C::Complete, C::Fail] {
+                    assert_eq!(
+                        restored.transition(
+                            command,
+                            &restored.request.authorization,
+                            0,
+                            Some("42")
+                        ),
+                        Err(ToolInvocationError::InvalidTransition)
+                    );
+                }
+            }
+        }
+    }
+
     #[test]
     fn terminal_receipts_require_running_attempt_and_failure_is_not_success() {
         for command in [

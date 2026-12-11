@@ -31,6 +31,19 @@ Unicode 及大整数原文，冲突时检查游标和候选。回执由夹具模
 及改动文件 rustfmt 通过。`cargo fmt --all -- --check` 仍报告未改动的
 `responses_request.rs` 和 `kiyori_search/src/tests.rs` 两处既有格式差异。
 
+### B · 工具领取、拒绝和取消
+
+A 已推送为 `26d47ec3682920a1551d3d46eba3212db83a8566`。
+基线 `tool_invocation.rs` 忽略 APPROVED 后同代际的拒绝，且未领取的取消进入
+CANCELLING 或 UNKNOWN 也能写成 COMPLETED。两项 Rust 回归均先失败，Java 通过
+真实 JNI 复现拒绝后仍能领取。现在仅领取前接受撤销，未领取不能写执行结果。
+保留已领取的迟到回执、既有终态及旧账本读取规则。需在 Room 验证拒绝与领取的事务顺序、
+旧行 startedAt 缺失及进程重启。不能由宿主模拟回执推断真机并发已通过。
+
+2026-12-12 同 A 命令 130 项通过，Clippy 通过。`cargo build --locked -p kiyori_search_jni -p kiyori_runtime_jni`
+后，Linux OpenJDK 21 的 `java -Xcheck:jni` 运行 `KiyoriResponsesCore.java` 通过，
+仅代表宿主补充检查，固定 Windows 工具链仍待验收。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。

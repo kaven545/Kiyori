@@ -32,6 +32,36 @@ public final class KiyoriResponsesCore {
         }
     }
 
+    // 夹具回填原 operation、resource、generation 和 attempt，模拟同一账本事务读取的回执。
+    private static String transition(String snapshot, String action) {
+        String payload = action.equals("complete") || action.equals("fail") ? "\"42\"" : "null";
+        return coordinateToolInvocation(snapshot.substring(0, snapshot.length() - 1)
+            + ",\"snapshot\":" + snapshot + ",\"action\":\"" + action + "\",\"payload\":" + payload + "}");
+    }
+
+    private static void verifyToolCancellation(String registered) {
+        String approved = transition(registered, "approve");
+        String denied = transition(approved, "deny");
+        require(transition(denied, "claim").contains("\"decision\":\"denied\""), "Revoked approval still executable");
+        String cancelledBeforeClaim = transition(approved, "request_cancel");
+        for (String state : new String[]{cancelledBeforeClaim, transition(cancelledBeforeClaim, "recover")}) {
+            for (String command : new String[]{"complete", "fail"}) {
+                try {
+                    transition(state, command);
+                    throw new AssertionError("Unclaimed tool accepted an owner result");
+                } catch (IllegalStateException expected) {
+                    require("TOOL_INVOCATION_INVALID_TRANSITION".equals(expected.getMessage()), "Unexpected claim diagnostic");
+                }
+            }
+        }
+        String running = transition(approved, "claim");
+        require(running.contains("\"decision\":\"execute\""), "First claim rejected");
+        String unknown = transition(transition(running, "request_cancel"), "recover");
+        require(transition(unknown, "claim").contains("\"decision\":\"unknown\""), "Unknown attempt reclaimed");
+        String completed = transition(unknown, "complete");
+        require(transition(completed, "claim").contains("\"decision\":\"reuse\""), "Late owner result lost");
+    }
+
     public static void main(String[] args) {
         System.load(Path.of(args[0]).toAbsolutePath().toString());
         String usage = projectUsage("""
@@ -177,6 +207,7 @@ public final class KiyoriResponsesCore {
             """);
         require(registered.contains("\"status\":\"PENDING\"") && registered.contains("\"decision\":\"await_authorization\""), "Tool coordination register JNI drifted");
         require(registered.contains("\"argumentsJson\":\"{\\\"a\\\":1,\\\"b\\\":2}\""), "Tool coordination canonical arguments drifted");
+        verifyToolCancellation(registered);
         try {
             committedStreamAction(handle, 0, "{}");
             throw new AssertionError("Closed JNI handle accepted");
