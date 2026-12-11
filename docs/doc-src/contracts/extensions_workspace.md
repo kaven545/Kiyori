@@ -209,6 +209,9 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - `disconnect()` 只清本地 connected 标记，不停止服务或关闭共享 bridge socket；ping 失败清连接标记。
 - `MCPBridge` 为普通命令持有一条串行连接，spawn 使用短连接。资源先发布再 connect，失败释放；取消关闭该 socket，阻止晚到响应污染下一命令。
 - 线协议保持 newline-delimited JSON 与既有 host/port/keepalive。日志不记录参数值和响应正文。
+- TCP bridge 按连接连续解码 UTF-8，不能按网络分片转换工具参数。工具调用的客户端 ID
+  只用于原 socket 回包，helper 使用独立 IPC ID，结果还须匹配派发时的子进程。
+  超时和断开移除对应请求，晚到结果不得按可重复的客户端 ID 查找其他调用。
 - `MCPToolParameter` 仅对文本输入应用 schema 转换；结构化 JSON 保留解析后的真实类型和 null 位置，不重新解释 quoted string。默认 ToolExecutor 流在 collect 时才 invoke，提前取消没有工具副作用。
 
 ## 工作区

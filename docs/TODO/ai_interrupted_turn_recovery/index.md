@@ -44,6 +44,20 @@ CANCELLING 或 UNKNOWN 也能写成 COMPLETED。两项 Rust 回归均先失败�
 后，Linux OpenJDK 21 的 `java -Xcheck:jni` 运行 `KiyoriResponsesCore.java` 通过，
 仅代表宿主补充检查，固定 Windows 工具链仍待验收。
 
+### C · MCP 会话隔离与 UTF-8 分帧
+
+B 已推送为 `99a2a8f1b83e515b562159fe749e6cb0431610d4`。
+原 bridge 用客户端 ID 索引进程全局请求表，两个 socket 同 ID 并发时 B 收到 A 的结果。
+逐块解码另使跨包 emoji 变成替换字符。两项均在原 Android bundle 与本地 stdio 服务复现。
+`tools/mcp_bridge/index.ts` 改用独立 IPC ID 和 helper 身份核对，按连接解码。
+修改 `bridge.test.cjs`，按锁文件重建 Android `bridge/index.js`，helper 与许可证哈希未变。
+契约见[扩展与工作区](../../doc-src/contracts/extensions_workspace.md#mcp)。
+
+2026-12-12 使用宿主 Node 24 / npm 11 补充验证，未改工具链。先执行
+`npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund` 和
+`npm --prefix tools/mcp_bridge test`，基线三份资产与 Git blob 一致。修复后同一 test
+完成锁定 TypeScript 编译、打包及 6 项回环测试。仍需固定 Node 工具链复建和 Android 取消验证。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。

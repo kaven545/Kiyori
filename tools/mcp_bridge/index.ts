@@ -7,7 +7,7 @@ console.log('Bridge process started. Loading modules...');
  */
 
 import * as net from 'net';
-import { fork } from 'child_process';
+import { fork, type ChildProcess } from 'child_process';
 import { randomUUID } from 'node:crypto';
 import * as path from 'path';
 import * as os from 'os';
@@ -74,8 +74,11 @@ interface PendingRequest {
     socket: net.Socket;
 
     timestamp: number;
-    toolCallId?: string;
     timeoutMs?: number;
+}
+
+interface PendingToolRequest extends PendingRequest {
+    helper: ChildProcess;
 }
 
 /**
@@ -86,7 +89,7 @@ class McpBridge {
     private server: net.Server | null = null;
 
     // 统一的服务客户端映射 (本地和远程都使用 MCPClient)
-    private serviceHelpers: Map<string, import('child_process').ChildProcess> = new Map();
+    private serviceHelpers: Map<string, ChildProcess> = new Map();
     private mcpToolsMap: Map<string, any[]> = new Map();
     private serviceReadyMap: Map<string, boolean> = new Map();
 
@@ -97,7 +100,7 @@ class McpBridge {
     private activeConnections: Set<net.Socket> = new Set();
 
     // 请求跟踪
-    private pendingRequests: Map<string, PendingRequest> = new Map();
+    private pendingRequests: Map<string, PendingToolRequest> = new Map();
     private pendingSpawnRequests: Map<string, PendingRequest> = new Map(); // 跟踪等待启动的 spawn 请求
 
     // 请求超时(毫秒)
@@ -464,7 +467,7 @@ class McpBridge {
         });
 
         helper.on('message', (message: any) => {
-            this.handleHelperMessage(message);
+            this.handleHelperMessage(helper, message);
         });
 
         helper.on('exit', (code, signal) => {
@@ -504,7 +507,7 @@ class McpBridge {
     /**
      * Handles messages from helper processes
      */
-    private handleHelperMessage(message: any): void {
+    private handleHelperMessage(helper: ChildProcess, message: any): void {
         const { event, id, params, result } = message;
         const serviceName = params?.serviceName;
 
@@ -521,9 +524,9 @@ class McpBridge {
 
             case 'tool_result':
                 const pendingRequest = this.pendingRequests.get(id);
-                if (pendingRequest) {
+                if (pendingRequest?.helper === helper) {
                     const response: McpResponse = {
-                        id,
+                        id: pendingRequest.id,
                         success: result.success,
                         result: result.result,
                         error: result.error
@@ -1199,22 +1202,17 @@ class McpBridge {
             return;
         }
 
+        // 客户端 id 仅在原连接中有意义。独立 IPC id 防止并发连接覆盖、超时后的迟到回执串线。
+        const requestId = randomUUID();
         try {
-            // 记录请求
-            this.pendingRequests.set(id, {
-                id,
-                socket,
-                timestamp: Date.now()
-            });
-
             const helper = this.serviceHelpers.get(serviceName);
             if (!helper) {
                 throw new Error(`Helper for service ${serviceName} not found`);
             }
-
+            this.pendingRequests.set(requestId, { id, socket, helper, timestamp: Date.now() });
             helper.send({
                 command: 'toolcall',
-                id: id,
+                id: requestId,
                 params: {
                     name: method,
                     args: methodParams || {}
@@ -1236,7 +1234,7 @@ class McpBridge {
             socket.write(JSON.stringify(response) + '\n');
 
             // 清理
-            this.pendingRequests.delete(id);
+            this.pendingRequests.delete(requestId);
         }
     }
 
@@ -1252,7 +1250,7 @@ class McpBridge {
 
                 // 发送超时响应
                 const response: McpResponse = {
-                    id: requestId,
+                    id: request.id,
                     success: false,
                     error: {
                         code: -32603,
@@ -1264,10 +1262,6 @@ class McpBridge {
 
                 // 清理
                 this.pendingRequests.delete(requestId);
-                if (request.toolCallId) {
-                    // this.toolResponseMapping.delete(request.toolCallId); // No longer needed
-                    // this.toolCallServiceMap.delete(request.toolCallId); // No longer needed
-                }
             }
         }
     }
@@ -1294,8 +1288,10 @@ class McpBridge {
                 });
 
                 // 处理来自客户端的数据
-                socket.on('data', (data: Buffer) => {
-                    let buffer = (this.socketBuffers.get(socket) || '') + data.toString();
+                // TCP 分片可以落在 UTF-8 字符内部，交由每条连接的解码器保留未完成字节。
+                socket.setEncoding('utf8');
+                socket.on('data', data => {
+                    let buffer = (this.socketBuffers.get(socket) || '') + data;
                     let newlineIndex;
 
                     while ((newlineIndex = buffer.indexOf('\n')) !== -1) {
@@ -1355,12 +1351,7 @@ class McpBridge {
                     // 清理此连接的待处理请求
                     for (const [requestId, request] of this.pendingRequests.entries()) {
                         if (request.socket === socket) {
-                            const toolCallId = request.toolCallId;
                             this.pendingRequests.delete(requestId);
-                            if (toolCallId) {
-                                // this.toolResponseMapping.delete(toolCallId); // No longer needed
-                                // this.toolCallServiceMap.delete(toolCallId); // No longer needed
-                            }
                         }
                     }
 

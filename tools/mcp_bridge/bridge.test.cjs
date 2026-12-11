@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
+const { createInterface } = require('node:readline');
 const fs = require('node:fs');
 const http = require('node:http');
 const net = require('node:net');
@@ -19,9 +20,20 @@ function server() {
   instance.setRequestHandler(ListToolsRequestSchema, async request => request.params?.cursor === 'second'
     ? { tools: [{ name: 'echo_second', inputSchema: { type: 'object' } }] }
     : { tools: [{ name: 'echo', description: 'Local audit echo', inputSchema: { type: 'object', properties: { value: { type: 'string' } } } }], nextCursor: 'second' });
-  instance.setRequestHandler(CallToolRequestSchema, async request => request.params.arguments?.value === 'fail'
-    ? { content: [{ type: 'text', text: 'deliberate local tool error' }], isError: true }
-    : { content: [{ type: 'text', text: String(request.params.arguments?.value ?? '') }] });
+  const pair = Promise.withResolvers();
+  const waiting = new Set();
+  instance.setRequestHandler(CallToolRequestSchema, async request => {
+    const value = request.params.arguments?.value ?? '';
+    if (value === 'pair-a' || value === 'pair-b') {
+      // 两个真实请求都已到达同一 helper 后才放行，不依赖进程调度或 sleep。
+      waiting.add(value);
+      if (waiting.size === 2) pair.resolve();
+      await pair.promise;
+    }
+    return value === 'fail'
+      ? { content: [{ type: 'text', text: 'deliberate local tool error' }], isError: true }
+      : { content: [{ type: 'text', text: value }] };
+  });
   return instance;
 }
 
@@ -39,6 +51,26 @@ async function childMode() {
     return true;
   }
   return false;
+}
+
+async function withPeer(port, run) {
+  const peer = net.connect(port, '127.0.0.1');
+  const lines = createInterface({ input: peer });
+  const read = async () => {
+    const [line] = await once(lines, 'line', { signal: AbortSignal.timeout(5000) });
+    return JSON.parse(line);
+  };
+  try {
+    await once(peer, 'connect');
+    await run(peer, read);
+  } finally {
+    lines.close();
+    peer.destroy();
+  }
+}
+
+function toolFrame(name, value) {
+  return Buffer.from(JSON.stringify({ command: 'toolcall', id: 'same', params: { name, method: 'echo', params: { value } } }) + '\n');
 }
 
 async function verifyBridge(t) {
@@ -62,6 +94,7 @@ async function verifyBridge(t) {
     let buffer = '';
     let sequence = 0;
     const pending = new Map();
+    socket.setEncoding('utf8');
     socket.on('data', chunk => {
       buffer += chunk;
       for (let index; (index = buffer.indexOf('\n')) >= 0;) {
@@ -77,7 +110,7 @@ async function verifyBridge(t) {
     });
     const checks = [];
     for (const type of ['stdio', 'httpStream', 'sse']) {
-      await t.test(type, async () => {
+      await t.test(type, async transportTest => {
         const name = 'audit-' + type;
         let registration;
         if (type === 'stdio') {
@@ -121,6 +154,27 @@ async function verifyBridge(t) {
         const failed = await command('toolcall', { name, method: 'echo', params: { value: 'fail' } });
         assert.equal(failed.success, false);
         assert.equal(failed.error.message, 'deliberate local tool error');
+        if (type === 'stdio') {
+          await transportTest.test('same client id on two sockets stays isolated', async () => {
+            await Promise.all(['pair-a', 'pair-b'].map(value => withPeer(port, async (peer, read) => {
+              peer.write(toolFrame(name, value));
+              const result = await read();
+              assert.equal(result.id, 'same');
+              assert.equal(result.result.content[0].text, value);
+            })));
+          });
+          await transportTest.test('UTF-8 argument split inside a code point', () => withPeer(port, async (peer, read) => {
+            const value = '中😀文';
+            const frame = toolFrame(name, value);
+            const split = frame.indexOf('😀') + 2;
+            // 等待前一条完整命令回应，保证两半不会在同一 data 回调里解码。
+            const probe = JSON.stringify({ command: 'listtools', id: 'probe', params: { name } }) + '\n';
+            peer.write(Buffer.concat([Buffer.from(probe), frame.subarray(0, split)]));
+            assert.equal((await read()).id, 'probe');
+            peer.write(frame.subarray(split));
+            assert.equal((await read()).result.content[0].text, value);
+          }));
+        }
         assert.equal((await command('shutdown', { name })).success, true);
         activeServices.delete(name);
         checks.push({ transport: type, ready: true, listtools: true, toolcall: true, toolErrorPreserved: true, shutdown: true });
