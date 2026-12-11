@@ -29,8 +29,14 @@ internal object KiyoriToolInvocationCoordinator {
 
     fun transition(current: ToolInvocationLedgerEntity, callback: ToolInvocationLedgerEntity,
         action: Action, now: Long, payload: String? = null): Receipt {
-        require(current.provider == callback.provider && current.remoteResponseId == callback.remoteResponseId &&
-            current.callId == callback.callId) { "TOOL_INVOCATION_IDENTITY_CONFLICT" }
+        // 回调必须来自登记后返回的规范化行。operationId 不包含工具名和参数；
+        // 状态、时间与结果则可能因并发领取或恢复而变化，交由原状态机判定。
+        require(
+            current.provider == callback.provider && current.remoteResponseId == callback.remoteResponseId &&
+                current.callId == callback.callId && current.localExecutionId == callback.localExecutionId &&
+                current.toolName == callback.toolName && current.argumentsSha256 == callback.argumentsSha256 &&
+                current.argumentsJson == callback.argumentsJson
+        ) { "TOOL_INVOCATION_IDENTITY_CONFLICT" }
         val input = JSONObject().put("action", action.wire).put("snapshot", snapshot(current))
             .put("operationId", callback.operationId).put("resourceIdentity", callback.resourceIdentity)
             .put("generation", callback.authorizationGeneration).put("attempt", callback.executionAttempt)
