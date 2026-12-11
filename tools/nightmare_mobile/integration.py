@@ -325,6 +325,36 @@ def stage(output: Path) -> None:
             # 原说明按钮已由当前设备信息入口替代，继续逐一测量所有实际控件的可见宽度。
             t = replace_once(t, '"What the three views are"', '"设备信息"', "device-info-width-test")
         if p.name == "LoadReadoutTest.kt":
+            # 每个场景释放自己启动的任务；不能让上一场景持有全局 RunLock 污染下一个。
+            t = replace_once(t, 'class LoadReadoutTest {', '''class LoadReadoutTest {
+    private val viewModels = mutableListOf<HarnessViewModel>()
+    @org.junit.Before fun installEntitledAccountFixture() {
+        val uriAuthority = "${app.packageName}.account.entitlement"
+        val provider = com.abrah.nightmare.embedded.GrantedModelEntitlementProvider()
+        provider.attachInfo(app, android.content.pm.ProviderInfo().apply { authority = uriAuthority })
+        org.robolectric.shadows.ShadowContentResolver.registerProviderInternal(
+            uriAuthority,
+            provider,
+        )
+    }
+    @org.junit.After fun releaseRuns() {
+        viewModels.forEach { it.cancelRun() }
+        awaitMain { viewModels.none { it.load?.running == true } }
+    }
+    private fun awaitMain(done: () -> Boolean) {
+        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
+        while (!done() && System.nanoTime() < deadline) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            Thread.sleep(10)
+        }
+        org.junit.Assert.assertTrue("Main coroutine did not reach the expected state", done())
+    }
+''', "load-readout-run-isolation")
+            t = t.replace('val vm = HarnessViewModel(app)', 'val vm = HarnessViewModel(app).also { viewModels += it }')
+            t = replace_once(t, '        val m = vm.missingModel as?',
+                             '        awaitMain { vm.missingModel != null }\n        val m = vm.missingModel as?', "await-checkpoint-question")
+            t = replace_once(t, '        val m = vm.missingModel\n',
+                             '        awaitMain { vm.missingModel != null }\n        val m = vm.missingModel\n', "await-segment-question")
             # 诊断采样在 IO 子协程结束后才释放 busy；等待真实清理完成，不放宽最终空闲断言。
             t = replace_once(t, '        assertTrue(vm.load?.running != true)', '''        val deadline = System.nanoTime() + java.util.concurrent.TimeUnit.SECONDS.toNanos(5)
         while (vm.load?.running == true && System.nanoTime() < deadline) {

@@ -535,7 +535,7 @@ fun HostsAdBlockScreen(onBack: () -> Unit) {
             iconTint = MaterialTheme.colorScheme.error,
             title = Strings.deleteHostsSource,
             text = String.format(
-                Locale.getDefault(),
+                androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
                 Strings.deleteHostsSourceConfirm,
                 source.name
             ),
@@ -597,13 +597,13 @@ private fun SummaryCard(
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    String.format(Locale.getDefault(), Strings.hostsRulesCount, rulesCount),
+                    String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], Strings.hostsRulesCount, rulesCount),
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold
                 )
                 Text(
                     String.format(
-                        Locale.getDefault(),
+                        androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
                         Strings.hostsActiveRulesCount,
                         activeCount
                     ),
@@ -613,7 +613,7 @@ private fun SummaryCard(
                 if (sourcesCount > 0) {
                     Text(
                         String.format(
-                            Locale.getDefault(),
+                            androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
                             Strings.hostsSourcesEnabledSummary,
                             enabledCount,
                             sourcesCount
@@ -720,7 +720,7 @@ private fun HostsSourceCard(
                     if (isDownloaded && ruleCount > 0) {
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            String.format(Locale.getDefault(), Strings.hostsSourceRuleCount, ruleCount),
+                            String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], Strings.hostsSourceRuleCount, ruleCount),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

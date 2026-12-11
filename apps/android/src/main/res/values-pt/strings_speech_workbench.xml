@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speech_stt_auto_language">Detectar automaticamente</string>
+    <string name="speech_stt_ja">Japonês</string>
+    <string name="speech_stt_ko">Coreano</string>
+    <string name="speech_stt_copied">Transcrição copiada</string>
+    <string name="speech_stt_configure_now">Configurar</string>
+    <string name="speech_stt_profile_incomplete">Este perfil está incompleto. Conclua as configurações antes de transcrever.</string>
+    <string name="speech_stt_live_preview">Prévia ao vivo (aguardando confirmação final)</string>
+    <string name="speech_stt_change_file">Alterar</string>
+    <string name="speech_stt_clear_file">Remover</string>
+    <string name="speech_stt_file_too_large">O arquivo selecionado excede o limite de 25 MiB. Escolha um arquivo de áudio menor.</string>
+    <string name="speech_stt_badge_local">No dispositivo</string>
+    <string name="speech_stt_badge_streaming">Streaming</string>
+    <string name="speech_stt_badge_cloud">API na nuvem</string>
+    <string name="speech_stt_badge_no_key">Sem chave de API</string>
+    <string name="speech_stt_doubao_account_signed_in">Conectado à conta Doubao; o cookie da sessão é anexado automaticamente.</string>
+    <string name="speech_stt_doubao_account_guest">Modo visitante (não é necessário entrar; você também pode entrar em Configurações → Minha conta).</string>
+    <string name="speech_stt_show_secret">Mostrar segredo</string>
+    <string name="speech_stt_hide_secret">Ocultar segredo</string>
+    <string name="speech_stt_profile_created">Perfil criado</string>
+    <string name="speech_stt_profile_deleted">Perfil excluído</string>
+    <string name="voice_call_phase_idle">Pronto</string>
+    <string name="voice_call_phase_preparing">Preparando microfone…</string>
+    <string name="voice_call_phase_listening">Ouvindo…</string>
+    <string name="voice_call_phase_recognizing">Transcrevendo fala…</string>
+    <string name="voice_call_phase_thinking">A IA está pensando…</string>
+    <string name="voice_call_phase_speaking">A IA está falando…</string>
+    <string name="voice_call_phase_paused">Microfone pausado</string>
+    <string name="voice_call_phase_error">Erro de entrada de voz</string>
+    <string name="voice_call_action_mute_tts">Silenciar voz</string>
+    <string name="voice_call_action_unmute_tts">Ativar voz</string>
+    <string name="voice_call_action_pause_mic">Pausar microfone</string>
+    <string name="voice_call_action_resume_mic">Retomar microfone</string>
+    <string name="voice_call_action_done_speaking">Enviar agora</string>
+    <string name="voice_call_action_interrupt">Interromper</string>
+    <string name="voice_call_action_keyboard">Teclado</string>
+    <string name="voice_call_action_end_call">Encerrar chamada</string>
+    <string name="voice_call_action_retry">Tentar novamente</string>
+    <string name="voice_call_live_caption">Transcrição ao vivo</string>
+    <string name="voice_call_empty_hint">Comece a falar ou mude para o teclado</string>
+    <string name="voice_call_tap_orb_hint">Toque na esfera para pausar ou interromper</string>
+</resources>

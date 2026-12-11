@@ -1,0 +1,19 @@
+<resources>
+    <string name="kiyori_model_empty_hint">Prueba otra palabra, borra la búsqueda o cambia los filtros de uso y familia de modelos.</string>
+    <string name="kiyori_language_scope">Solo cambia el idioma de generación de imágenes. Kiyori y las demás herramientas conservan su idioma.</string>
+    <string name="kiyori_source_scope">Se aplica a las descargas de modelos de Hugging Face. GitHub y CivitAI conservan sus direcciones. Los cambios se aplican a la próxima descarga.</string>
+    <string name="kiyori_source_url">Dirección de descarga personalizada</string>
+    <string name="kiyori_source_hint">Introduce una dirección HTTP o HTTPS completa. Puede incluir un prefijo de ruta.</string>
+    <string name="kiyori_source_invalid">Introduce una dirección HTTP o HTTPS válida sin credenciales, consulta ni fragmento.</string>
+    <string name="kiyori_source_save">Guardar origen de descarga</string>
+    <string name="kiyori_source_active">Origen actual: %1$s</string>
+    <string name="kiyori_source_unsaved">La dirección personalizada aún no se ha guardado. Las descargas siguen usando el origen actual indicado arriba.</string>
+    <string name="kiyori_scanning">Buscando archivos temporales…</string>
+    <string name="kiyori_scan_failed">No se pudieron buscar los archivos temporales. Inténtalo de nuevo; no se ha eliminado ningún archivo.</string>
+    <string name="kiyori_exit_java">El proceso de generación de imágenes se detuvo por un error de la aplicación.</string>
+    <string name="kiyori_exit_native">El proceso de generación de imágenes se detuvo por un error de código nativo.</string>
+    <string name="kiyori_exit_anr">El proceso de generación de imágenes dejó de responder.</string>
+    <string name="kiyori_exit_low_memory">Android cerró la generación de imágenes para liberar memoria.</string>
+    <string name="kiyori_exit_memory_limit">Android cerró la generación de imágenes porque alcanzó el límite de memoria de la aplicación.</string>
+    <string name="kiyori_exit_stopped">Android detuvo el proceso de generación de imágenes.</string>
+</resources>

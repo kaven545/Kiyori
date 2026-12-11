@@ -265,16 +265,21 @@ class GeolocationBridge(
             return
         }
         var registered = false
+        var permissionDenied = false
         providers.forEach { provider ->
             try {
                 lm?.requestLocationUpdates(provider, 1000L, 0f, locationListener, mainHandler.looper)
                 registered = true
+            } catch (denied: SecurityException) {
+                permissionDenied = true
+                AppLogger.w(TAG, "Location permission changed while registering $provider", denied)
             } catch (e: Exception) {
                 AppLogger.w(TAG, "requestLocationUpdates failed for provider $provider: ${e.message}")
             }
         }
         if (!registered) {
-            failRequest(id, watch, ERR_UNAVAILABLE, "Failed to register location updates")
+            failRequest(id, watch, if (permissionDenied) ERR_PERMISSION else ERR_UNAVAILABLE,
+                if (permissionDenied) "Location permission denied" else "Failed to register location updates")
             return
         }
         listenerRegistered = true
@@ -336,7 +341,15 @@ class GeolocationBridge(
             LocationManager.NETWORK_PROVIDER,
             LocationManager.PASSIVE_PROVIDER
         ).forEach { provider ->
-            val location = runCatching { lm.getLastKnownLocation(provider) }.getOrNull() ?: return@forEach
+            val location = try {
+                lm.getLastKnownLocation(provider)
+            } catch (denied: SecurityException) {
+                AppLogger.d(TAG, "Location permission changed while reading $provider")
+                null
+            } catch (error: Exception) {
+                AppLogger.w(TAG, "Last location unavailable for $provider", error)
+                null
+            } ?: return@forEach
             if (System.currentTimeMillis() - location.time > LAST_KNOWN_MAX_AGE_MS) return@forEach
             if (best == null || location.time > best!!.time) best = location
         }

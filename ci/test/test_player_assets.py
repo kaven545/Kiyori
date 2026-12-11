@@ -419,7 +419,7 @@ class PlayerAssetsTest(unittest.TestCase):
             controls_source.index("private fun PlayerPopupMenu("):
             controls_source.index("internal fun LegacySeekBar(")
         ]
-        self.assertIn("shape = RoundedCornerShape(20.dp)", popup_body)
+        self.assertIn("shape = KiyoriUiShapes.card", popup_body)
         self.assertIn("containerColor = PlayerPopupBackground", popup_body)
         self.assertIn("tonalElevation = 0.dp", popup_body)
         self.assertNotIn(".background(PlayerPopupBackground)", popup_body)

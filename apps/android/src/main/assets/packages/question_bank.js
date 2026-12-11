@@ -9,10 +9,10 @@
     },
     "description": {
         "zh": "调用 Kiyori 内置「题库」工具：浏览多学科题库目录、关键词/语义/混合搜题（遵守测试保密边界）、互动抽题测验与错题归档、导入本地多格式题库（SQLite/XLSX/DOCX/JSON/CSV/ZIP）、自建题集与文件夹整理、复盘练习会话与一键归档、薄弱点诊断、智能组卷、每日目标与索引优化管理。",
-        "en": "Interact with Kiyori's built-in Question Bank: browse multi-subject libraries, run keyword/semantic/hybrid search (with test secrecy), sample quiz questions, manage wrong book/favorites/notes, review & archive practice sessions, organize folders/collections, import/export files, diagnose weak points, assemble mock exams, set study goals, and control search/vector indexes."
+        "en": "Browse and search Kiyori's question libraries with test secrecy, run quizzes, review mistakes and practice sessions, organize collections, import/export files, diagnose weak points, assemble exams, manage goals, and maintain indexes."
     },
     "enabledByDefault": true,
-    "category": "Productivity",
+    "category": "Utility",
     "tools": [
         {
             "name": "help",

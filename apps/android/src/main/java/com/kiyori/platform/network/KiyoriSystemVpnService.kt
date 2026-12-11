@@ -42,7 +42,9 @@ internal class MihomoTunSession(
     fun startCore(builder: ProcessBuilder, stop: (Process) -> Int): Process {
         check(available)
         val socketName = "kiyori-mihomo-" + UUID.randomUUID().toString().replace("-", "")
-        return LocalServerSocket(socketName).use { server ->
+        val server = LocalServerSocket(socketName)
+        // API 26/27 的 LocalServerSocket 尚未实现 Closeable，使用显式关闭句柄托管生命周期。
+        return java.io.Closeable { server.close() }.use {
             builder.environment()[KIYORI_TUN_SOCKET_ENV] = socketName
             val process = startMihomoParentBoundProcess(builder::start)
             try {

@@ -32,3 +32,4 @@ com.kiyori.runtime.player.PlayerPresentation
 com.kiyori.runtime.player.PlayerSession
 com.kiyori.ui.common.NavItem
 com.kiyori.ui.common.displays.VirtualDisplayOverlay
+com.kiyori.app.startup.KiyoriExternalIntentActivity

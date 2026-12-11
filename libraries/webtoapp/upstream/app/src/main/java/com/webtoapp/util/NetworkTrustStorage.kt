@@ -9,7 +9,7 @@ import java.nio.charset.StandardCharsets
 import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.util.Base64
+import android.util.Base64
 import java.util.Locale
 import java.util.UUID
 
@@ -199,7 +199,7 @@ object NetworkTrustStorage {
         if (!compact.all { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' }) return null
         if (compact.count { it == '=' } > 2) return null
         if (compact.length % 4 != 0) return null
-        val decoded = runCatching { Base64.getDecoder().decode(compact) }.getOrNull() ?: return null
+        val decoded = runCatching { Base64.decode(compact, Base64.DEFAULT) }.getOrNull() ?: return null
         if (decoded.isEmpty() || decoded[0] != 0x30.toByte()) return null
         return ("-----BEGIN CERTIFICATE-----\n$compact\n-----END CERTIFICATE-----\n")
             .toByteArray(StandardCharsets.US_ASCII)

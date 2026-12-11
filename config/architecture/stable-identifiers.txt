@@ -4,11 +4,11 @@
 1	namespace = "com.ai.assistance.operit"
 3	versionCode = 1
 2	versionName = "0.1.0"
-6	"app_database"
 1	version = 26
 1	private const val FORMAT_VERSION = 1
 1	"operit_raw_snapshot_"
 8	"__type"
 5	".operit/config.json"
 1	"OPERIT_MARKET_COMPAT_VERSION"
-13	com.operit.
+18	"app_database"
+24	com.operit.

@@ -7,7 +7,7 @@ import android.provider.OpenableColumns
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
 import com.kiyori.platform.storage.KiyoriPaths
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.BufferedInputStream
 import java.io.Closeable
 import java.io.File
@@ -384,7 +384,7 @@ object SherpaSttModels {
                     errorMessage = null,
                 )
             }
-            AppLogger.i(TAG, "Sherpa NCNN 模型按需下载并校验完成 (${source.name})")
+            KiyoriLogger.i(TAG, "Sherpa NCNN 模型按需下载并校验完成 (${source.name})")
             true
         } catch (cancelled: CancellationException) {
             val partial = computeResumableBytes(staging)
@@ -398,7 +398,7 @@ object SherpaSttModels {
             }
             throw cancelled
         } catch (error: Exception) {
-            AppLogger.e(TAG, "Sherpa NCNN 模型下载失败", error)
+            KiyoriLogger.e(TAG, "Sherpa NCNN 模型下载失败", error)
             val partial = computeResumableBytes(staging)
             _state.update {
                 it.copy(
@@ -531,13 +531,13 @@ object SherpaSttModels {
                     errorMessage = null,
                 )
             }
-            AppLogger.i(TAG, "Sherpa NCNN 模型离线导入并校验完成")
+            KiyoriLogger.i(TAG, "Sherpa NCNN 模型离线导入并校验完成")
         } catch (cancelled: CancellationException) {
             staging.deleteRecursively()
             refreshStatus(context)
             throw cancelled
         } catch (error: Exception) {
-            AppLogger.e(TAG, "Sherpa NCNN 模型离线导入失败", error)
+            KiyoriLogger.e(TAG, "Sherpa NCNN 模型离线导入失败", error)
             staging.deleteRecursively()
             _state.update {
                 it.copy(

@@ -178,25 +178,17 @@ internal fun SearchHistoryTag(
         modifier =
             Modifier
                 .widthIn(min = 48.dp, max = 250.dp)
-                .heightIn(min = 44.dp),
+                .heightIn(min = 48.dp)
+                // 点击区归整个历史项持有，视觉胶囊仍保持紧凑；编辑时同一个目标执行删除。
+                .clickable(role = Role.Button, onClick = if (isEditing) onDelete else onOpen),
         contentAlignment = Alignment.CenterStart,
     ) {
         // 胶囊顶部与右侧预留空间给右上角红色删除叉号，避免图标被父容器裁切或命中区失效。
         Box(
             modifier =
                 Modifier
-                    .padding(top = 8.dp, end = 8.dp, bottom = 4.dp)
-                    .clip(KiyoriUiShapes.field)
-                    .then(
-                        if (!isEditing) {
-                            Modifier.clickable(
-                                role = Role.Button,
-                                onClick = onOpen,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
+                    .padding(top = 8.dp, end = 8.dp, bottom = 8.dp)
+                    .clip(KiyoriUiShapes.field),
             contentAlignment = Alignment.Center,
         ) {
             Surface(shape = KiyoriUiShapes.field, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
@@ -223,8 +215,7 @@ internal fun SearchHistoryTag(
                     Modifier
                         .align(Alignment.TopEnd)
                         .size(28.dp)
-                        .clip(CircleShape)
-                        .clickable(role = Role.Button, onClick = onDelete),
+                        .clip(CircleShape),
                 contentAlignment = Alignment.TopEnd,
             ) {
                 Icon(

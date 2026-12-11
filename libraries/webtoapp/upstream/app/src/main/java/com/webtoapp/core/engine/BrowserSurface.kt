@@ -116,10 +116,6 @@ class BrowserSurface private constructor(
 
     fun restoreState(inState: Bundle): WebBackForwardList? = webView?.restoreState(inState)
 
-    fun addJavascriptInterface(obj: Any, name: String) {
-        webView?.addJavascriptInterface(obj, name)
-    }
-
     fun destroy() {
         engine?.destroy()
         webView?.let { wv ->

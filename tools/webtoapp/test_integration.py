@@ -21,7 +21,7 @@ class IntegrationTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.temporary.cleanup()
 
-    def test_snapshot_is_pinned_and_unmodified(self):
+    def test_snapshot_and_reviewed_patches_are_pinned(self):
         lock = wta.audit()
         self.assertEqual(lock["revision"], wta.REVISION)
         self.assertGreater(len(lock["files"]), 1500)
@@ -52,6 +52,60 @@ class IntegrationTest(unittest.TestCase):
             with patch.object(wta, "MODULE", module), patch.object(wta, "UPSTREAM", upstream):
                 with self.assertRaisesRegex(ValueError, "Unreviewed upstream"):
                     wta.audit()
+
+    def test_reviewed_patch_keeps_original_hash_and_rejects_tampering(self):
+        with tempfile.TemporaryDirectory() as temp:
+            module = Path(temp)
+            upstream = module / "upstream"
+            upstream.mkdir()
+            source = upstream / "input"
+            source.write_text("original", encoding="utf-8")
+            original = wta.entries(upstream)
+            (module / "upstream.json").write_text(json.dumps({"revision": wta.REVISION, "files": original}))
+            source.write_text("patched", encoding="utf-8")
+            (upstream / "new-lock").write_text("resolved", encoding="utf-8")
+            files = {name: {"upstreamSha256": original.get(name), "sha256": sha, "reason": "Security dependency repair"}
+                     for name, sha in wta.entries(upstream).items()}
+            manifest = {"schema": 1, "revision": wta.REVISION, "files": files}
+            patches = module / "source-patches.json"
+            patches.write_text(json.dumps(manifest))
+            with patch.object(wta, "MODULE", module), patch.object(wta, "UPSTREAM", upstream):
+                self.assertEqual(wta.audit()["files"], original)
+                source.write_text("tampered", encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "Unreviewed upstream"):
+                    wta.audit()
+                source.write_text("patched", encoding="utf-8")
+                files["input"]["upstreamSha256"] = "0" * 64
+                patches.write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, "Invalid reviewed source patch"):
+                    wta.audit()
+                files["input"]["upstreamSha256"] = original["input"]
+                manifest["revision"] = "unreviewed"
+                patches.write_text(json.dumps(manifest))
+                with self.assertRaisesRegex(ValueError, "pinned upstream revision"):
+                    wta.audit()
+
+    def test_security_updated_templates_keep_locale_locks_and_retire_stale_shared_packs(self):
+        source = (self.output / "java/com/webtoapp/core/sample/SampleProjectExtractor.kt").read_text(encoding="utf-8")
+        for name in ("python-django", "python-flask", "go-echo", "go-fiber"):
+            self.assertNotIn(f'"{name}-shared"', source)
+        templates = wta.UPSTREAM / "app/src/main/assets/sample_projects"
+        for name, files in (("go-echo", ("go.mod", "go.sum")),
+                            ("go-fiber", ("go.mod", "go.sum")),
+                            ("php-laravel", ("composer.json", "composer.lock")),
+                            ("python-django", ("requirements.txt",)),
+                            ("python-flask", ("requirements.txt",))):
+            for file in files:
+                expected = (templates / name / file).read_bytes()
+                for locale in ("-en", "-ar"):
+                    actual = (templates / (name + locale) / file).read_bytes()
+                    if file == "composer.json":
+                        # 项目说明保留各自语言；参与依赖解析的两个字段必须完全一致。
+                        for field in ("require", "require-dev"):
+                            self.assertEqual(json.loads(expected)[field], json.loads(actual)[field],
+                                             f"{name}{locale}/{file}:{field}")
+                    else:
+                        self.assertEqual(expected, actual, f"{name}{locale}/{file}")
 
     def test_manifest_has_one_private_entry_and_own_provider(self):
         root = ET.parse(self.output / "AndroidManifest.xml").getroot()

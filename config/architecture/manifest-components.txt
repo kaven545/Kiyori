@@ -154,3 +154,37 @@ permission	android.permission.BIND_ACCESSIBILITY_SERVICE
 action	android.accessibilityservice.AccessibilityService
 activity	com.kiyori.integration.webtoapp.WindowsWebExportActivity
 activity	com.kiyori.integration.webtoapp.WebToAppAppearanceActivity
+action	android.intent.action.EDIT	android.intent.action.EDIT	android.intent.action.EDIT
+action	android.intent.action.MAIN	android.intent.action.MAIN	android.intent.action.MAIN
+action	android.intent.action.SEND	android.intent.action.SEND	android.intent.action.SEND
+action	android.intent.action.SEND_MULTIPLE	android.intent.action.SEND_MULTIPLE	android.intent.action.SEND_MULTIPLE
+action	android.intent.action.TTS_SERVICE	android.intent.action.TTS_SERVICE	android.intent.action.TTS_SERVICE
+action	android.net.VpnService	android.net.VpnService	android.net.VpnService
+action	android.service.quicksettings.action.QS_TILE	android.service.quicksettings.action.QS_TILE	android.service.quicksettings.action.QS_TILE
+activity	com.kiyori.feature.reading.ReaderHostAiChatActivity	com.kiyori.feature.reading.ReaderHostAiChatActivity	com.kiyori.feature.reading.ReaderHostAiChatActivity
+activity	com.kiyori.feature.reading.ReaderHostTtsSettingsActivity	com.kiyori.feature.reading.ReaderHostTtsSettingsActivity	com.kiyori.feature.reading.ReaderHostTtsSettingsActivity
+activity	com.kiyori.feature.toolbox.screens.imageprocessing.ImageEditorActivity	com.kiyori.feature.toolbox.screens.imageprocessing.ImageEditorActivity	com.kiyori.feature.toolbox.screens.imageprocessing.ImageEditorActivity
+activity	com.kiyori.feature.toolbox.screens.imageprocessing.InternalGalleryImageEditorActivity	com.kiyori.feature.toolbox.screens.imageprocessing.InternalGalleryImageEditorActivity	com.kiyori.feature.toolbox.screens.imageprocessing.InternalGalleryImageEditorActivity
+activity	com.kiyori.integration.webtoapp.WebToAppHostAiChatActivity	com.kiyori.integration.webtoapp.WebToAppHostAiChatActivity	com.kiyori.integration.webtoapp.WebToAppHostAiChatActivity
+activity	com.kiyori.integration.webtoapp.WebToAppHostFilesActivity	com.kiyori.integration.webtoapp.WebToAppHostFilesActivity	com.kiyori.integration.webtoapp.WebToAppHostFilesActivity
+activity	com.kiyori.integration.webtoapp.WebToAppHostUtilitiesActivity	com.kiyori.integration.webtoapp.WebToAppHostUtilitiesActivity	com.kiyori.integration.webtoapp.WebToAppHostUtilitiesActivity
+authority	${applicationId}.account.entitlement	${applicationId}.account.entitlement	${applicationId}.account.entitlement
+authority	${applicationId}.network.proxy.bridge	${applicationId}.network.proxy.bridge	${applicationId}.network.proxy.bridge
+authority	${applicationId}.tts.bridge	${applicationId}.tts.bridge	${applicationId}.tts.bridge
+category	android.intent.category.DEFAULT	android.intent.category.DEFAULT	android.intent.category.DEFAULT
+category	android.intent.category.DEFAULT	android.intent.category.DEFAULT	android.intent.category.DEFAULT
+category	android.intent.category.DEFAULT	android.intent.category.DEFAULT	android.intent.category.DEFAULT
+category	android.intent.category.DEFAULT	android.intent.category.DEFAULT	android.intent.category.DEFAULT
+category	android.intent.category.LAUNCHER	android.intent.category.LAUNCHER	android.intent.category.LAUNCHER
+mime-type	image/*	image/*	image/*
+mime-type	image/*	image/*	image/*
+mime-type	image/*	image/*	image/*
+permission	android.permission.BIND_QUICK_SETTINGS_TILE	android.permission.BIND_QUICK_SETTINGS_TILE	android.permission.BIND_QUICK_SETTINGS_TILE
+permission	android.permission.BIND_VPN_SERVICE	android.permission.BIND_VPN_SERVICE	android.permission.BIND_VPN_SERVICE
+provider	com.kiyori.platform.accounts.kiyori.KiyoriEntitlementProvider	com.kiyori.platform.accounts.kiyori.KiyoriEntitlementProvider	com.kiyori.platform.accounts.kiyori.KiyoriEntitlementProvider
+provider	com.kiyori.platform.network.KiyoriNetworkProxyBridgeProvider	com.kiyori.platform.network.KiyoriNetworkProxyBridgeProvider	com.kiyori.platform.network.KiyoriNetworkProxyBridgeProvider
+provider	com.kiyori.runtime.api.voice.relay.KiyoriTtsBridgeProvider	com.kiyori.runtime.api.voice.relay.KiyoriTtsBridgeProvider	com.kiyori.runtime.api.voice.relay.KiyoriTtsBridgeProvider
+service	com.kiyori.app.startup.KiyoriSystemVpnTile	com.kiyori.app.startup.KiyoriSystemVpnTile	com.kiyori.app.startup.KiyoriSystemVpnTile
+service	com.kiyori.platform.network.KiyoriSystemVpnService	com.kiyori.platform.network.KiyoriSystemVpnService	com.kiyori.platform.network.KiyoriSystemVpnService
+service	com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayForegroundService	com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayForegroundService	com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayForegroundService
+service	com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayService	com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayService	com.kiyori.runtime.api.voice.relay.KiyoriTtsRelayService

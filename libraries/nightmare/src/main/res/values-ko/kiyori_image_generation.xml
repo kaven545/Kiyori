@@ -1,0 +1,19 @@
+<resources>
+    <string name="kiyori_model_empty_hint">다른 검색어를 입력하거나 검색을 지우고 용도 및 모델 계열 필터를 변경해 보세요.</string>
+    <string name="kiyori_language_scope">이미지 생성 언어만 변경합니다. Kiyori와 다른 도구의 언어는 유지됩니다.</string>
+    <string name="kiyori_source_scope">Hugging Face 모델 다운로드에 적용됩니다. GitHub와 CivitAI는 자체 주소를 유지합니다. 변경 사항은 다음 다운로드부터 적용됩니다.</string>
+    <string name="kiyori_source_url">사용자 지정 다운로드 주소</string>
+    <string name="kiyori_source_hint">전체 HTTP 또는 HTTPS 주소를 입력하세요. 경로 접두사를 포함할 수 있습니다.</string>
+    <string name="kiyori_source_invalid">인증 정보, 쿼리 또는 프래그먼트가 없는 유효한 HTTP 또는 HTTPS 주소를 입력하세요.</string>
+    <string name="kiyori_source_save">다운로드 소스 저장</string>
+    <string name="kiyori_source_active">현재 소스: %1$s</string>
+    <string name="kiyori_source_unsaved">사용자 지정 주소가 아직 저장되지 않았습니다. 다운로드에는 위의 현재 소스가 사용됩니다.</string>
+    <string name="kiyori_scanning">임시 파일 검색 중…</string>
+    <string name="kiyori_scan_failed">임시 파일을 검색하지 못했습니다. 다시 시도하세요. 삭제된 파일은 없습니다.</string>
+    <string name="kiyori_exit_java">앱 오류로 이미지 생성 프로세스가 중지되었습니다.</string>
+    <string name="kiyori_exit_native">네이티브 코드 오류로 이미지 생성 프로세스가 중지되었습니다.</string>
+    <string name="kiyori_exit_anr">이미지 생성 프로세스가 응답하지 않습니다.</string>
+    <string name="kiyori_exit_low_memory">Android가 메모리를 확보하기 위해 이미지 생성을 종료했습니다.</string>
+    <string name="kiyori_exit_memory_limit">앱 메모리 한도에 도달하여 Android가 이미지 생성을 종료했습니다.</string>
+    <string name="kiyori_exit_stopped">Android가 이미지 생성 프로세스를 중지했습니다.</string>
+</resources>

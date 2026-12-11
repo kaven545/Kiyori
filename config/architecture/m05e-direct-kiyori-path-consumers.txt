@@ -1,6 +1,5 @@
 apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt
 apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt
-apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt
 apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt
 apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt
 apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt
@@ -24,3 +23,12 @@ apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt
 apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt
 apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/MediaExportEngine.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/MediaSmartAnalyzer.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/MediaStudioWorkspace.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorViewModel.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/QuestionBankWorkspace.kt
+apps/android/src/main/java/com/kiyori/platform/storage/FileProviderShareGuard.kt
+apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebPackagerTools.kt

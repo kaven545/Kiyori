@@ -1,4 +1,4 @@
-"""Stage the pinned WebToApp sources without modifying the upstream snapshot."""
+"""Stage pinned WebToApp sources with explicitly reviewed source patches."""
 from __future__ import annotations
 
 import argparse
@@ -18,7 +18,7 @@ ET.register_namespace("android", ANDROID[1:-1])
 ET.register_namespace("tools", "http://schemas.android.com/tools")
 
 # 上游 UI/设计/入口文件已由 libraries/webtoapp/src/main/java 中的 Kiyori 原生实现完整替代，
-# 构建暂存阶段跳过这些同名上游文件；upstream/ 原始快照与 upstream.json 校验保持完全不变。
+# 构建暂存阶段跳过这些同名上游文件；来源哈希保留在 upstream.json，审阅补丁独立校验。
 REPLACED_UPSTREAM_SOURCES = frozenset({
     "java/com/webtoapp/ui/MainActivity.kt",
     "java/com/webtoapp/ui/design/WtaTokens.kt",
@@ -75,10 +75,28 @@ def import_source(source: Path) -> None:
 
 def audit() -> dict:
     lock = json.loads((MODULE / "upstream.json").read_text(encoding="utf-8"))
+    expected = dict(lock["files"])
+    patch_path = MODULE / "source-patches.json"
+    if patch_path.exists():
+        patches = json.loads(patch_path.read_text(encoding="utf-8"))
+        if patches.get("schema") != 1 or patches.get("revision") != lock["revision"]:
+            raise ValueError("Source patches must match the pinned upstream revision")
+        if not isinstance(patches.get("files"), dict):
+            raise ValueError("Source patches must contain a reviewed file map")
+        for name, record in patches["files"].items():
+            # 原始哈希必须仍指向导入记录；新增文件显式使用 null，不能借补丁掩盖来源漂移。
+            if (not isinstance(record, dict) or "upstreamSha256" not in record
+                    or not name or name.startswith("/") or ":" in name or "\\" in name or ".." in Path(name).parts
+                    or record.get("upstreamSha256") != lock["files"].get(name)
+                    or not isinstance(record.get("reason"), str) or not record["reason"].strip()
+                    or not isinstance(record.get("sha256"), str)
+                    or not re.fullmatch(r"[0-9a-f]{64}", record["sha256"])):
+                raise ValueError(f"Invalid reviewed source patch: {name}")
+            expected[name] = record["sha256"]
     actual = entries(UPSTREAM)
-    if lock["revision"] != REVISION or actual != lock["files"]:
-        changed = sorted(k for k in actual.keys() | lock["files"].keys()
-                         if actual.get(k) != lock["files"].get(k))
+    if lock["revision"] != REVISION or actual != expected:
+        changed = sorted(k for k in actual.keys() | expected.keys()
+                          if actual.get(k) != expected.get(k))
         raise ValueError(f"Unreviewed upstream source change: {changed[:12]}")
     return lock
 

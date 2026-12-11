@@ -93,7 +93,7 @@ internal class KiyoriActivityLifecycleFacts {
  * 状态先更新，再把迁移结果交给 observer，保持旧实现中 plugin、服务与资源清理观察到的时序。
  */
 object KiyoriActivityLifecycle : Application.ActivityLifecycleCallbacks {
-    private val facts = KiyoriActivityLifecycleFacts()
+    private var facts = KiyoriActivityLifecycleFacts()
     private val activityStoppedListeners = CopyOnWriteArrayList<(Activity) -> Unit>()
     private lateinit var observer: KiyoriActivityLifecycleObserver
     private var registeredApplication: Application? = null
@@ -109,6 +109,15 @@ object KiyoriActivityLifecycle : Application.ActivityLifecycleCallbacks {
         if (registeredApplication === application) return
         application.registerActivityLifecycleCallbacks(this)
         registeredApplication = application
+    }
+
+    /** 模拟运行环境可终止 Application；注销后才能让同一 JVM 中的新应用注册唯一 owner。 */
+    internal fun terminate(application: Application) {
+        if (registeredApplication !== application) return
+        application.unregisterActivityLifecycleCallbacks(this)
+        registeredApplication = null
+        activityStoppedListeners.clear()
+        facts = KiyoriActivityLifecycleFacts()
     }
 
     fun getCurrentActivity(): Activity? = facts.getCurrentActivity()

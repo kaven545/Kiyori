@@ -137,16 +137,16 @@ class BrowserConsoleLayoutTest {
                 assertTrue("Oversized paste must disable execution of the stale source", generateSequence(label("运行")) { it.parent }.any { it.config.contains(SemanticsProperties.Disabled) })
                 assertTrue(requireNotNull(field.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("document.title")))
                 repeat(3) { frame() }
-                click(label("日志"))
+                click(label("日志 (1)"))
                 screenshot("logs")
                 assertNotNull(label("Fixture failure"))
-                assertNotNull(label("跟随最新"))
-                click(label("错误"))
+                assertNotNull(label("跟随"))
+                click(label("错误 (1)"))
                 assertNotNull(label("Fixture failure"))
                 val search = nodes().first { it.config.getOrNull(SemanticsActions.SetText) != null }
                 assertTrue(requireNotNull(search.config.getOrNull(SemanticsActions.SetText)?.action)(AnnotatedString("unmatched")))
                 repeat(3) { frame() }
-                assertNotNull(label("没有符合筛选条件的日志。"))
+                assertNotNull(label("无匹配日志"))
             } finally {
                 view.disposeComposition(); recomposer.cancel(); scope.cancel()
                 webView.destroy(); controller.pause().stop().destroy()

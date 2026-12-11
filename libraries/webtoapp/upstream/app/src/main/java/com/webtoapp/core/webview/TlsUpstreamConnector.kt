@@ -70,12 +70,7 @@ object TlsUpstreamConnector {
             // The MITM socket already negotiated with the WebView; offering more
             // protocols upstream than the client side speaks would let the two ends
             // disagree (h2 into an http/1.1 server) and break the whole host.
-            try {
-                val params = sslSocket.sslParameters
-                params.applicationProtocols = arrayOf(restrictAlpnTo)
-                sslSocket.sslParameters = params
-            } catch (_: Exception) {
-            }
+            TlsAlpnCompat.configure(sslSocket, arrayOf(restrictAlpnTo))
         }
         sslSocket.startHandshake()
 
@@ -92,11 +87,7 @@ object TlsUpstreamConnector {
         // mode: an idle SSE/WebSocket stream would otherwise be dropped after 60s.
         try { sslSocket.soTimeout = 0 } catch (_: Exception) {}
 
-        val negotiatedProtocol = try {
-            sslSocket.applicationProtocol
-        } catch (_: Exception) {
-            null
-        }
+        val negotiatedProtocol = TlsAlpnCompat.selectedProtocol(sslSocket)
 
         AppLogger.d(TAG, "TLS upstream connected to $host:$port, template=${template.id}, alpn=$negotiatedProtocol")
         return TlsResult(sslSocket, negotiatedProtocol)
@@ -203,12 +194,7 @@ object TlsUpstreamConnector {
                 socket.enabledProtocols = filteredProtocols.toTypedArray()
             }
 
-            try {
-                val params = socket.sslParameters
-                params.applicationProtocols = template.alpn.toTypedArray()
-                socket.sslParameters = params
-            } catch (_: Exception) {
-            }
+            TlsAlpnCompat.configure(socket, template.alpn.toTypedArray())
         }
 
         override fun getDefaultCipherSuites(): Array<String> = delegate.defaultCipherSuites

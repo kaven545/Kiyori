@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "baseline": "9f19e5e3a23082d3c52c99d2e69261f62813b2a5",
-  "reason": "Package-only migration retains existing dependencies; new cross-layer edges remain forbidden.",
+  "reason": "Original package migration dependencies plus explicitly reviewed current integration edges; exact source, symbol and count remain enforced.",
   "edges": [
     {
       "owner": "operit-api--com-ai-assistance-operit-api",
@@ -319,12 +319,6 @@
       "owner": "operit-services--com-kiyori-platform-services",
       "path": "apps/android/src/main/java/com/kiyori/platform/services/floating/UIDebuggerWindowManager.kt",
       "import": "com.kiyori.feature.toolbox.screens.uidebugger.UIDebuggerOverlay",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-ai-assistance-operit-ui",
-      "path": "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/error/CrashReportActivity.kt",
-      "import": "com.kiyori.feature.toolbox.screens.logcat.LogcatExportHelper",
       "count": 1
     },
     {
@@ -1548,12 +1542,6 @@
     {
       "owner": "operit-ui--com-kiyori-app-ai",
       "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
-      "import": "com.kiyori.feature.player.",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-app-ai",
-      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
       "import": "com.kiyori.feature.player.PlayerAudioSettings",
       "count": 1
     },
@@ -1771,12 +1759,6 @@
       "owner": "operit-ui--com-kiyori-feature-browser",
       "path": "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt",
       "import": "com.kiyori.feature.browser.chrome.resolveWebSessionBrowserChromeLayout",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-browser",
-      "path": "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserTopBar.kt",
-      "import": "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP",
       "count": 1
     },
     {
@@ -5226,12 +5208,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-files",
       "path": "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
-      "import": "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_LABEL_SIZE_SP",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-files",
-      "path": "apps/android/src/main/java/com/kiyori/feature/files/components/FileContextMenu.kt",
       "import": "com.kiyori.feature.browser.chrome.WEB_SESSION_BROWSER_MENU_ROW_SPACING_DP",
       "count": 1
     },
@@ -6810,18 +6786,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.BackupFilesStatisticsCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.CharacterCardManagementCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.CharacterCardOperation",
       "count": 1
     },
@@ -6840,12 +6804,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.DataManagementCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.DeleteConfirmationDialog",
       "count": 1
     },
@@ -6858,31 +6816,13 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.FaqCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.ImportFormatDialog",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.ManagementButton",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.MemoryImportStrategyDialog",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.MemoryManagementCard",
       "count": 1
     },
     {
@@ -6900,49 +6840,13 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.ModelConfigManagementCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.ModelConfigOperation",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.OperationProgressView",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.OperationResultCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.OverviewCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
       "import": "com.kiyori.feature.settings.components.ProfileSelectionDialog",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.RoomDbBackupListItem",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
-      "import": "com.kiyori.feature.settings.components.SectionHeader",
       "count": 1
     },
     {
@@ -7206,12 +7110,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBasicTab.kt",
-      "import": "com.kiyori.feature.settings.sections.ThemeSettingsSectionTitle",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBasicTab.kt",
       "import": "com.kiyori.feature.settings.sections.ThemeSettingsThemeModeSection",
       "count": 1
     },
@@ -7236,12 +7134,6 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
-      "import": "com.kiyori.feature.settings.sections.ThemeSettingsChatStyleSection",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
       "import": "com.kiyori.feature.settings.sections.ThemeSettingsDisplayOptionsSection",
       "count": 1
     },
@@ -7253,12 +7145,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInputTab.kt",
-      "import": "com.kiyori.feature.settings.components.ChatStyleOption",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
       "import": "com.kiyori.feature.settings.components.ColorPickerDialog",
       "count": 1
@@ -7266,19 +7152,7 @@
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
-      "import": "com.kiyori.feature.settings.components.ColorSelectionItem",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
       "import": "com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
-      "import": "com.kiyori.feature.settings.sections.ThemeSettingsSectionTitle",
       "count": 1
     },
     {
@@ -7325,56 +7199,14 @@
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt",
-      "import": "com.kiyori.feature.settings.components.MediaTypeOption",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
-      "import": "com.kiyori.feature.chat.components.ChatStyle",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
-      "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageBackgroundSurface",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
       "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig",
       "count": 1
     },
     {
       "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
-      "import": "com.kiyori.feature.settings.components.ChatStyleOption",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
-      "import": "com.kiyori.feature.settings.components.ColorSelectionItem",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
-      "import": "com.kiyori.feature.settings.components.ThemeModeOption",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
       "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
       "import": "com.kiyori.feature.settings.components.AvatarPicker",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-feature-settings",
-      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
-      "import": "com.kiyori.feature.settings.components.ChatStyleOption",
       "count": 1
     },
     {
@@ -7883,12 +7715,6 @@
     },
     {
       "owner": "operit-ui--com-kiyori-ui",
-      "path": "apps/android/src/main/java/com/kiyori/ui/common/displays/VirtualDisplayOverlay.kt",
-      "import": "com.kiyori.feature.floating.ui.ball.rememberParticleSystem",
-      "count": 1
-    },
-    {
-      "owner": "operit-ui--com-kiyori-ui",
       "path": "apps/android/src/main/java/com/kiyori/ui/common/markdown/CanvasMonospaceCodeBlockBody.kt",
       "import": "com.kiyori.feature.chat.webview.workspace.editor.editorCellWidth",
       "count": 1
@@ -8006,6 +7832,3382 @@
       "path": "apps/android/src/main/java/com/kiyori/feature/files/viewmodel/FileManagerArchiveSession.kt",
       "import": "com.kiyori.feature.files.models.FileManagerArchiveLocation",
       "count": 1
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.ai.assistance.operit.R",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriAccountSection",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.capability.entitlement.KiyoriEntitlementCatalog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.platform.accounts.kiyori.KiyoriAccountRepository",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.platform.accounts.kiyori.MODEL_TOOL_ENTITLEMENT",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anima-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/anima/AnimaGenerationRoute.kt",
+      "import": "com.kiyori.ui.components.settings.KiyoriCollapsingSettingsPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anime",
+      "path": "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt",
+      "import": "com.kiyori.design.theme.KiyoriMotion",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-anime",
+      "path": "apps/android/src/main/java/com/kiyori/feature/anime/AnimeScreen.kt",
+      "import": "com.kiyori.design.theme.rememberKiyoriReducedMotion",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-app",
+      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriSystemVpnTile.kt",
+      "import": "com.ai.assistance.operit.ui.main.MainActivity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-app",
+      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriSystemVpnTile.kt",
+      "import": "com.kiyori.app.ai.screens.Screen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-app",
+      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriSystemVpnTile.kt",
+      "import": "com.kiyori.app.ai.screens.ScreenRouteRegistry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-app",
+      "path": "apps/android/src/main/java/com/kiyori/app/startup/KiyoriSystemVpnTile.kt",
+      "import": "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-code-scanner",
+      "path": "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
+      "import": "com.kiyori.design.theme.KiyoriUiShapes",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-code-scanner",
+      "path": "apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt",
+      "import": "com.kiyori.ui.components.rememberKiyoriSnackbarFeedback",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/EditorExportSheet.kt",
+      "import": "com.ai.assistance.operit.R",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/EditorExportSheet.kt",
+      "import": "com.kiyori.ui.components.KiyoriSemanticIconBadge",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/EditorToolPanels.kt",
+      "import": "com.ai.assistance.operit.R",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/EditorToolPanels.kt",
+      "import": "com.kiyori.ui.components.KiyoriSemanticIconBadge",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorActivity.kt",
+      "import": "com.kiyori.app.startup.KiyoriExternalIntentActivity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorActivity.kt",
+      "import": "com.kiyori.app.theme.KiyoriTheme",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorScreen.kt",
+      "import": "com.ai.assistance.operit.R",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorScreen.kt",
+      "import": "com.kiyori.ui.components.KiyoriDraggableBottomDrawer",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-image-processing-ui",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorScreen.kt",
+      "import": "com.kiyori.ui.components.KiyoriSemanticIconBadge",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-nightmare-workflow-menu",
+      "path": "apps/android/src/main/java/com/kiyori/integration/imagegeneration/ImageGenerationWorkflowMenu.kt",
+      "import": "com.kiyori.design.theme.KiyoriUiShapes",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-camera-chrome",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoCameraChrome.kt",
+      "import": "com.kiyori.design.theme.KiyoriUiShapes",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-camera-chrome",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoCameraChrome.kt",
+      "import": "com.kiyori.design.theme.rememberKiyoriReducedMotion",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-workbench-screen",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt",
+      "import": "com.kiyori.design.theme.KiyoriMotion",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-workbench-screen",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt",
+      "import": "com.kiyori.design.theme.KiyoriUiShapes",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-workbench-screen",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt",
+      "import": "com.kiyori.design.theme.rememberKiyoriReducedMotion",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-workbench-screen",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt",
+      "import": "com.kiyori.ui.components.KiyoriStateMessage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-photo-workbench-screen",
+      "path": "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt",
+      "import": "com.kiyori.ui.components.rememberKiyoriSnackbarFeedback",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-platform",
+      "path": "apps/android/src/main/java/com/kiyori/platform/accounts/kiyori/KiyoriAccountRepository.kt",
+      "import": "com.ai.assistance.operit.BuildConfig",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-platform",
+      "path": "apps/android/src/main/java/com/kiyori/platform/network/KiyoriSystemVpnService.kt",
+      "import": "com.ai.assistance.operit.R",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/KiyoriWebToAppChrome.kt",
+      "import": "com.ai.assistance.operit.ui.main.MainActivity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/KiyoriWebToAppChrome.kt",
+      "import": "com.kiyori.feature.chat.components.WorkspaceExportFile",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/KiyoriWebToAppChrome.kt",
+      "import": "com.kiyori.platform.storage.KiyoriExportPreferences",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppAppearanceActivity.kt",
+      "import": "com.kiyori.platform.util.LocaleUtils",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.ai.assistance.operit.ui.main.MainActivity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriOpenAiDrawer",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriOpenDownloadSettings",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriOpenFileManager",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriOpenSettingsHome",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalOpenKiyoriNetworkProxy",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalSetScreenSoftInputMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.components.LocalSetUseScreenImePadding",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.navigation.LocalAppNavigationModel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.navigation.LocalOpenBrowser",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.navigation.LocalRouteBackGuardRegistry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.navigation.LocalTopBarActions",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.screens.Screen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.ai.screens.ScreenRouteRegistry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.shell.KiyoriModalAiDrawer",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.shell.selectKiyoriAiDrawerEntries",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.app.startup.KiyoriMainIntentContract",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.data.preferences.UserPreferencesManager",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.data.repository.ChatHistoryManager",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.feature.chat.screens.AIChatScreen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.feature.chat.viewmodel.ChatViewModel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.feature.settings.screens.ModelConfigScreen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.integration.ai.navigation.AppRouteCatalog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.platform.lifecycle.MainApplicationInitialization",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.platform.util.NetworkUtils",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.runtime.extensions.toolpkg.PackageManager",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt",
+      "import": "com.kiyori.runtime.tools.AIToolHandler",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.ai.assistance.operit.ui.main.MainActivity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.app.ai.screens.Screen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.app.ai.screens.ScreenRouteRegistry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriFileManagerSettingsPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.app.startup.KiyoriMainIntentContract",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.feature.files.FileManagerScreen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.feature.files.rememberFileManagerViewModel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt",
+      "import": "com.kiyori.platform.storage.KiyoriExportPreferences",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostUtilitiesActivity.kt",
+      "import": "com.kiyori.feature.about.screens.KiyoriOpenSourceLicensesPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostUtilitiesActivity.kt",
+      "import": "com.kiyori.integration.ai.onboarding.KiyoriPermissionsSettingsPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "kiyori-webtoapp-integration",
+      "path": "apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppLauncher.kt",
+      "import": "com.kiyori.platform.util.LocaleUtils",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-chat",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/chat/AIMessageManager.kt",
+      "import": "com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/ToolPkgApiV2DomainTools.kt",
+      "import": "com.kiyori.feature.permissions.PermissionLevel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CanvasAspectRatio",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipTransition",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CollabActor",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportResolution",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportSettings",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.FilterPreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeEasing",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeProperty",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerBlendMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerMaskShape",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType.IMAGE",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MutationOutcome",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SpeedCurvePreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.StudioTimebase",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextAnimation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardMediaStudioTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TrackId",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.MockExamConfig",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankOrdering",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankParsers",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.RawQuestionInput",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.SearchField",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.SearchMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.WeakStatEntry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-core--com-kiyori-runtime-tools",
+      "path": "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebPackagerTools.kt",
+      "import": "com.kiyori.feature.chat.components.exportWindowsApp",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-integrations--com-kiyori-integration-http",
+      "path": "apps/android/src/main/java/com/kiyori/integration/http/WebChatHttpBridge.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.BoundedFileInputStream",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-integrations--com-kiyori-integration-http",
+      "path": "apps/android/src/main/java/com/kiyori/integration/http/WebChatHttpBridge.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-ai-assistance-operit-ui",
+      "path": "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/error/CrashReportViewModel.kt",
+      "import": "com.kiyori.feature.toolbox.screens.logcat.LogcatExportHelper",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-ai-assistance-operit-ui",
+      "path": "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.BoundedFileInputStream",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-ai-assistance-operit-ui",
+      "path": "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceProxyRouteBlockedException",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-ai-assistance-operit-ui",
+      "path": "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-ai-assistance-operit-ui",
+      "path": "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/workspace/WorkspaceManager.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity.HEADER_WORKSPACE_TOKEN",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriNetworkProxySettingsPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/screens/AiScreens.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.ui.QuestionBankScreen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt",
+      "import": "com.kiyori.feature.permissions.PermissionLevel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriApplicationSettingsPages.kt",
+      "import": "com.kiyori.feature.permissions.ToolPermissionSystem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMoreFeaturesSettingsPage.kt",
+      "import": "com.kiyori.feature.about.screens.getOpenSourceLibraries",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
+      "import": "com.kiyori.feature.player.PlayerVideoColorSettingsContent",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
+      "import": "com.kiyori.feature.player.PlayerVisualPreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
+      "import": "com.kiyori.feature.player.PlayerVisualPresetCategory",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
+      "import": "com.kiyori.feature.player.detectDeviceDisplayRefreshHz",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
+      "import": "com.kiyori.feature.player.formatVideoColorSummary",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt",
+      "import": "com.kiyori.feature.player.recommendedMaxOutputFpsForDisplay",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt",
+      "import": "com.kiyori.app.ai.navigation.NavigationEntrySpec",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt",
+      "import": "com.kiyori.feature.toolbox.ToolboxAiDrawerShortcutsEditor",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt",
+      "import": "com.kiyori.feature.toolbox.aiDrawerShortcutTools",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-app-ai",
+      "path": "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriToolboxSettingsPage.kt",
+      "import": "com.kiyori.feature.toolbox.orderedToolboxFavorites",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-about",
+      "path": "apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
+      "import": "com.kiyori.app.ai.navigation.LocalSearchWebText",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatArea.kt",
+      "import": "com.kiyori.feature.browser.BrowserSelectedTextTranslationDialog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt",
+      "import": "com.kiyori.app.ai.AiHomeQuickAction",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt",
+      "import": "com.kiyori.app.ai.PendingAiHomeActionHandler",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt",
+      "import": "com.kiyori.feature.chat.viewmodel.WorkspaceRewindState.Succeeded",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/ChatScreenContent.kt",
+      "import": "com.kiyori.feature.chat.viewmodel.WorkspaceRewindState.Unknown",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/agent/AgentChatInputSection.kt",
+      "import": "com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/components/style/input/classic/ClassicChatInputSection.kt",
+      "import": "com.kiyori.feature.chat.components.cleanMessageContentForReplyPreview",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/viewmodel/ChatViewModel.kt",
+      "import": "com.kiyori.feature.chat.components.appendQuotedSelectionToInput",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-chat",
+      "path": "apps/android/src/main/java/com/kiyori/feature/chat/webview/WebViewHandler.kt",
+      "import": "com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity.HEADER_WORKSPACE_TOKEN",
+      "count": 2,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.CategoryDestinationPicker",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.FileOpenWithDialog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.components.FileManagerActionDialog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.components.FileManagerCopyConfirmation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.components.FileManagerCopyConflictDialog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.components.FileManagerRenameDialog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.components.FileManagerTransferDetails",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-documents",
+      "path": "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerScreen.kt",
+      "import": "com.kiyori.feature.files.models.FileManagerActionKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-extensions",
+      "path": "apps/android/src/main/java/com/kiyori/feature/extensions/screens/SkillConfigScreen.kt",
+      "import": "com.kiyori.feature.extensions.components.EmptyState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-floating",
+      "path": "apps/android/src/main/java/com/kiyori/feature/floating/ui/fullscreen/components/WaveVisualizerSection.kt",
+      "import": "com.kiyori.feature.floating.ui.fullscreen.viewmodel.VoiceSessionPhase",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-floating",
+      "path": "apps/android/src/main/java/com/kiyori/feature/floating/ui/fullscreen/screen/FloatingFullscreenScreen.kt",
+      "import": "com.kiyori.feature.floating.ui.fullscreen.viewmodel.VoiceSessionPhase",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-knowledge",
+      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt",
+      "import": "com.kiyori.feature.knowledge.screens.dialogs.MemoryImportStrategyDialog",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-knowledge",
+      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt",
+      "import": "com.kiyori.feature.knowledge.screens.dialogs.MemoryInsightsSheet",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-knowledge",
+      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt",
+      "import": "com.kiyori.feature.knowledge.screens.dialogs.MemoryLinkPickerSheet",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-knowledge",
+      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt",
+      "import": "com.kiyori.feature.knowledge.screens.dialogs.MemoryMergeSheet",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-knowledge",
+      "path": "apps/android/src/main/java/com/kiyori/feature/knowledge/screens/MemoryScreen.kt",
+      "import": "com.kiyori.feature.knowledge.screens.dialogs.MemoryMoveFolderSheet",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.BackupDirectoryStats",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.BackupModulesTab",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.BackupOverviewTab",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.BackupSettingsTab",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.BackupSettingsTabBar",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.BackupSystemTab",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.deleteAllChatHistories",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.exportMemoriesToBackupFile",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.exportModelConfigsToBackupFile",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.importMemoriesFromUri",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.loadMemoryStats",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.readTextFromUri",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.screens.backup.scanBackupDirectoryStats",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSliderRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/GlobalDisplaySettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSliderRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSliderRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.BackupFilesStatisticsCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.CharacterCardManagementCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.CharacterCardOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.ChatHistoryOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.DataManagementCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.FaqCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.ManagementButton",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.MemoryManagementCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.MemoryOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.ModelConfigManagementCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.ModelConfigOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.OperationProgressView",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.OperationResultCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.OverviewCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.components.RoomDbBackupListItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.screens.RawSnapshotOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.screens.RoomDatabaseBackupOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt",
+      "import": "com.kiyori.feature.settings.screens.RoomDatabaseRestoreOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBackgroundTab.kt",
+      "import": "com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBasicTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBasicTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.chat.components.ChatStyle",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.settings.sections.BubbleSurfaceMaterial",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.settings.sections.CursorUserSurfaceMaterial",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.settings.sections.ThemeSettingsAiMessageCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.settings.sections.ThemeSettingsCharacterBindingInfoCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.settings.sections.ThemeSettingsChatLayoutCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsChatTab.kt",
+      "import": "com.kiyori.feature.settings.sections.ThemeSettingsUserMessageCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInputTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInputTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInputTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInputTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsColorChip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsInterfaceTab.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsPreviewComponents.kt",
+      "import": "com.kiyori.feature.chat.components.ChatStyle",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsPreviewComponents.kt",
+      "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageBackgroundSurface",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsPreviewComponents.kt",
+      "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSliderRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.chat.components.style.bubble.BubbleImageStyleConfig",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsColorChip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsRadioRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSliderRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsChoiceChipsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsRadioRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSectionDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSliderRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.components.KiyoriSettingsSwitchRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-settings",
+      "path": "apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt",
+      "import": "com.kiyori.feature.settings.screens.theme.GlobalFontLivePreviewCard",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/FFmpegToolboxScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ui.MediaStudioScreen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegWorkbenchViewModel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaExportEngine",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SaveStatus",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextAnimation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatFrameTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/MediaStudioScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.parseTimecodeToMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportFormat",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportPhase",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportProgressState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportResolution",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportSettings",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaRenderPlan",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioExportSheet.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioHubView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CorruptedProjectInfo",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioHubView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioHubView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaPreviewEngine",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioHubView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioHubView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ProjectSummary",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioHubView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.CommandTemplate",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.FFmpegWorkbenchViewModel",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.MediaOperation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.buildMediaCommand",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.nonOverwritingMediaCommand",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CanvasAspectRatio",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipTransition",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CollabActor",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ColorGrade",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ExportResolution",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.FilterPreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeEasing",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeProperty",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerBlendMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerMaskShape",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MAX_IMAGE_DURATION_MS",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaStudioWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SpeedCurvePreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextAnimation",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextStylePreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.volumeToDb",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioInspectorPanels.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.suggestMediaOutputPath",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ActiveClipFrame",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ActiveTransitionState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.AudioClip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.CanvasAspectRatio",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipTransition",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ColorGrade",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.FilterPreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeEvaluator",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.KeyframeProperty",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerBlendMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.LayerMaskShape",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaPreviewEngine",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaRenderPlan",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.OverlayClip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SpeedCurveMapper",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.StudioTextLayoutContract",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TimelineSelection",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TrackId",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.VideoClip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioPreviewStage.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.AudioClip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipKeyframe",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipTimelineSpan",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.ClipTransition",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.FilterPreset",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MAX_IMAGE_DURATION_MS",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaAssetType",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaPreviewEngine",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.MediaProject",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.OverlayClip",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.SelectionKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.StudioTimebase",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TextOverlayItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TimelineMarker",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TimelineSelection",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.TrackId",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/ui/StudioTimelineView.kt",
+      "import": "com.kiyori.feature.toolbox.screens.ffmpegtoolbox.studio.formatTimecodeMs",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriOpenAiDrawer",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.app.ai.components.LocalSetScreenSoftInputMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.app.ai.components.LocalSetUseScreenImePadding",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.app.ai.navigation.LocalTopBarActions",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankAiTab.kt",
+      "import": "com.kiyori.feature.chat.screens.AIChatScreen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.CollectionOutline",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.LibraryEntry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.LibraryTreeNode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.MockExamConfig",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.OutlineQuestionSlot",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeOrderMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.StudySubPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankLibraryTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.TodayStudySummary",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsDivider",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsGroupSection",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsRow",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsRowKind",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelection",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionOption",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.app.ai.shell.KiyoriSettingsSelectionSheet",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.CollectionSummary",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.DailyTrendPoint",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.ImportPreviewReport",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.ImportRunSummary",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.LibraryEntry",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankParsers",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankVectorIndex",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.RawQuestionInput",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.StudySubPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeComfortSettings",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeSessionItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeSessionState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankPracticeScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionOption",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankScreen.kt",
+      "import": "com.kiyori.app.ai.PendingChatDraftHandler",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankScreen.kt",
+      "import": "com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.LibraryBrowseStyle",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankTab",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankScreen.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.StudySubPage",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.PracticeMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankNormalizer",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankUiState",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.SearchField",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSearchTab.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.SearchMode",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSharedUi.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankDatabase",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSharedUi.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionBankWorkspace",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSharedUi.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionConflictDetail",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSharedUi.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.QuestionItem",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSharedUi.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.RawQuestionInput",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
+    },
+    {
+      "owner": "operit-ui--com-kiyori-feature-toolbox",
+      "path": "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankSharedUi.kt",
+      "import": "com.kiyori.feature.toolbox.screens.questionbank.SearchIndexStatus",
+      "count": 1,
+      "reviewed": "2026-12-11",
+      "reason": "现有宿主装配、同领域唯一 owner 或共享展示依赖；逐文件核对，禁止新增未登记边。"
     }
   ]
 }

@@ -4,4 +4,5 @@ apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt
 apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt
 apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt
 apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt
-apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt
+apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsHelpers.kt
+apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt

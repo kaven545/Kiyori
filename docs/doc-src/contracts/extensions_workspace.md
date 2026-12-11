@@ -93,6 +93,8 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
   同一状态内工具名及同一工具内参数名不得重复；advice 由宿主直接提供。
 - 普通脚本源码通过正式同步入口编译、复制；同名目录生成的 JS bundle 先构建该子项目，
   不把旧 bundle 当成最新源码。ToolPkg 生产打包仍由 Gradle 的既有任务持有。
+  `media_studio.js`、`question_bank.js`、`web_packager.js` 的源码也归 `extensions/`，
+  并登记在生产白名单；`assets/packages/` 中的对应文件是同步结果，不能仅在那里维护。
 - 扩展须保留宿主的业务失败和执行终态。Cookie 管理消费宿主字符串结果；文件不存在是
   成功查询的否定答案。跨角色发送仅使用宿主超时，发送异常保留目标聊天及未知提交状态，
   不自动重复发送。HTTP 大正文落盘失败保留已收到响应的事实与有界预览，不重做请求。

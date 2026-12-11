@@ -529,7 +529,7 @@ class ContentExtensionBridge(
             Thread {
                 val reply = runCatching { dispatchAuth(id, op, caller, request) }
                     .getOrElse { authReply(id, false, "", "internal error") }
-                runCatching { replyProxy.postMessage(reply) }
+                Handler(Looper.getMainLooper()).post { runCatching { replyProxy.postMessage(reply) } }
             }.start()
             return
         }

@@ -22,11 +22,34 @@ from sync_example_packages import (  # noqa: E402
     _resolve_plan_item_from_roots,
     _prebuild_examples,
     _prebuild_planned_child_names,
+    _collect_all_example_items,
+    _delete_unplanned_outputs,
     SyncPlanItem,
 )
 
 
 class ToolPkgRuntimeFilesTest(unittest.TestCase):
+    def test_native_tool_scripts_survive_both_sync_modes(self) -> None:
+        examples = REPO_ROOT / "extensions"
+        roots = [examples, REPO_ROOT]
+        modes = {
+            "normal": _read_whitelist_file(REPO_ROOT / "tools/example_packages/packages_whitelist.txt"),
+            "test": _collect_all_example_items(examples),
+        }
+        names = {"media_studio.js", "question_bank.js", "web_packager.js"}
+        for mode, items in modes.items():
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as temporary:
+                plans = [_resolve_plan_item_from_roots(roots, item) for item in items]
+                destinations = {plan.destination_name for plan in plans if plan is not None}
+                self.assertTrue(names <= destinations)
+                packages = Path(temporary)
+                for name in names:
+                    (packages / name).write_bytes((examples / name).read_bytes())
+                (packages / "retired.js").write_text("retired", encoding="utf-8")
+                self.assertEqual(1, _delete_unplanned_outputs(packages, destinations, dry_run=False))
+                for name in names:
+                    self.assertEqual((examples / name).read_bytes(), (packages / name).read_bytes())
+
     def test_copied_bundle_builds_its_source_project_and_invalidates_on_source_changes(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -89,7 +112,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
 
         self.assertIn('return `(cd ${directoryArgument} && ${command})`;', source)
         self.assertIn('executeTerminalCommand(buildSubshellCommand(tempDirPath, `go build ${buildFlags} -o main main.go`))', source)
-        self.assertIn('executeTerminalCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`))', source)
+        self.assertIn('executeSourceCommand(buildSubshellCommand(tempDirPath, `${RUST_TOOLCHAIN_ENV} && ${CARGO_MIRROR_ENV} && cargo build ${cargoFlags}`), "rust compile"', source)
         self.assertNotRegex(source, r'executeTerminalCommand\(`cd \$\{temp(?:DirPath|GoDir|RustDir)\}')
 
     def test_code_runner_python_environment_commands_use_stable_home(self) -> None:
@@ -100,7 +123,7 @@ class ToolPkgRuntimeFilesTest(unittest.TestCase):
         self.assertIn("const setup = await executeFromHome", source)
         self.assertIn("const r2 = await executeFromHome", source)
         self.assertIn("const result = await executeFromHome", source)
-        self.assertIn("const result = await executeInArtifactDirectory(`${pythonBin}", source)
+        self.assertIn('executeSourceCommand(`${pythonBin} -u ${pythonFlags} --', source)
         self.assertIn('await Tools.Files.write(path, normalized, false, "linux")', source)
         self.assertNotIn("executeTerminalCommand(`${pythonBin} ${pythonFlags} '${escapedTempFilePath}'", source)
 

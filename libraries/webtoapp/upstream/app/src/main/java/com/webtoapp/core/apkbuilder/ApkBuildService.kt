@@ -178,6 +178,8 @@ class ApkBuildService : Service() {
                     .setPriority(NotificationCompat.PRIORITY_LOW)
                     .build()
                 NotificationManagerCompat.from(appContext).notify(NOTIFICATION_ID, notification)
+            } catch (denied: SecurityException) {
+                AppLogger.d(TAG, "Build progress notification permission denied")
             } catch (e: Exception) {
                 AppLogger.w(TAG, "progress notify failed: ${e.message}")
             }

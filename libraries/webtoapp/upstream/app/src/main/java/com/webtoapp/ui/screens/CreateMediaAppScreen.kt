@@ -786,7 +786,7 @@ private fun MediaSliderRow(
         ) {
             Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(
-                String.format(java.util.Locale.getDefault(), "%.1f", value),
+                String.format(androidx.compose.ui.platform.LocalConfiguration.current.locales[0], "%.1f", value),
                 style = MaterialTheme.typography.labelSmall,
                 fontFamily = FontFamily.Monospace,
                 color = accentColor,

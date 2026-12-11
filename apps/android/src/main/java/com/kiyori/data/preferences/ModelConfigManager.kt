@@ -205,10 +205,13 @@ class ModelConfigManager(
 
     private fun readConfigState(preferences: Preferences, configId: String): ModelConfigLoadState {
         val configJson = preferences[stringPreferencesKey("config_${configId}")]
-        val fallback = if (configId == DEFAULT_CONFIG_ID) {
-            createFreshDefaultConfig()
-        } else {
-            ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+        // 正常记录直接解码；只有缺失或损坏时才创建展示数据并读取本地化资源。
+        val fallback by lazy(LazyThreadSafetyMode.NONE) {
+            if (configId == DEFAULT_CONFIG_ID) {
+                createFreshDefaultConfig()
+            } else {
+                ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+            }
         }
         if (configJson == null) {
             corruptedConfigIdsMutable.update { it - configId }

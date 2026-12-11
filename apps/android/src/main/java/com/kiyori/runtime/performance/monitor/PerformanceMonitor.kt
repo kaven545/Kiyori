@@ -2,7 +2,7 @@ package com.kiyori.runtime.performance.monitor
 
 import android.content.Context
 import android.os.Build
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.AtomicMoveNotSupportedException
@@ -241,7 +241,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                AppLogger.e("PerformanceMonitor", "监控状态操作失败", error)
+                KiyoriLogger.e("PerformanceMonitor", "监控状态操作失败", error)
                 reportError(error.message ?: "监控操作失败")
             }
         }
@@ -260,7 +260,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
             try {
                 withContext(Dispatchers.IO + NonCancellable) { closing.finish() }
             } catch (error: Exception) {
-                AppLogger.e("PerformanceMonitor", "记录封口失败，保留中断文件", error)
+                KiyoriLogger.e("PerformanceMonitor", "记录封口失败，保留中断文件", error)
                 reportError("记录封口失败；原始中断文件已保留")
             }
         }
@@ -315,7 +315,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                AppLogger.e("PerformanceMonitor", "采样停止，等待显式重试", error)
+                KiyoriLogger.e("PerformanceMonitor", "采样停止，等待显式重试", error)
                 closeWriter()
                 mutableState.value = state.value.copy(
                     running = false,
@@ -385,7 +385,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
         ): Boolean {
             val parent = target.parentFile ?: return false
             if (!parent.isDirectory && !parent.mkdirs()) {
-                AppLogger.w("PerformanceMonitor", "保存监控偏好失败: 无法创建目录 ${parent.absolutePath}")
+                KiyoriLogger.w("PerformanceMonitor", "保存监控偏好失败: 无法创建目录 ${parent.absolutePath}")
                 return false
             }
             val json = JSONObject()
@@ -421,7 +421,7 @@ class PerformanceMonitor private constructor(private val context: Context) {
                 }
                 true
             } catch (error: Exception) {
-                AppLogger.w("PerformanceMonitor", "保存监控偏好失败: ${error.message}")
+                KiyoriLogger.w("PerformanceMonitor", "保存监控偏好失败: ${error.message}")
                 false
             } finally {
                 runCatching { if (tmp.exists()) tmp.delete() }

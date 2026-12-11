@@ -2374,7 +2374,7 @@ class AdBlocker {
                     )
                 }
 
-                val totalBytes = connection.contentLengthLong
+                val totalBytes = connection.getHeaderField("Content-Length")?.toLongOrNull() ?: -1L
                 val startTime = System.currentTimeMillis()
                 content = connection.inputStream.use { stream ->
                     val buffer = ByteArray(8192)

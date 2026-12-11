@@ -1224,7 +1224,7 @@ private fun EnhancedActivationCodeItem(
                 code.expiresAt?.let { expiresAt ->
                     val formatted = java.text.SimpleDateFormat(
                         "yyyy-MM-dd",
-                        java.util.Locale.getDefault()
+                        androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
                     ).format(java.util.Date(expiresAt))
                     add(Icons.Outlined.Event to Strings.activationCodeValidUntil.replace("%s", formatted))
                 }

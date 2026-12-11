@@ -343,7 +343,8 @@ def adapt_reliability(path: Path, text: str) -> str:
         text = once(text, '    // ⚠⚠ Only a REAL delete gets', '    }\n    // ⚠⚠ Only a REAL delete gets')
         # IO 扫描异常必须可见并复位 busy；取消继续交给组合生命周期。
         text = once(text, '    var scanning by remember { mutableStateOf(false) }',
-                    '    var scanning by remember { mutableStateOf(false) }\n    var scanError by remember { mutableStateOf<String?>(null) }')
+                    '    var scanning by remember { mutableStateOf(false) }\n    var scanError by remember { mutableStateOf<String?>(null) }\n'
+                    '    val scanFailureText = stringResource(R.string.kiyori_scan_failed)')
         text = once(text, '                        scanning = true\n                        scope.launch {',
                     '                        scanning = true\n                        scanned = null\n                        scanError = null\n                        scope.launch {\n                            try {')
         text = once(text, '                            scanning = false\n                            scanned = bytes',
@@ -351,7 +352,7 @@ def adapt_reliability(path: Path, text: str) -> str:
                             } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
                             catch (error: Exception) {
                                 android.util.Log.e("ImageGenerationSettings", "Temporary file scan failed", error)
-                                scanError = ctx.getString(R.string.kiyori_scan_failed)
+                                scanError = scanFailureText
                             } finally { scanning = false }''')
         text = once(text, ') { Text(stringResource(R.string.clean_temp_action)) }',
                     ''') { Text(stringResource(if (scanning) R.string.kiyori_scanning else R.string.clean_temp_action)) }

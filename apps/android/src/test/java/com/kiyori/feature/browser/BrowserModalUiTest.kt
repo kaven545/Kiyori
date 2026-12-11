@@ -143,6 +143,8 @@ class BrowserModalUiTest {
                 assertEquals(1f, handle().config[SemanticsProperties.ProgressBarRangeInfo].current, .001f)
                 if (height >= 640) {
                     fixture.click(fixture.nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("查找") == true })
+                    assertEquals(1, fixture.nodes().count { it.config.getOrNull(SemanticsProperties.EditableText) != null })
+                    fixture.click(fixture.nodes().first { it.config.getOrNull(SemanticsProperties.ContentDescription)?.contains("替换") == true })
                     val fields = fixture.nodes().filter { it.config.getOrNull(SemanticsProperties.EditableText) != null }
                     assertEquals(2, fields.size)
                     fields.forEach { assertTrue("Search field squeezed at $width / $font", it.boundsInRoot.width >= 40f) }

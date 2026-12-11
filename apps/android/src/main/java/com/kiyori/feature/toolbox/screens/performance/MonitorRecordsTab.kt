@@ -73,7 +73,7 @@ import com.kiyori.design.theme.KiyoriLayoutTokens
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.performance.monitor.MonitorRecord
 import com.kiyori.runtime.performance.monitor.MonitorRecordDetail
 import com.kiyori.runtime.performance.monitor.MonitorState
@@ -133,7 +133,7 @@ internal fun MonitorRecordsTab(
                 } catch (cancelled: CancellationException) {
                     throw cancelled
                 } catch (error: Exception) {
-                    AppLogger.e("PerformanceMonitor", "记录导出失败", error)
+                    KiyoriLogger.e("PerformanceMonitor", "记录导出失败", error)
                     feedback.show("导出失败：${error.message}")
                 }
             }
@@ -148,7 +148,7 @@ internal fun MonitorRecordsTab(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            AppLogger.e("PerformanceMonitor", "记录读取失败", error)
+            KiyoriLogger.e("PerformanceMonitor", "记录读取失败", error)
             recordsError = "读取记录失败：${error.message}"
         } finally {
             recordsLoading = false
@@ -164,7 +164,7 @@ internal fun MonitorRecordsTab(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
-                AppLogger.e("PerformanceMonitor", "记录分析失败", error)
+                KiyoriLogger.e("PerformanceMonitor", "记录分析失败", error)
                 detailError = "分析失败：${error.message}"
             }
         }
@@ -205,7 +205,7 @@ internal fun MonitorRecordsTab(
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AppLogger.e("PerformanceMonitor", "复制报告失败", error)
+                            KiyoriLogger.e("PerformanceMonitor", "复制报告失败", error)
                             feedback.show("复制失败：${error.message}")
                         }
                     }
@@ -370,7 +370,7 @@ internal fun MonitorRecordsTab(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        AppLogger.e("PerformanceMonitor", "记录重命名失败", error)
+                        KiyoriLogger.e("PerformanceMonitor", "记录重命名失败", error)
                         feedback.show("更新失败：${error.message}")
                     }
                 }
@@ -396,7 +396,7 @@ internal fun MonitorRecordsTab(
                     } catch (cancelled: CancellationException) {
                         throw cancelled
                     } catch (error: Exception) {
-                        AppLogger.e("PerformanceMonitor", "记录删除失败", error)
+                        KiyoriLogger.e("PerformanceMonitor", "记录删除失败", error)
                         feedback.show("删除失败：${error.message}")
                     }
                 }

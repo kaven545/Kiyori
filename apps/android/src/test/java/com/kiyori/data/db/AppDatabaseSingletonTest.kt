@@ -16,10 +16,13 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito
 import org.mockito.kotlin.mock
 
 class AppDatabaseSingletonTest {
+    @get:Rule val temporary = TemporaryFolder()
     @Before
     fun resetDatabase() = AppDatabase.closeDatabase()
 
@@ -30,6 +33,10 @@ class AppDatabaseSingletonTest {
     fun concurrentFirstCallersShareTheDatabaseAndItsTransactionOwner() {
         val context = Mockito.mock(Context::class.java)
         Mockito.`when`(context.applicationContext).thenReturn(context)
+        Mockito.`when`(context.getDatabasePath("app_database"))
+            .thenReturn(java.io.File(temporary.newFolder("databases"), "app_database"))
+        Mockito.`when`(context.noBackupFilesDir).thenReturn(temporary.newFolder("no-backup"))
+        Mockito.`when`(context.filesDir).thenReturn(temporary.newFolder("files"))
         val firstDatabase = Mockito.mock(AppDatabase::class.java)
         val secondDatabase = Mockito.mock(AppDatabase::class.java)
         val builder = mock<RoomDatabase.Builder<AppDatabase>>(defaultAnswer = Mockito.RETURNS_SELF)

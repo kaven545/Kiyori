@@ -18,8 +18,6 @@ import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
-import javax.net.ssl.TrustManager
-import javax.net.ssl.X509TrustManager
 
 object TlsMitmBridge {
 
@@ -73,7 +71,7 @@ object TlsMitmBridge {
      * leaf certificates are only minted for tunnelable hosts. WebViewManager feeds this
      * set from onPageStarted / shouldInterceptRequest.
      */
-    private val allowedHosts: MutableSet<String> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val allowedHosts: MutableSet<String> = java.util.Collections.newSetFromMap(java.util.concurrent.ConcurrentHashMap<String, Boolean>())
 
     /**
      * Host-allowlist enforcement. Always on for the WebView engine (whose requests are
@@ -301,7 +299,7 @@ object TlsMitmBridge {
             AppLogger.w(TAG, "MITM TLS handshake failed for $host: ${e.message}")
             safeClose(client); return
         }
-        val clientProtocol = try { mitmSocket.applicationProtocol } catch (_: Exception) { null }
+        val clientProtocol = TlsAlpnCompat.selectedProtocol(mitmSocket)
 
         val upstreamSocket = try {
             TlsUpstreamConnector.connect(
@@ -340,20 +338,15 @@ object TlsMitmBridge {
             ?: throw java.io.IOException("Failed to create key manager for $host")
 
         val sslContext = SSLContext.getInstance("TLS")
-        sslContext.init(kmf.keyManagers, arrayOf<TrustManager>(AcceptAllTrustManager()), null)
+        // 此端仅出示本地服务证书，不请求客户端证书；上游证书验证仍由独立连接 owner 执行。
+        sslContext.init(kmf.keyManagers, null, null)
 
         val sslSocket = sslContext.socketFactory.createSocket(
             client, host, client.port, true
         ) as SSLSocket
         sslSocket.useClientMode = false
 
-        try {
-            val params = sslSocket.sslParameters
-            params.applicationProtocols = alpn
-            params.endpointIdentificationAlgorithm = null
-            sslSocket.sslParameters = params
-        } catch (_: Exception) {
-        }
+        TlsAlpnCompat.configure(sslSocket, alpn)
 
         sslSocket.startHandshake()
         return sslSocket
@@ -784,9 +777,4 @@ object TlsMitmBridge {
         try { socket.close() } catch (_: Exception) {}
     }
 
-    private class AcceptAllTrustManager : X509TrustManager {
-        override fun checkClientTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
-        override fun checkServerTrusted(chain: Array<out java.security.cert.X509Certificate>?, authType: String?) {}
-        override fun getAcceptedIssuers(): Array<java.security.cert.X509Certificate> = emptyArray()
-    }
 }

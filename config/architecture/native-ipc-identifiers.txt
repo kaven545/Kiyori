@@ -1,7 +1,6 @@
 # Format: expected occurrence count<TAB>exact literal.
 9	package com.ai.assistance.operit.core.ffmpeg.runtime;
 7	package com.ai.assistance.operit.core.player.runtime;
-10	Java_com_ai_assistance_operit_
 1	Java_com_ai_assistance_operit_util_streamnative_NativeXmlSplitter_nativeSplitXmlSegments
 1	Java_com_ai_assistance_operit_util_streamnative_NativeMarkdownSplitter_nativeCreateBlockSession
 1	Java_com_ai_assistance_operit_util_streamnative_NativeMarkdownSplitter_nativeCreateInlineSession
@@ -10,7 +9,6 @@
 1	Java_com_ai_assistance_operit_util_ToolPkgWasmNative_load
 1	Java_com_ai_assistance_operit_util_ToolPkgWasmNative_call
 1	Java_com_ai_assistance_operit_util_ToolPkgWasmNative_close
-15	System.loadLibrary(
 1	System.loadLibrary(libraryName)
 1	System.loadLibrary("sherpa-ncnn-jni")
 3	System.loadLibrary("sherpa-mnn-jni")
@@ -24,3 +22,5 @@
 1	Java_com_ai_assistance_operit_core_tools_defaultTool_standard_NativeNoReplaceCommit_renameNoReplace
 1	System.loadLibrary("kiyori_fileops")
 1	System.loadLibrary("kiyori_office_bridge")
+16	System.loadLibrary(
+20	Java_com_ai_assistance_operit_

@@ -16,7 +16,7 @@ class WebToAppContextTest {
         val module = WebToAppContext(host)
         assertNotEquals(host.filesDir.canonicalPath, module.filesDir.canonicalPath)
         assertEquals("webtoapp", module.filesDir.name)
-        assertEquals(host.filesDir.canonicalFile, module.filesDir.parentFile.canonicalFile)
+        assertEquals(host.filesDir.canonicalFile, requireNotNull(module.filesDir.parentFile).canonicalFile)
         host.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("owner", "host").commit()
         module.getSharedPreferences("settings", Context.MODE_PRIVATE).edit().putString("owner", "module").commit()
         assertEquals("host", host.getSharedPreferences("settings", Context.MODE_PRIVATE).getString("owner", null))

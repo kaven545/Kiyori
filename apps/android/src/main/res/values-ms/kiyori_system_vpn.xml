@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="kiyori_network_proxy_title">Proksi rangkaian</string>
+    <string name="kiyori_network_proxy_enable">Dayakan proksi rangkaian</string>
+    <string name="kiyori_network_proxy_summary">Urus proksi dalam aplikasi, langganan dan VPN sistem</string>
+    <string name="kiyori_system_vpn_title">VPN sistem Kiyori</string>
+    <string name="kiyori_system_vpn_switch">Guna pada VPN sistem</string>
+    <string name="kiyori_system_vpn_description">Gunakan peraturan proksi semasa pada aplikasi terpilih. Kiyori terus menggunakan tetapan penghalaan modulnya.</string>
+    <string name="kiyori_system_vpn_direct">VPN kekal bersambung dan trafik terus masih melalui TUN dan teras proksi.</string>
+    <string name="kiyori_system_vpn_confirm">Android membenarkan satu VPN sistem aktif sahaja. Jika diteruskan, VPN semasa mungkin diganti. Selepas bersambung, proksi berjalan di latar belakang dan menghala trafik mengikut peraturan serta nod pilihan anda. Android memulihkan penghalaan sistem jika VPN terputus atau teras gagal.</string>
+    <string name="kiyori_system_vpn_connected">VPN sistem disambungkan</string>
+    <string name="kiyori_system_vpn_starting">Menyambungkan VPN sistem</string>
+    <string name="kiyori_system_vpn_stopping">Memutuskan VPN sistem</string>
+    <string name="kiyori_system_vpn_permission">Sahkan semula kebenaran VPN sistem</string>
+    <string name="kiyori_system_vpn_error">Sambungan VPN sistem gagal. Semak log proksi rangkaian atau tetapan VPN Android.</string>
+    <string name="kiyori_system_vpn_disconnect">Putuskan sambungan</string>
+    <string name="kiyori_system_vpn_apps">Penghalaan aplikasi</string>
+    <string name="kiyori_system_vpn_apps_search">Cari mengikut nama atau pakej</string>
+    <string name="kiyori_system_vpn_apps_all">Semua aplikasi yang layak</string>
+    <string name="kiyori_system_vpn_apps_include">Proksikan aplikasi terpilih sahaja</string>
+    <string name="kiyori_system_vpn_apps_exclude">Kecualikan aplikasi terpilih</string>
+    <string name="kiyori_system_vpn_apps_hint">Memaparkan aplikasi yang boleh dilihat oleh Kiyori. Dipilih: %1$d. Menyimpan akan mencipta semula VPN yang aktif.</string>
+    <string name="kiyori_system_vpn_apps_empty">Tiada aplikasi yang kelihatan</string>
+    <string name="kiyori_system_vpn_apps_no_matches">Tiada aplikasi sepadan</string>
+    <string name="kiyori_system_vpn_android_settings">Tetapan VPN Android</string>
+    <string name="kiyori_system_vpn_traffic">Trafik dan sambungan</string>
+    <string name="kiyori_system_vpn_traffic_counts">Jumlah teras semasa, termasuk proksi dalam aplikasi: %1$s dimuat naik, %2$s dimuat turun</string>
+    <string name="kiyori_system_vpn_traffic_query">Tapis mengikut protokol, peraturan atau laluan keluar</string>
+    <string name="kiyori_system_vpn_traffic_empty">Tiada sambungan sepadan</string>
+    <string name="kiyori_system_vpn_traffic_error">Tidak dapat membaca sambungan aktif daripada teras.</string>
+    <string name="kiyori_system_vpn_close_connection">Tutup sambungan ini?</string>
+    <string name="kiyori_system_vpn_close_connection_detail">Ini mengganggu semua permintaan yang menggunakan sambungan ini.</string>
+</resources>

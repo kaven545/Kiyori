@@ -66,14 +66,12 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.core.os.ConfigurationCompat
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.util.crash.CrashReportStatus
 import com.kiyori.design.theme.KiyoriMotion
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import java.text.DateFormat
 import java.util.Date
-import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -317,7 +315,7 @@ private fun DetailMessage(message: String, onRetry: (() -> Unit)? = null) {
 private fun ReportEvidence(details: CrashReportDetails) {
     val record = details.record
     val configuration = LocalConfiguration.current
-    val locale = ConfigurationCompat.getLocales(configuration)[0] ?: Locale.getDefault()
+    val locale = configuration.locales[0]
     val localTime = remember(record.createdAtEpochMs, locale) {
         DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.MEDIUM, locale)
             .format(Date(record.createdAtEpochMs))

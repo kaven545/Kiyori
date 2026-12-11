@@ -106,8 +106,29 @@ class KiyoriActivityLifecycleFactsTest {
             }
 
         KiyoriActivityLifecycle.initialize(application, observer)
-        KiyoriActivityLifecycle.initialize(application, observer)
-
-        verify(application).registerActivityLifecycleCallbacks(KiyoriActivityLifecycle)
+        try {
+            KiyoriActivityLifecycle.initialize(application, observer)
+            verify(application).registerActivityLifecycleCallbacks(KiyoriActivityLifecycle)
+            org.junit.Assert.assertThrows(IllegalStateException::class.java) {
+                KiyoriActivityLifecycle.initialize(mock<Application>(), observer)
+            }
+            val activity = mock<Activity>()
+            KiyoriActivityLifecycle.onActivityStarted(activity)
+            KiyoriActivityLifecycle.onActivityResumed(activity)
+            assertTrue(KiyoriActivityLifecycle.isAppInForeground())
+        } finally {
+            // 静态 owner 与模拟 Application 同样必须释放，不能污染后续 Robolectric 场景。
+            KiyoriActivityLifecycle.terminate(application)
+        }
+        verify(application).unregisterActivityLifecycleCallbacks(KiyoriActivityLifecycle)
+        assertNull(KiyoriActivityLifecycle.getCurrentActivity())
+        assertFalse(KiyoriActivityLifecycle.isAppInForeground())
+        val nextApplication = mock<Application>()
+        KiyoriActivityLifecycle.initialize(nextApplication, observer)
+        try {
+            verify(nextApplication).registerActivityLifecycleCallbacks(KiyoriActivityLifecycle)
+        } finally {
+            KiyoriActivityLifecycle.terminate(nextApplication)
+        }
     }
 }

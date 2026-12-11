@@ -6196,4 +6196,8 @@
     <string name="theme_user_message_style_title">Estilo de mensajes del usuario</string>
     <string name="tool_question_bank">Banco de preguntas</string>
     <string name="tool_question_bank_desc">Banco de preguntas local universal y médico: importación SQLite/XLSX/DOCX/JSON/CSV/ZIP, creación, 4 modos de práctica, búsqueda y tutor IA</string>
+    <string name="market_filter_compatible_only">Compatible</string>
+    <string name="market_badge_incompatible">Incompatible</string>
+    <string name="kiyori_ai_settings_value_configs">%1$d configuraciones</string>
+    <string name="kiyori_ai_settings_value_enabled">Activado</string>
 </resources>

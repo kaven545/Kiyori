@@ -9,7 +9,7 @@
     },
     "description": {
         "zh": "与用户共用 Kiyori 原生多轨音视频剪辑工作台：完整读取与编辑时间轴、导入视频/图片/配乐、帧精度裁剪分割、曲线变速、关键帧、蒙版与混合模式、八通道调色滤镜、转场、文字与 SRT 字幕、多轨音频与动态闪避、智能分析及渲染导出。",
-        "en": "Collaborate with the user on Kiyori's native multi-track studio: inspect full live timeline state, import clips/audio, frame-accurate trim/split, speed curves, keyframes, masks/blending, 8-channel color grading, transitions, text/SRT subtitles, multi-track audio with ducking, smart analysis, and render exports."
+        "en": "Edit Kiyori's shared multi-track timeline with clip import, trim/split, speed curves, keyframes, masks, color grading, transitions, text/SRT subtitles, audio ducking, analysis, and render export."
     },
     "enabledByDefault": true,
     "category": "Media",

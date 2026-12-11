@@ -463,11 +463,14 @@
             android:process=":crash"
             android:theme="@style/Theme.Kiyori" />
 
+        <!-- 已经 VpnService.prepare 授权的 VPN 属于官方 systemExempted 类别；不需要闹钟权限。
+             https://developer.android.com/develop/background-work/services/fgs/service-types#system-exempted -->
         <service
             android:name="com.kiyori.platform.network.KiyoriSystemVpnService"
             android:exported="true"
             android:foregroundServiceType="systemExempted"
-            android:permission="android.permission.BIND_VPN_SERVICE">
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            tools:ignore="ForegroundServicePermission">
             <intent-filter>
                 <action android:name="android.net.VpnService" />
             </intent-filter>

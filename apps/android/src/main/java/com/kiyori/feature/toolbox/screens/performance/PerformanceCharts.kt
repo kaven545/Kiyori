@@ -247,7 +247,7 @@ internal fun InteractiveTelemetryChart(
         "暂无有效采样趋势"
     } else {
         String.format(
-            Locale.getDefault(),
+            androidx.compose.ui.platform.LocalConfiguration.current.locales[0],
             "最低 %.1f · 平均 %.1f · 最高 %.1f %s",
             finite.min(),
             finite.average(),

@@ -184,7 +184,9 @@ internal fun KiyoriMoreFeaturesSettingsPage(
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
-    LaunchedEffect(context, resumeTick) {
+    LaunchedEffect(context.applicationContext, resumeTick) {
+        // addObserver 会补发当前 ON_RESUME；只由该事件启动探测，避免初次组合和恢复各查一遍。
+        if (resumeTick == 0) return@LaunchedEffect
         val (permText, exportText) =
             withContext(Dispatchers.IO) {
                 val appContext = context.applicationContext

@@ -51,3 +51,6 @@ plan_mode
 semantic_scholar_search.js
 bilibili_toolkit
 office_suite
+media_studio.js
+question_bank.js
+web_packager.js

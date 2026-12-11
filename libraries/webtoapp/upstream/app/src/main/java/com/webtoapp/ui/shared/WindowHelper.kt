@@ -473,12 +473,12 @@ object WindowHelper {
 
         fun applyBottom(bottom: Int) {
             if (contentView.paddingBottom == bottom) return
-                contentView.setPadding(
-                    contentView.paddingLeft,
-                    contentView.paddingTop,
-                    contentView.paddingRight,
-                    bottom
-                )
+            contentView.setPadding(
+                contentView.paddingLeft,
+                contentView.paddingTop,
+                contentView.paddingRight,
+                bottom
+            )
         }
 
         ViewCompat.setWindowInsetsAnimationCallback(

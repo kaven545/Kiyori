@@ -1,0 +1,351 @@
+{
+  "schema": 1,
+  "revision": "6b5a8469439360c62a9bb0851711b346b0a7400d",
+  "files": {
+    "app/src/godot/java/com/webtoapp/ui/shell/GodotShellActivity.kt": {
+      "upstreamSha256": "ce6f3d8ea251e8ca50afc5cca189a638aee57cc9cf0162c2b4cbf5569c063a2a",
+      "sha256": "73d75921e093559a0ec92e4b601ea22e75137c1b4f849c05fd777091c8a692a0",
+      "reason": "2026-12-11：保留 Godot 基类命令行参数。"
+    },
+    "app/src/google/java/com/webtoapp/core/engine/GeckoShareExtension.kt": {
+      "upstreamSha256": "c52e070b6b1c7c9c4fc79955a75b07daae77e8f7705c77ced3e2a7060b9cc908",
+      "sha256": "143ee25fcf238006db957d1ea60f532f82932e263eb5345678f0fd48b775ed44",
+      "reason": "2026-12-11：使用 API 23 可用的线程安全集合。"
+    },
+    "app/src/main/AndroidManifest.xml": {
+      "upstreamSha256": "1905af29deeb934d6a532b4854434629ce232ab53c727417800b7af6f96a0a2d",
+      "sha256": "4c84d86c832ef72064557f86c5d11f6c66e821ce48ef6310839e5d3890dadccc",
+      "reason": "2026-12-11：为既有振动桥声明 Android 普通权限 VIBRATE。"
+    },
+    "app/src/main/assets/sample_projects/go-echo/go.mod": {
+      "upstreamSha256": "f4a00bcf04570a17ced0be00fb752c00f7caff1c48b8378781f65bcf817ccf75",
+      "sha256": "f27d945c2713a5e3211797570a298a50f657d711587eb176e70cdc9c9f2d42e4",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-echo/go.sum": {
+      "upstreamSha256": null,
+      "sha256": "b22af6bf007de7b08a48759493455fbee1f48d907adab68d6b7e6f88c4743f82",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-echo-ar/go.mod": {
+      "upstreamSha256": "f4a00bcf04570a17ced0be00fb752c00f7caff1c48b8378781f65bcf817ccf75",
+      "sha256": "f27d945c2713a5e3211797570a298a50f657d711587eb176e70cdc9c9f2d42e4",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-echo-ar/go.sum": {
+      "upstreamSha256": null,
+      "sha256": "b22af6bf007de7b08a48759493455fbee1f48d907adab68d6b7e6f88c4743f82",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-echo-en/go.mod": {
+      "upstreamSha256": "f4a00bcf04570a17ced0be00fb752c00f7caff1c48b8378781f65bcf817ccf75",
+      "sha256": "f27d945c2713a5e3211797570a298a50f657d711587eb176e70cdc9c9f2d42e4",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-echo-en/go.sum": {
+      "upstreamSha256": null,
+      "sha256": "b22af6bf007de7b08a48759493455fbee1f48d907adab68d6b7e6f88c4743f82",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-fiber/go.mod": {
+      "upstreamSha256": "40865c7b82e83e4b1785c1a03eaed94f8ee4521eefb3f2fc213c83cac039466d",
+      "sha256": "8a16f5ae3b669127df93b80e75bf552d035b91c935338550d69d1f9bf4d1da53",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-fiber/go.sum": {
+      "upstreamSha256": null,
+      "sha256": "6f3aa973e8270c4776d0ee9f579146f256cf763b18e30c1d32101fcd313e1a3c",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-fiber-ar/go.mod": {
+      "upstreamSha256": "40865c7b82e83e4b1785c1a03eaed94f8ee4521eefb3f2fc213c83cac039466d",
+      "sha256": "8a16f5ae3b669127df93b80e75bf552d035b91c935338550d69d1f9bf4d1da53",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-fiber-ar/go.sum": {
+      "upstreamSha256": null,
+      "sha256": "6f3aa973e8270c4776d0ee9f579146f256cf763b18e30c1d32101fcd313e1a3c",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-fiber-en/go.mod": {
+      "upstreamSha256": "40865c7b82e83e4b1785c1a03eaed94f8ee4521eefb3f2fc213c83cac039466d",
+      "sha256": "8a16f5ae3b669127df93b80e75bf552d035b91c935338550d69d1f9bf4d1da53",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/go-fiber-en/go.sum": {
+      "upstreamSha256": null,
+      "sha256": "6f3aa973e8270c4776d0ee9f579146f256cf763b18e30c1d32101fcd313e1a3c",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/php-laravel/composer.json": {
+      "upstreamSha256": "4a0543465e5ec8f8f58e79893047898cd8f73616b415593fd68683e16c774e7d",
+      "sha256": "b017bc6c5aeebfca9111420211c1ac5435ca1af924fe8f992a14de3b777d6449",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/php-laravel/composer.lock": {
+      "upstreamSha256": null,
+      "sha256": "5c448cd3181eabf4df811de085a81644f6ea375ce78f3348bbf20ecf8652dcaf",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/php-laravel-ar/composer.json": {
+      "upstreamSha256": "a20aec50c9d8a36045d5a0e910d2389a99cbec49acdd469380a24051c46e772f",
+      "sha256": "9e72436086cc302d4eb90fe560d0a7f8f2199ef70b4a97a9bc86b308771a9696",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/php-laravel-ar/composer.lock": {
+      "upstreamSha256": null,
+      "sha256": "5c448cd3181eabf4df811de085a81644f6ea375ce78f3348bbf20ecf8652dcaf",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/php-laravel-en/composer.json": {
+      "upstreamSha256": "7ba794b9929207337b8a39dc0dbdfbea5b94a812d837ee2cc170eadaddd4a811",
+      "sha256": "973eacc2029a38bc86424c283144e2be810d71bbc377955018f3a2c1ff072bbc",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/php-laravel-en/composer.lock": {
+      "upstreamSha256": null,
+      "sha256": "5c448cd3181eabf4df811de085a81644f6ea375ce78f3348bbf20ecf8652dcaf",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/python-django/requirements.txt": {
+      "upstreamSha256": "dc9320faa7aab436e6354e3ab30c2806ffd0008298b2f0418d27387446c8f0e4",
+      "sha256": "11187ae07febb517a22ba4fb90ea391ddcdd4e0c7cc789c6f001ce2f6ef1df28",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/python-django-ar/requirements.txt": {
+      "upstreamSha256": "dc9320faa7aab436e6354e3ab30c2806ffd0008298b2f0418d27387446c8f0e4",
+      "sha256": "11187ae07febb517a22ba4fb90ea391ddcdd4e0c7cc789c6f001ce2f6ef1df28",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/python-django-en/requirements.txt": {
+      "upstreamSha256": "dc9320faa7aab436e6354e3ab30c2806ffd0008298b2f0418d27387446c8f0e4",
+      "sha256": "11187ae07febb517a22ba4fb90ea391ddcdd4e0c7cc789c6f001ce2f6ef1df28",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/python-flask/requirements.txt": {
+      "upstreamSha256": "df3446c1b4b31a85e6784013d299153bd5b7683fc4c8d0862cd08ed4bc794962",
+      "sha256": "4ac1d9acbc235cb9736b59e4ad96b54fdc8a570e92a450a6423e4841796abb87",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/python-flask-ar/requirements.txt": {
+      "upstreamSha256": "df3446c1b4b31a85e6784013d299153bd5b7683fc4c8d0862cd08ed4bc794962",
+      "sha256": "4ac1d9acbc235cb9736b59e4ad96b54fdc8a570e92a450a6423e4841796abb87",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/python-flask-en/requirements.txt": {
+      "upstreamSha256": "df3446c1b4b31a85e6784013d299153bd5b7683fc4c8d0862cd08ed4bc794962",
+      "sha256": "4ac1d9acbc235cb9736b59e4ad96b54fdc8a570e92a450a6423e4841796abb87",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/react-demo/index.html": {
+      "upstreamSha256": null,
+      "sha256": "172505a0ac865fe0a791c1d5f7d4d687633ed12b2922b70c7ca4c608dea653f6",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/react-demo/package-lock.json": {
+      "upstreamSha256": "fcecb29dbc8b1cae2c8201634ee61113f62a7156f15da3d983e365dc33bd1645",
+      "sha256": "c6e1c8cf1074eee31187ee4f61d5550a908431237227a8d8d6b1553ff80848da",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/react-demo/package.json": {
+      "upstreamSha256": "e0a533bee7482486d40e0317db9ee6e90388c1e0783bcb4be5541ca6779f236a",
+      "sha256": "f5e107826527199bc725a1e8b2a5778dbd8853f6293d427207b341c32c6378b6",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/vite-vanilla/index.html": {
+      "upstreamSha256": null,
+      "sha256": "0294c367244218316d1306f1fedfe9f0677819eebac3e5e0f050301f9e3c109b",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/vite-vanilla/package-lock.json": {
+      "upstreamSha256": "ea1ebcbba2c7d196790f13a2e2b13573a966f8e599edea8a6e64e1cf213ed2cd",
+      "sha256": "186bd43202410a500990879a58e11b70edbfeca9da31779cd9fd42d31645f4d2",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/vite-vanilla/package.json": {
+      "upstreamSha256": "5db22f2f2716fc40cc86aec4b107503cd246ca052fb7aa5a6df4ddd97dd7ec15",
+      "sha256": "1e9ac56bb36bce3898306d4dbdc2eaf7f2392eeea23efb2673b00f343cb4970f",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/vue-demo/index.html": {
+      "upstreamSha256": null,
+      "sha256": "7c31b4a259e254d6391984dc7ed6d68276783bdeab73d952a8925bc543d7a52d",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/vue-demo/package-lock.json": {
+      "upstreamSha256": "bda67188b2b4b20921fea5b258f351c6f0050a4f98e622434d6089366c64bed7",
+      "sha256": "bb5f3a0e8b81ee848ba7e79d2ce5d56613988193acf66ec12bac752ac9395714",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/assets/sample_projects/vue-demo/package.json": {
+      "upstreamSha256": "c11a20914e8d0a5ded6e613c99cd30bc3fdbb24482aaa592225e883bfe854ef2",
+      "sha256": "ac5dccde5c182ad363d2f64879ed1e08434fe620442ee8dbea6fbfb083906a68",
+      "reason": "2026-12-11：更新安全依赖并锁定实际解析结果；Vite 模板恢复可构建的 HTML 入口，保留预览行为。"
+    },
+    "app/src/main/java/com/webtoapp/core/adblock/AdBlocker.kt": {
+      "upstreamSha256": "4c76e9da36cafc70a095d3546b2196ed2b12475899c444d08b7720f9971770cb",
+      "sha256": "8a243f5602612100833431ed209c0a9b053e9cc7dc728e3e5c79ad47bb10d76f",
+      "reason": "2026-12-11：在 API 23 保留完整的 Content-Length 长整数。"
+    },
+    "app/src/main/java/com/webtoapp/core/apkbuilder/ApkBuildService.kt": {
+      "upstreamSha256": "0af667ca0aa079623d76f05f90299cdb68e0802f97cf2646eed4ddba4de9d08d",
+      "sha256": "5004ee7767f1e6d05f7668a1119f28a05f0ee2b4ded099a09f38768915434e2b",
+      "reason": "2026-12-11：构建进度通知处理权限拒绝。"
+    },
+    "app/src/main/java/com/webtoapp/core/apkbuilder/ArscPackageGrafter.kt": {
+      "upstreamSha256": "f5af9fc00cad69839f36a13bb78cd01c3adbff995527e7967ac6c32e02d49f19",
+      "sha256": "f1e7de8bf69bea3f7bf1da2fe034aca42fd9cf177ac5498e6c3ad4a327a68767",
+      "reason": "2026-12-11：按 ByteBuffer 既有 API 解码字符串池，支持 Android 26–34。"
+    },
+    "app/src/main/java/com/webtoapp/core/apkbuilder/BuildMetadataWriter.kt": {
+      "upstreamSha256": "7cdebe59708a175f72fa812d40b55a931bde7319bf8bbbff38416773b4fc5152",
+      "sha256": "b6c1f47fe091e0315fd6ec49727019943b746c0e4181c107ce7d170001c8b7b1",
+      "reason": "2026-12-11：通过 AndroidX 兼容 API 获取完整版本代码。"
+    },
+    "app/src/main/java/com/webtoapp/core/background/BackgroundRunService.kt": {
+      "upstreamSha256": "b77a9c93735ce3425631c6e3bf2fac9cf7781b181e82579b011461122085b4d7",
+      "sha256": "8b7ad24495b187e85f5984d2e4a61afd8fc5b364ca5c92bd57bf9ed748ccab2b",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/core/engine/BrowserSurface.kt": {
+      "upstreamSha256": "1931393bf7e64f593539eaf8340d0172b756daf6848d8fd2880293afa7a4c622",
+      "sha256": "5e4e0c4538073040d4d40b04374cb0ea96b65274b1a233fcd230afa3353d9356",
+      "reason": "2026-12-11：删除无调用者的 Any 类型 JavaScript 桥包装；业务桥仍在原 WebView 入口以具体注解类型注册，不新增 Lint suppression。"
+    },
+    "app/src/main/java/com/webtoapp/core/extension/ChromeExtensionParser.kt": {
+      "upstreamSha256": "7f97b780fe89b6620efd49562ac85e9b240f9b9e328a60ed9487998ff6182a32",
+      "sha256": "43d6e5d180ef6fba70d0b54ba2fca0612000139ac443a69daa5f61f468cc04a2",
+      "reason": "2026-12-11：修正扩展模块条件分支缩进。"
+    },
+    "app/src/main/java/com/webtoapp/core/extension/ChromeExtensionRuntime.kt": {
+      "upstreamSha256": "355aa87624f173217ba0092537f7aa18b43da56a96a71d15074ac44f449003a6",
+      "sha256": "56b023b14d9a95f37a42f398e039c1a3ebef4192a08350690ab1157914d3bc20",
+      "reason": "2026-12-11：将 WebMessage 回复交回主线程。"
+    },
+    "app/src/main/java/com/webtoapp/core/floatingwindow/FloatingWindowService.kt": {
+      "upstreamSha256": "6c68a737150cd17a2ce04bec529f3fc7cb105005676b30d8c257b6780957c817",
+      "sha256": "df84431a906ba5b532d6b1ace87b29a2d350fcc101a27858b9efe0ce3dada8e1",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/core/golang/GoDependencyManager.kt": {
+      "upstreamSha256": "547a816e800ffa66d3d65174be689e806710a93be959ae27032b95e13185cb10",
+      "sha256": "390222c80b7aa15aa0ce94eea417c6d915ed7604107cad6d0aa46f04c7862919",
+      "reason": "2026-12-11：使用 Android Base64 保留 PEM 的 64 字节换行格式。"
+    },
+    "app/src/main/java/com/webtoapp/core/golang/GoToolchainManager.kt": {
+      "upstreamSha256": "527f6e529000ab3417d09f8aa48c5428241006ec1ae286f9464d944af3d802bd",
+      "sha256": "379efa3d6c252610d5342b488ce738d64419e653ca19599d44f38477b98537bf",
+      "reason": "2026-12-11：Go 1.26.12 官方安全修订，同步归档大小和官方 SHA-256；使用 API 21+ 的符号链接 API。"
+    },
+    "app/src/main/java/com/webtoapp/core/linux/LocalDnsBridgeProxy.kt": {
+      "upstreamSha256": "1ed8219cb2f2d73831be3df82ea1e5a42088fe6a657eb2a869864ee4fd931b3a",
+      "sha256": "c93895865cf0418b1a6c7cf1ac8a0fb9f80a44f00d672018c6d71c6cdf18d69b",
+      "reason": "2026-12-11：使用 API 23 可用的线程安全集合。"
+    },
+    "app/src/main/java/com/webtoapp/core/notification/NotificationPollingService.kt": {
+      "upstreamSha256": "3a4096fda06347e6bf409f246fd15017bee2224618492472af8dd4785dfb64cb",
+      "sha256": "a3a3c30eb817f4bf94091f8fceeba93879df429e6a6f4157e25560a1ee9a42ae",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/core/notification/NotificationWebSocketService.kt": {
+      "upstreamSha256": "273976a43632eb048b6f14675e00579e95c1ea6dd6eec08de81dc29f7c676395",
+      "sha256": "f793002efe83286647dca88d1c533b5f32f11c0cb8437e86da5cc7116c589699",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/core/notification/PushNotificationHelper.kt": {
+      "upstreamSha256": "7e3067646551cc197142371f3dbd716eb5f07940587125748671daebcf1f6f4e",
+      "sha256": "46007fbdd936a9d4c25e5b30b8133b948d23af0a63e10396f99ce9286eae01f6",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/core/sample/SampleProjectExtractor.kt": {
+      "upstreamSha256": "24ca54716cf1773dab5236e01d7c9375d325d39533bffb31179fe6c55184b099",
+      "sha256": "921cc9c9d743b5f56aff05334f4abb29cb271f630e2b95e37c9b832efddf5147",
+      "reason": "2026-12-11：修订模板内容标识；已更新依赖的模板按清单安装，禁止复用并错误标记旧共享依赖归档。"
+    },
+    "app/src/main/java/com/webtoapp/core/stats/WebsiteScreenshotService.kt": {
+      "upstreamSha256": "dcb2bbb2bf93208a1062c67d4999e935017d85e63002a72bc73d0fccb4cc9aff",
+      "sha256": "8319496dc4924adbfe820c33857facb7f34c2df597a48edb826247ecbf2899a4",
+      "reason": "2026-12-11：压缩与写盘移入 IO，取消时回收位图。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/CronetForwarder.kt": {
+      "upstreamSha256": "5250f251bef15ae1db47e866419873456e1ebc24ad49cdee31b955ca9f255f69",
+      "sha256": "496b6c7a316e7a46d21a93bf547b701563638ca147a659a166bdde29dd22a841",
+      "reason": "2026-12-11：API 23 兼容线程安全集合并显式声明 Cronet 实验性 DNS API。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/GeolocationBridge.kt": {
+      "upstreamSha256": "68d1671b96642b1acec2d80a41c6996531e1e70e6eb63afadaa07c976f2be50e",
+      "sha256": "5519ee9d95263fa2d03d210d339edd3a08f84b127afff9c161674889440cc258",
+      "reason": "2026-12-11：处理定位授权被并发撤销的错误路径。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/NativeBridge.kt": {
+      "upstreamSha256": "a94b464a62353366bc54d4efde4ca37b28f09b283fad2791288809891db393ee",
+      "sha256": "84c7731ca9daff0ee98c068a007fbde9dd71bd4bed1b6e621a33cfa95ebf20b0",
+      "reason": "2026-12-11：通知权限被拒绝时返回明确失败。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/TlsAlpnCompat.kt": {
+      "upstreamSha256": null,
+      "sha256": "b2204fd1c83e2ada01ea08873159af84e2b665a3d785022e49ee7b532d4d9203",
+      "reason": "2026-12-11：新增独立 ALPN 兼容边界，保持协议顺序并明确拒绝不支持的 TLS 提供程序。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/TlsMitmBridge.kt": {
+      "upstreamSha256": "d88b8938eea1e60513c285a91358ed35b75d1f4b754d2bcdb458e6669bd6cbb9",
+      "sha256": "79e01a85b898ab16aae3e6ce7178440df8b7664a4c9543001a5fbab815e93530",
+      "reason": "2026-12-11：统一安全 ALPN 兼容接线，并移除服务端不需要的信任所有证书管理器。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/TlsUpstreamConnector.kt": {
+      "upstreamSha256": "189ad5589e3a27b00de9a4a67f36e4a542e370695052d97d82c8656d7e26c18c",
+      "sha256": "8f886c08ad3e0cde14421b9b0129c3d0c4e7c9d565b8e10738a63a921e27a1ec",
+      "reason": "2026-12-11：统一 API 23–29+ ALPN 接线，拒绝静默忽略协议配置错误。"
+    },
+    "app/src/main/java/com/webtoapp/core/webview/WebMediaPlaybackService.kt": {
+      "upstreamSha256": "347cc5721d4ed96ccfa55777d42be55093cc0532d381f93bbc61845d45d1294f",
+      "sha256": "a3fc4ced2a3f6c13c3bfbd1441a58dea31b357ae64364acfdfd9305a6623ded5",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/data/converter/Converters.kt": {
+      "upstreamSha256": "5e3df9576340c090879818d7cf73b5a8938792e63d062705d0019642a320b7ec",
+      "sha256": "213807e577b1ce9e1132ea5cad6f0aef823809f3c0f27b99dd65f834538adf81",
+      "reason": "2026-12-11：局部枚举别名索引保持首项语义，同时兼容 API 23。"
+    },
+    "app/src/main/java/com/webtoapp/ui/components/ActivationCodeCard.kt": {
+      "upstreamSha256": "2e6f0cacbf88672a356d2fe3b8d48ea16a0816e72450919b788a4e8476d045f6",
+      "sha256": "1349b96dd784399ae6d178f17baa9f99815e9952cbb08da341fe0aa516a51b03",
+      "reason": "2026-12-11：组合界面使用可观察的当前语言环境。"
+    },
+    "app/src/main/java/com/webtoapp/ui/screens/CreateMediaAppScreen.kt": {
+      "upstreamSha256": "882fd9d39e81db8bba15879246bcb5081a5c227cf7144715bfffc9514631a0b4",
+      "sha256": "e85d2b9c1f13453d4108c7191fdbf67f6c918c2aae9477f680a6c36f13397c0e",
+      "reason": "2026-12-11：组合界面使用可观察的当前语言环境。"
+    },
+    "app/src/main/java/com/webtoapp/ui/screens/HostsAdBlockScreen.kt": {
+      "upstreamSha256": "1fc3353dd2eeb40c976b00f093c4147b8d714730877b7aaf3ef4f7c266d58bac",
+      "sha256": "f660bdd7fdd50f732ddb5de4598faab713b2c70e3e635d9a94d669eb3b5e6de3",
+      "reason": "2026-12-11：组合界面使用可观察的当前语言环境。"
+    },
+    "app/src/main/java/com/webtoapp/ui/shared/WindowHelper.kt": {
+      "upstreamSha256": "5731578d978f7ebe4fa0d0b6f84b71727a2fa56645aad07f602050cdb585ba49",
+      "sha256": "2cec0d7aa4e37e49a789336c5707590763c027853b52aaa35af318f1c69ecb9f",
+      "reason": "2026-12-11：修正 IME 内容边距更新的缩进。"
+    },
+    "app/src/main/java/com/webtoapp/ui/shell/TvSitePicker.kt": {
+      "upstreamSha256": "6e6977a19592b3bbea331db6b604e2c31a8d296a0e26e1dd2d68d08899c10128",
+      "sha256": "ec659c449e2ecb3bc85a88c4942917d6183b0b8fe2ea0c8df57ec34db8fc1a4d",
+      "reason": "2026-12-11：沿 ContextWrapper 取得真实 Activity，支持宿主包装上下文。"
+    },
+    "app/src/main/java/com/webtoapp/util/DownloadNotificationManager.kt": {
+      "upstreamSha256": "b95902abaec546f4c7a8389ef4aab86252f36ad4b133f28f5f1be226e30ff0f4",
+      "sha256": "3ce205ea8b5d84252d9a1fd23c4fcd687a7a8aa0b598b901a412e294528f509d",
+      "reason": "2026-12-11：通知通道配置位于显式 API 26+ 分支中，保留低版本兼容。"
+    },
+    "app/src/main/java/com/webtoapp/util/NetworkTrustStorage.kt": {
+      "upstreamSha256": "8186e2f22db1151a61bd89dbdd052c2bca84fb224c369a45e04542548a4adb8d",
+      "sha256": "eb5875acd2424fd3cd80f6d60e0fee733f981b9c81f8c5520e5fb29cb2b3644e",
+      "reason": "2026-12-11：使用 Android Base64 解码已校验的证书文本。"
+    },
+    "shell/src/main/AndroidManifest.xml": {
+      "upstreamSha256": "6f839f32d8664578d58a1b299f3eb4a83f830004ed75babc01d819baed7954bc",
+      "sha256": "10498e84fee42dd29fa2df57909513c85b72664e90755f268a61418bec16bd55",
+      "reason": "2026-12-11：为既有振动桥声明 Android 普通权限 VIBRATE。"
+    }
+  }
+}

@@ -39,8 +39,8 @@ object LocalDnsBridgeProxy {
 
     @Volatile private var refCount: Int = 0
 
-    private val liveClients = ConcurrentHashMap.newKeySet<Socket>()
-    private val liveTargets = ConcurrentHashMap.newKeySet<Socket>()
+    private val liveClients = java.util.Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
+    private val liveTargets = java.util.Collections.newSetFromMap(ConcurrentHashMap<Socket, Boolean>())
     private val socketLock = Any()
 
     /**

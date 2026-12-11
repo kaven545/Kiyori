@@ -44,3 +44,11 @@ apps/android/src/main/java/com/kiyori/runtime/tools/agent/BackgroundAppTaskManag
 apps/android/src/main/java/com/kiyori/runtime/tools/agent/PhoneAutomationTaskLogStore.kt
 apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTools.kt
 apps/android/src/main/java/com/kiyori/ui/common/markdown/PooledImageRenderer.kt
+apps/android/src/main/java/com/kiyori/data/backup/DataMaintenanceCoordinator.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/MonitorAppGameTab.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/MonitorRecordsTab.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/PerformanceMonitorService.kt
+apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/QuestionBankVectorKeyVault.kt
+apps/android/src/main/java/com/kiyori/integration/http/ExternalChatAsyncJobStore.kt
+apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt
+apps/android/src/main/java/com/kiyori/runtime/performance/monitor/PerformanceMonitor.kt

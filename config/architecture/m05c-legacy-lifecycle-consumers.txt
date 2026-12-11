@@ -12,3 +12,4 @@ apps/android/src/main/java/com/kiyori/platform/util/crash/PlayerCrashCoordinator
 apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt
 extensions/java_bridge.js
 extensions/java_bridge.ts
+apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserScreenshotSupport.kt

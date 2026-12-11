@@ -71,8 +71,9 @@ class Converters {
                         keys += annotation.alternate
                     }
                     keys.forEach { key ->
-                        byExact.putIfAbsent(key, constant)
-                        byLowercase.putIfAbsent(key.lowercase(), constant)
+                        if (key !in byExact) byExact[key] = constant
+                        val lowercaseKey = key.lowercase()
+                        if (lowercaseKey !in byLowercase) byLowercase[lowercaseKey] = constant
                     }
                 }
                 val fallback = enumClass.enumConstants?.firstOrNull()

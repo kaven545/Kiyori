@@ -72,7 +72,7 @@ class CrashReportModelsTest {
 
         assertTrue(details.exportText.contains(source.reportId))
         assertTrue(details.exportText.contains("IllegalStateException"))
-        assertTrue(details.exportText.contains("[redacted]"))
+        assertTrue(details.exportText.contains("<redacted>"))
         assertFalse(details.exportText.contains("example-secret"))
         assertFalse(details.exception.contains("example-secret"))
         assertFalse(details.playerJournal.contains("example-secret"))

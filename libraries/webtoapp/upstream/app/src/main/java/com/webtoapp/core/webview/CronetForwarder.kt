@@ -58,7 +58,7 @@ object CronetForwarder {
     private val buildLock = Any()
 
     @Volatile private var engineRef: CronetEngine? = null
-    private val hintedHosts: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val hintedHosts: MutableSet<String> = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
 
     /**
      * ECH mode: builds engines with the built-in (Chromium async) resolver so HTTPS
@@ -159,6 +159,7 @@ object CronetForwarder {
         }
     }
 
+    @androidx.annotation.OptIn(markerClass = [DnsOptions.Experimental::class])
     private fun buildEngine(context: Context, hosts: Set<String>, port: Int): CronetEngine {
         val depsDir = CronetDependencyManager.getLibDir(context)
         val builder = CronetEngine.Builder(context)

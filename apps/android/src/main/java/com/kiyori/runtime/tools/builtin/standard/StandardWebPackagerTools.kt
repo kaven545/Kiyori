@@ -359,11 +359,12 @@ class StandardWebPackagerTools internal constructor(
                     )
                     checkArg(!Files.isSymbolicLink(resolved.toPath()), "不允许符号链接作为打包输入")
                     val destSource = File(root, "source").apply { check(mkdirs()) }
-                    val targetName = com.webtoapp.embedded.AppStudioInputs.relativeEntry(input.optString("entry_file").trim().ifBlank { resolved.name })
+                    val entryName = input.optString("entry_file").trim().ifBlank { resolved.name }
+                    val targetName = com.webtoapp.embedded.AppStudioInputs.relativeEntry(entryName)
                     val target = com.webtoapp.embedded.AppStudioInputs.inside(destSource, targetName)
-                            target.parentFile?.mkdirs()
-                            checkArg(resolved.length() <= 256L * 1024 * 1024, "单文件超过 256 MB 上限")
-                            resolved.copyTo(target, overwrite = true)
+                    target.parentFile?.mkdirs()
+                    checkArg(resolved.length() <= 256L * 1024 * 1024, "单文件超过 256 MB 上限")
+                    resolved.copyTo(target, overwrite = true)
                 }
                 if (iconPath != null) {
                     val iconFile = resolveInputFile(iconPath, expectDirectory = false)

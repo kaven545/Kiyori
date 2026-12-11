@@ -1245,7 +1245,11 @@ class QuestionBankCoreAndToolsTest {
             assertEquals(status.indexedCount, noopStatus.indexedCount)
 
             // 模拟异常中断后 embeddings.bin 存在未提交尾字节，以及删题+增题后的流式压缩与增量追加
-            val matrixFile = File(tempDir, "vectors/embeddings.bin")
+            fun activeMatrixFile(): File {
+                val generation = org.json.JSONObject(File(tempDir, "vectors/active_generation.json").readText()).getString("generation")
+                return File(tempDir, "vectors/embeddings_$generation.bin")
+            }
+            val matrixFile = activeMatrixFile()
             matrixFile.appendBytes(ByteArray(128) { 0x55 })
             assertTrue(vecIndex.loadStatus(db.getCatalogStats().totalQuestions).ready)
 
@@ -1267,7 +1271,9 @@ class QuestionBankCoreAndToolsTest {
             val rebuilt = vecIndex.buildIndex(db, baseUrl, "", "mock-emb", batchSize = 8, concurrency = 2) { _, _, _ -> }
             assertTrue(rebuilt.ready)
             assertEquals(totalAfterEdit, rebuilt.indexedCount)
-            assertEquals(8L + totalAfterEdit.toLong() * 8L * 4L, matrixFile.length())
+            val rebuiltMatrix = activeMatrixFile()
+            assertTrue("Compaction must publish a new generation", rebuiltMatrix != matrixFile)
+            assertEquals(8L + totalAfterEdit.toLong() * 8L * 4L, rebuiltMatrix.length())
 
             val hitsAfterCompaction = vecIndex.searchSemantic("心肌细胞 平台期 L型钙通道", baseUrl, "", "mock-emb", limit = 5)
             assertTrue(hitsAfterCompaction.isNotEmpty())

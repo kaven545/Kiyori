@@ -23,7 +23,6 @@ apps/android/src/main/java/com/kiyori/data/repository/MemoryRepository.kt
 apps/android/src/main/java/com/kiyori/data/repository/WorkflowRepository.kt
 apps/android/src/main/java/com/kiyori/platform/services/core/AttachmentDelegate.kt
 apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslScreen.kt
-apps/android/src/compatibility/java/com/ai/assistance/operit/ui/error/CrashReportActivity.kt
 apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt
 apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt
 apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceUtils.kt
@@ -32,3 +31,4 @@ apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTes
 apps/android/src/main/java/com/kiyori/platform/util/ImagePoolManager.kt
 apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt
 apps/android/src/main/java/com/kiyori/platform/util/SkillRepoZipPoolManager.kt
+apps/android/src/main/java/com/kiyori/runtime/tools/builtin/ToolPkgApiV2DomainTools.kt

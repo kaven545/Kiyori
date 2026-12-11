@@ -221,7 +221,7 @@ class WebsiteScreenshotService(private val context: Context) {
         }
     }
 
-    private fun doCapture(webView: WebView, appId: Long): String? {
+    private suspend fun doCapture(webView: WebView, appId: Long): String? {
         return try {
 
             webView.measure(
@@ -231,18 +231,25 @@ class WebsiteScreenshotService(private val context: Context) {
             webView.layout(0, 0, SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT)
 
             val bitmap = Bitmap.createBitmap(SCREENSHOT_WIDTH, SCREENSHOT_HEIGHT, Bitmap.Config.ARGB_8888)
-            val canvas = android.graphics.Canvas(bitmap)
-            webView.draw(canvas)
+            try {
+                val canvas = android.graphics.Canvas(bitmap)
+                webView.draw(canvas)
 
-            val pixel = bitmap.getPixel(SCREENSHOT_WIDTH / 2, SCREENSHOT_HEIGHT / 2)
-            if (pixel == android.graphics.Color.WHITE.toInt()) {
-                val pixel2 = bitmap.getPixel(SCREENSHOT_WIDTH / 4, SCREENSHOT_HEIGHT / 4)
-                if (pixel2 == android.graphics.Color.WHITE.toInt()) {
-                    AppLogger.w(TAG, "截图疑似空白，仍然保存")
+                val pixel = bitmap.getPixel(SCREENSHOT_WIDTH / 2, SCREENSHOT_HEIGHT / 2)
+                if (pixel == android.graphics.Color.WHITE.toInt()) {
+                    val pixel2 = bitmap.getPixel(SCREENSHOT_WIDTH / 4, SCREENSHOT_HEIGHT / 4)
+                    if (pixel2 == android.graphics.Color.WHITE.toInt()) {
+                        AppLogger.w(TAG, "截图疑似空白，仍然保存")
+                    }
                 }
-            }
 
-            saveBitmap(appId, bitmap)
+                // WebView 绘制归主线程；压缩和写盘归 IO，位图生命周期跨取消路径也必须闭合。
+                withContext(Dispatchers.IO) { saveBitmap(appId, bitmap) }
+            } finally {
+                bitmap.recycle()
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (e: Exception) {
             AppLogger.e(TAG, "捕获 Bitmap 失败: ${e.message}")
             null
@@ -263,12 +270,10 @@ class WebsiteScreenshotService(private val context: Context) {
                 bitmap.compress(Bitmap.CompressFormat.WEBP, THUMBNAIL_QUALITY, fos)
                 fos.flush()
             }
-            bitmap.recycle()
             AppLogger.d(TAG, "截图已保存: ${file.absolutePath} (${file.length()} bytes)")
             file.absolutePath
         } catch (e: Exception) {
             AppLogger.e(TAG, "保存截图失败: ${e.message}")
-            bitmap.recycle()
             null
         }
     }

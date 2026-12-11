@@ -38,3 +38,6 @@ com.kiyori.platform.util.TextSegmenter
 com.ai.assistance.operit.util.WaifuMessageProcessor
 com.kiyori.platform.util.crash.CrashProcessIdentity
 com.kiyori.platform.util.crash.CrashReportStore
+com.kiyori.runtime.browser.browser.WebSessionBrowserSettingsStore
+com.kiyori.runtime.browser.browser.WebSessionSiteFeature
+com.kiyori.runtime.browser.browser.isNetworkProxyDisabledForSite

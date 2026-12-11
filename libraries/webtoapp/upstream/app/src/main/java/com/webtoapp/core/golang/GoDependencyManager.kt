@@ -6,7 +6,7 @@ import com.webtoapp.core.logging.AppLogger
 import java.io.File
 import java.security.KeyStore
 import java.security.cert.X509Certificate
-import java.util.Base64
+import android.util.Base64
 
 object GoDependencyManager {
 
@@ -241,13 +241,12 @@ object GoDependencyManager {
             val keyStore = KeyStore.getInstance("AndroidCAStore").apply { load(null) }
             val aliases = keyStore.aliases()
             val pemBlocks = StringBuilder()
-            val encoder = Base64.getMimeEncoder(64, "\n".toByteArray())
             var count = 0
             while (aliases.hasMoreElements()) {
                 val alias = aliases.nextElement()
                 val cert = keyStore.getCertificate(alias) as? X509Certificate ?: continue
                 pemBlocks.append("-----BEGIN CERTIFICATE-----\n")
-                pemBlocks.append(encoder.encodeToString(cert.encoded))
+                pemBlocks.append(Base64.encodeToString(cert.encoded, Base64.NO_WRAP).chunked(64).joinToString("\n"))
                 pemBlocks.append("\n-----END CERTIFICATE-----\n")
                 count++
             }

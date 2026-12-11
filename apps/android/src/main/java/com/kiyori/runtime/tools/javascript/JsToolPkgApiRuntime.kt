@@ -120,6 +120,14 @@ internal fun buildToolPkgApiRuntimeScript(): String {
                             apiName + ' variant range [' + since.text + ', ' + until.text + ') is empty.'
                         );
                     }
+                    // 同一个规范化范围只能有一个实现，否则分派会依赖声明顺序而静默覆盖。
+                    if (normalized.some(function(existing) {
+                        return compareVersions(existing.since, since) === 0 &&
+                            ((!existing.until && !until) ||
+                                (existing.until && until && compareVersions(existing.until, until) === 0));
+                    })) {
+                        throw new Error(apiName + ' has a duplicate API version range.');
+                    }
                     normalized.push({
                         since: since,
                         until: until,

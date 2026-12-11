@@ -24,7 +24,7 @@ object SampleProjectExtractor {
     private const val TAG = "SampleProjectExtractor"
     private const val SAMPLES_DIR = "sample_projects"
 
-    private const val SAMPLE_CONTENT_VERSION = 6
+    private const val SAMPLE_CONTENT_VERSION = 7
 
     private val hiddenAssetsLock = Any()
     private val hiddenAssetsCache = mutableMapOf<String, Set<String>>()
@@ -185,13 +185,11 @@ object SampleProjectExtractor {
         projectId: String,
         outputDir: File
     ) {
+        // Django/Flask/Echo/Fiber 的旧归档与安全修订后的清单不匹配，因此不再登记为共享包。
+        // 这些模板直接由既有 Python/Go 安装 owner 按清单解析，不能把旧依赖重新标记为已安装。
         val shared = when {
             projectId.startsWith("python-fastapi") -> "python-fastapi-shared" to ".pypackages"
-            projectId.startsWith("python-django") -> "python-django-shared" to ".pypackages"
-            projectId.startsWith("python-flask") -> "python-flask-shared" to ".pypackages"
             projectId.startsWith("go-gin") -> "go-gin-shared" to "vendor"
-            projectId.startsWith("go-echo") -> "go-echo-shared" to "vendor"
-            projectId.startsWith("go-fiber") -> "go-fiber-shared" to "vendor"
             else -> null
         } ?: return
         val (packName, subDir) = shared

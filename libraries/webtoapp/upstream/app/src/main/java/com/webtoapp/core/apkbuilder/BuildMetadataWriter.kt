@@ -69,7 +69,7 @@ object BuildMetadataWriter {
                 .put("host", JSONObject()
                     .put("packageName", context.packageName)
                     .put("versionName", hostInfo?.versionName ?: JSONObject.NULL)
-                    .put("versionCode", hostInfo?.longVersionCode ?: JSONObject.NULL)
+                    .put("versionCode", hostInfo?.let(androidx.core.content.pm.PackageInfoCompat::getLongVersionCode) ?: JSONObject.NULL)
                     .put("deviceSdk", android.os.Build.VERSION.SDK_INT))
 
             val out = File(apkFile.parentFile, apkFile.nameWithoutExtension + ".build.json")

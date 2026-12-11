@@ -8,8 +8,8 @@
         "en": "Kiyori App Studio"
     },
     "description": {
-        "zh": "与 Kiyori 工具箱「应用工坊」共用唯一项目库、独立签名器与 APK/Windows 构建引擎，全程后台无打扰运行（无需先打开界面）：支持一步到位 pack_apk、相对工作区路径（如 workspace/my-app）、创建与管理网址/多网页/本地或内联 HTML 应用、预检、签名 APK 构建与公开导出、Windows 应用导出及直达工坊界面。",
-        "en": "Collaborate with Kiyori App Studio completely in the background: one-shot pack_apk from URLs or local/inline HTML (supports relative workspace paths like workspace/my-app), list/inspect/create/update/delete projects, preflight checks, signed Android APK builds exported to configured export directory/WebApps/, Windows desktop exports, service diagnostics, and opening the studio UI."
+        "zh": "与 Kiyori 工具箱「应用工坊」共用同一项目库与签名构建引擎，全程后台运行：支持一步打包网址、多网页或本地/内联 HTML 应用，预检，导出签名 APK 或 Windows 应用，并直达工坊界面。",
+        "en": "Use Kiyori App Studio to manage web projects, package URLs or local/inline HTML, run preflight checks, build and export signed Android APKs or Windows apps, inspect service health, and open the studio UI. Relative workspace paths are supported."
     },
     "enabledByDefault": true,
     "category": "Development",

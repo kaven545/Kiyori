@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="market_filter_compatible_only">Compatível</string>
+    <string name="market_badge_incompatible">Incompatível</string>
+    <string name="kiyori_ai_settings_value_configs">%1$d configurações</string>
+    <string name="kiyori_ai_settings_value_enabled">Ativado</string>
+</resources>

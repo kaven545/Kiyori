@@ -19,7 +19,7 @@ object GeckoShareExtension {
     private const val NATIVE_APP = "wta_share"
     private const val TAG = "GeckoShare"
 
-    private val sessions = ConcurrentHashMap.newKeySet<GeckoSession>()
+    private val sessions = java.util.Collections.newSetFromMap(ConcurrentHashMap<GeckoSession, Boolean>())
     private var extension: WebExtension? = null
     private var installing = false
     private var bridge: ShareBridge? = null

@@ -157,7 +157,7 @@ class WebMediaPlaybackService : Service() {
     }
 
     private fun createNotificationChannel() {
-        SafeNotificationChannels.ensure(
+        if (android.os.Build.VERSION.SDK_INT >= 26) SafeNotificationChannels.ensure(
             this,
             CHANNEL_ID,
             "Media playback",

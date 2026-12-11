@@ -73,7 +73,7 @@ class DownloadNotificationManager(private val context: Context) {
     }
 
     private fun createNotificationChannel() {
-        SafeNotificationChannels.ensure(
+        if (android.os.Build.VERSION.SDK_INT >= 26) SafeNotificationChannels.ensure(
             context = context,
             id = CHANNEL_ID,
             name = CHANNEL_NAME,

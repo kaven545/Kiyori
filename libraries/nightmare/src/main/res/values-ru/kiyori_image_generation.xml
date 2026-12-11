@@ -1,0 +1,19 @@
+<resources>
+    <string name="kiyori_model_empty_hint">Попробуйте другое слово, очистите поиск или измените фильтры назначения и семейства моделей.</string>
+    <string name="kiyori_language_scope">Меняется только язык генерации изображений. Язык Kiyori и других инструментов сохраняется.</string>
+    <string name="kiyori_source_scope">Применяется к загрузке моделей с Hugging Face. Адреса GitHub и CivitAI не меняются. Изменения действуют со следующей загрузки.</string>
+    <string name="kiyori_source_url">Свой адрес загрузки</string>
+    <string name="kiyori_source_hint">Введите полный адрес HTTP или HTTPS. Допускается префикс пути.</string>
+    <string name="kiyori_source_invalid">Введите корректный адрес HTTP или HTTPS без учётных данных, параметров запроса и фрагмента.</string>
+    <string name="kiyori_source_save">Сохранить источник загрузки</string>
+    <string name="kiyori_source_active">Текущий источник: %1$s</string>
+    <string name="kiyori_source_unsaved">Изменённый адрес не сохранён. Загрузки по-прежнему используют текущий источник, указанный выше.</string>
+    <string name="kiyori_scanning">Поиск временных файлов…</string>
+    <string name="kiyori_scan_failed">Не удалось проверить временные файлы. Повторите попытку; файлы не удалены.</string>
+    <string name="kiyori_exit_java">Процесс генерации изображений остановлен из-за ошибки приложения.</string>
+    <string name="kiyori_exit_native">Процесс генерации изображений остановлен из-за ошибки нативного кода.</string>
+    <string name="kiyori_exit_anr">Процесс генерации изображений перестал отвечать.</string>
+    <string name="kiyori_exit_low_memory">Android завершил генерацию изображений, чтобы освободить память.</string>
+    <string name="kiyori_exit_memory_limit">Android завершил генерацию изображений из-за превышения лимита памяти приложения.</string>
+    <string name="kiyori_exit_stopped">Android остановил процесс генерации изображений.</string>
+</resources>

@@ -2,7 +2,7 @@ package com.kiyori.data.backup
 
 import android.content.Context
 import android.database.sqlite.SQLiteDatabase
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
@@ -477,7 +477,7 @@ object RestoreTransactionRecovery {
                 JournalReadResult.Valid(parsed)
             }
         } catch (err: Exception) {
-            AppLogger.e(TAG, "Failed to parse restore recovery journal: ${journalFile.absolutePath}", err)
+            KiyoriLogger.e(TAG, "Failed to parse restore recovery journal: ${journalFile.absolutePath}", err)
             JournalReadResult.Corrupted(err.message ?: err.javaClass.simpleName, err)
         }
     }
@@ -553,7 +553,7 @@ object RestoreTransactionRecovery {
         // without rolling back the committed new generation.
         if (journal.phase == RestoreTransactionJournal.PHASE_COMMITTED) {
             val cleanupOk = cleanupCommittedArtifacts(journalFile, rollbackDir)
-            AppLogger.i(TAG, "Finalized cleanup for committed restore ${journal.txId} (cleanupOk=$cleanupOk)")
+            KiyoriLogger.i(TAG, "Finalized cleanup for committed restore ${journal.txId} (cleanupOk=$cleanupOk)")
             return StartupRecoveryResult.Recovered(journal.txId, journal.kind, cleanupOk)
         }
 
@@ -593,13 +593,13 @@ object RestoreTransactionRecovery {
             } catch (err: Exception) {
                 allRestored = false
                 lastErr = err
-                AppLogger.e(TAG, "Startup recovery failed for ${target.absolutePath}", err)
+                KiyoriLogger.e(TAG, "Startup recovery failed for ${target.absolutePath}", err)
             }
         }
 
         if (allRestored) {
             val cleanupOk = cleanupRollbackArtifacts(journalFile, rollbackDir, journal)
-            AppLogger.i(
+            KiyoriLogger.i(
                 TAG,
                 "Recovered interrupted restore transaction ${journal.txId} (${journal.kind}, cleanupOk=$cleanupOk)"
             )
@@ -640,7 +640,7 @@ object RestoreTransactionRecovery {
         val dirRemoved = !rollbackDir.exists() || rollbackDir.deleteRecursively()
         val journalRemoved = !journalFile.exists() || journalFile.delete()
         if (!dirRemoved || !journalRemoved) {
-            AppLogger.w(
+            KiyoriLogger.w(
                 TAG,
                 "Restore cleanup incomplete (dirRemoved=$dirRemoved, journalRemoved=$journalRemoved)"
             )

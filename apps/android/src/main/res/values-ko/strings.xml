@@ -5941,4 +5941,8 @@
     <string name="theme_user_message_style_title">사용자 메시지 스타일</string>
     <string name="tool_question_bank">문제은행</string>
     <string name="tool_question_bank_desc">범용·의학 로컬 문제은행: SQLite/XLSX/DOCX/JSON/CSV/ZIP 가져오기, 문제 제작, 4가지 학습 모드, 검색 및 AI 튜터</string>
+    <string name="market_filter_compatible_only">호환됨</string>
+    <string name="market_badge_incompatible">호환되지 않음</string>
+    <string name="kiyori_ai_settings_value_configs">구성 %1$d개</string>
+    <string name="kiyori_ai_settings_value_enabled">사용 중</string>
 </resources>

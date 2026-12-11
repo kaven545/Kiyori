@@ -392,86 +392,114 @@ M05A1_DECLARATION_OWNERS = {
     "KiyoriSettingsTheme": M05A1_SETTINGS_THEME_PATH,
     "resolveKiyoriSettingsColors": M05A1_SETTINGS_THEME_PATH,
 }
-M05A1_EXPECTED_IMPORT_CONSUMERS = {
-    "KiyoriBrowserTheme": {
-        "apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt",
-        "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserDiagnosticSheet.kt",
-        "apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt",
-        "apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt",
-        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt",
-        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt",
-        "apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt",
-        "apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/music/KiyoriMusicMinimizedIndicator.kt",
-        'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt',
-        'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
-    },
-    "KiyoriSettingsTheme": {
-        "apps/android/src/main/java/com/kiyori/app/shell/KiyoriMinusOneQuickToolsPage.kt",
-        "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt",
-        "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
-        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt",
-        "apps/android/src/main/java/com/kiyori/feature/documents/DocumentWorkbenchHost.kt",
-        "apps/android/src/main/java/com/kiyori/feature/files/FileManagerScreen.kt",
-        'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt',
-        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
-        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
-    },
-    "LocalKiyoriSettingsColors": {
-        "apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt",
-        "apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt",
-        "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt",
-        "apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt",
-        'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarPreviewSection.kt',
-        'apps/android/src/main/java/com/kiyori/feature/assistant/components/VoiceAutoAttachComponents.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt',
-        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
-        'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
-        'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
-        'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
-    },
-    "KiyoriLightColorScheme": {
-        'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt',
-    },
-    "resolveKiyoriColorScheme": {
-        M05A1_OLD_COLOR_RESOLVER_PATH,
-        "apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt",
-        "apps/android/src/main/java/com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome.kt",
-    },
-}
+M05A1_EXPECTED_IMPORT_CONSUMERS = {'KiyoriBrowserTheme': ('apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/player/PlayerActivity.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/browser/BrowserConsoleSheet.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionBrowserScreen.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/browser/WebSessionDownloadDrawer.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/browser/chrome/KiyoriToolboxDrawer.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/documents/DocumentTopBar.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/documents/DocumentViewerShell.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/files/components/KiyoriFileManagerMinimizedIndicator.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/player/PlayerFloatingWindow.kt',
+                        'apps/android/src/main/java/com/kiyori/feature/toolbox/music/KiyoriMusicMinimizedIndicator.kt'),
+ 'KiyoriSettingsTheme': ('apps/android/src/main/java/com/kiyori/app/ai/components/AppContent.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountSheets.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileSearchPage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsSearchPage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
+                         'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt',
+                         'apps/android/src/main/java/com/kiyori/app/shell/KiyoriAppShell.kt',
+                         'apps/android/src/main/java/com/kiyori/app/shell/KiyoriMinusOneQuickToolsPage.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/documents/DocumentSettingsScreen.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/documents/DocumentWorkbenchHost.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/files/FileManagerScreen.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/player/PlayerDanmakuSettingsUi.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/player/PlayerExperienceSettingsContent.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostAiChatActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostFilesActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostSettingsActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostTtsSettingsActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicDesktopLyricSettings.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt',
+                         'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/webtoapp/KiyoriWebToAppChrome.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppAppearanceActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostAiChatActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostFilesActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/webtoapp/WebToAppHostUtilitiesActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/integration/webtoapp/WindowsWebExportActivity.kt',
+                         'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
+                         'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt'),
+ 'LocalKiyoriSettingsColors': ('apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountSection.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAccountSheets.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriAdBlockSettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBilibiliAccountSection.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserPasswordManagerPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriBrowserTextSizePage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriDoubaoAccountSection.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileHomePage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriFileManagerSettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriNetworkProxySettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriPlayerSettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsHomePage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriSettingsUi.kt',
+                               'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/shell/KiyoriDataCleanupPage.kt',
+                               'apps/android/src/main/java/com/kiyori/app/shell/KiyoriMinusOneQuickToolsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/about/screens/KiyoriOpenSourceLicensesPage.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/assistant/components/AvatarPreviewSection.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/assistant/components/VoiceAutoAttachComponents.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationDetailsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/player/PlayerDanmakuSettingsUi.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/player/PlayerExperienceSettingsContent.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/components/BackupCards.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/components/BackupManagementCards.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/components/KiyoriSettingsSectionPrimitives.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/components/RoomDbBackupComponents.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/ContextSummarySettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/CustomEmojiManagementScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/ExternalHttpChatSettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/FunctionalConfigScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/LanguageSettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/LayoutAdjustmentSettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/MnnModelDownloadScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/ModelConfigScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/TagMarketScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsComponents.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/TokenUsageStatisticsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/ToolPermissionSettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/UserPreferencesSettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/WaifuModeSettingsScreen.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsBasicTab.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsContentEditor.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsPreviewComponents.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/screens/theme/ThemeSettingsTabs.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBackgroundSection.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsBubbleStyleSection.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsCoreSections.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/settings/sections/ThemeSettingsFontAvatarSections.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/toolbox/ToolboxPage.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/toolbox/music/MusicSettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/ui/QuestionBankManageTab.kt',
+                               'apps/android/src/main/java/com/kiyori/integration/ai/KiyoriGitHubAccountSection.kt',
+                               'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionDisclosure.kt',
+                               'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriCollapsingSettingsPage.kt',
+                               'apps/android/src/main/java/com/kiyori/ui/components/settings/KiyoriSettingsWorkspacePage.kt'),
+ 'KiyoriLightColorScheme': {'apps/android/src/main/java/com/kiyori/feature/floating/FloatingWindowTheme.kt'},
+ 'resolveKiyoriColorScheme': {'apps/android/src/main/java/com/kiyori/design/theme/ThemeColorSchemeResolver.kt',
+                              'apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboardingDesign.kt',
+                              'apps/android/src/main/java/com/kiyori/integration/imagegeneration/KiyoriImageGenerationChrome.kt'}}
 M05A1_FORBIDDEN_DESIGN_TOKENS = (
     "com.ai.assistance.operit",
     "UserPreferencesManager",
@@ -510,9 +538,9 @@ M05A2_CONSUMER_IMPORT_SNAPSHOT = (
     "m05a2-semantic-consumer-imports.txt"
 )
 M05A2_DESIGN_PACKAGE = "com.kiyori.design.theme"
-M05A2_PRODUCTION_CONSUMER_COUNT = 89
+M05A2_PRODUCTION_CONSUMER_COUNT = 140
 M05A2_EXTERNAL_TEST_CONSUMER_COUNT = 5
-M05A2_CONSUMER_IMPORT_COUNT = 148
+M05A2_CONSUMER_IMPORT_COUNT = 212
 M05A2_MOVED_IMPORT_SYMBOLS = {
     "KiyoriSemanticTone",
     "kiyoriSemanticToneForStableId",
@@ -564,13 +592,14 @@ M05A2_SEMANTIC_COLOR_LITERALS = (
     "FFB87300",
 )
 M05A2_EXPECTED_QUALIFIED_REFERENCES = {
-    "KiyoriSemanticColors": {
+    "KiyoriSemanticColors": (
         "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriMinusOnePage.kt",
-        "apps/android/src/test/java/com/kiyori/ui/components/KiyoriTopBarLayoutTest.kt",
         "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/logcat/LogModels.kt",
+        "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/PerformanceMonitorThemeTokens.kt",
         "apps/android/src/main/java/com/kiyori/ui/components/KiyoriNavigationDrawerContent.kt",
         "apps/android/src/main/java/com/kiyori/ui/components/KiyoriSemanticIconBadge.kt",
-    },
+        "apps/android/src/test/java/com/kiyori/ui/components/KiyoriTopBarLayoutTest.kt",
+    ),
 }
 M05A2_M04B_SEMANTIC_SNAPSHOT_REPLACEMENTS = {'m04b-ai-drawer-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriSemanticTone': 'com.kiyori.design.theme.KiyoriSemanticTone'}, 'm04b-primary-navigation-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriBottomNavigationSelectedFillColor': 'com.kiyori.design.theme.KiyoriBottomNavigationSelectedFillColor'}, 'm04b-software-home-runtime-imports.txt': {'com.ai.assistance.operit.ui.theme.KiyoriSemanticTone': 'com.kiyori.design.theme.KiyoriSemanticTone', 'com.ai.assistance.operit.ui.theme.kiyoriWeatherSunColor': 'com.kiyori.design.theme.kiyoriWeatherSunColor', 'com.ai.assistance.operit.ui.theme.resolveColors': 'com.kiyori.design.theme.resolveColors'}}
 M05A2_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
@@ -638,8 +667,8 @@ STATUS_BAR_APPEARANCE_PATH = (
 M05A3_NEW_STYLE = "Theme.Kiyori"
 M05A3_OLD_STYLE = "Theme.Operit"
 M05A3_STYLE_DECLARATION_COUNT = 6
-M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 6
-M05A3_CONSUMER_IMPORT_COUNT = 10
+M05A3_MANIFEST_STYLE_REFERENCE_COUNT = 12
+M05A3_CONSUMER_IMPORT_COUNT = 16
 M05A3_PLAYER_BASELINE_HASH = (
     "24464268A9FF049CF4EF87DB1A8FEB5283DEF0C530AD6B615FAD0D787138833D"
 )
@@ -705,7 +734,7 @@ M05B_NEW_FORMATTER_IMPORT = (
 M05B_OLD_FORMATTER_IMPORT = (
     "com.kiyori.platform.util.ThrowableTextFormatter"
 )
-M05B_KIYORI_CONSUMER_COUNT = 46
+M05B_KIYORI_CONSUMER_COUNT = 54
 M05B_HASHED_PATHS = (
     M05B_LOGGER_PATH,
     M05B_LOG_MIGRATION_PATH,
@@ -742,28 +771,27 @@ M05C_OBSERVER_IMPORT = (
 M05C_LEGACY_IMPORT = (
     "com.ai.assistance.operit.core.application.ActivityLifecycleManager"
 )
-M05C_LEGACY_CONSUMER_COUNT = 14
+M05C_LEGACY_CONSUMER_COUNT = 15
 M05C_HASHED_PATHS = (
     M05C_PLATFORM_LIFECYCLE_PATH,
     M05C_OPERIT_INTEGRATION_PATH,
     M05C_LEGACY_FACADE_PATH,
 )
-M05C_LEGACY_CONSUMER_PATHS = (
-    M03_APPLICATION_PATH,
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardBrowserSessionTools.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/WebSessionPermissionRequestActivity.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/browser/userscript/install/UserscriptImportCoordinator.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt',
-    M04_MAIN_ACTIVITY_PATH,
-    'apps/android/src/main/java/com/kiyori/platform/util/crash/PlayerCrashCoordinator.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md',
-    "extensions/java_bridge.js",
-    "extensions/java_bridge.ts",
-)
+M05C_LEGACY_CONSUMER_PATHS = ('apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/AIForegroundService.kt',
+ 'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/EnhancedAIService.kt',
+ 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/browser/WebSessionPermissionRequestActivity.kt',
+ 'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/main/MainActivity.kt',
+ 'apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/util/crash/PlayerCrashCoordinator.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserScreenshotSupport.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserWebViewSupport.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/browser/userscript/install/UserscriptImportCoordinator.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardBrowserSessionTools.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/README.md',
+ 'extensions/java_bridge.js',
+ 'extensions/java_bridge.ts')
 M05C_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M05D_PLATFORM_PERMISSION_PATH = (
     "apps/android/src/main/java/com/kiyori/platform/permission/"
@@ -888,78 +916,83 @@ M05E_HASHED_PATHS = (
     M05E_OPERIT_PATHS_PATH,
     M05E_OPERIT_BACKUP_DIRS_PATH,
 )
-M05E_DIRECT_PATH_CONSUMER_PATHS = (
-    "apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt",
-    "apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt",
-    "apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt",
-    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageWorkbenchViewModel.kt",
-    "apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt",
-    "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt",
-    "apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt",
-    "apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt",
-    "apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt",
-    "apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt",
-    M05E_OPERIT_PATHS_PATH,
-    M05E_KIYORI_BACKUP_PATHS_PATH,
-    M05B_LEGACY_FACADE_PATH,
-    M03_APPLICATION_PATH,
-    'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/ToolPkgArtifactBuilder.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgArtifactStore.kt',
-    'apps/android/src/main/java/com/kiyori/data/audit/ConversationAuditPayloadStore.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
-    'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPublicStore.kt',
-    'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt',
-    'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgLegacyImportCoordinator.kt',
-    'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgPrivateDataLayout.kt',
-    'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgStorageService.kt',
-)
-M05E_DIRECT_BACKUP_CONSUMER_PATHS = (
-    M05E_OPERIT_BACKUP_DIRS_PATH,
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
-    'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt',
-    'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt',
-    'apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt',
-    'apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt',
-    'apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatBackupSettingsScreen.kt',
-)
+M05E_DIRECT_PATH_CONSUMER_PATHS = ('apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/defaultTool/websession/userscript/storage/UserscriptJsonStore.kt',
+ 'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/packTool/ToolPkgArtifactStore.kt',
+ 'apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
+ 'apps/android/src/main/java/com/kiyori/app/KiyoriApplication.kt',
+ 'apps/android/src/main/java/com/kiyori/app/ai/shell/KiyoriStoragePathsPage.kt',
+ 'apps/android/src/main/java/com/kiyori/data/anima/AnimaModelRepository.kt',
+ 'apps/android/src/main/java/com/kiyori/data/audit/ConversationAuditPayloadStore.kt',
+ 'apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalImageLibrary.kt',
+ 'apps/android/src/main/java/com/kiyori/data/imagegeneration/LocalPromptLibrary.kt',
+ 'apps/android/src/main/java/com/kiyori/data/imageprocessing/RealSrModels.kt',
+ 'apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/MediaExportEngine.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/MediaSmartAnalyzer.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/ffmpegtoolbox/studio/MediaStudioWorkspace.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorViewModel.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/QuestionBankWorkspace.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/FileProviderShareGuard.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriBackupPaths.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriExportPreferences.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/KiyoriPublicStore.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgLegacyImportCoordinator.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgPrivateDataLayout.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/storage/ToolPkgStorageService.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt',
+ 'apps/android/src/main/java/com/kiyori/platform/util/LegacyStoragePaths.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/api/chat/enhance/ToolExecutionManager.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/browser/browser/BrowserDownloadSupport.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/ToolPkgArtifactBuilder.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/imageprocessing/RealSrRunner.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardQuestionBankTools.kt',
+ 'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebPackagerTools.kt')
+M05E_DIRECT_BACKUP_CONSUMER_PATHS = ('apps/android/src/compatibility/java/com/ai/assistance/operit/data/backup/RawSnapshotBackupManager.kt',
+ 'apps/android/src/main/java/com/kiyori/data/backup/LegacyBackupDirectories.kt',
+ 'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseBackupManager.kt',
+ 'apps/android/src/main/java/com/kiyori/data/backup/RoomDatabaseRestoreManager.kt',
+ 'apps/android/src/main/java/com/kiyori/data/preferences/CharacterCardManager.kt',
+ 'apps/android/src/main/java/com/kiyori/data/repository/ChatHistoryManager.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsHelpers.kt',
+ 'apps/android/src/main/java/com/kiyori/feature/settings/screens/backup/BackupSettingsTabs.kt')
 M05E_LEGACY_OPERIT_CONSUMER_PATHS = (
-    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/GeminiProvider.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/LlamaProvider.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/MNNProvider.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/ModelListFetcher.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSpeechProvider.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/debugger/DebuggerUITools.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardSystemOperationTools.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardUITools.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsNativeInterfaceDelegates.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/javascript/ScriptExecutionReceiver.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/mcp/MCPToolExecutor.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt',
-    'apps/android/src/main/java/com/kiyori/runtime/tools/skill/SkillManager.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/mcp/MCPLocalServer.kt',
-    'apps/android/src/main/java/com/kiyori/data/mcp/MCPRepository.kt',
-    'apps/android/src/main/java/com/kiyori/data/mcp/plugins/MCPBridge.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/data/mnn/MnnModelDownloadManager.kt',
-    'apps/android/src/main/java/com/kiyori/data/preferences/FreeUsagePreferences.kt',
-    'apps/android/src/main/java/com/kiyori/data/repository/MemoryRepository.kt',
-    'apps/android/src/main/java/com/kiyori/data/repository/WorkflowRepository.kt',
-    'apps/android/src/main/java/com/kiyori/platform/services/core/AttachmentDelegate.kt',
-    'apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslScreen.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/error/CrashReportActivity.kt',
-    'apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt',
-    'apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt',
-    'apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceUtils.kt',
-    'apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt',
-    'apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt',
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/api/chat/llmprovider/OpenAIProvider.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/core/tools/javascript/ScriptExecutionReceiver.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/data/mcp/MCPLocalServer.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/data/mnn/MnnModelDownloadManager.kt",
+    "apps/android/src/compatibility/java/com/ai/assistance/operit/ui/features/chat/webview/LocalWebServer.kt",
+    "apps/android/src/main/java/com/kiyori/data/mcp/MCPRepository.kt",
+    "apps/android/src/main/java/com/kiyori/data/mcp/plugins/MCPBridge.kt",
+    "apps/android/src/main/java/com/kiyori/data/preferences/FreeUsagePreferences.kt",
+    "apps/android/src/main/java/com/kiyori/data/repository/MemoryRepository.kt",
+    "apps/android/src/main/java/com/kiyori/data/repository/WorkflowRepository.kt",
+    "apps/android/src/main/java/com/kiyori/feature/chat/components/ExportDialogs.kt",
+    "apps/android/src/main/java/com/kiyori/feature/chat/webview/WorkspaceUtils.kt",
+    "apps/android/src/main/java/com/kiyori/feature/settings/screens/ChatHistorySettingsScreen.kt",
+    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/tooltester/ToolTesterScreen.kt",
+    "apps/android/src/main/java/com/kiyori/platform/services/core/AttachmentDelegate.kt",
     "apps/android/src/main/java/com/kiyori/platform/util/ImagePoolManager.kt",
     "apps/android/src/main/java/com/kiyori/platform/util/MediaPoolManager.kt",
-    'apps/android/src/main/java/com/kiyori/platform/util/SkillRepoZipPoolManager.kt',
+    "apps/android/src/main/java/com/kiyori/platform/util/SkillRepoZipPoolManager.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/GeminiProvider.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/LlamaProvider.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/MNNProvider.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/api/chat/llmprovider/ModelListFetcher.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSpeechProvider.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/PackageManager.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/ToolPkgApiV2DomainTools.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/debugger/DebuggerUITools.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardSystemOperationTools.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardUITools.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/StandardWebVisitTool.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsEngine.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/javascript/JsNativeInterfaceDelegates.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/mcp/MCPToolExecutor.kt",
+    "apps/android/src/main/java/com/kiyori/runtime/tools/skill/SkillManager.kt",
+    "apps/android/src/main/java/com/kiyori/ui/common/composedsl/ToolPkgComposeDslScreen.kt",
 )
 M05E_ARCHITECTURE_TEST_PATH = "ci/test/test_architecture_boundaries.py"
 M04B_SHELL_PAGES_PATH = (
@@ -2530,8 +2563,15 @@ def check_m02_application_access(root: Path, errors: list[str]) -> None:
         ):
             relative_path = path.relative_to(root).as_posix()
             masked = source_code_mask(path.read_text(encoding="utf-8"))
+            # Android PendingIntent 的工厂不查询应用服务注册表。只排除已核对导入的
+            # 精确调用，未限定的 getService / 自定义 Service Locator 仍必须拒绝。
+            imports = {name for _, name in source_imports(path)}
+            locator_mask = masked
+            if "android.app.PendingIntent" in imports:
+                locator_mask = re.sub(r"\bPendingIntent\.getService\s*\(", "(", locator_mask)
+            locator_mask = re.sub(r"\bandroid\.app\.PendingIntent\.getService\s*\(", "(", locator_mask)
             for pattern, description in M02_FORBIDDEN_PLATFORM_PATTERNS.items():
-                for line_number, line in enumerate(masked.splitlines(), start=1):
+                for line_number, line in enumerate(locator_mask.splitlines(), start=1):
                     if re.search(pattern, line):
                         errors.append(
                             "ARCH017 M-02 platform contract resembles a Service Locator: "
@@ -3210,6 +3250,7 @@ def check_m04b_shell_state_owner(root: Path, errors: list[str]) -> None:
             "com.kiyori.app.shell.openExternalDestination",
             "com.kiyori.app.shell.resolveExternalBrowserReturnTarget",
             "com.kiyori.app.shell.shouldPresentKiyoriPluginLoading",
+            "com.kiyori.app.shell.selectKiyoriAiDrawerEntries",
         }
         if (root / M04B_APP_SHELL_PATH).is_file():
             expected_root_imports.add(
@@ -6077,7 +6118,7 @@ def check_kiyori_first_run_flow(
         "Kiyori UI 自动化服务",
         "GPL-3.0-or-later",
         "集成 Operit AI",
-        "日常运行时权限",
+        "Android 运行时权限",
         "Shizuku",
         "Root",
         "系统文件选择器按次选择",
@@ -7118,7 +7159,7 @@ def check_m04e_finalization(
     main_code = source_code_mask(main_activity_path.read_text(encoding="utf-8"))
     class_pattern = re.compile(
         rf"\bclass\s+{re.escape(M04E_MAIN_ACTIVITY_CLASS)}\s*:"
-        r"\s*ComponentActivity\s*\(\s*\)"
+        r"\s*KiyoriExternalIntentActivity\s*\(\s*\)"
     )
     if len(class_pattern.findall(main_code)) != 1:
         errors.append(
@@ -8336,7 +8377,7 @@ def check_m05a3_root_theme(
         "val KiyoriTypography": 1,
         "letterSpacing = 0.sp": 15,
         "fun applyFontFamilyToTypography(": 1,
-        "if (fontFamily == null)": 1,
+        "if (fontFamily == null && kotlin.math.abs(safeScale - 1.0f) < 0.001f)": 1,
         "return baseTypography": 1,
     }
     for token, expected_count in required_typography_counts.items():
@@ -9077,8 +9118,9 @@ def check_m05b_platform_logging(
         'getSharedPreferences("kiyori_diagnostics", Context.MODE_PRIVATE)',
         "private val mutablePackageLoggingEnabled = MutableStateFlow(false)",
         "suspend fun setPackageLoggingEnabled(enabled: Boolean) = awaitLogFileOperation(fileLogExecutor)",
-        "!packageLoggingEnabled.value || !shouldMirrorToPackageLog(tag, msg)",
-        "KiyoriPackageLogFiles.append(file, builder.toString())",
+        "val packageBuffer = if (packageLoggingEnabled.value) StringBuilder() else null",
+        "packageBuffer != null && shouldMirrorToPackageLog(entry.tag, entry.normalizedMessage)",
+        "KiyoriPackageLogFiles.append(pkgFile, packageBuffer.toString())",
         'private const val TOOLPKG_LOG_TAG = "ToolPkg"',
         "private const val MAX_LOG_MESSAGE_CHARS = 12_000",
         "private const val MAX_LOG_THROWABLE_CHARS = 24_000",
@@ -9102,9 +9144,9 @@ def check_m05b_platform_logging(
         "rootProvider()",
         "private fun resolveFilesDir(): File?",
         "fileLogExecutor.execute",
-        "writeToFileSync(priority, tag, msg, tr)",
+        "drainPendingLogsSync()",
         "FileWriter(file, true).use",
-        "writeToPackageLogIfNeeded(",
+        "appendPackageLogLine(",
         "KiyoriLogTextFormatter.format",
         "KiyoriLogTextFormatter.truncateText",
         "fun getLogFile(): File? = resolveLogFile()",
@@ -9302,6 +9344,14 @@ def check_m05b_platform_logging(
                     "apps/android/src/main/java/com/kiyori/ui/common/markdown/PooledImageRenderer.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/extensions/toolpkg/floating/ToolPkgFloatingWindowController.kt",
                     "apps/android/src/main/java/com/kiyori/runtime/tools/builtin/standard/search/CodeSearchTools.kt",
+                    "apps/android/src/main/java/com/kiyori/data/backup/DataMaintenanceCoordinator.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/MonitorAppGameTab.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/MonitorRecordsTab.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/PerformanceMonitorService.kt",
+                    "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/QuestionBankVectorKeyVault.kt",
+                    "apps/android/src/main/java/com/kiyori/integration/http/ExternalChatAsyncJobStore.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt",
+                    "apps/android/src/main/java/com/kiyori/runtime/performance/monitor/PerformanceMonitor.kt",
                 }
                 and relative_path != M03_APPLICATION_PATH
                 for relative_path in consumer_entries
@@ -9584,26 +9634,33 @@ def check_m05c_platform_lifecycle(
         "internal class KiyoriActivityLifecycleFacts",
         "object KiyoriActivityLifecycle : Application.ActivityLifecycleCallbacks",
         "private var currentActivity: WeakReference<Activity>? = null",
-        "private var activityCount = 0",
-        "private var startedActivityCount = 0",
+        "private val createdActivities = Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())",
+        "private val startedActivities = Collections.newSetFromMap(IdentityHashMap<Activity, Boolean>())",
         "private var isAppInForeground = false",
         "fun isAppInForeground(): Boolean = isAppInForeground",
-        "private val facts = KiyoriActivityLifecycleFacts()",
+        "private var facts = KiyoriActivityLifecycleFacts()",
         "private lateinit var observer: KiyoriActivityLifecycleObserver",
         "application.registerActivityLifecycleCallbacks(this)",
         "fun getCurrentActivity(): Activity? = facts.getCurrentActivity()",
         "fun isAppInForeground(): Boolean = facts.isAppInForeground()",
-        "observer.onActivityCreated(activity, facts.onActivityCreated())",
-        "observer.onActivityStarted(activity, facts.onActivityStarted())",
+        "observer.onActivityCreated(activity, facts.onActivityCreated(activity))",
+        "observer.onActivityStarted(activity, facts.onActivityStarted(activity))",
         "facts.onActivityResumed(activity)",
         "observer.onActivityResumed(activity)",
         "facts.onActivityPaused(activity)",
         "observer.onActivityPaused(activity)",
-        "observer.onActivityStopped(activity, facts.onActivityStopped())",
+        "observer.onActivityStopped(activity, facts.onActivityStopped(activity))",
         "observer.onActivityDestroyed(",
         "facts.onActivityDestroyed(activity)",
         "override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle)",
-        "(startedActivityCount - 1).coerceAtLeast(0)",
+        "createdActivities.add(activity)",
+        "createdActivities.remove(activity)",
+        "startedActivities.add(activity)",
+        "startedActivities.remove(activity)",
+        "application.unregisterActivityLifecycleCallbacks(this)",
+        "if (registeredApplication !== application) return",
+        "registeredApplication = null",
+        "activityStoppedListeners.clear()",
         "currentActivity = WeakReference(activity)",
         "currentActivity?.clear()",
     )

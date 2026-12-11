@@ -37,7 +37,10 @@ internal fun TvSitePicker(
     onSelect: (MultiWebSiteShellConfig) -> Unit
 ) {
     if (!enabled || sites.size < 2) return
-    val activity = LocalContext.current as? ShellActivity ?: return
+    // 预览/宿主可提供 ContextWrapper，Activity 需要沿真实上下文链取得。
+    val activity = generateSequence(LocalContext.current) { context ->
+        (context as? android.content.ContextWrapper)?.baseContext
+    }.filterIsInstance<ShellActivity>().firstOrNull() ?: return
     var visible by remember { mutableStateOf(false) }
     DisposableEffect(activity) {
         val showPicker: () -> Unit = { visible = true }

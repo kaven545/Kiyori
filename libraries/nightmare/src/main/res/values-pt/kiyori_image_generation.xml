@@ -1,0 +1,19 @@
+<resources>
+    <string name="kiyori_model_empty_hint">Tente outra palavra, limpe a pesquisa ou altere os filtros de finalidade e família de modelos.</string>
+    <string name="kiyori_language_scope">Altera apenas o idioma da geração de imagens. Kiyori e as outras ferramentas mantêm o idioma.</string>
+    <string name="kiyori_source_scope">Aplica-se aos downloads de modelos do Hugging Face. GitHub e CivitAI mantêm seus endereços. As alterações valem para o próximo download.</string>
+    <string name="kiyori_source_url">Endereço de download personalizado</string>
+    <string name="kiyori_source_hint">Digite um endereço HTTP ou HTTPS completo. É permitido incluir um prefixo de caminho.</string>
+    <string name="kiyori_source_invalid">Digite um endereço HTTP ou HTTPS válido, sem credenciais, consulta ou fragmento.</string>
+    <string name="kiyori_source_save">Salvar fonte de download</string>
+    <string name="kiyori_source_active">Fonte atual: %1$s</string>
+    <string name="kiyori_source_unsaved">O endereço personalizado ainda não foi salvo. Os downloads continuam usando a fonte atual acima.</string>
+    <string name="kiyori_scanning">Verificando arquivos temporários…</string>
+    <string name="kiyori_scan_failed">Não foi possível verificar os arquivos temporários. Tente novamente; nenhum arquivo foi excluído.</string>
+    <string name="kiyori_exit_java">O processo de geração de imagens parou devido a um erro do aplicativo.</string>
+    <string name="kiyori_exit_native">O processo de geração de imagens parou devido a um erro de código nativo.</string>
+    <string name="kiyori_exit_anr">O processo de geração de imagens parou de responder.</string>
+    <string name="kiyori_exit_low_memory">O Android encerrou a geração de imagens para liberar memória.</string>
+    <string name="kiyori_exit_memory_limit">O Android encerrou a geração de imagens porque ela atingiu o limite de memória do aplicativo.</string>
+    <string name="kiyori_exit_stopped">O Android parou o processo de geração de imagens.</string>
+</resources>

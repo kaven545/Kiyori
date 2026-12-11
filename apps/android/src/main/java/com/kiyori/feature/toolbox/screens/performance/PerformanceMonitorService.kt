@@ -76,7 +76,7 @@ import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.feature.browser.WebSessionFloatingTheme
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.performance.monitor.MonitorState
 import com.kiyori.runtime.performance.monitor.OverlayConfig
 import com.kiyori.runtime.performance.monitor.OverlayStyle
@@ -146,7 +146,7 @@ class PerformanceMonitorService : Service() {
                         } catch (cancelled: CancellationException) {
                             throw cancelled
                         } catch (error: Exception) {
-                            AppLogger.e("PerformanceMonitor", "启动后台记录失败", error)
+                            KiyoriLogger.e("PerformanceMonitor", "启动后台记录失败", error)
                             monitor.reportError(error.message ?: "无法启动后台记录")
                             if (!monitor.state.value.overlay) stopSelf()
                         }
@@ -173,7 +173,7 @@ class PerformanceMonitorService : Service() {
                 }
             }
         } catch (error: Exception) {
-            AppLogger.e("PerformanceMonitor", "前台服务启动失败", error)
+            KiyoriLogger.e("PerformanceMonitor", "前台服务启动失败", error)
             monitor.reportError("监控服务启动失败：${error.message}")
             stopSelf()
         }
@@ -378,7 +378,7 @@ class PerformanceMonitorService : Service() {
             lifecycle.close()
             owner = null
             params = null
-            AppLogger.e("PerformanceMonitor", "无法显示悬浮窗", error)
+            KiyoriLogger.e("PerformanceMonitor", "无法显示悬浮窗", error)
             monitor.setOverlay(false)
             monitor.reportError("悬浮窗无法显示${if (monitor.state.value.recording) "，后台记录仍在继续" else ""}")
         }
@@ -416,7 +416,7 @@ class PerformanceMonitorService : Service() {
         try {
             windows.updateViewLayout(view, position)
         } catch (error: Exception) {
-            AppLogger.e("PerformanceMonitor", "悬浮窗移动失败", error)
+            KiyoriLogger.e("PerformanceMonitor", "悬浮窗移动失败", error)
             monitor.setOverlay(false)
             monitor.reportError("悬浮窗已失效${if (monitor.state.value.recording) "，后台记录仍在继续" else ""}")
         }
@@ -427,7 +427,7 @@ class PerformanceMonitorService : Service() {
             try {
                 if (view.isAttachedToWindow) windows.removeView(view)
             } catch (error: Exception) {
-                AppLogger.e("PerformanceMonitor", "悬浮窗释放失败", error)
+                KiyoriLogger.e("PerformanceMonitor", "悬浮窗释放失败", error)
             }
             view.disposeComposition()
         }
@@ -473,7 +473,7 @@ class PerformanceMonitorService : Service() {
                     Intent(context, PerformanceMonitorService::class.java).setAction(action),
                 )
             } catch (error: Exception) {
-                AppLogger.e("PerformanceMonitor", "监控服务动作请求失败: $action", error)
+                KiyoriLogger.e("PerformanceMonitor", "监控服务动作请求失败: $action", error)
                 PerformanceMonitor.get(context).reportError("无法执行监控服务操作：${error.message}")
             }
         }

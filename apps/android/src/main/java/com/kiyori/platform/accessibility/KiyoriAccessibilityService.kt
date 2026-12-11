@@ -459,7 +459,9 @@ class KiyoriAccessibilityService : AccessibilityService() {
 
     suspend fun screenshot(): Bitmap? = withContext(Dispatchers.Main.immediate) {
         check(isUsable()) { "Built-in accessibility service is disconnected or the legacy service is still enabled" }
-        check(Build.VERSION.SDK_INT >= 30) { "Accessibility screenshots require Android 11 or later" }
+        if (Build.VERSION.SDK_INT < 30) {
+            throw IllegalStateException("Accessibility screenshots require Android 11 or later")
+        }
         checkNotNull(withTimeoutOrNull(3_000) {
             suspendCancellableCoroutine { continuation ->
                 takeScreenshot(Display.DEFAULT_DISPLAY, Executor { it.run() }, object : TakeScreenshotCallback {

@@ -1023,6 +1023,20 @@ private fun PageSourceEditorSearchBar(
                     modifier = Modifier.padding(horizontal = 4.dp),
                 )
             }
+            IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(R.string.close),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+        // 窄屏和大字体下让输入区独占一行，固定点击目标不能挤占查找文本的编辑空间。
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Surface(
                 modifier = Modifier.height(32.dp).clickable(onClick = onToggleIgnoreCase),
                 shape = KiyoriUiShapes.small,
@@ -1055,13 +1069,6 @@ private fun PageSourceEditorSearchBar(
                 onClick = onToggleReplaceVisible,
                 enabled = replacementEnabled,
             )
-            IconButton(onClick = onClose, modifier = Modifier.size(34.dp)) {
-                Icon(
-                    imageVector = Icons.Outlined.Close,
-                    contentDescription = stringResource(R.string.close),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
         }
         if (replaceVisible) {
             Row(

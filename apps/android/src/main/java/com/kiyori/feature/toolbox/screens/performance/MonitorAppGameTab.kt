@@ -75,7 +75,7 @@ import com.kiyori.design.theme.KiyoriLayoutTokens
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSurfaceTokens
 import com.kiyori.design.theme.KiyoriUiShapes
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.runtime.performance.monitor.FrameCaptureSource
 import com.kiyori.runtime.performance.monitor.MonitorAccess
 import com.kiyori.runtime.performance.monitor.MonitorState
@@ -399,7 +399,7 @@ internal fun MonitorAppGameTab(
                                                 } catch (cancelled: CancellationException) {
                                                     throw cancelled
                                                 } catch (error: Exception) {
-                                                    AppLogger.e("PerformanceMonitor", "图层查询失败", error)
+                                                    KiyoriLogger.e("PerformanceMonitor", "图层查询失败", error)
                                                     monitor.reportError(error.message ?: "无法查询图层")
                                                 } finally {
                                                     loadingLayers = false
@@ -706,7 +706,7 @@ private fun MonitorAppPickerDialog(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
-            AppLogger.e("PerformanceMonitor", "应用列表读取失败", error)
+            KiyoriLogger.e("PerformanceMonitor", "应用列表读取失败", error)
             failure = "无法读取已安装应用列表"
         }
     }

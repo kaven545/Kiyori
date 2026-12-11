@@ -15,6 +15,8 @@ import androidx.compose.material.icons.outlined.Translate
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.res.stringResource
+import io.legado.app.R
 import io.legado.app.embedded.LocalReaderSettingsIcons
 import io.legado.app.ui.widget.components.ReaderSettingsPage
 import io.legado.app.ui.widget.components.SplicedColumnGroup
@@ -41,13 +43,13 @@ fun ConfigNavScreen(
         ReaderSettingsPage(title = "阅读设置", onBack = onBackClick) {
             SplicedColumnGroup(title = "阅读体验") {
                 ClickableSettingItem(
-                    title = "正文阅读",
+                    title = stringResource(R.string.read_config),
                     description = "屏幕与护眼、排版对齐、翻页按键与点击手势",
                     imageVector = Icons.AutoMirrored.Outlined.MenuBook,
                     onClick = onNavigateToRead,
                 )
                 ClickableSettingItem(
-                    title = "漫画阅读",
+                    title = stringResource(R.string.manga_config),
                     description = "条漫/翻页模式、图像增强、预加载与漫画翻译",
                     imageVector = Icons.Outlined.PhotoLibrary,
                     onClick = onNavigateToManga,

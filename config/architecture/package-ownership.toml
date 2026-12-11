@@ -13,7 +13,7 @@ allowed_import_roots = [
   "com.kiyori.feature.browser.WebSessionFloatingTheme", "com.kiyori.integration.performance",
   "com.kiyori.runtime.performance.monitor", "com.kiyori.runtime.tools.system.RootAuthorizer",
   "com.kiyori.runtime.tools.system.ShizukuAuthorizer", "com.kiyori.design.theme", "com.kiyori.ui.components",
-  "com.kiyori.platform.util.AppLogger",
+  "com.kiyori.platform.logging.KiyoriLogger",
 ]
 forbidden_import_roots = ["com.kiyori.app.ai", "com.kiyori.data"]
 forbid_inherited_runtime = false
@@ -2465,3 +2465,63 @@ path = "apps/android/src/compatibility/java/com/ai/assistance/operit/widget/Tool
 reason = "M-05A3 keeps the stable Operit widget configuration Activity while it reuses the unique Kiyori app theme host; ARCH042 locks this one app dependency until widget integration ownership migrates."
 expires_after = "M-07-widget-integration"
 owner = "compatibility"
+
+# 阅读主进程宿主只装配已有页面和状态 owner；精确限制依赖。
+[[ownership]]
+id = "kiyori-reader-host-ai-chat"
+path = "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostAiChatActivity.kt"
+owner = "kiyori-reader-integration"
+sync_zone = "C"
+phase = "reader"
+allowed_import_roots = [
+  "com.ai.assistance.operit.R",
+  "com.ai.assistance.operit.ui.main.MainActivity",
+  "com.kiyori.app.ai.components.LocalKiyoriAiDrawerOpen",
+  "com.kiyori.app.ai.components.LocalKiyoriAiHostSystemBackEnabled",
+  "com.kiyori.app.ai.components.LocalKiyoriOpenAiDrawer",
+  "com.kiyori.app.ai.navigation.LocalAppNavigationModel",
+  "com.kiyori.app.ai.navigation.LocalTopBarActions",
+  "com.kiyori.app.ai.screens.Screen",
+  "com.kiyori.app.ai.screens.ScreenRouteRegistry",
+  "com.kiyori.app.shell.KiyoriModalAiDrawer",
+  "com.kiyori.app.shell.selectKiyoriAiDrawerEntries",
+  "com.kiyori.app.theme.KiyoriTheme",
+  "com.kiyori.data.preferences.UserPreferencesManager",
+  "com.kiyori.data.repository.ChatHistoryManager",
+  "com.kiyori.design.theme.KiyoriMotion",
+  "com.kiyori.design.theme.KiyoriSearchGeometry",
+  "com.kiyori.design.theme.KiyoriSettingsTheme",
+  "com.kiyori.design.theme.KiyoriUiShapes",
+  "com.kiyori.design.theme.rememberKiyoriReducedMotion",
+  "com.kiyori.feature.chat.screens.AIChatScreen",
+  "com.kiyori.feature.chat.viewmodel.ChatViewModel",
+  "com.kiyori.feature.settings.screens.ModelConfigScreen",
+  "com.kiyori.feature.widgets.ToolPkgDesktopWidgetHost",
+  "com.kiyori.integration.ai.navigation.AppRouteCatalog",
+  "com.kiyori.platform.lifecycle.MainApplicationInitialization",
+  "com.kiyori.platform.util.NetworkUtils",
+  "com.kiyori.runtime.extensions.toolpkg.PackageManager",
+  "com.kiyori.runtime.tools.AIToolHandler",
+  "com.kiyori.ui.components.KiyoriTopBarActions",
+  "com.kiyori.ui.components.LocalIsCurrentScreen",
+]
+forbidden_import_roots = []
+forbid_inherited_runtime = false
+
+# 阅读主进程宿主只装配已有页面和状态 owner；精确限制依赖。
+[[ownership]]
+id = "kiyori-reader-host-tts-settings"
+path = "apps/android/src/main/java/com/kiyori/feature/reading/ReaderHostTtsSettingsActivity.kt"
+owner = "kiyori-reader-integration"
+sync_zone = "C"
+phase = "reader"
+allowed_import_roots = [
+  "com.kiyori.app.theme.KiyoriTheme",
+  "com.kiyori.design.theme.KiyoriSettingsTheme",
+  "com.kiyori.feature.settings.screens.TtsSettingsScreen",
+  "com.kiyori.feature.toolbox.screens.texttospeech.TtsWorkbenchScreen",
+  "com.kiyori.platform.lifecycle.MainApplicationInitialization",
+  "com.kiyori.ui.components.LocalIsCurrentScreen",
+]
+forbidden_import_roots = []
+forbid_inherited_runtime = false

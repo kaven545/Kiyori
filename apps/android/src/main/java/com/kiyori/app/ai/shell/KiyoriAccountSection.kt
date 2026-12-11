@@ -857,6 +857,8 @@ internal fun KiyoriAccountSection() {
             AccountSheet.REDEEM -> {
                 var codeDraft by remember { mutableStateOf("") }
                 var pasteFeedback by remember { mutableStateOf<String?>(null) }
+                val pasteDetectedText = stringResource(R.string.kiyori_account_redeem_paste_detected)
+                val pasteUnrecognizedText = stringResource(R.string.kiyori_account_redeem_paste_unrecognized)
                 KiyoriAlertDialog(
                     onDismissRequest = dismiss,
                     title = { Text(stringResource(R.string.kiyori_account_redeem)) },
@@ -887,11 +889,7 @@ internal fun KiyoriAccountSection() {
                                     }
                                 },
                                 onPasteResult = { found ->
-                                    pasteFeedback =
-                                        context.getString(
-                                            if (found) R.string.kiyori_account_redeem_paste_detected
-                                            else R.string.kiyori_account_redeem_paste_unrecognized,
-                                        )
+                                    pasteFeedback = if (found) pasteDetectedText else pasteUnrecognizedText
                                 },
                             )
                             result?.let { code ->

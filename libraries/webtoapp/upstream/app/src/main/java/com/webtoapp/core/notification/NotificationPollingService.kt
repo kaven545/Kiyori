@@ -479,7 +479,7 @@ class NotificationPollingService : Service() {
     }
 
     private fun createNotificationChannel() {
-        SafeNotificationChannels.ensure(
+        if (android.os.Build.VERSION.SDK_INT >= 26) SafeNotificationChannels.ensure(
             context = this,
             id = CHANNEL_ID,
             name = Strings.pollingNotificationChannelName.ifBlank { "Notifications" },

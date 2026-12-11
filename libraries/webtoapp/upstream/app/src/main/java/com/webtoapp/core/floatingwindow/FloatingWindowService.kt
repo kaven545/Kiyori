@@ -452,7 +452,7 @@ class FloatingWindowService : Service() {
     fun getWebView(): WebView? = floatingWindowManager.getWebView()
 
     private fun createNotificationChannel() {
-        SafeNotificationChannels.ensure(
+        if (android.os.Build.VERSION.SDK_INT >= 26) SafeNotificationChannels.ensure(
             context = this,
             id = NOTIFICATION_CHANNEL_ID,
             name = Strings.floatingWindowNotificationChannel.ifBlank { "Floating Window" },

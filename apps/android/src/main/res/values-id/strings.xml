@@ -6089,4 +6089,8 @@
     <string name="theme_user_message_style_title">Gaya Pesan Pengguna</string>
     <string name="tool_question_bank">Bank Soal</string>
     <string name="tool_question_bank_desc">Bank soal lokal universal &amp; medis: impor SQLite/XLSX/DOCX/JSON/CSV/ZIP, penyusunan soal, 4 mode latihan, pencarian, dan tutor AI</string>
+    <string name="market_filter_compatible_only">Kompatibel</string>
+    <string name="market_badge_incompatible">Tidak kompatibel</string>
+    <string name="kiyori_ai_settings_value_configs">%1$d konfigurasi</string>
+    <string name="kiyori_ai_settings_value_enabled">Diaktifkan</string>
 </resources>

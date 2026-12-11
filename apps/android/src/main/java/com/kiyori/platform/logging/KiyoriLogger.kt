@@ -152,7 +152,7 @@ object KiyoriLogger {
     fun v(tag: String, msg: String, tr: Throwable): Int {
         val safe = KiyoriLogRedactor.redact(msg)
         writeToFile(VERBOSE, tag, safe, tr)
-        return Log.v(tag, safe, tr)
+        return Log.v(tag, systemLogMessage(safe, tr))
     }
 
     @JvmStatic
@@ -166,7 +166,7 @@ object KiyoriLogger {
     fun d(tag: String, msg: String, tr: Throwable): Int {
         val safe = KiyoriLogRedactor.redact(msg)
         writeToFile(DEBUG, tag, safe, tr)
-        return Log.d(tag, safe, tr)
+        return Log.d(tag, systemLogMessage(safe, tr))
     }
 
     @JvmStatic
@@ -180,7 +180,7 @@ object KiyoriLogger {
     fun i(tag: String, msg: String, tr: Throwable): Int {
         val safe = KiyoriLogRedactor.redact(msg)
         writeToFile(INFO, tag, safe, tr)
-        return Log.i(tag, safe, tr)
+        return Log.i(tag, systemLogMessage(safe, tr))
     }
 
     @JvmStatic
@@ -194,13 +194,13 @@ object KiyoriLogger {
     fun w(tag: String, msg: String, tr: Throwable): Int {
         val safe = KiyoriLogRedactor.redact(msg)
         writeToFile(WARN, tag, safe, tr)
-        return Log.w(tag, safe, tr)
+        return Log.w(tag, systemLogMessage(safe, tr))
     }
 
     @JvmStatic
     fun w(tag: String, tr: Throwable): Int {
         writeToFile(WARN, tag, "", tr)
-        return Log.w(tag, tr)
+        return Log.w(tag, getStackTraceString(tr))
     }
 
     @JvmStatic
@@ -214,7 +214,7 @@ object KiyoriLogger {
     fun e(tag: String, msg: String, tr: Throwable): Int {
         val safe = KiyoriLogRedactor.redact(msg)
         writeToFile(ERROR, tag, safe, tr)
-        return Log.e(tag, safe, tr)
+        return Log.e(tag, systemLogMessage(safe, tr))
     }
 
     @JvmStatic
@@ -228,13 +228,13 @@ object KiyoriLogger {
     fun wtf(tag: String, msg: String, tr: Throwable): Int {
         val safe = KiyoriLogRedactor.redact(msg)
         writeToFile(ASSERT, tag, safe, tr)
-        return Log.wtf(tag, safe, tr)
+        return Log.wtf(tag, systemLogMessage(safe, tr))
     }
 
     @JvmStatic
     fun wtf(tag: String, tr: Throwable): Int {
         writeToFile(ASSERT, tag, "", tr)
-        return Log.wtf(tag, tr)
+        return Log.wtf(tag, getStackTraceString(tr))
     }
 
     @JvmStatic
@@ -250,6 +250,11 @@ object KiyoriLogger {
     @JvmStatic
     fun getStackTraceString(tr: Throwable): String =
         KiyoriLogRedactor.redact(KiyoriLogTextFormatter.format(tr, MAX_LOG_THROWABLE_CHARS))
+
+    // Android 的 Throwable 重载会自行打印原始 message/cause/suppressed，绕过消息脱敏。
+    // 两种日志出口复用同一有界格式化器，保留诊断栈，但不把原始异常交给 Logcat。
+    private fun systemLogMessage(safeMessage: String, tr: Throwable): String =
+        "$safeMessage\n${getStackTraceString(tr)}"
 
     @JvmStatic
     fun getLogFile(): File? = resolveLogFile()
@@ -531,7 +536,7 @@ object KiyoriLogger {
                         packageLogFile = KiyoriPackageLogFiles.append(pkgFile, packageBuffer.toString())
                     } catch (failure: Exception) {
                         // 不能递归调用本 logger；系统日志保留失败事实，不改写到其他目录。
-                        Log.e("KiyoriLogger", "Cannot write package diagnostics", failure)
+                        Log.e("KiyoriLogger", systemLogMessage("Cannot write package diagnostics", failure))
                     }
                 }
             }

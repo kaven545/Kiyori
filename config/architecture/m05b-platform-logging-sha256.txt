@@ -1,5 +1,5 @@
-183BBACDC7C0CA89730728DEDAE69B186E71BD0529720C29B213ABA3BA3EB3FC	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
+C0254C97A339E192D6F377535AD68992613CE67E08EBFAC43E9E7ED2E633CBE2	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogger.kt
 A9D43FDD1D7A703D3A9A808C32F0F50AAE08EEA5CA6C4DA3D2B39121B2B4A348	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogFileMigration.kt
 1665ECEC8BA13D15414A0A7E76FDB859A4E227DAAFCA72A96D8CD314DBEB3F02	apps/android/src/main/java/com/kiyori/platform/logging/KiyoriLogTextFormatter.kt
-5E354E65EEEDF6C728B3F5E08D24C49D8C06CC38C5AF8067CF1D8DA3BE1EF65C	apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt
-B964331D82A07438C571B49168EA25F3513EDCE698A87C0AE32B2B2E7A714A23	apps/android/src/main/java/com/kiyori/platform/util/crash/CrashReportStore.kt
+D499E213F6934A0DB6CB1533256ECF564029F2A3E1E43275BC402F9A636AC4D9	apps/android/src/main/java/com/kiyori/platform/util/AppLogger.kt
+E3C618458846DE3B6C04EB5A60ED6ABAA3AD7FA58D42E37D03293D0629E0FABE	apps/android/src/main/java/com/kiyori/platform/util/crash/CrashReportStore.kt

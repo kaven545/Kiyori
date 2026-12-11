@@ -3,7 +3,7 @@ package com.kiyori.integration.http
 import android.content.Context
 import com.ai.assistance.operit.integrations.externalchat.ExternalChatResult
 import com.kiyori.data.backup.DataMaintenanceCoordinator
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -488,7 +488,7 @@ internal class ExternalChatAsyncJobStore internal constructor(
                 cause = e
             )
             corruptedError = err
-            AppLogger.e(TAG, err.message ?: "Corrupted async job store", e)
+            KiyoriLogger.e(TAG, err.message ?: "Corrupted async job store", e)
             throw err
         }
 
@@ -590,7 +590,7 @@ internal class ExternalChatAsyncJobStore internal constructor(
             }
         } catch (e: Exception) {
             runCatching { tmpFile.delete() }
-            AppLogger.e(TAG, "Failed to persist async external chat job store", e)
+            KiyoriLogger.e(TAG, "Failed to persist async external chat job store", e)
             throw AsyncJobPersistenceException("Failed to persist async job store: ${e.message}", e)
         }
     }

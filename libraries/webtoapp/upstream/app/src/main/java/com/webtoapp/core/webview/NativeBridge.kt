@@ -1096,6 +1096,9 @@ await WtaDirectory.write('exports/image.png', pngBytes);
                 .setPriority(NotificationCompat.PRIORITY_LOW)
             NotificationManagerCompat.from(context).notify(tag.hashCode(), builder.build())
             true
+        } catch (denied: SecurityException) {
+            AppLogger.d("NativeBridge", "Notification permission denied while updating progress")
+            false
         } catch (e: Exception) {
             AppLogger.e("NativeBridge", "Failed to update notification progress", e)
             false

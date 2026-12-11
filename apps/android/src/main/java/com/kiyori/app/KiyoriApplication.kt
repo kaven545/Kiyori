@@ -178,7 +178,7 @@ class KiyoriApplication :
             val startupRecovery =
                 com.kiyori.data.backup.RestoreTransactionRecovery.runStartupRecoveryIfNeeded(this)
             if (!startupRecovery.allowsNormalAccess) {
-                com.kiyori.platform.util.AppLogger.e(
+                com.kiyori.platform.logging.KiyoriLogger.e(
                     TAG,
                     "Startup data recovery did not complete cleanly ($startupRecovery); normal database/writer access remains locked in RECOVERY_REQUIRED"
                 )
@@ -667,6 +667,7 @@ class KiyoriApplication :
 
     override fun onTerminate() {
         super.onTerminate()
+        com.kiyori.platform.lifecycle.KiyoriActivityLifecycle.terminate(this)
         if (!mainApplicationInitialized) {
             return
         }

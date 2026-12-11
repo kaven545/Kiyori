@@ -21,7 +21,7 @@ object PushNotificationHelper {
         channelName: String,
         channelDescription: String
     ) {
-        com.webtoapp.util.SafeNotificationChannels.ensure(
+        if (android.os.Build.VERSION.SDK_INT >= 26) com.webtoapp.util.SafeNotificationChannels.ensure(
             context = context,
             id = channelId,
             name = channelName,

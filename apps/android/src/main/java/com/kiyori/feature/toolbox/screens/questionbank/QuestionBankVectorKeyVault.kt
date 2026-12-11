@@ -4,7 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import com.kiyori.platform.util.AppLogger
+import com.kiyori.platform.logging.KiyoriLogger
 import java.io.File
 import java.security.KeyStore
 import javax.crypto.Cipher
@@ -37,7 +37,7 @@ internal class QuestionBankVectorKeyVault(context: Context) {
             cipher.updateAAD(KEY_ALIAS.toByteArray(Charsets.UTF_8))
             String(cipher.doFinal(ciphertext), Charsets.UTF_8)
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to decrypt QuestionBank vector API key", e)
+            KiyoriLogger.e(TAG, "Failed to decrypt QuestionBank vector API key", e)
             ""
         }
     }

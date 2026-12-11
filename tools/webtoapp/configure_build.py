@@ -96,7 +96,8 @@ android.sourceSets.getByName("main").kotlin.directories += listOf(
     # Host dependencies are retained from the upstream, using the APK-wide ABI owners.
     dependency_block = re.search(r'^dependencies \{[\s\S]*?^}', app, re.M).group()
     dependency_block = common(dependency_block).split('\nkotlin {')[0]
-    dependency_block = dependency_block.replace('testImplementation("org.robolectric:robolectric:4.12.2")', 'testImplementation(libs.robolectric)')
+    dependency_block = dependency_block.replace('testImplementation("org.robolectric:robolectric:4.12.2")',
+        'testImplementation(libs.robolectric)\n    testImplementation(libs.mockito.core)')
     dependency_block = dependency_block.replace('implementation("com.google.protobuf:protobuf-javalite:3.25.5")', 'implementation(readerLibs.protobuf.javalite)')
     # The reader already supplies the APK-wide Cronet Java/native implementation.
     dependency_block = dependency_block.replace('implementation("org.chromium.net:cronet-embedded:143.7445.0")', 'compileOnly(fileTree(rootProject.file("libraries/reader/app/cronetlib")) { include("*.aar", "*.jar") })')
@@ -116,6 +117,7 @@ val isFdroidBuild = false
 val prepareWebToApp = tasks.register<PrepareWebToAppTask>("prepareWebToApp") {
     script.set(rootProject.layout.projectDirectory.file("tools/webtoapp/integration.py"))
     sourceLock.set(layout.projectDirectory.file("upstream.json"))
+    sourcePatches.set(layout.projectDirectory.file("source-patches.json"))
     upstream.set(layout.projectDirectory.dir("upstream"))
     val windows = System.getProperty("os.name").lowercase().contains("windows")
     python.set(rootProject.file(if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
@@ -144,6 +146,10 @@ android {
     }
     externalNativeBuild { cmake { path = file("upstream/app/src/main/cpp/CMakeLists.txt") } }
     testOptions { unitTests.isIncludeAndroidResources = true }
+}
+// Robolectric 的 native runtime 需要显式授权，仅作用于宿主测试 JVM。
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 ksp { arg("room.schemaLocation", layout.buildDirectory.dir("generated/schemas").get().asFile.absolutePath) }
 tasks.named("preBuild") { dependsOn(prepareWebToApp) }

@@ -919,7 +919,6 @@ internal object JsNativeInterfaceDelegates {
                     )
                 sendToolResult(callbackId, resultJson, !result.success)
             } catch (e: CancellationException) {
-                AppLogger.d(TAG, "[Async] Tool call cancelled: ${parsed.fullToolName}")
                 throw e
             } catch (e: Exception) {
                 if (!isActive) return@launch

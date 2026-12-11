@@ -3,8 +3,10 @@
 ## 来源与职责
 
 网页打包使用 `shiaho777/web-to-app@6b5a8469439360c62a9bb0851711b346b0a7400d`。
-`libraries/webtoapp/upstream` 保持原始输入，`upstream.json` 保存逐文件 SHA-256；
-`tools/webtoapp/integration.py` 审计后生成命名空间和兼容适配，不把修改写回原始来源。
+`upstream.json` 保留导入时逐文件 SHA-256，不把本地修复伪装成上游原文。
+`libraries/webtoapp/upstream` 的已审阅安全修复由 `source-patches.json` 逐文件记录原始哈希、
+修复后哈希与理由，且必须匹配固定的上游 revision；未登记的增删改或补丁来源不匹配一律拒绝。
+`tools/webtoapp/integration.py` 审计实际输入后生成命名空间和兼容适配。
 来源许可证为 Unlicense，第三方依赖保留各自许可。阶段证据见
 [内置专项](../../TODO/webtoapp_integration/index.md)。
 
@@ -62,6 +64,13 @@ R8、权限和 native 接线。模板通过生成资产进入宿主构建目录�
 宿主 Cronet 使用阅读已供应的同一制品，编译也以该制品校验。Gecko Java/资源保留，
 native/omni 由上游按需供应；裁剪只作用于 Gecko AAR，不全局排除 Office 所需的同名库。
 自定义构建任务类型归 `buildSrc`，protoc 使用固定工具和标准定义，避免依赖旧 AGP DSL。
+
+示例项目的依赖清单属于实际打包输入：Go 与 Composer 模板携带对应锁文件，三个 Vite 示例
+保留根 HTML 入口。修改清单后必须同步中文、英文、阿拉伯文副本、内容修订标识和来源补丁；
+不能将旧共享依赖归档标记为已经安装新清单。更新后的示例由原依赖管理器按清单安装。
+Echo 模板要求 Go 1.26.12，Go 下载器固定同版官方归档大小和 SHA-256；Laravel 12 模板
+要求 PHP 8.2+，Django 5.2 要求 Python 3.10+，内置运行时满足这些下限。
+维护时分别验证实际页面、依赖锁定结果及公开漏洞公告；本机夹具不代替 Android 可选运行时验收。
 
 ## 工作区直接导出与兼容
 

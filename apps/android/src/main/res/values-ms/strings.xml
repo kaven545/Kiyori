@@ -6084,4 +6084,8 @@
     <string name="theme_user_message_style_title">Gaya Mesej Pengguna</string>
     <string name="tool_question_bank">Bank Soalan</string>
     <string name="tool_question_bank_desc">Bank soalan tempatan universal &amp; perubatan: import SQLite/XLSX/DOCX/JSON/CSV/ZIP, pembinaan soalan, 4 mod latihan, carian dan tutor AI</string>
+    <string name="market_filter_compatible_only">Serasi</string>
+    <string name="market_badge_incompatible">Tidak serasi</string>
+    <string name="kiyori_ai_settings_value_configs">%1$d konfigurasi</string>
+    <string name="kiyori_ai_settings_value_enabled">Didayakan</string>
 </resources>

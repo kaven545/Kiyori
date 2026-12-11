@@ -28,7 +28,7 @@ object GoToolchainManager {
 
     private const val TAG = "GoToolchainManager"
 
-    const val GO_VERSION = "1.26.10"
+    const val GO_VERSION = "1.26.12"
 
     private const val HUST_GO_ARCHIVE_URL =
         "https://mirrors.hust.edu.cn/golang/go${GO_VERSION}.linux-arm64.tar.gz"
@@ -40,10 +40,10 @@ object GoToolchainManager {
 
     private val OFFSHORE_GO_ARCHIVE_URLS = listOf(OFFICIAL_GO_ARCHIVE_URL)
 
-    private const val GO_ARCHIVE_SIZE_BYTES = 63_827_526L
+    private const val GO_ARCHIVE_SIZE_BYTES = 64_002_990L
 
     private const val GO_ARCHIVE_SHA256 =
-        "3f4227ce7b206a513e794f1393adb473a07b46e94d18bd15d1c684bbb7319797"
+        "f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428"
 
     private const val MAX_RETRY_PER_URL = 2
     private const val RETRY_DELAY_MS = 2_000L
@@ -426,10 +426,7 @@ object GoToolchainManager {
                             val target = entry.linkName
 
                             try {
-                                java.nio.file.Files.createSymbolicLink(
-                                    out.toPath(),
-                                    File(target).toPath()
-                                )
+                                android.system.Os.symlink(target, out.absolutePath)
                             } catch (_: Exception) {
 
                                 AppLogger.d(TAG, "symlink 跳过: $rel -> $target")

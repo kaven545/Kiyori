@@ -11,6 +11,7 @@ val isFdroidBuild = false
 val prepareWebToApp = tasks.register<PrepareWebToAppTask>("prepareWebToApp") {
     script.set(rootProject.layout.projectDirectory.file("tools/webtoapp/integration.py"))
     sourceLock.set(layout.projectDirectory.file("upstream.json"))
+    sourcePatches.set(layout.projectDirectory.file("source-patches.json"))
     upstream.set(layout.projectDirectory.dir("upstream"))
     val windows = System.getProperty("os.name").lowercase().contains("windows")
     python.set(rootProject.file(if (windows) ".venv/Scripts/python.exe" else ".venv/bin/python").absolutePath)
@@ -39,6 +40,10 @@ android {
     }
     externalNativeBuild { cmake { path = file("upstream/app/src/main/cpp/CMakeLists.txt") } }
     testOptions { unitTests.isIncludeAndroidResources = true }
+}
+// Robolectric 的 native runtime 需要显式授权，仅作用于宿主测试 JVM。
+tasks.withType<org.gradle.api.tasks.testing.Test>().configureEach {
+    jvmArgs("--enable-native-access=ALL-UNNAMED")
 }
 ksp { arg("room.schemaLocation", layout.buildDirectory.dir("generated/schemas").get().asFile.absolutePath) }
 tasks.named("preBuild") { dependsOn(prepareWebToApp) }
@@ -148,6 +153,7 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.7.3")
     testImplementation("com.google.truth:truth:1.1.5")
     testImplementation(libs.robolectric)
+    testImplementation(libs.mockito.core)
     testImplementation("androidx.test:core:1.5.0")
 
     androidTestImplementation("androidx.test.ext:junit:1.1.5")

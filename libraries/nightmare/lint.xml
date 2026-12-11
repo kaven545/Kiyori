@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Nightmare 是随上游发布的第三方图像引擎，上游资源只提供 zh/ru 两套。
+         Kiyori 自有的 kiyori_* 字符串已在 values、values-zh/ru/es/ko/ms/id/pt 全部对齐；
+         MissingTranslation 仅命中上游大量未翻译字符串。为第三方资源补造五种语言译文
+         会制造虚假本地化，因此只在本模块内关闭该检查，宿主自有资源仍由各模块检查覆盖。 -->
+    <issue id="MissingTranslation" severity="ignore" />
+</lint>

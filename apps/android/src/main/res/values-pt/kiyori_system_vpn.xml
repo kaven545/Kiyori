@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="kiyori_network_proxy_title">Proxy de rede</string>
+    <string name="kiyori_network_proxy_enable">Ativar proxy de rede</string>
+    <string name="kiyori_network_proxy_summary">Gerencie o proxy do aplicativo, as assinaturas e a VPN do sistema</string>
+    <string name="kiyori_system_vpn_title">VPN do sistema Kiyori</string>
+    <string name="kiyori_system_vpn_switch">Aplicar à VPN do sistema</string>
+    <string name="kiyori_system_vpn_description">Aplique as regras atuais do proxy aos aplicativos selecionados. O Kiyori continua usando as configurações de roteamento dos módulos.</string>
+    <string name="kiyori_system_vpn_direct">A VPN permanece conectada, e o tráfego direto também passa pelo TUN e pelo núcleo do proxy.</string>
+    <string name="kiyori_system_vpn_confirm">O Android permite apenas uma VPN do sistema ativa. Continuar pode substituir a VPN atual. Após a conexão, o proxy funciona em segundo plano e roteia o tráfego com as regras e os nós escolhidos. O Android restaura o roteamento do sistema se a VPN desconectar ou o núcleo falhar.</string>
+    <string name="kiyori_system_vpn_connected">VPN do sistema conectada</string>
+    <string name="kiyori_system_vpn_starting">Conectando a VPN do sistema</string>
+    <string name="kiyori_system_vpn_stopping">Desconectando a VPN do sistema</string>
+    <string name="kiyori_system_vpn_permission">Confirme novamente a permissão da VPN do sistema</string>
+    <string name="kiyori_system_vpn_error">Falha na conexão da VPN do sistema. Verifique o registro do proxy de rede ou as configurações de VPN do Android.</string>
+    <string name="kiyori_system_vpn_disconnect">Desconectar</string>
+    <string name="kiyori_system_vpn_apps">Roteamento de aplicativos</string>
+    <string name="kiyori_system_vpn_apps_search">Buscar por nome ou pacote</string>
+    <string name="kiyori_system_vpn_apps_all">Todos os aplicativos elegíveis</string>
+    <string name="kiyori_system_vpn_apps_include">Usar proxy apenas nos aplicativos selecionados</string>
+    <string name="kiyori_system_vpn_apps_exclude">Excluir aplicativos selecionados</string>
+    <string name="kiyori_system_vpn_apps_hint">Mostra os aplicativos visíveis para o Kiyori. Selecionados: %1$d. Salvar recria a VPN ativa.</string>
+    <string name="kiyori_system_vpn_apps_empty">Nenhum aplicativo visível</string>
+    <string name="kiyori_system_vpn_apps_no_matches">Nenhum aplicativo correspondente</string>
+    <string name="kiyori_system_vpn_android_settings">Configurações de VPN do Android</string>
+    <string name="kiyori_system_vpn_traffic">Tráfego e conexões</string>
+    <string name="kiyori_system_vpn_traffic_counts">Totais atuais do núcleo, incluindo o proxy do aplicativo: %1$s enviados e %2$s recebidos</string>
+    <string name="kiyori_system_vpn_traffic_query">Filtrar por protocolo, regra ou saída</string>
+    <string name="kiyori_system_vpn_traffic_empty">Nenhuma conexão correspondente</string>
+    <string name="kiyori_system_vpn_traffic_error">Não foi possível ler as conexões ativas do núcleo.</string>
+    <string name="kiyori_system_vpn_close_connection">Fechar esta conexão?</string>
+    <string name="kiyori_system_vpn_close_connection_detail">Isso interrompe todas as solicitações que usam esta conexão.</string>
+</resources>

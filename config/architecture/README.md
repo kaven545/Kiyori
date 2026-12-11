@@ -1,5 +1,15 @@
 # 架构边界控制面
 
+2026-12-11 全仓维护：补记既有媒体工作台、题库、应用工坊与阅读宿主接线的精确依赖，
+清除已不存在的继承边，并为两个阅读宿主窗口登记单文件 owner。登记仍以源码路径、完整符号和
+次数为单位；没有增加包级通配许可。现有 Manifest 组件、持久化调用、主题与路径消费者同步
+当前实现，历史迁移阶段名称继续作为检查入口，不将快照当作行为测试。
+九个现行日志调用点改用唯一 `KiyoriLogger`；异常进入 Logcat 前复用日志脱敏器和有界格式化器。
+Application 终止时注销自己的生命周期回调并清空事实，支持同 JVM 的后续 Application 注册。
+检查器同步身份集合、批量日志队列与外部 Intent 基类的实际合同；Android `PendingIntent.getService`
+只在导入身份匹配时排除 Service Locator 误报，错误导入与未限定调用仍被正反夹具拒绝。
+本轮证据及设备边界见[全仓维护专项](../../docs/TODO/dependabot_security_remediation/index.md)。
+
 2026-11-22 Android 维护：拍照入口经无状态 `integration/camera` 接线，历史分组的稳定值归
 `data/model`；camera 不再由 Shell 或聊天页直接启动。逐文件审阅相机、浮窗、编辑器、ViewModel
 现有依赖并登记精确允许项，四个日志消费者使用现行 `KiyoriLogger`。分离三个 Activity 源文件后，

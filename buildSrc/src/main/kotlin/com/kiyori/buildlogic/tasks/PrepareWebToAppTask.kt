@@ -13,6 +13,8 @@ abstract class PrepareWebToAppTask @Inject constructor(private val exec: ExecOpe
     abstract val script: RegularFileProperty
     @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sourceLock: RegularFileProperty
+    @get:InputFile @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourcePatches: RegularFileProperty
     @get:InputDirectory @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val upstream: DirectoryProperty
     @get:Input abstract val python: Property<String>

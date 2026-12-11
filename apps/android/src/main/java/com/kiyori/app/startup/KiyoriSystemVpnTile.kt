@@ -50,6 +50,7 @@ class KiyoriSystemVpnTile : TileService() {
         super.onStopListening()
     }
 
+    @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated") // Intent 重载仅用于下方 API 26–33 分支。
     override fun onClick() {
         if (qsTile?.state == Tile.STATE_ACTIVE) {
             scope.launch { manager.stopSystemVpn() }
@@ -62,6 +63,7 @@ class KiyoriSystemVpnTile : TileService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(PendingIntent.getActivity(this, 0, intent, PendingIntent.FLAG_IMMUTABLE))
         } else {
+            // Android 26–33 只有 Intent 重载；官方 API 文档明确仅在 34+ 禁止调用它。
             @Suppress("DEPRECATION")
             startActivityAndCollapse(intent)
         }
