@@ -102,6 +102,9 @@ internal class OpenAIResponsesExecutionState private constructor(
     )
 
     companion object {
+        // 与 CommittedResponsesStream.prepare 的单条原文预算一致，不限制其他端点。
+        const val MAX_EVENT_BYTES = 4 * 1024 * 1024
+
         private fun receipt(event: ProviderExecutionEventEntity): JSONObject = JSONObject()
             .put("localExecutionId", event.localExecutionId).put("responseId", event.remoteResponseId)
             .put("sequenceNumber", event.sequenceNumber).put("eventType", event.eventType)

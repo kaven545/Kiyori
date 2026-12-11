@@ -31,6 +31,23 @@ class OpenAIResponsesCommitBoundaryTest {
     )
 
     @Test
+    fun sseLimitAndNativeLimitAgreeOnExactPayloadAndFirstExtraByte() = runBlocking {
+        val body = """{"type":"response.created","sequence_number":1,"response":{"id":"r"},"note":"中😀"}"""
+        val limit = OpenAIResponsesExecutionState.MAX_EVENT_BYTES
+        val exact = body + " ".repeat(limit - body.toByteArray(Charsets.UTF_8).size)
+        val reader = ServerSentEventReader("data: $exact\n\ndata: $exact \n\n".reader().buffered(), limit)
+        val raw = requireNotNull(reader.readData())
+        assertTrue(state().commitRawEvent(raw) { event, _ ->
+            ProviderEventAppendOutcome.Appended(stored(event))
+        }.appended)
+        assertThrows(ServerSentEventLimitException::class.java) { reader.readData() }
+        try {
+            state().commitRawEvent("$raw ") { _, _ -> throw AssertionError("Oversized event reached writer") }
+            throw AssertionError("Native limit did not match reader limit")
+        } catch (_: OpenAIResponsesProtocolException) { }
+    }
+
+    @Test
     fun writerBindsTheJoinedSseDataBeforeJsonNormalization() = runBlocking {
         val first = """ {"type":"response.created", "sequence_number":1, """
         val last = """  "response":{"id":"r","metadata":{"trace":"中😀","value":1.200e+2}}}  """
@@ -54,7 +71,7 @@ class OpenAIResponsesCommitBoundaryTest {
 
     @Test
     fun decimalSequenceCannotBecomeAnIntegerBeforeProtocolValidation() = runBlocking {
-        val raw = """{"type":"response.created","sequence_number":1.0,"response_id":"r"}"""
+        val raw = """{"type":"response.created","sequence_number":1.0,"response":{"id":"r"}}"""
         try {
             state().commitRawEvent(raw) { _, _ -> throw AssertionError("Decimal sequence reached writer") }
             throw AssertionError("Decimal sequence accepted")

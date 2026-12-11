@@ -90,6 +90,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ProviderUsageSource
 import com.kiyori.runtime.api.chat.llmprovider.ReasoningWireFormat
 import com.kiyori.runtime.api.chat.llmprovider.RepositoryOpenAIResponsesExecutionPersistence
 import com.kiyori.runtime.api.chat.llmprovider.ResponsesToolCallAccumulator
+import com.kiyori.runtime.api.chat.llmprovider.ServerSentEventLimitException
 import com.kiyori.runtime.api.chat.llmprovider.ServerSentEventReader
 import com.kiyori.runtime.api.chat.llmprovider.StructuredToolCallBridge
 import com.kiyori.runtime.api.chat.llmprovider.ToolSchemaCapability
@@ -2949,11 +2950,17 @@ open class OpenAIProvider(
     ) {
         try {
             // 使用 while 循环读取流式响应
-            val eventReader = ServerSentEventReader(reader)
+            val eventReader = ServerSentEventReader(
+                reader,
+                maxDataBytes = responsesPersistenceSession?.let { OpenAIResponsesExecutionState.MAX_EVENT_BYTES },
+            )
             while (true) {
                 checkCancellation(context, session)
                 val eventData = try {
                     eventReader.readData()
+                } catch (limit: ServerSentEventLimitException) {
+                    checkCancellation(context, session)
+                    throw OpenAIResponsesEventProcessingException("Responses event exceeds data limit", limit)
                 } catch (timeout: java.io.InterruptedIOException) {
                     checkCancellation(context, session)
                     // finish_reason 已确认生成成功；只为可选 usage 尾块等待一个有限窗口。

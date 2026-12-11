@@ -45,6 +45,9 @@ background Responses 由同一提交会话产生持久消息候选与可见投�
 事件正文以 SSE 解码后用 LF 拼接的 data 字段为准，保留首尾空白、键序和数字拼写。
 Rust prepare、Room 事件与审计使用同一份文本，以 UTF-8 计算 SHA-256。不得使用
 JSONObject 重排后的结果替代事件正文。已有记录按其存储文本重放；同序号不同正文拒绝确认。
+单条 background 事件的 data 原文上限为 4 MiB，按 UTF-8 字节包含拼接 LF。Android 在
+读取阶段检查，Rust prepare 独立复核。超限不交付部分帧，不以 IO 中断续接；主动取消仍优先。
+此预算不改变其他端点或协议的图片和普通事件限制。
 序号、response 身份、工具身份、pending/unknown 与恢复游标按原协议校验，不重新编号。
 事件同时提供 `response.id` 与 `response_id` 时，所有非空身份必须一致；任一字段类型错误、
 超限或身份矛盾均明确失败，重复事件同样校验，不能让某一字段遮住另一字段，也不推进已提交游标。

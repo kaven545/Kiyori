@@ -6,9 +6,44 @@ import java.io.StringReader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ServerSentEventReaderTest {
+    @Test fun budgetIsPerEventAndCountsOnlyJoinedUtf8Data() {
+        val value = "Aé中😀\n "
+        val limit = value.toByteArray(Charsets.UTF_8).size
+        val frame = ": long heartbeat\r\nignored: unrelated\ndata: Aé中😀\r\ndata:  \r\n\r\n"
+        val exact = ServerSentEventReader((frame + frame).reader().buffered(1), limit)
+        assertEquals(value, exact.readData())
+        assertEquals(value, exact.readData())
+        assertNull(exact.readData())
+        for (budget in 0 until limit) {
+            val small = ServerSentEventReader(frame.reader().buffered(1), budget)
+            val error = assertThrows(ServerSentEventLimitException::class.java) { small.readData() }
+            assertSame(error, runCatching { small.readData() }.exceptionOrNull())
+            assertNull(small.pendingReadFailure)
+        }
+        assertEquals("", ServerSentEventReader("data\n\n".reader().buffered(), 0).readData())
+        assertThrows(ServerSentEventLimitException::class.java) {
+            ServerSentEventReader("data: x\ndata".reader().buffered(), 1).readData()
+        }
+    }
+
+    @Test fun rejectsOversizedLineBeforeReadingItsTailOrAnotherEvent() {
+        var reads = 0
+        val input = object : BufferedReader(StringReader("data: abcdef\n\ndata: ok\n\n")) {
+            override fun read(): Int {
+                reads++
+                return super.read()
+            }
+        }
+        val limited = ServerSentEventReader(input, 3)
+        assertThrows(ServerSentEventLimitException::class.java) { limited.readData() }
+        assertThrows(ServerSentEventLimitException::class.java) { limited.readData() }
+        assertEquals("data: abcd".length, reads)
+    }
+
     @Test fun everyCutPreservesFieldBoundariesAndOriginalFailure() {
         val wire = "\uFEFFdata: 中😀\r\ndata:  x:y\r:\ndata\r\n\r\nevent: no\n" +
             "datax: bad\rData: bad\ndata : bad\ndata:\n\ndata:\t\uFEFFz\n\rdata: tail"

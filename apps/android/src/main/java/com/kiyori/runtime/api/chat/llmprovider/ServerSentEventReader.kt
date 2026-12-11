@@ -3,15 +3,27 @@ package com.kiyori.runtime.api.chat.llmprovider
 import java.io.BufferedReader
 import java.io.IOException
 
+internal class ServerSentEventLimitException(limit: Int) :
+    IllegalStateException("SSE data exceeds $limit UTF-8 bytes")
+
 /** 只累积当前事件的 data 内容，不为心跳、未知字段或每一行再建字符串。 */
-internal class ServerSentEventReader(private val reader: BufferedReader) {
+internal class ServerSentEventReader @JvmOverloads constructor(
+    private val reader: BufferedReader,
+    private val maxDataBytes: Int? = null,
+) {
+    init { require(maxDataBytes == null || maxDataBytes >= 0) }
+
     private var firstCharacter = true
     private var skipLf = false
+    private var remaining = 0
+    private var limitFailure: ServerSentEventLimitException? = null
     var pendingReadFailure: IOException? = null
         private set
 
     fun readData(): String? {
+        limitFailure?.let { throw it }
         pendingReadFailure?.let { throw it }
+        remaining = maxDataBytes ?: 0
         val data = StringBuilder()
         var hasData = false
         var matched = 0
@@ -37,7 +49,7 @@ internal class ServerSentEventReader(private val reader: BufferedReader) {
                 skipLf = next == '\r'.code
                 if (!inValue && matched == DATA.length) {
                     // 没有冒号的 data 也是空值，行间仍需要 LF。
-                    if (hasData) data.append('\n')
+                    if (hasData) appendData(data, '\n')
                     hasData = true
                 }
                 if (next < 0) {
@@ -53,13 +65,13 @@ internal class ServerSentEventReader(private val reader: BufferedReader) {
             val char = next.toChar()
             when {
                 inValue -> {
-                    if (!skipSpace || char != ' ') data.append(char)
+                    if (!skipSpace || char != ' ') appendData(data, char)
                     skipSpace = false
                 }
                 matched < 0 -> continue
                 matched < DATA.length && char == DATA[matched] -> matched++
                 matched == DATA.length && char == ':' -> {
-                    if (hasData) data.append('\n')
+                    if (hasData) appendData(data, '\n')
                     hasData = true
                     inValue = true
                     skipSpace = true
@@ -67,6 +79,23 @@ internal class ServerSentEventReader(private val reader: BufferedReader) {
                 else -> matched = -1 // 首处不匹配即丢弃整行，直到换行或 EOF。
             }
         }
+    }
+
+    private fun appendData(data: StringBuilder, char: Char) {
+        if (maxDataBytes != null) {
+            // 合法代理对共四个字节，高位已计三字节。行间 LF 也属于最终交给协议层的原文。
+            remaining -= when {
+                char.code < 0x80 -> 1
+                char.code < 0x800 -> 2
+                char.isLowSurrogate() && data.isNotEmpty() && data[data.length - 1].isHighSurrogate() -> 1
+                else -> 3
+            }
+            if (remaining < 0) {
+                // 不交付前缀，后续调用也不得从超限行中间继续读取。
+                throw ServerSentEventLimitException(maxDataBytes).also { limitFailure = it }
+            }
+        }
+        data.append(char)
     }
 
     private companion object {
