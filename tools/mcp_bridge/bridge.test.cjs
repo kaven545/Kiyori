@@ -24,6 +24,7 @@ function server() {
   const waiting = new Set();
   instance.setRequestHandler(CallToolRequestSchema, async request => {
     const value = request.params.arguments?.value ?? '';
+    if (value === 'wait-for-stop') await new Promise(() => {});
     if (value === 'pair-a' || value === 'pair-b') {
       // 两个真实请求都已到达同一 helper 后才放行，不依赖进程调度或 sleep。
       waiting.add(value);
@@ -182,6 +183,51 @@ async function verifyBridge(t) {
     }
     assert.equal(checks.length, 3);
     t.diagnostic('Bundled bridge verified on stdio, Streamable HTTP and SSE.');
+    const local = { name: 'lifecycle', type: 'local', command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
+    await t.test('unspawn preserves registration and permits immediate restart', async () => {
+      const { name } = local;
+      activeServices.add(name);
+      assert.equal((await command('spawn', local)).success, true);
+      assert.equal((await command('unspawn', { name })).success, true);
+      const stopped = await command('list', { name });
+      assert.equal(stopped.success, true);
+      assert.equal(stopped.result.active, false);
+      assert.equal(stopped.result.ready, false);
+      assert.equal((await command('spawn', { name })).result.ready, true);
+      assert.equal((await command('unregister', { name })).success, true);
+      activeServices.delete(name);
+      assert.equal((await command('listtools', { name })).success, false);
+    });
+    await t.test('re-registration only retires the helper on configuration change', async () => {
+      const name = 'reload';
+      const registration = { ...local, name, env: { FIXTURE: 'one' } };
+      assert.equal((await command('register', registration)).success, true);
+      assert.equal((await command('spawn', { name })).result.ready, true);
+      assert.equal((await command('register', registration)).success, true);
+      assert.equal((await command('list', { name })).result.ready, true);
+      assert.equal((await command('register', { ...registration, env: { FIXTURE: 'two' } })).success, true);
+      assert.equal((await command('list', { name })).result.active, false);
+      assert.equal((await command('listtools', { name })).success, false);
+      assert.equal((await command('shutdown', { name })).success, true);
+      assert.equal((await command('list', { name })).success, false);
+    });
+    await t.test('reset settles pending tools and never restores a stopped registration', async () => {
+      const name = 'reset-lifecycle';
+      assert.equal((await command('spawn', { ...local, name })).result.ready, true);
+      const pendingCall = command('toolcall', { name, method: 'echo', params: { value: 'wait-for-stop' } });
+      assert.equal((await command('reset', {})).success, true);
+      activeServices.clear();
+      const result = await pendingCall;
+      assert.equal(result.success, false);
+      assert.match(result.error.message, /outcome unknown/i);
+      assert.equal((await command('list', { name })).success, false);
+      assert.equal((await command('spawn', { ...local, name })).result.ready, true);
+      assert.equal((await command('unspawn', { name })).success, true);
+      assert.equal((await command('reset', {})).success, true);
+      // 旧实现会在 100 ms 后无条件回填已清除的注册项。
+      await new Promise(resolve => setTimeout(resolve, 250));
+      assert.deepEqual((await command('list', {})).result.services, []);
+    });
   } finally {
     for (const name of activeServices) {
       try { await command('shutdown', { name }); }

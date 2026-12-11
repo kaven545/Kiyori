@@ -212,6 +212,10 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - TCP bridge 按连接连续解码 UTF-8，不能按网络分片转换工具参数。工具调用的客户端 ID
   只用于原 socket 回包，helper 使用独立 IPC ID，结果还须匹配派发时的子进程。
   超时和断开移除对应请求，晚到结果不得按可重复的客户端 ID 查找其他调用。
+- Node bridge 的 `unspawn` 和闲置停止保留注册及工具缓存，立即撤销 helper 身份与重连。
+  `unregister`、该桥的 `shutdown`、`reset` 和变更配置的重新注册同时清除旧缓存。
+  重复注册相同配置不打断执行。仅当前 helper 的回调能发布 ready、错误或触发重连，
+  停止时给等待中的启动和工具请求返回失败，已交给 helper 的调用按结果未知处理，不自动重发。
 - `MCPToolParameter` 仅对文本输入应用 schema 转换；结构化 JSON 保留解析后的真实类型和 null 位置，不重新解释 quoted string。默认 ToolExecutor 流在 collect 时才 invoke，提前取消没有工具副作用。
 
 ## 工作区

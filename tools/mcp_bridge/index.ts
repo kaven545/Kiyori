@@ -9,6 +9,7 @@ console.log('Bridge process started. Loading modules...');
 import * as net from 'net';
 import { fork, type ChildProcess } from 'child_process';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import * as path from 'path';
 import * as os from 'os';
 
@@ -201,15 +202,7 @@ class McpBridge {
                 if (now - serviceInfo.lastUsed > this.IDLE_TIMEOUT_MS) {
                     console.log(`[${serviceName}] Service has been idle for over ${this.IDLE_TIMEOUT_MS / 1000}s. Unspawning...`);
 
-                    // Manually unspawn the service
-                    const helper = this.serviceHelpers.get(serviceName);
-                    if (helper) {
-                        // Temporarily remove from registry to prevent auto-restart logic from firing
-                        this.serviceRegistry.delete(serviceName);
-                        helper.kill();
-                        // Re-add to registry after a short delay
-                        setTimeout(() => this.serviceRegistry.set(serviceName, serviceInfo), 100);
-                    }
+                    this.stopHelper(serviceName);
                 }
             }
         }
@@ -237,6 +230,7 @@ class McpBridge {
     }
 
     // 重启跟踪
+    private readonly restartTimers = new Map<string, NodeJS.Timeout>();
     private restartAttempts: Map<string, number> = new Map();
     private readonly MAX_RESTART_ATTEMPTS = 5; // 最多重启5次
     private readonly RESTART_DELAY_MS = 5000; // 基础重启延迟5秒
@@ -292,6 +286,14 @@ class McpBridge {
             lastUsed: undefined
         };
 
+        const current = this.serviceRegistry.get(name);
+        if (current) {
+            // 相同配置重复注册不打断在途调用，配置变化则撤销旧 helper、重连和缓存。
+            if (isDeepStrictEqual(current, { ...serviceInfo, created: current.created, lastUsed: current.lastUsed })) {
+                return true;
+            }
+            this.unregisterService(name);
+        }
         this.serviceRegistry.set(name, serviceInfo);
         return true;
     }
@@ -304,7 +306,14 @@ class McpBridge {
             return false;
         }
 
+        this.stopHelper(name);
         this.serviceRegistry.delete(name);
+        this.serviceReadyMap.delete(name);
+        this.mcpToolsMap.delete(name);
+        this.mcpErrors.delete(name);
+        this.serviceLogs.delete(name);
+        this.fatalServices.delete(name);
+        this.restartAttempts.delete(name);
         return true;
     }
 
@@ -336,13 +345,43 @@ class McpBridge {
         this.spawnServiceHelper(serviceName);
     }
 
-    /**
-     * 处理服务连接关闭和重连 (本地和远程服务统一处理)
-     */
+    private cancelRestart(name: string): void {
+        const timer = this.restartTimers.get(name);
+        if (timer) clearTimeout(timer);
+        this.restartTimers.delete(name);
+    }
+
+    // 先撤销 helper 身份，再通知等待者。旧进程的退出和迟到消息不能清空同名新服务。
+    private detachHelper(name: string): ChildProcess | undefined {
+        const helper = this.serviceHelpers.get(name);
+        if (!helper) return;
+        this.serviceHelpers.delete(name);
+        this.serviceReadyMap.delete(name);
+        this.serviceExitSignals.delete(name);
+        for (const [key, request] of this.pendingRequests) {
+            if (request.helper !== helper) continue;
+            this.pendingRequests.delete(key);
+            if (request.socket.writable) {
+                const response: McpResponse = {
+                    id: request.id, success: false,
+                    error: { code: -32603, message: 'MCP helper stopped; tool outcome unknown' }
+                };
+                request.socket.write(JSON.stringify(response) + '\n');
+            }
+        }
+        return helper;
+    }
+
+    private stopHelper(name: string): void {
+        this.cancelRestart(name);
+        const helper = this.detachHelper(name);
+        this.rejectPendingSpawn(name, 'MCP service stopped during startup');
+        helper?.kill();
+    }
+
     private handleServiceClosure(serviceName: string, signal: NodeJS.Signals | null = null): void {
         console.log(`Service ${serviceName} connection closed or failed.`);
-        this.serviceHelpers.delete(serviceName);
-        this.serviceReadyMap.set(serviceName, false);
+        this.detachHelper(serviceName);
 
         if (this.fatalServices.has(serviceName)) {
             console.error(`[${serviceName}] Fatal startup error detected. Will not attempt restart.`);
@@ -375,11 +414,14 @@ class McpBridge {
             console.log(`Attempting to reconnect to service ${serviceName} in ${reconnectDelay / 1000}s (attempt ${attempts})...`);
         }
 
-        setTimeout(() => {
-            if (this.serviceRegistry.has(serviceName)) { // Check if service is still registered
+        const timer = setTimeout(() => {
+            if (this.restartTimers.get(serviceName) !== timer) return;
+            this.restartTimers.delete(serviceName);
+            if (this.serviceRegistry.get(serviceName) === serviceInfo && !this.isServiceActive(serviceName)) {
                 this.spawnServiceHelper(serviceName);
             }
         }, reconnectDelay);
+        this.restartTimers.set(serviceName, timer);
     }
 
     /**
@@ -426,11 +468,8 @@ class McpBridge {
             return;
         }
 
-        // Clean up any existing stale helper
-        if (this.serviceHelpers.has(serviceName)) {
-            this.serviceHelpers.get(serviceName)?.kill();
-            this.serviceHelpers.delete(serviceName);
-        }
+        this.cancelRestart(serviceName);
+        if (this.isServiceActive(serviceName)) return;
 
         const helperPath = path.join(__dirname, 'spawn-helper.js');
         console.log(`[${serviceName}] Forking helper process: ${helperPath}`);
@@ -445,12 +484,15 @@ class McpBridge {
         this.mcpErrors.delete(serviceName);
         this.serviceExitSignals.delete(serviceName); // Initialize the new map
 
+        const isCurrent = () => this.serviceHelpers.get(serviceName) === helper;
         helper.stdout?.on('data', (data) => {
+            if (!isCurrent()) return;
             const text = data.toString();
             this.appendServiceLog(serviceName, text);
             console.log(`[${serviceName}-helper]: ${text.trim()}`);
         });
         helper.stderr?.on('data', (data) => {
+            if (!isCurrent()) return;
             const stderrStr = data.toString();
             this.appendServiceLog(serviceName, stderrStr);
             console.error(`[${serviceName}-helper-stderr]: ${stderrStr.trim()}`);
@@ -467,31 +509,24 @@ class McpBridge {
         });
 
         helper.on('message', (message: any) => {
+            if (!isCurrent()) return;
             this.handleHelperMessage(helper, message);
         });
 
         helper.on('exit', (code, signal) => {
+            if (!isCurrent()) return;
             console.log(`[${serviceName}] Helper process exited with code ${code}, signal ${signal}`);
 
             // 检查是否有我们从'closed'事件中存储的合成信号
             const exitSignal = this.serviceExitSignals.get(serviceName) || signal;
-            this.serviceExitSignals.delete(serviceName); // 清理
-
-            this.serviceHelpers.delete(serviceName);
-            this.serviceReadyMap.set(serviceName, false);
-            // Dont unregister, allow reconnection logic to handle it
-            if (this.serviceRegistry.has(serviceName)) {
-                this.handleServiceClosure(serviceName, exitSignal);
-            }
+            this.handleServiceClosure(serviceName, exitSignal);
         });
 
         helper.on('error', (err) => {
-            console.error(`[${serviceName}] Error on helper process: ${err.message}`);
-            this.serviceHelpers.delete(serviceName);
-            this.serviceReadyMap.set(serviceName, false);
-            if (this.serviceRegistry.has(serviceName)) {
-                this.handleServiceClosure(serviceName, null);
-            }
+            if (!isCurrent()) return;
+            console.error('MCP helper process error:', err.name);
+            this.handleServiceClosure(serviceName);
+            helper.kill();
         });
 
         // Send initialization info
@@ -870,26 +905,17 @@ class McpBridge {
                                 message: "Missing required parameter: name"
                             }
                         };
-                    } else if (!this.isServiceActive(serviceToShutdown)) {
-                        // 服务未运行
+                    } else if (!this.serviceRegistry.has(serviceToShutdown)) {
                         response = {
                             id,
                             success: false,
                             error: {
                                 code: -32602,
-                                message: `Service '${serviceToShutdown}' not active`
+                                message: `Service '${serviceToShutdown}' not registered`
                             }
                         };
                     } else {
-                        // 获取客户端并关闭（异步操作）
-                        const helper = this.serviceHelpers.get(serviceToShutdown);
-                        if (helper) {
-                            console.log(`[${serviceToShutdown}] Closing MCP helper and unregistering...`);
-                            // Prevent auto-restarting by removing from registry BEFORE killing
-                            this.serviceRegistry.delete(serviceToShutdown);
-                            helper.kill(); // This will trigger the 'exit' handler which cleans up the maps
-                        }
-
+                        this.unregisterService(serviceToShutdown);
                         response = {
                             id,
                             success: true,
@@ -908,25 +934,10 @@ class McpBridge {
 
                     if (!serviceToUnspawn) {
                         response = { id, success: false, error: { code: -32602, message: "Missing required parameter: name" } };
-                    } else if (!this.isServiceActive(serviceToUnspawn)) {
-                        response = { id, success: true, result: { status: "already_unspawned", name: serviceToUnspawn } };
                     } else {
-                        const helper = this.serviceHelpers.get(serviceToUnspawn);
-                        if (helper) {
-                            console.log(`[${serviceToUnspawn}] Unspawning service helper...`);
-                            // Don't unregister, just kill the process. The 'exit' handler will clean up the helper map.
-                            // Temporarily remove from registry to prevent immediate auto-restart
-                            const serviceInfo = this.serviceRegistry.get(serviceToUnspawn);
-                            this.serviceRegistry.delete(serviceToUnspawn);
-
-                            helper.kill();
-
-                            // Add it back to the registry after a short delay
-                            if (serviceInfo) {
-                                setTimeout(() => this.serviceRegistry.set(serviceToUnspawn, serviceInfo), 100);
-                            }
-                        }
-                        response = { id, success: true, result: { status: "unspawned", name: serviceToUnspawn } };
+                        const active = this.isServiceActive(serviceToUnspawn);
+                        this.stopHelper(serviceToUnspawn);
+                        response = { id, success: true, result: { status: active ? "unspawned" : "already_unspawned", name: serviceToUnspawn } };
                     }
                     socket.write(JSON.stringify(response) + '\n');
                     break;
@@ -1017,13 +1028,6 @@ class McpBridge {
                         break;
                     }
 
-                    // 如果运行中，先关闭
-                    if (this.isServiceActive(serviceNameToUnregister)) {
-                        const helper = this.serviceHelpers.get(serviceNameToUnregister);
-                        helper?.kill();
-                        this.serviceHelpers.delete(serviceNameToUnregister);
-                    }
-
                     const unregistered = this.unregisterService(serviceNameToUnregister);
 
                     response = {
@@ -1098,30 +1102,10 @@ class McpBridge {
                     // 重置所有服务：关闭所有客户端，清空注册表
                     console.log('Resetting bridge: closing all services and clearing registry...');
 
-                    // 关闭所有活跃的服务客户端
-                    for (const [name, helper] of this.serviceHelpers.entries()) {
-                        try {
-                            console.log(`Closing service: ${name}`);
-                            helper.kill();
-                        } catch (error) {
-                            console.error(`Error closing service ${name}: ${error instanceof Error ? error.message : String(error)}`);
-                        }
+                    // 每项注销同步撤销重启、回执和缓存，不能直接清空仍有等待者的 Map。
+                    for (const name of this.serviceRegistry.keys()) {
+                        this.unregisterService(name);
                     }
-
-                    // 清空所有映射和状态
-                    this.serviceHelpers.clear();
-                    this.mcpToolsMap.clear();
-                    this.serviceReadyMap.clear();
-                    this.mcpErrors.clear();
-                    this.restartAttempts.clear();
-                    this.serviceExitSignals.clear(); // Clear the new map
-
-                    // 清空服务注册表
-                    this.serviceRegistry.clear();
-
-                    // 清空待处理的请求
-                    this.pendingRequests.clear();
-                    this.pendingSpawnRequests.clear();
 
                     console.log('Bridge reset complete: all services closed, registry cleared');
 
