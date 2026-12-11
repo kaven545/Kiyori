@@ -33,6 +33,10 @@ Rust 不能从路径 DTO、流候选、工具名称或 JNI 调用推导权限，
 请求编译失败明确终止，不调用旧实现改变语义；Chat/Responses 用量保留供应商原始口径及
 累计合并规则，不能把缺失字段伪装成零或把快照重复累计。
 
+Prompt Cache v2 的摘要依次写入命名空间、模型和工具开关、可选工具及连续 system/developer
+前缀。工具 schema 按 UTF-16 键序和原有 JSON 转义、有限 binary64 格式直接送入 SHA-256，
+不再拼装含整份工具及前缀的摘要字符串。仍取前 24 字节的小写十六进制并加 `kiyori_resp_`。
+
 background Responses 由同一提交会话产生持久消息候选与可见投影。原 Room writer 确认准确
 事件提交后，才发布正文和工具候选；错误、拒绝和终态也遵守持久化顺序。EOF 不等于成功。
 序号、response 身份、工具身份、pending/unknown 与恢复游标按原协议校验，不重新编号。

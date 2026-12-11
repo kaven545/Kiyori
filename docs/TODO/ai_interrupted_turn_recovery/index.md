@@ -100,6 +100,16 @@ org.json 和 JUnit 在 Linux 独立编译两份 JNI 适配源码与 `KiyoriCommi
 通过 2 项，覆盖 8 会话及错误回执。未通过 Gradle 编译应用，新增
 `OpenAIResponsesCommitBoundaryTest` 恢复用例仍待本地运行，需覆盖截断账本和中间摘要损坏。
 
+### H · Prompt Cache v2 分配
+
+G 已推送为 `456cf4b0d12703f56172cd9d864f34e36390ea22`。
+`prompt_cache.rs` 原先逐键和值临时序列化，再拼接完整工具与前缀。改为共用字节写入逻辑，
+工具直接送入摘要，前缀只保留一次，维持原 v2 顺序。新增基线固定摘要和非有限数拒绝回归。
+2026-12-12 宿主 debug 独立计数仅覆盖一次 key 调用，输入预先构造，按新增测试的 256 个
+工具、1 MiB system 和 1 MiB user，alloc/realloc 合计从 4150 次降至 517 次，
+累计申请从 12019060 降至 3162244 字节。计数不代表峰值、耗时、真机收益或供应商命中。
+A 的 Rust 命令 135 项、Clippy、定向 rustfmt 与 Responses Java JNI 通过。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。

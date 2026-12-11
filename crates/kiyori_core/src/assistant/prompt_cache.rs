@@ -2,51 +2,60 @@
 use super::responses_request::RequestCompileError;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use std::fmt::Write;
+use std::fmt::Write as _;
+use std::io::{self, Write};
+
+// 工具 schema 在历史编译后才确定。按 v2 顺序直接送入 SHA-256，避免再拼接一份完整前缀。
+struct DigestWriter(Sha256);
+
+impl Write for DigestWriter {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.update(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
 
 /// Kiyori v2 路由格式：UTF-16 键序、标准 JSON 字符串、有限 binary64 位模式。
 /// 数值只用于分组；此格式不参与实际前缀命中或持久化/工具身份。
-fn write_canonical(out: &mut String, value: &Value) -> Result<(), RequestCompileError> {
+fn write_canonical(out: &mut impl Write, value: &Value) -> io::Result<()> {
     match value {
         Value::Object(object) => {
             let mut keys: Vec<_> = object.keys().collect();
             keys.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
-            out.push('{');
+            out.write_all(b"{")?;
             for (index, key) in keys.into_iter().enumerate() {
                 if index > 0 {
-                    out.push_str(", ");
+                    out.write_all(b", ")?;
                 }
-                let encoded =
-                    serde_json::to_string(key).map_err(|_| RequestCompileError::InvalidField)?;
-                out.push_str(&encoded);
-                out.push(':');
+                serde_json::to_writer(&mut *out, key)?;
+                out.write_all(b":")?;
                 write_canonical(out, &object[key])?;
             }
-            out.push('}');
+            out.write_all(b"}")?;
         }
         Value::Array(values) => {
-            out.push('[');
+            out.write_all(b"[")?;
             for (index, item) in values.iter().enumerate() {
                 if index > 0 {
-                    out.push_str(", ");
+                    out.write_all(b", ")?;
                 }
                 write_canonical(out, item)?;
             }
-            out.push(']');
+            out.write_all(b"]")?;
         }
         Value::Number(number) => {
             let number = number
                 .as_f64()
                 .filter(|number| number.is_finite())
-                .ok_or(RequestCompileError::InvalidField)?;
+                .ok_or(io::ErrorKind::InvalidData)?;
             let number = if number == 0.0 { 0.0 } else { number };
-            let _ = write!(out, "n:{:016x}", number.to_bits());
+            write!(out, "n:{:016x}", number.to_bits())?;
         }
-        _ => {
-            let encoded =
-                serde_json::to_string(value).map_err(|_| RequestCompileError::InvalidField)?;
-            out.push_str(&encoded);
-        }
+        _ => serde_json::to_writer(out, value)?,
     }
     Ok(())
 }
@@ -85,24 +94,26 @@ pub fn key(
 /// 保留“存在历史”与稳定前缀两个不同事实：纯 user 历史仍沿用既有空 anchor 分组。
 pub(super) struct MessageAnchors {
     has_messages: bool,
-    canonical: String,
+    canonical: Vec<u8>,
 }
 
 pub(super) fn message_anchors(messages: &[Value]) -> Result<MessageAnchors, RequestCompileError> {
     let mut anchors = MessageAnchors {
         has_messages: !messages.is_empty(),
-        canonical: String::new(),
+        canonical: Vec::new(),
     };
     for message in messages {
         let role = message.get("role").and_then(Value::as_str).unwrap_or("");
         if !matches!(role, "system" | "developer") {
             break;
         }
-        let _ = write!(anchors.canonical, "|anchor={role}:");
+        write!(anchors.canonical, "|anchor={role}:")
+            .map_err(|_| RequestCompileError::InvalidField)?;
         write_canonical(
             &mut anchors.canonical,
             message.get("content").unwrap_or(&Value::Null),
-        )?;
+        )
+        .map_err(|_| RequestCompileError::InvalidField)?;
     }
     Ok(anchors)
 }
@@ -120,19 +131,24 @@ pub(super) fn key_from_anchors(
     if !anchors.has_messages && tools.is_none() {
         return Ok(None);
     }
-    let mut digest_input =
-        format!("kiyori:prompt-cache:v2|{namespace}|model={model}|toolCall={tool_call}");
+    let mut writer = DigestWriter(Sha256::new());
+    write!(
+        writer,
+        "kiyori:prompt-cache:v2|{namespace}|model={model}|toolCall={tool_call}"
+    )
+    .map_err(|_| RequestCompileError::InvalidField)?;
     if let Some(tools) = tools {
-        digest_input.push_str("|tools=");
-        write_canonical(&mut digest_input, tools)?;
+        writer.0.update(b"|tools=");
+        write_canonical(&mut writer, tools).map_err(|_| RequestCompileError::InvalidField)?;
     }
-    digest_input.push_str(&anchors.canonical);
-    let digest = Sha256::digest(digest_input.as_bytes());
-    let hex = digest
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect::<String>();
-    Ok(Some(format!("kiyori_resp_{}", &hex[..48])))
+    writer.0.update(&anchors.canonical);
+    let digest = writer.0.finalize();
+    let mut key = String::with_capacity(60);
+    key.push_str("kiyori_resp_");
+    for byte in &digest[..24] {
+        write!(key, "{byte:02x}").map_err(|_| RequestCompileError::InvalidField)?;
+    }
+    Ok(Some(key))
 }
 
 /// 原官方 Responses 模式中只标记稳定 developer 前缀的最后 input_text。
@@ -185,6 +201,33 @@ pub fn mark_stable_prefix(request: &mut Value, enabled: bool) -> Result<(), Requ
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn large_schema_and_anchor_preserve_v2_bytes_and_ignore_dynamic_history() {
+        let messages = [
+            json!({"role":"system","content":"x".repeat(1_048_576)}),
+            json!({"role":"user","content":"y".repeat(1_048_576)}),
+        ];
+        let tools = Value::Array((0..256).map(|i| json!({
+            "name":format!("echo{i}"), "type":"function", "description":"a".repeat(4096),
+            "parameters":{"😀":true,"\u{e000}":[1.25,-0.0,"a\n\"b",null]}
+        })).collect());
+        // 原 v2 实现的固定结果，涵盖 UTF-16 键序、负零、转义及大前缀。
+        let expected = "kiyori_resp_75ae035005cf745af3c1041b6eaac79ea8a5838f531508fe";
+        for history in [&messages[..], &messages[..1]] {
+            assert_eq!(
+                key(history, Some(&tools), "ns", "model", true)
+                    .unwrap()
+                    .as_deref(),
+                Some(expected)
+            );
+        }
+        let overflow: Value = serde_json::from_str("[1e999]").unwrap();
+        assert_eq!(
+            key(&[], Some(&overflow), "ns", "model", true),
+            Err(RequestCompileError::InvalidField)
+        );
+    }
     #[test]
     fn stable_key_ignores_dynamic_turns_but_separates_system_tools_and_namespace() {
         let initial = vec![
