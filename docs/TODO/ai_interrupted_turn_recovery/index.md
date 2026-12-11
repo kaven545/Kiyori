@@ -195,6 +195,23 @@ N 已推送为 `fa1aed00ccb0d0f70f664aab721016f500716482`。
 未随宿主类编译。按下方 Gradle 的 `*MCPBridge*` 入口复查接线，确认旧调用者没有手工传入
 数字 ID，检查部署过的旧 bridge 是否原样回传 UUID，并做设备复用与取消验证。
 
+### P · R8 映射和真实 DEX 联合验收
+
+O 已推送为 `8249f4b5a0caa0319fe38d39fab201a7b513b15a`。
+现有实包审计以 ELF 导出和 DEX 类名检查 JNI，不能验证优化后的 native 声明、
+参数类型及回调。新增 `ci/script/check_android_r8.py`，复用既有 apkanalyzer 调用，
+配对 mapping 与 DEX 标记并逐一验证描述符。新增 `ci/test/test_android_r8.py`
+交叉核对原 ELF 导出清单并覆盖错包、坏摘要、跨块标记、类型、重载和方法修饰符。
+命令见 [Android 构建验证](../../doc-src/dev-core/android_validation.md#r8-与-jni-的独立检查)。
+
+2026-12-12 依据官方仓库摘要核对平台 37.2、Build Tools 37.0.0 和命令行工具 23.0。
+Kotlin 2.4.21 / JVM 17 目标实编五个生产 JNI 桥接类，独立运行 Build Tools 所带 R8
+和 apkanalyzer，未运行 AGP。带项目规则及 AndroidX annotation 1.9.1 的真实 consumer
+规则时，DEX 归档的 28 个 JNI 方法和两个回调通过。隔离实验中省略 consumer 规则，
+Observer 被重命名，入口按预期拒绝 generate 签名漂移；混用两次 mapping 也被拒绝。
+未删除生产依赖或规则。Python 的 R8 和 Android 审计两组共 21 项通过。
+本地必须用完整 APK 复验，独立归档不包含实际应用、签名或原生库。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
