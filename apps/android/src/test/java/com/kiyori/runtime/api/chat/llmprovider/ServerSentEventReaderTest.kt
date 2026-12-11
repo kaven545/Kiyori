@@ -9,6 +9,44 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 
 class ServerSentEventReaderTest {
+    @Test fun everyCutPreservesFieldBoundariesAndOriginalFailure() {
+        val wire = "\uFEFFdata: 中😀\r\ndata:  x:y\r:\ndata\r\n\r\nevent: no\n" +
+            "datax: bad\rData: bad\ndata : bad\ndata:\n\ndata:\t\uFEFFz\n\rdata: tail"
+        for (offset in 0..wire.length) {
+            val prefix = wire.take(offset)
+            val expected = mutableListOf<String>()
+            val lines = mutableListOf<String>()
+            for (line in prefix.removePrefix("\uFEFF").lines()) {
+                when {
+                    line.isEmpty() && lines.isNotEmpty() -> {
+                        expected.add(lines.joinToString("\n"))
+                        lines.clear()
+                    }
+                    line == "data" -> lines.add("")
+                    line.startsWith("data:") -> lines.add(line.substring(5).removePrefix(" "))
+                }
+            }
+            if (lines.isNotEmpty()) expected.add(lines.joinToString("\n"))
+            val clean = ServerSentEventReader(prefix.reader().buffered(1))
+            assertEquals("EOF $offset", expected, generateSequence { clean.readData() }.toList())
+            val failure = EOFException("cut $offset")
+            val interrupted = ServerSentEventReader(object : BufferedReader(StringReader(prefix), 1) {
+                override fun read(): Int = super.read().also { if (it < 0) throw failure }
+            })
+            for (value in expected) assertEquals("IO $offset", value, interrupted.readData())
+            assertSame(failure, runCatching { interrupted.readData() }.exceptionOrNull())
+            assertSame(failure, runCatching { interrupted.readData() }.exceptionOrNull())
+        }
+    }
+
+    @Test fun ignoredFieldsCannotLeakIntoDataOnLongLines() {
+        val ignored = "x".repeat(2 * 1024 * 1024)
+        val input = "data: a\n:$ignored\ndata$ignored: b\nid: $ignored\ndata: c\n\n"
+        val reader = ServerSentEventReader(input.reader().buffered(71))
+        assertEquals("a\nc", reader.readData())
+        assertNull(reader.readData())
+    }
+
     @Test fun largeUnicodeTailAndMultilineDataSurviveAllLineEndings() {
         for (separator in listOf("\n", "\r", "\r\n")) {
             val text = "中文🙂".repeat(4096)

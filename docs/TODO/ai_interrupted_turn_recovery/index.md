@@ -256,6 +256,18 @@ JUnitCore 运行 OpenAIResponsesCommitBoundaryTest 和 ServerSentEventReaderTest
 新增用例使 14 项中 1 项失败，修复后 14 项通过。G 的恢复测试已在主机执行。
 写入回调按测试夹具独立计算回执，未启动 Room，未编译完整 OpenAIProvider 或运行 Android 测试。
 
+### T · SSE 逐字符过滤及断流对照
+
+S 已推送为 `3ac60d744eba7722e6539823b44066fbc53c372e`。
+旧读取器先复制每一行，再切出字段追加到事件。改为只保留字段匹配进度和当前事件 data。
+混合 BOM、各换行、空 data、错拼字段、中文及 emoji，遍历 UTF-16 截断位置并分别注入
+干净 EOF 与 IOException，核对尾行和原异常对象。主机 JUnitCore 的 ServerSentEventReaderTest
+在修改前后均为 7 项通过。共享入口影响 OpenAI、Gemini、Anthropic，需本地分别回放终态和断流。
+
+2026-12-12 主机 ThreadMXBean 在构造 reader 后对单次 readData 计数。2 MiB 注释的累计
+申请由 6816784 降至 352 字节，十万行心跳由 10401936 降至 104 字节，十万行 abc 数据由
+27182328 降至 1579952 字节，输出长度和摘要各自相同。未测设备分配、耗时或进程峰值。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
