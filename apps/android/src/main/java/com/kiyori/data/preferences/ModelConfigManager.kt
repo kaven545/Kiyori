@@ -76,6 +76,7 @@ class ModelConfigManager(
 
         // Default API provider type
         private val DEFAULT_API_PROVIDER_TYPE = ApiProviderType.DEEPSEEK
+        private const val MAX_CORRUPTED_CONFIG_BACKUPS_PER_ID = 10
     }
 
     // Json解析器，支持宽松模式
@@ -161,44 +162,165 @@ class ModelConfigManager(
 
     // 保存配置
     suspend fun saveModelConfig(config: ModelConfigData) {
-        val configKey = stringPreferencesKey("config_${config.id}")
-        configDataStore.edit { preferences ->
-            preferences[configKey] = json.encodeToString(config)
+        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_save") {
+            val configKey = stringPreferencesKey("config_${config.id}")
+            configDataStore.edit { preferences ->
+                preferences[configKey] = json.encodeToString(config)
+            }
         }
+    }
+
+    sealed class ModelConfigLoadState {
+        data class Ready(val config: ModelConfigData) : ModelConfigLoadState()
+        data class Missing(val configId: String, val fallback: ModelConfigData) : ModelConfigLoadState()
+        data class Corrupted(
+            val configId: String,
+            val rawJson: String,
+            val reason: String,
+            val fallback: ModelConfigData
+        ) : ModelConfigLoadState()
+
+        val displayConfig: ModelConfigData
+            get() = when (this) {
+                is Ready -> config
+                is Missing -> fallback
+                is Corrupted -> fallback
+            }
     }
 
     private val corruptedConfigIdsMutable = MutableStateFlow<Set<String>>(emptySet())
     val corruptedConfigIdsFlow: StateFlow<Set<String>> = corruptedConfigIdsMutable.asStateFlow()
 
+    /**
+     * Exposes explicit Ready / Missing / Corrupted config read state (R2-18) so UI and tooling
+     * can distinguish an unconfigured profile from a persisted corrupted JSON record without
+     * silently overwriting the raw record.
+     */
+    fun getModelConfigLoadStateFlow(configId: String): Flow<ModelConfigLoadState> =
+        configDataStore.data.map { preferences -> readConfigState(preferences, configId) }
+
     // 从DataStore加载配置
     private suspend fun loadConfigFromDataStore(configId: String): ModelConfigData =
         readConfig(configDataStore.data.first(), configId)
 
-    private fun readConfig(preferences: Preferences, configId: String): ModelConfigData {
-            val configJson = preferences[stringPreferencesKey("config_${configId}")]
-            return if (configJson != null) {
-                try {
-                    val decoded = json.decodeModelConfigDataWithLegacyProtocol(configJson)
-                    corruptedConfigIdsMutable.update { it - configId }
-                    decoded
-                } catch (e: Exception) {
-                    // 记录损坏状态供诊断和 UI 提示，绝不静默写回覆盖原始持久化 JSON。
-                    AppLogger.e("ModelConfigManager", "Failed to parse model config '$configId'; preserving raw record", e)
-                    corruptedConfigIdsMutable.update { it + configId }
-                    if (configId == DEFAULT_CONFIG_ID) {
-                        createFreshDefaultConfig()
-                    } else {
-                        ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
-                    }
+    private fun readConfigState(preferences: Preferences, configId: String): ModelConfigLoadState {
+        val configJson = preferences[stringPreferencesKey("config_${configId}")]
+        val fallback = if (configId == DEFAULT_CONFIG_ID) {
+            createFreshDefaultConfig()
+        } else {
+            ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+        }
+        if (configJson == null) {
+            corruptedConfigIdsMutable.update { it - configId }
+            return ModelConfigLoadState.Missing(configId = configId, fallback = fallback)
+        }
+        return try {
+            val decoded = json.decodeModelConfigDataWithLegacyProtocol(configJson)
+            corruptedConfigIdsMutable.update { it - configId }
+            ModelConfigLoadState.Ready(decoded)
+        } catch (e: Exception) {
+            AppLogger.e("ModelConfigManager", "Failed to parse model config '$configId'; preserving raw record", e)
+            corruptedConfigIdsMutable.update { it + configId }
+            ModelConfigLoadState.Corrupted(
+                configId = configId,
+                rawJson = configJson,
+                reason = e.message ?: e.javaClass.simpleName,
+                fallback = fallback
+            )
+        }
+    }
+
+    private fun readConfig(preferences: Preferences, configId: String): ModelConfigData =
+        readConfigState(preferences, configId).displayConfig
+
+    /**
+     * Backs up the raw corrupted JSON record into device-bound noBackup storage with `fsync` and
+     * read-back verification BEFORE performing a record-level CAS reset (R2-18 / R3-10 / R3-11).
+     *
+     * Invariants:
+     * - If backing up or verifying the raw record fails, this method throws [java.io.IOException]
+     *   and NEVER overwrites the corrupted DataStore record.
+     * - If the record changed concurrently between read/confirmation and reset, CAS fails with
+     *   [IllegalStateException] without clobbering the newer value.
+     */
+    suspend fun backupAndResetCorruptedConfig(
+        configId: String,
+        expectedRawJson: String? = null
+    ): Pair<java.io.File?, ModelConfigData> {
+        val configKey = stringPreferencesKey("config_${configId}")
+        val rawJson = configDataStore.data.first()[configKey]
+        if (expectedRawJson != null && rawJson != expectedRawJson) {
+            throw IllegalStateException(
+                "Model config '$configId' changed since confirmation; refusing to overwrite newer record"
+            )
+        }
+        val backupFile = if (!rawJson.isNullOrEmpty()) {
+            writeVerifiedCorruptedConfigBackup(configId, rawJson)
+        } else {
+            null
+        }
+        val fresh = if (configId == DEFAULT_CONFIG_ID) {
+            createFreshDefaultConfig()
+        } else {
+            ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+        }
+        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_reset") {
+            configDataStore.edit { preferences ->
+                val currentRaw = preferences[configKey]
+                if (currentRaw != rawJson) {
+                    throw IllegalStateException(
+                        "Concurrent modification detected for model config '$configId'; preserving newer record"
+                    )
                 }
-            } else {
-                corruptedConfigIdsMutable.update { it - configId }
-                if (configId == DEFAULT_CONFIG_ID) {
-                    createFreshDefaultConfig()
-                } else {
-                    ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
-                }
+                preferences[configKey] = json.encodeToString(fresh)
             }
+        }
+        corruptedConfigIdsMutable.update { it - configId }
+        return backupFile to fresh
+    }
+
+    private fun writeVerifiedCorruptedConfigBackup(configId: String, rawJson: String): java.io.File {
+        val safeId = configId.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        // R3-11: 优先存放在系统自动备份/迁移默认排除的 noBackupFilesDir 中，避免敏感 API Key 原文进入云备份。
+        val baseRoot = runCatching { context.noBackupFilesDir }.getOrNull() ?: context.filesDir
+        val dir = java.io.File(baseRoot, "kiyori_corrupted_configs")
+        if (dir.exists() && !dir.isDirectory) {
+            throw java.io.IOException("Corrupted config backup path is not a directory: ${dir.absolutePath}")
+        }
+        if (!dir.exists() && !dir.mkdirs()) {
+            throw java.io.IOException("Unable to create corrupted config backup directory: ${dir.absolutePath}")
+        }
+        val out = java.io.File(dir, "corrupted_model_config_${safeId}_${System.currentTimeMillis()}.json")
+        val payload = rawJson.toByteArray(Charsets.UTF_8)
+        try {
+            java.io.FileOutputStream(out).use { fos ->
+                fos.write(payload)
+                fos.flush()
+                fos.fd.sync()
+            }
+            val verified = out.readText(Charsets.UTF_8)
+            if (verified != rawJson) {
+                runCatching { out.delete() }
+                throw java.io.IOException("Backup verification mismatch for corrupted model config '$configId'")
+            }
+            pruneOldCorruptedConfigBackups(dir, safeId)
+            return out
+        } catch (err: Exception) {
+            if (err is java.io.IOException) throw err
+            throw java.io.IOException("Failed to back up corrupted model config '$configId': ${err.message}", err)
+        }
+    }
+
+    private fun pruneOldCorruptedConfigBackups(dir: java.io.File, safeId: String) {
+        val prefix = "corrupted_model_config_${safeId}_"
+        val matching = dir.listFiles { file ->
+            file.isFile && file.name.startsWith(prefix) && file.name.endsWith(".json")
+        }?.sortedByDescending { it.lastModified() }.orEmpty()
+        if (matching.size > MAX_CORRUPTED_CONFIG_BACKUPS_PER_ID) {
+            matching.drop(MAX_CORRUPTED_CONFIG_BACKUPS_PER_ID).forEach { stale ->
+                runCatching { stale.delete() }
+            }
+        }
     }
 
     /** 显式重置经用户确认已损坏的模型配置（同时解除损坏标记）。 */
@@ -215,9 +337,11 @@ class ModelConfigManager(
 
     // 将配置保存到DataStore
     private suspend fun saveConfigToDataStore(config: ModelConfigData) {
-        val configKey = stringPreferencesKey("config_${config.id}")
-        configDataStore.edit { preferences ->
-            preferences[configKey] = json.encodeToString(config)
+        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_save") {
+            val configKey = stringPreferencesKey("config_${config.id}")
+            configDataStore.edit { preferences ->
+                preferences[configKey] = json.encodeToString(config)
+            }
         }
         corruptedConfigIdsMutable.update { it - config.id }
     }
@@ -228,7 +352,8 @@ class ModelConfigManager(
     ): ModelConfigData {
         val configKey = stringPreferencesKey("config_${configId}")
         var updated: ModelConfigData? = null
-        configDataStore.edit { preferences ->
+        com.kiyori.data.backup.DataMaintenanceCoordinator.withSuspendWriteAccess("model_config_update") {
+            configDataStore.edit { preferences ->
             val current =
                     run {
                         val configJson = preferences[configKey]
@@ -257,6 +382,7 @@ class ModelConfigManager(
             val newConfig = transform(current)
             preferences[configKey] = json.encodeToString(newConfig)
             updated = newConfig
+            }
         }
         corruptedConfigIdsMutable.update { it - configId }
         return updated ?: ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))

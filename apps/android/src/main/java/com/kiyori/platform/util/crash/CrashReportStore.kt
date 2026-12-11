@@ -9,6 +9,7 @@ import com.ai.assistance.operit.util.crash.CrashReportRecord
 import com.ai.assistance.operit.util.crash.CrashReportStatus
 import com.ai.assistance.operit.util.crash.selectRetainedCrashReports
 import com.ai.assistance.operit.util.crash.updateCrashReportStatus
+import com.kiyori.platform.logging.KiyoriDiagnosticRedactor
 import com.kiyori.platform.logging.KiyoriLogTextFormatter
 import java.io.File
 import java.io.FileOutputStream
@@ -51,7 +52,7 @@ internal object CrashReportStore {
         reportId: String = UUID.randomUUID().toString(),
     ): CrashReportRecord =
         withStoreLock(context) { directory ->
-            val report =
+            val rawReport =
                 CrashReportRecord(
                     reportId = reportId,
                     createdAtEpochMs = createdAtEpochMs,
@@ -77,6 +78,7 @@ internal object CrashReportStore {
                         ),
                     attachmentNames = draft.attachmentNames,
                 )
+            val report = sanitizeRecordForPersistence(rawReport)
             writeLocked(directory, report)
             pruneLocked(directory)
             report
@@ -104,7 +106,7 @@ internal object CrashReportStore {
         return withStoreLock(context) { directory ->
             val file = reportFile(directory, reportId)
             if (!file.exists() && !backupFile(file).exists()) return@withStoreLock null
-            val updated = transform(readFile(file))
+            val updated = sanitizeRecordForPersistence(transform(readFile(file)))
             require(updated.reportId == reportId) { "Crash report ID cannot change" }
             writeLocked(directory, updated)
             updated
@@ -181,15 +183,39 @@ internal object CrashReportStore {
         return CrashReportCodec.decode(text)
     }
 
+    /**
+     * Unified persistence-boundary redaction contract (R3-16): sanitizes all diagnostic text fields
+     * BEFORE any crash report is serialized to disk, preserving exception types, stack frames, and
+     * correlation metadata while preventing raw credentials from ever hitting files/crash-reports.
+     */
+    internal fun sanitizeRecordForPersistence(report: CrashReportRecord): CrashReportRecord {
+        return report.copy(
+            processName = KiyoriDiagnosticRedactor.redact(report.processName).take(256),
+            threadName = report.threadName?.let { KiyoriDiagnosticRedactor.redact(it).take(256) },
+            throwableText = KiyoriLogTextFormatter.truncateText(
+                KiyoriDiagnosticRedactor.redact(report.throwableText),
+                CrashReportRecord.MAX_THROWABLE_CHARS,
+            ),
+            exitDescription = report.exitDescription?.let { KiyoriDiagnosticRedactor.redact(it).take(2_000) },
+            processStateSummary = report.processStateSummary?.let { KiyoriDiagnosticRedactor.redact(it).take(512) },
+            playerJournal = KiyoriLogTextFormatter.truncateText(
+                KiyoriDiagnosticRedactor.redact(report.playerJournal),
+                CrashReportRecord.MAX_PLAYER_JOURNAL_CHARS,
+            ),
+            attachmentNames = report.attachmentNames.map { KiyoriDiagnosticRedactor.redact(it) },
+        )
+    }
+
     private fun writeLocked(
         directory: File,
         report: CrashReportRecord,
     ) {
-        val atomicFile = AtomicFile(reportFile(directory, report.reportId))
+        val sanitized = sanitizeRecordForPersistence(report)
+        val atomicFile = AtomicFile(reportFile(directory, sanitized.reportId))
         var output: FileOutputStream? = null
         try {
             output = atomicFile.startWrite()
-            output.write(CrashReportCodec.encode(report).toByteArray(StandardCharsets.UTF_8))
+            output.write(CrashReportCodec.encode(sanitized).toByteArray(StandardCharsets.UTF_8))
             atomicFile.finishWrite(output)
         } catch (error: Throwable) {
             output?.let(atomicFile::failWrite)

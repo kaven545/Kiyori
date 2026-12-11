@@ -329,10 +329,13 @@ class MessageProcessingDelegate(
         var firstResponseElapsed: Long? = null,
         val turnSequence: AtomicLong = AtomicLong(0L),
         @Volatile var activeTurnId: Long = 0L,
+        @Volatile var activeReceipt: ChatTurnSubmissionReceipt? = null,
         val cancellationMutex: Mutex = Mutex(),
         @Volatile var cancellationInProgress: Boolean = false,
         val isLoading: MutableStateFlow<Boolean> = MutableStateFlow(false)
     )
+
+    private val admissionCoordinator = ChatTurnAdmissionCoordinator()
 
     /**
      * 普通发送的跨阶段状态载体。
@@ -802,9 +805,11 @@ class MessageProcessingDelegate(
                     chatRuntime.requestSentAt = 0L
                     chatRuntime.requestStartElapsed = 0L
                     chatRuntime.firstResponseElapsed = null
+                    chatRuntime.activeReceipt = null
                     chatRuntime.isLoading.value = false
                     updateGlobalLoadingState()
                     setChatInputProcessingState(chatId, EnhancedInputProcessingState.Idle)
+                    admissionCoordinator.releaseIfMatches(chatId, turnId, EnhancedInputProcessingState.Idle)
                 }
             }
         }
@@ -978,6 +983,64 @@ class MessageProcessingDelegate(
             groupParticipantNamesText: String? = null,
             turnOptions: ChatTurnOptions = ChatTurnOptions()
     ) {
+        submitUserMessage(
+            attachments = attachments,
+            chatId = chatId,
+            messageTextOverride = messageTextOverride,
+            consumeComposerDraft = consumeComposerDraft,
+            persistedGroupInput = persistedGroupInput,
+            proxySenderNameOverride = proxySenderNameOverride,
+            workspacePath = workspacePath,
+            workspaceEnv = workspaceEnv,
+            promptFunctionType = promptFunctionType,
+            roleCardId = roleCardId,
+            enableThinking = enableThinking,
+            enableMemoryAutoUpdate = enableMemoryAutoUpdate,
+            maxTokens = maxTokens,
+            tokenUsageThreshold = tokenUsageThreshold,
+            replyToMessage = replyToMessage,
+            isAutoContinuation = isAutoContinuation,
+            enableSummary = enableSummary,
+            chatModelConfigIdOverride = chatModelConfigIdOverride,
+            chatModelIndexOverride = chatModelIndexOverride,
+            memorySpaceIdOverride = memorySpaceIdOverride,
+            suppressUserMessageInHistory = suppressUserMessageInHistory,
+            isGroupOrchestrationTurn = isGroupOrchestrationTurn,
+            groupParticipantNamesText = groupParticipantNamesText,
+            turnOptions = turnOptions
+        )
+    }
+
+    /**
+     * Atomically admits a chat turn under [ChatRuntime.admissionLock] and returns a strongly-typed
+     * [ChatTurnSubmissionResult] carrying the bound [ChatTurnSubmissionReceipt] (R2-15).
+     */
+    fun submitUserMessage(
+            attachments: List<AttachmentInfo> = emptyList(),
+            chatId: String,
+            messageTextOverride: String? = null,
+            consumeComposerDraft: Boolean = false,
+            persistedGroupInput: ChatMessage? = null,
+            proxySenderNameOverride: String? = null,
+            workspacePath: String? = null,
+            workspaceEnv: String? = null,
+            promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+            roleCardId: String,
+            enableThinking: Boolean = false,
+            enableMemoryAutoUpdate: Boolean = true,
+            maxTokens: Int,
+            tokenUsageThreshold: Double,
+            replyToMessage: ChatMessage? = null,
+            isAutoContinuation: Boolean = false,
+            enableSummary: Boolean = true,
+            chatModelConfigIdOverride: String? = null,
+            chatModelIndexOverride: Int? = null,
+            memorySpaceIdOverride: String? = null,
+            suppressUserMessageInHistory: Boolean = false,
+            isGroupOrchestrationTurn: Boolean = false,
+            groupParticipantNamesText: String? = null,
+            turnOptions: ChatTurnOptions = ChatTurnOptions()
+    ): ChatTurnSubmissionResult {
         require(persistedGroupInput == null || (isGroupOrchestrationTurn && suppressUserMessageInHistory)) {
             "Persisted group input is only valid for an already stored group turn"
         }
@@ -988,30 +1051,35 @@ class MessageProcessingDelegate(
                 TAG,
                 "sendUserMessage忽略: 空消息且无附件, chatId=$chatId, autoContinuation=$isAutoContinuation"
             )
-            return
+            return ChatTurnSubmissionResult.Rejected(chatId, "Message and attachments are both empty")
         }
         val chatRuntime = runtimeFor(chatId)
-        if (chatRuntime.isLoading.value) {
-            AppLogger.w(
-                TAG,
-                "sendUserMessage忽略: chat正在处理中, chatId=$chatId, roleCardId=$roleCardId, override=${!messageTextOverride.isNullOrBlank()}, suppressUserMessageInHistory=$suppressUserMessageInHistory"
-            )
-            return
+        val admitted = admissionCoordinator.tryAdmit(chatId)
+        val receipt = when (admitted) {
+            is ChatTurnSubmissionResult.Accepted -> admitted.receipt
+            is ChatTurnSubmissionResult.Busy -> {
+                AppLogger.w(
+                    TAG,
+                    "sendUserMessage忽略: chat正在处理中, chatId=$chatId, roleCardId=$roleCardId, override=${!messageTextOverride.isNullOrBlank()}, suppressUserMessageInHistory=$suppressUserMessageInHistory"
+                )
+                return admitted
+            }
+            is ChatTurnSubmissionResult.Rejected -> return admitted
         }
-        val turnId = chatRuntime.turnSequence.incrementAndGet()
+        val turnId = receipt.turnId
         chatRuntime.activeTurnId = turnId
+        chatRuntime.responseStream = null
+        chatRuntime.activeStreamingTurn = null
+        chatRuntime.isLoading.value = true
+        chatRuntime.currentTurnOptions = turnOptions
+        chatRuntime.activeReceipt = receipt
 
         val originalMessageText = rawMessageText.trim()
-        var messageText = originalMessageText
         
         if (messageTextOverride == null || consumeComposerDraft) {
             clearUserMessageDraft(chatId, expectedText = rawMessageText)
         }
         resetCurrentTurnToolInvocationCount(chatId)
-        chatRuntime.responseStream = null
-        chatRuntime.activeStreamingTurn = null
-        chatRuntime.isLoading.value = true
-        chatRuntime.currentTurnOptions = turnOptions
         updateGlobalLoadingState()
         setChatInputProcessingState(chatId, EnhancedInputProcessingState.Processing(context.getString(R.string.message_processing)))
 
@@ -1046,6 +1114,7 @@ class MessageProcessingDelegate(
                 )
             }
         chatRuntime.sendJob = sendJob
+        return ChatTurnSubmissionResult.Accepted(receipt)
     }
 
     /**
@@ -1248,7 +1317,8 @@ class MessageProcessingDelegate(
                                 syncWaifuMessageMetrics(state, sourceMessage)
                             },
                             calculateNextWindowSize = state.calculateNextWindowSize,
-                            turnOptions = state.turnOptions
+                            turnOptions = state.turnOptions,
+                            receipt = state.chatRuntime.activeReceipt?.takeIf { it.turnId == state.turnId }
                         )
                     } else {
                         AppLogger.d(
@@ -1863,6 +1933,9 @@ class MessageProcessingDelegate(
         }
         state.sharedCharStream = responseStream
         state.chatRuntime.responseStream = responseStream
+        state.chatRuntime.activeReceipt
+            ?.takeIf { it.turnId == state.turnId }
+            ?.publishStream(responseStream)
         state.aiMessage =
             ChatMessage(
                 sender = "ai",
@@ -2967,7 +3040,8 @@ class MessageProcessingDelegate(
         skipFinalAutoRead: Boolean,
         syncWaifuMessageMetrics: suspend (ChatMessage) -> Unit,
         calculateNextWindowSize: (suspend () -> Int?)? = null,
-        turnOptions: ChatTurnOptions = ChatTurnOptions()
+        turnOptions: ChatTurnOptions = ChatTurnOptions(),
+        receipt: ChatTurnSubmissionReceipt? = null
     ): Boolean {
         try {
             val aiMessage = aiMessageProvider()
@@ -2980,7 +3054,9 @@ class MessageProcessingDelegate(
 
             withContext(Dispatchers.IO) {
                 if (isWaifuModeEnabled) {
-                    syncWaifuMessageMetrics(aiMessage.copy(completedAt = completedAt))
+                    val waifuFinal = aiMessage.copy(content = replaySafeContent, contentStream = null, completedAt = completedAt)
+                    syncWaifuMessageMetrics(waifuFinal)
+                    receipt?.publishFinalAssistantMessage(waifuFinal)
                     forceEmitScrollToBottom(chatId)
                 } else {
                     // 普通模式，直接清理流
@@ -2994,6 +3070,9 @@ class MessageProcessingDelegate(
                         if (turnOptions.persistTurn && chatId != null) {
                             addMessageToChat(chatId, finalMessage)
                         }
+                        // R3-08: 在释放回合槽位前将本次已持久化的专属最终消息快照绑定到 receipt，
+                        // 慢客户端消费终态时绝不会因后续回合 B 落库而串读消息。
+                        receipt?.publishFinalAssistantMessage(finalMessage)
                         AppLogger.d(
                             TAG,
                             "autoRead[final] enabled=${getIsAutoReadEnabled()} skipFinalAutoRead=$skipFinalAutoRead len=${replaySafeContent.length}"
@@ -3035,8 +3114,11 @@ class MessageProcessingDelegate(
         chatRuntime.firstResponseElapsed = null
 
         if (!chatRuntime.cancellationInProgress) {
+            chatRuntime.activeReceipt = null
             chatRuntime.isLoading.value = false
             updateGlobalLoadingState()
+            val finalState = _inputProcessingStateByChatId.value[chatId] ?: EnhancedInputProcessingState.Idle
+            admissionCoordinator.releaseIfMatches(chatId, turnId, finalState)
         }
         clearCurrentTurnToolInvocationCount(chatId)
     }

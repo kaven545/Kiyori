@@ -5,7 +5,9 @@ import android.database.sqlite.SQLiteDatabase
 import android.net.Uri
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.kiyori.platform.storage.ArchiveExtractionBudget
+import com.kiyori.platform.storage.CountingInputStream
 import com.kiyori.platform.storage.KiyoriBackupPaths
+import com.kiyori.platform.storage.NonClosingOutputStream
 import com.kiyori.platform.util.AppLogger
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -37,8 +39,14 @@ internal fun atomicallyReplaceDatabaseFile(from: File, to: File) {
 
 /**
  * Pure transactional replacement coordinator for SQLite DB + WAL + SHM files.
- * Moves live files into a rollback directory first; if any placement fails, restores
- * the entire previous generation so mixed-generation databases cannot survive.
+ *
+ * Guarantees:
+ * - Persists a durable recovery journal before swapping live files so crash recovery can restore
+ *   the previous generation on next startup.
+ * - Moves live files into a rollback directory first; if any placement fails, attempts to restore
+ *   the entire previous generation.
+ * - NEVER deletes [rollbackDir] or the recovery journal if rollback itself fails or is incomplete;
+ *   only deletes them after either full commit OR 100% verified rollback.
  */
 internal object RoomDatabaseFileSwapTransaction {
     fun commitWithRollback(
@@ -50,11 +58,38 @@ internal object RoomDatabaseFileSwapTransaction {
         targetShm: File,
         replaceFile: (File, File) -> Unit = ::atomicallyReplaceDatabaseFile
     ) {
-        val rollbackDir = File(dir, ".restore_rollback_${UUID.randomUUID()}")
+        val txId = UUID.randomUUID().toString()
+        val rollbackDir = File(dir, ".restore_rollback_$txId")
         check(rollbackDir.mkdirs()) { "Unable to create database rollback directory" }
+        val journalFile = File(dir, RestoreTransactionRecovery.ROOM_JOURNAL_FILE_NAME)
         val backupDb = File(rollbackDir, targetDb.name)
         val backupWal = File(rollbackDir, targetWal.name)
         val backupShm = File(rollbackDir, targetShm.name)
+
+        val now = System.currentTimeMillis()
+        val plannedEntries = listOf(
+            targetDb to backupDb,
+            targetWal to backupWal,
+            targetShm to backupShm
+        ).map { (target, backup) ->
+            if (target.isFile) {
+                RestoreJournalEntry(
+                    targetPath = target.absolutePath,
+                    backupPath = backup.absolutePath,
+                    existedBefore = true,
+                    originalSha256 = RestoreTransactionRecovery.sha256Hex(target),
+                    originalSizeBytes = target.length(),
+                    backupVerified = false
+                )
+            } else {
+                RestoreJournalEntry(
+                    targetPath = target.absolutePath,
+                    backupPath = null,
+                    existedBefore = false
+                )
+            }
+        }
+        val journalEntries = plannedEntries.toMutableList()
 
         var movedOldDb = false
         var movedOldWal = false
@@ -62,19 +97,46 @@ internal object RoomDatabaseFileSwapTransaction {
         var placedNewDb = false
         var placedNewWal = false
 
+        fun persistJournal(phase: String, lastError: String? = null) {
+            RestoreTransactionRecovery.writeJournalDurably(
+                journalFile,
+                RestoreTransactionJournal(
+                    txId = txId,
+                    kind = RestoreTransactionJournal.KIND_ROOM_DB,
+                    phase = phase,
+                    rollbackDirPath = rollbackDir.absolutePath,
+                    createdAtMs = now,
+                    updatedAtMs = System.currentTimeMillis(),
+                    entries = journalEntries.toList(),
+                    lastError = lastError
+                )
+            )
+        }
+
+        // Write-ahead invariant (R3-02): persist the durable journal BEFORE moving or modifying
+        // ANY live database file so abrupt termination after the first move is still recoverable.
+        persistJournal(RestoreTransactionJournal.PHASE_PREPARING)
+        DataMaintenanceCoordinator.markReplacing()
+
         try {
-            if (targetDb.exists()) {
+            if (plannedEntries[0].existedBefore && targetDb.exists()) {
                 replaceFile(targetDb, backupDb)
                 movedOldDb = true
+                journalEntries[0] = journalEntries[0].copy(backupVerified = true)
             }
-            if (targetWal.exists()) {
+            if (plannedEntries[1].existedBefore && targetWal.exists()) {
                 replaceFile(targetWal, backupWal)
                 movedOldWal = true
+                journalEntries[1] = journalEntries[1].copy(backupVerified = true)
             }
-            if (targetShm.exists()) {
+            if (plannedEntries[2].existedBefore && targetShm.exists()) {
                 replaceFile(targetShm, backupShm)
                 movedOldShm = true
+                journalEntries[2] = journalEntries[2].copy(backupVerified = true)
             }
+
+            // Record that previous-generation backups are in place before placing new files.
+            persistJournal(RestoreTransactionJournal.PHASE_SWAPPING)
 
             replaceFile(stagedDb, targetDb)
             placedNewDb = true
@@ -88,22 +150,91 @@ internal object RoomDatabaseFileSwapTransaction {
                 targetShm.delete()
             }
         } catch (failure: Exception) {
-            if (placedNewWal) runCatching { targetWal.delete() }
-            if (placedNewDb) runCatching { targetDb.delete() }
+            var rollbackComplete = true
+
+            if (placedNewWal && targetWal.exists()) {
+                if (!targetWal.delete()) {
+                    rollbackComplete = false
+                    failure.addSuppressed(IOException("Failed to remove partial new WAL during rollback"))
+                }
+            }
+            if (placedNewDb && targetDb.exists()) {
+                if (!targetDb.delete()) {
+                    rollbackComplete = false
+                    failure.addSuppressed(IOException("Failed to remove partial new DB during rollback"))
+                }
+            }
             if (movedOldDb && backupDb.exists()) {
-                runCatching { replaceFile(backupDb, targetDb) }.onFailure { failure.addSuppressed(it) }
+                runCatching { replaceFile(backupDb, targetDb) }.onFailure { err ->
+                    rollbackComplete = false
+                    failure.addSuppressed(err)
+                }
             }
             if (movedOldWal && backupWal.exists()) {
-                runCatching { replaceFile(backupWal, targetWal) }.onFailure { failure.addSuppressed(it) }
+                runCatching { replaceFile(backupWal, targetWal) }.onFailure { err ->
+                    rollbackComplete = false
+                    failure.addSuppressed(err)
+                }
             }
             if (movedOldShm && backupShm.exists()) {
-                runCatching { replaceFile(backupShm, targetShm) }.onFailure { failure.addSuppressed(it) }
+                runCatching { replaceFile(backupShm, targetShm) }.onFailure { err ->
+                    rollbackComplete = false
+                    failure.addSuppressed(err)
+                }
             }
-            runCatching { rollbackDir.deleteRecursively() }
-            throw failure
+
+            // Verify every pre-existing live file was restored with matching digest.
+            if (rollbackComplete) {
+                for (entry in journalEntries) {
+                    val target = File(entry.targetPath)
+                    if (entry.existedBefore) {
+                        val hashOk = target.isFile && (
+                            entry.originalSha256 == null ||
+                                RestoreTransactionRecovery.sha256Hex(target) == entry.originalSha256
+                        )
+                        if (!hashOk) {
+                            rollbackComplete = false
+                            failure.addSuppressed(
+                                IOException("Rollback verification failed for ${target.absolutePath}")
+                            )
+                        }
+                    } else if (target.isFile) {
+                        rollbackComplete = false
+                        failure.addSuppressed(
+                            IOException("Rollback left unexpected file ${target.absolutePath}")
+                        )
+                    }
+                }
+            }
+
+            if (rollbackComplete) {
+                runCatching { persistJournal(RestoreTransactionJournal.PHASE_COMMITTED) }
+                RestoreTransactionRecovery.cleanupCommittedArtifacts(journalFile, rollbackDir)
+                throw failure
+            } else {
+                // Critical data-safety invariant (R2-02 / R3-01): NEVER delete rollbackDir or journal
+                // when rollback was incomplete. Preserve previous generation and lock coordinator.
+                runCatching {
+                    persistJournal(
+                        phase = RestoreTransactionJournal.PHASE_NEEDS_RECOVERY,
+                        lastError = failure.message ?: failure.javaClass.simpleName
+                    )
+                }.onFailure { journalErr ->
+                    failure.addSuppressed(journalErr)
+                }
+                throw RestoreRollbackIncompleteException(
+                    rollbackDir = rollbackDir,
+                    journalFile = journalFile,
+                    message = "Database restore failed and rollback was incomplete; previous generation preserved at ${rollbackDir.absolutePath}",
+                    cause = failure
+                )
+            }
         }
 
-        runCatching { rollbackDir.deleteRecursively() }
+        // Persist PHASE_COMMITTED before removing rollback artifacts so a crash or delete error
+        // during cleanup never causes startup recovery to roll back an already committed DB.
+        persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+        RestoreTransactionRecovery.cleanupCommittedArtifacts(journalFile, rollbackDir)
     }
 }
 
@@ -111,7 +242,8 @@ object RoomDatabaseRestoreManager {
 
     private const val TAG = "RoomDbRestore"
     private const val DB_NAME = "app_database"
-    private const val MAX_SUPPORTED_SCHEMA_VERSION = 26
+    private const val MAX_SUPPORTED_SCHEMA_VERSION = AppDatabase.CURRENT_SCHEMA_VERSION
+    private const val MAX_BACKUP_ARCHIVE_BYTES = 2L * 1024L * 1024L * 1024L
 
     private const val AUTO_BACKUP_FILE_PREFIX = "room_db_backup_"
     private const val MANUAL_BACKUP_FILE_PREFIX = "room_db_manual_backup_"
@@ -162,7 +294,13 @@ object RoomDatabaseRestoreManager {
                 try {
                     context.contentResolver.openInputStream(uri)?.use { input ->
                         FileOutputStream(cacheFile).use { output ->
-                            input.copyTo(output)
+                            ArchiveExtractionBudget.copyStreamWithLimit(
+                                input = input,
+                                output = output,
+                                maxBytes = MAX_BACKUP_ARCHIVE_BYTES
+                            )
+                            output.flush()
+                            output.fd.sync()
                         }
                     } ?: throw IllegalStateException("Failed to open uri")
 
@@ -195,7 +333,7 @@ object RoomDatabaseRestoreManager {
             dir.mkdirs()
         }
 
-        // 先在同文件系统的隔离目录中解压并做完整 SQLite 头部/完整性/版本校验，
+        // 先在同文件系统的隔离目录中解压并做完整 SQLite + Room 应用级兼容/迁移校验，
         // 校验全部通过之前绝不关闭或改动线上数据库文件。
         val stagingDir = File(dir, ".restore_stage_${UUID.randomUUID()}")
         check(stagingDir.mkdirs()) { "Unable to create database restore staging directory" }
@@ -208,14 +346,18 @@ object RoomDatabaseRestoreManager {
         try {
             val budget = ArchiveExtractionBudget(
                 maxEntries = 32,
-                maxSingleFileBytes = 2L * 1024L * 1024L * 1024L,
-                maxTotalBytes = 2L * 1024L * 1024L * 1024L
+                maxSingleFileBytes = MAX_BACKUP_ARCHIVE_BYTES,
+                maxTotalBytes = MAX_BACKUP_ARCHIVE_BYTES,
+                maxCompressedInputBytes = MAX_BACKUP_ARCHIVE_BYTES
             )
+            budget.validateCompressedInputSize(zipFile.length())
             val seenEntries = HashSet<String>()
-            ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+            val countingStream = CountingInputStream(BufferedInputStream(FileInputStream(zipFile)))
+            ZipInputStream(countingStream).use { zis ->
                 while (true) {
                     val entry = zis.nextEntry ?: break
                     val name = entry.name
+                    val compressedStart = countingStream.bytesRead
                     budget.onEntry(name, entry.size)
                     if (!seenEntries.add(name)) {
                         throw IllegalArgumentException("Duplicate backup entry: $name")
@@ -223,14 +365,36 @@ object RoomDatabaseRestoreManager {
 
                     when (name) {
                         DB_NAME -> {
-                            writeStreamToFile(zis, stagedDb, name, entry.compressedSize, budget)
+                            writeStreamToFile(zis, stagedDb, name, entry.compressedSize, budget, countingStream, compressedStart)
+                            budget.onEntryFinished(
+                                entryName = name,
+                                entryBytesWritten = stagedDb.length(),
+                                finalCompressedSize = entry.compressedSize,
+                                observedCompressedBytes = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                            )
                             extractedDb = true
                         }
                         "${DB_NAME}-wal" -> {
-                            writeStreamToFile(zis, stagedWal, name, entry.compressedSize, budget)
+                            writeStreamToFile(zis, stagedWal, name, entry.compressedSize, budget, countingStream, compressedStart)
+                            budget.onEntryFinished(
+                                entryName = name,
+                                entryBytesWritten = stagedWal.length(),
+                                finalCompressedSize = entry.compressedSize,
+                                observedCompressedBytes = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                            )
                             extractedWal = true
                         }
-                        // 不直接信任备份中的 -shm 共享内存文件；SQLite 打开新 DB/WAL 时会自行重建。
+                        else -> {
+                            // 未知/忽略条目也按预算有界排空，防止 closeEntry() 触发无界解压 CPU 消耗。
+                            ArchiveExtractionBudget.drainSkippedEntry(
+                                zis = zis,
+                                entryName = name,
+                                declaredCompressedSize = entry.compressedSize,
+                                budget = budget,
+                                compressedCounter = countingStream,
+                                compressedStartOffset = compressedStart
+                            )
+                        }
                     }
 
                     zis.closeEntry()
@@ -241,38 +405,48 @@ object RoomDatabaseRestoreManager {
                 throw IllegalArgumentException("Invalid backup zip: missing $DB_NAME")
             }
 
-            validateStagedSqliteDatabase(stagedDb)
-
-            try {
-                AppDatabase.closeDatabase()
-            } catch (e: Exception) {
-                AppLogger.w(TAG, "closeDatabase failed", e)
-            }
-
-            RoomDatabaseFileSwapTransaction.commitWithRollback(
-                dir = dir,
+            validateStagedSqliteDatabase(
+                context = context,
                 stagedDb = stagedDb,
-                stagedWal = if (extractedWal && stagedWal.isFile) stagedWal else null,
-                targetDb = targetDb,
-                targetWal = targetWal,
-                targetShm = targetShm
+                stagedWal = if (extractedWal && stagedWal.isFile) stagedWal else null
             )
+
+            // 进入维护窗口，排空已接入维护屏障的写操作并锁定至重启，避免重启前脏写覆盖恢复结果。
+            DataMaintenanceCoordinator.withExclusiveMaintenance(
+                reason = "room_db_restore",
+                keepLockedAfterSuccess = true
+            ) {
+                try {
+                    AppDatabase.closeDatabase()
+                } catch (e: Exception) {
+                    AppLogger.w(TAG, "closeDatabase failed", e)
+                }
+
+                RoomDatabaseFileSwapTransaction.commitWithRollback(
+                    dir = dir,
+                    stagedDb = stagedDb,
+                    stagedWal = if (extractedWal && stagedWal.isFile) stagedWal else null,
+                    targetDb = targetDb,
+                    targetWal = targetWal,
+                    targetShm = targetShm
+                )
+            }
         } finally {
             runCatching { stagingDir.deleteRecursively() }
         }
     }
 
-    private fun validateStagedSqliteDatabase(stagedDb: File) {
-        if (!stagedDb.isFile || stagedDb.length() < 100L) {
-            throw IllegalArgumentException("Invalid backup database: file is missing or truncated")
+    internal fun validateStagedSqliteDatabase(
+        context: Context?,
+        stagedDb: File,
+        stagedWal: File? = null
+    ) {
+        SqliteCandidateValidator.validateSqliteFileHeader(stagedDb, DB_NAME)
+        if (stagedWal != null) {
+            SqliteCandidateValidator.validateWalFileIfPresent(stagedWal, "${DB_NAME}-wal")
         }
-        val header = ByteArray(16)
-        FileInputStream(stagedDb).use { input ->
-            if (input.read(header) != 16 || !header.contentEquals(RoomDatabaseBackupManager.SQLITE_HEADER_MAGIC)) {
-                throw IllegalArgumentException("Invalid backup database: unrecognized SQLite header")
-            }
-        }
-        // 在隔离暂存目录以只读方式打开（如果含同代际 -wal 会由 SQLite 校验），防止损坏或高版本库污染线上数据。
+
+        // 第一层：只读 SQLite 物理完整性、schema 版本、Room master 表及核心业务表校验。
         SQLiteDatabase.openDatabase(
             stagedDb.absolutePath,
             null,
@@ -292,6 +466,40 @@ object RoomDatabaseRestoreManager {
                     "Backup database schema version $version is incompatible with current runtime (1..$MAX_SUPPORTED_SCHEMA_VERSION)"
                 )
             }
+            val tables = HashSet<String>()
+            db.rawQuery("SELECT name FROM sqlite_master WHERE type='table'", null).use { cursor ->
+                while (cursor.moveToNext()) {
+                    tables.add(cursor.getString(0))
+                }
+            }
+            if ("room_master_table" !in tables) {
+                throw IllegalArgumentException("Backup database is missing Room metadata table (room_master_table)")
+            }
+            if ("chats" !in tables || "messages" !in tables) {
+                throw IllegalArgumentException("Backup database is missing required application tables (chats/messages)")
+            }
+            val identityHash = db.rawQuery("SELECT identity_hash FROM room_master_table WHERE id = 42 LIMIT 1", null).use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+            if (identityHash.isNullOrBlank()) {
+                throw IllegalArgumentException("Backup database has missing or blank Room identity_hash")
+            }
+        }
+
+        // 第二层：在独立临时副本上用真实 Room + ALL_MIGRATIONS 打开并验证迁移链与编译期 schema 身份匹配，
+        // 避免不兼容的旧版本或伪造 schema 直到替换正式库后才在下次启动崩溃。
+        if (context != null) {
+            val probeDir = File(stagedDb.parentFile, ".room_verify_${UUID.randomUUID()}").apply { mkdirs() }
+            try {
+                val probeDb = File(probeDir, DB_NAME)
+                stagedDb.copyTo(probeDb, overwrite = true)
+                if (stagedWal != null && stagedWal.isFile) {
+                    stagedWal.copyTo(File(probeDir, "${DB_NAME}-wal"), overwrite = true)
+                }
+                AppDatabase.validateStagedRoomMigrationCopy(context, probeDb)
+            } finally {
+                runCatching { probeDir.deleteRecursively() }
+            }
         }
     }
 
@@ -300,21 +508,35 @@ object RoomDatabaseRestoreManager {
         target: File,
         entryName: String,
         compressedSize: Long,
-        budget: ArchiveExtractionBudget
+        budget: ArchiveExtractionBudget,
+        compressedCounter: CountingInputStream? = null,
+        compressedStartOffset: Long = 0L
     ) {
         val buffer = ByteArray(64 * 1024)
         var written = 0L
         FileOutputStream(target).use { fos ->
-            BufferedOutputStream(fos).use { output ->
+            // NonClosingOutputStream flushes BufferedOutputStream on close WITHOUT closing fos,
+            // so fos.fd.sync() runs against a live file descriptor before outer fos.use closes it.
+            BufferedOutputStream(NonClosingOutputStream(fos)).use { output ->
                 while (true) {
                     val read = input.read(buffer)
                     if (read <= 0) break
                     written += read.toLong()
-                    budget.onBytesWritten(entryName, written, read, compressedSize)
+                    val observedCompressed = compressedCounter?.let {
+                        (it.bytesRead - compressedStartOffset).coerceAtLeast(1L)
+                    } ?: -1L
+                    budget.onBytesWritten(
+                        entryName = entryName,
+                        entryBytesSoFar = written,
+                        deltaBytes = read,
+                        compressedSize = compressedSize,
+                        observedCompressedDeltaBytes = observedCompressed
+                    )
                     output.write(buffer, 0, read)
                 }
                 output.flush()
             }
+            fos.flush()
             fos.fd.sync()
         }
     }

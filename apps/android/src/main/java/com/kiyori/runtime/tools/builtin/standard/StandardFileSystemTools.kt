@@ -905,6 +905,24 @@ open class StandardFileSystemTools(protected val context: Context) {
     }
 
     /** Read binary file content and return base64-encoded data */
+    internal fun readBoundedFileBytes(file: File, maxBytes: Long): ByteArray? {
+        val out = java.io.ByteArrayOutputStream()
+        val buf = ByteArray(16 * 1024)
+        var total = 0L
+        file.inputStream().use { input ->
+            while (true) {
+                val read = input.read(buf)
+                if (read <= 0) break
+                total += read
+                if (total > maxBytes) {
+                    return null
+                }
+                out.write(buf, 0, read)
+            }
+        }
+        return out.toByteArray()
+    }
+
     open suspend fun readFileBinary(tool: AITool): ToolResult {
         val path = tool.parameters.find { it.name == "path" }?.value ?: ""
         val environment = tool.parameters.find { it.name == "environment" }?.value
@@ -940,7 +958,27 @@ open class StandardFileSystemTools(protected val context: Context) {
                     )
                 }
 
-                val bytes = file.readBytes()
+                val maxBytes = tool.parameters.find { it.name == "max_bytes" }?.value?.toLongOrNull()
+                if (maxBytes != null && maxBytes > 0L && file.length() > maxBytes) {
+                    return@withContext ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "FILE_TOO_LARGE: file exceeds maximum allowed size ($maxBytes bytes)"
+                    )
+                }
+
+                val bytes = if (maxBytes != null && maxBytes > 0L) {
+                    readBoundedFileBytes(file, maxBytes)
+                        ?: return@withContext ToolResult(
+                            toolName = tool.name,
+                            success = false,
+                            result = StringResultData(""),
+                            error = "FILE_TOO_LARGE: file grew beyond maximum allowed size ($maxBytes bytes)"
+                        )
+                } else {
+                    file.readBytes()
+                }
                 val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
 
                 ToolResult(
@@ -949,7 +987,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                     result = BinaryFileContentData(
                         path = path,
                         contentBase64 = base64,
-                        size = file.length()
+                        size = bytes.size.toLong()
                     ),
                     error = ""
                 )
@@ -4138,8 +4176,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
 
-            val authority = "${context.packageName}.fileprovider"
-            val uri = FileProvider.getUriForFile(context, authority, file)
+            val uri = com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(context, file)
             val mimeType =
                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension)
                     ?: "*/*"
@@ -4261,8 +4298,7 @@ open class StandardFileSystemTools(protected val context: Context) {
                 )
             }
 
-            val authority = "${context.packageName}.fileprovider"
-            val uri = FileProvider.getUriForFile(context, authority, file)
+            val uri = com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(context, file)
             val mimeType =
                 MimeTypeMap.getSingleton().getMimeTypeFromExtension(file.extension)
                     ?: "*/*"

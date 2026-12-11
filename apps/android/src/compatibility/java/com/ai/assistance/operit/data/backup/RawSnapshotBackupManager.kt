@@ -6,8 +6,18 @@ import android.os.Handler
 import android.os.Looper
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.db.ObjectBoxManager
+import com.kiyori.data.backup.DataMaintenanceCoordinator
+import com.kiyori.data.backup.RestoreJournalEntry
+import com.kiyori.data.backup.RestoreRollbackIncompleteException
+import com.kiyori.data.backup.RestoreTransactionJournal
+import com.kiyori.data.backup.RestoreTransactionRecovery
+import com.kiyori.data.backup.RoomDatabaseRestoreManager
+import com.kiyori.data.backup.SqliteCandidateValidator
+import com.kiyori.platform.storage.ArchiveExtractionBudget
+import com.kiyori.platform.storage.CountingInputStream
 import com.kiyori.platform.storage.KiyoriBackupPaths
 import com.kiyori.platform.storage.KiyoriPaths
+import com.kiyori.platform.storage.NonClosingOutputStream
 import com.kiyori.platform.util.AppLogger
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -50,6 +60,10 @@ object RawSnapshotBackupManager {
 
     private const val TAG = "RawSnapshotBackup"
     private const val FORMAT_VERSION = 1
+    private const val MAX_SNAPSHOT_ARCHIVE_BYTES = 4L * 1024L * 1024L * 1024L // 4 GiB
+    private const val MAX_SNAPSHOT_ENTRIES = 100_000
+    private const val MAX_SNAPSHOT_SINGLE_FILE_BYTES = 2L * 1024L * 1024L * 1024L // 2 GiB
+    private const val MAX_SNAPSHOT_TOTAL_UNCOMPRESSED_BYTES = 8L * 1024L * 1024L * 1024L // 8 GiB
 
     private const val ZIP_PREFIX = "operit_raw_snapshot_"
 
@@ -65,7 +79,7 @@ object RawSnapshotBackupManager {
     private val terminalTopLevelDirNames = setOf("usr", "tmp", "bin")
 
     private val mutex = Mutex()
-    private val mainHandler = Handler(Looper.getMainLooper())
+    private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
 
     @Serializable
     data class Manifest(
@@ -292,22 +306,52 @@ object RawSnapshotBackupManager {
                 withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.READING_ZIP) }
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     FileOutputStream(cacheZip).use { output ->
-                        input.copyTo(output)
+                        ArchiveExtractionBudget.copyStreamWithLimit(
+                            input = input,
+                            output = output,
+                            maxBytes = MAX_SNAPSHOT_ARCHIVE_BYTES
+                        )
+                        output.flush()
+                        output.fd.sync()
                     }
                 } ?: throw IllegalStateException("Failed to open uri")
 
                 AppLogger.i(TAG, "restore cached zip: ${cacheZip.absolutePath} (${cacheZip.length()} bytes)")
 
-                // 先完成完整解压与清单校验，确认候选快照有效后再关闭数据库并进入切换窗口。
+                // 先在隔离暂存目录完成带预算解压、清单校验以及全部候选数据库的应用级校验，
+                // 全部通过之前绝不进入维护窗口、绝不关闭或修改线上数据。
                 withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.EXTRACTING) }
                 val manifest = extractZipToWorkDir(cacheZip, workDir)
 
-                AppDatabase.closeDatabase()
-                ObjectBoxManager.closeAll()
-
-                AppLogger.i(TAG, "restore closed databases (room + objectbox)")
-
                 val payloadDir = File(workDir, "payload")
+                val databasesPayloadDir = File(payloadDir, "databases")
+                // R3-04: 对 payload/databases/ 下全部 SQLite 候选做完整头结构、页对齐、B-tree 与只读 integrity_check 校验，
+                // 不再只对非 app_database 文件检查 16 字节魔数。
+                if (databasesPayloadDir.exists()) {
+                    SqliteCandidateValidator.validateStagedDatabasesDirectory(databasesPayloadDir)
+                }
+                val stagedAppDb = File(databasesPayloadDir, "app_database")
+                if (stagedAppDb.isFile) {
+                    val stagedAppWal = File(databasesPayloadDir, "app_database-wal").takeIf { it.isFile }
+                    RoomDatabaseRestoreManager.validateStagedSqliteDatabase(
+                        context = context,
+                        stagedDb = stagedAppDb,
+                        stagedWal = stagedAppWal
+                    )
+                }
+                // 同时校验 payload/files 下题库 SQLite 候选文件（若存在）。
+                val stagedQuestionBankDir = File(payloadDir, "files/Kiyori/question-bank")
+                if (stagedQuestionBankDir.isDirectory) {
+                    for (qbName in listOf("catalog.sqlite3", "study_state.sqlite3")) {
+                        val qbDb = File(stagedQuestionBankDir, qbName)
+                        if (qbDb.isFile) {
+                            SqliteCandidateValidator.validateSqliteIntegrityIfEngineAvailable(qbDb, qbName)
+                            val qbWal = File(stagedQuestionBankDir, "$qbName-wal")
+                            SqliteCandidateValidator.validateWalFileIfPresent(qbWal, "$qbName-wal")
+                        }
+                    }
+                }
+
                 val externalFilesPayloadDir = File(payloadDir, "external_files")
 
                 val alwaysExcluded = KiyoriPaths.rawSnapshotExcludedFilesTopLevelDirNames()
@@ -324,69 +368,131 @@ object RawSnapshotBackupManager {
                     "restore manifest ok (formatVersion=${manifest.formatVersion}, includeTerminalData=${manifest.includeTerminalData})"
                 )
 
-                val rollbackDir = File(context.cacheDir, "raw_snapshot_rollback_${java.util.UUID.randomUUID()}").apply {
-                    mkdirs()
-                }
-                val rollbackRecords = mutableListOf<Pair<File, File?>>()
+                val txId = java.util.UUID.randomUUID().toString()
+                val recoveryRoot = RestoreTransactionRecovery.rawSnapshotRecoveryRoot(context).apply { mkdirs() }
+                val rollbackDir = File(recoveryRoot, "rollback_$txId").apply { mkdirs() }
+                val journalFile = File(recoveryRoot, RestoreTransactionRecovery.RAW_SNAPSHOT_JOURNAL_FILE_NAME)
+                val rollbackEntries = mutableListOf<RestoreJournalEntry>()
+                val createdAtMs = System.currentTimeMillis()
 
-                try {
-                    AppLogger.i(TAG, "restore replace dirs (preserveTerminalTopLevel=${preservedNames.isNotEmpty()})")
-
-                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_FILES) }
-                    replaceDirContentsWithRollback(
-                        fromDir = File(payloadDir, "files"),
-                        toDir = context.filesDir,
-                        rollbackDir = rollbackDir,
-                        rollbackRecords = rollbackRecords,
-                        preservedTopLevelDirNames = preservedNames
-                    )
-                    if (externalFilesPayloadDir.exists()) {
-                        val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
-                            "External files dir is unavailable"
-                        }
-                        withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_EXTERNAL_FILES) }
-                        replaceDirContentsWithRollback(
-                            fromDir = externalFilesPayloadDir,
-                            toDir = externalFilesDir,
-                            rollbackDir = rollbackDir,
-                            rollbackRecords = rollbackRecords
+                fun persistJournal(phase: String, lastError: String? = null) {
+                    RestoreTransactionRecovery.writeJournalDurably(
+                        journalFile,
+                        RestoreTransactionJournal(
+                            txId = txId,
+                            kind = RestoreTransactionJournal.KIND_RAW_SNAPSHOT,
+                            phase = phase,
+                            rollbackDirPath = rollbackDir.absolutePath,
+                            createdAtMs = createdAtMs,
+                            updatedAtMs = System.currentTimeMillis(),
+                            entries = rollbackEntries.toList(),
+                            lastError = lastError
                         )
+                    )
+                }
+
+                // 在全局维护窗口屏障内关闭已知数据 owner 并执行替换；成功后保持维护锁直至进程重启，
+                // 防止用户在点击重启前后台协程或设置收集器把旧内存状态写回已恢复的目录。
+                var committedOrRolledBackCleanly = false
+                DataMaintenanceCoordinator.withExclusiveMaintenance(
+                    reason = "raw_snapshot_restore",
+                    keepLockedAfterSuccess = true
+                ) {
+                    AppDatabase.closeDatabase()
+                    ObjectBoxManager.closeAll()
+                    AppLogger.i(TAG, "restore closed databases (room + objectbox) under maintenance barrier")
+
+                    try {
+                        AppLogger.i(TAG, "restore replace dirs (preserveTerminalTopLevel=${preservedNames.isNotEmpty()})")
+
+                        persistJournal(RestoreTransactionJournal.PHASE_PREPARING)
+                        DataMaintenanceCoordinator.markReplacing()
+
+                        replaceDirContentsWithRollback(
+                            fromDir = File(payloadDir, "files"),
+                            toDir = context.filesDir,
+                            rollbackDir = rollbackDir,
+                            rollbackEntries = rollbackEntries,
+                            persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) },
+                            preservedTopLevelDirNames = preservedNames
+                        )
+
+                        if (externalFilesPayloadDir.exists()) {
+                            val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
+                                "External files dir is unavailable"
+                            }
+                            replaceDirContentsWithRollback(
+                                fromDir = externalFilesPayloadDir,
+                                toDir = externalFilesDir,
+                                rollbackDir = rollbackDir,
+                                rollbackEntries = rollbackEntries,
+                                persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
+                            )
+                        }
+
+                        replaceDirContentsWithRollback(
+                            fromDir = File(payloadDir, "shared_prefs"),
+                            toDir = File(context.dataDir, "shared_prefs"),
+                            rollbackDir = rollbackDir,
+                            rollbackEntries = rollbackEntries,
+                            persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
+                        )
+
+                        replaceDirContentsWithRollback(
+                            fromDir = File(payloadDir, "datastore"),
+                            toDir = File(context.dataDir, "datastore"),
+                            rollbackDir = rollbackDir,
+                            rollbackEntries = rollbackEntries,
+                            persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
+                        )
+
+                        val liveDatabasesDir = File(context.dataDir, "databases")
+                        cleanupStaleDatabaseSidecarsWithRollback(
+                            payloadDatabasesDir = databasesPayloadDir,
+                            liveDatabasesDir = liveDatabasesDir,
+                            rollbackDir = rollbackDir,
+                            rollbackEntries = rollbackEntries,
+                            persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
+                        )
+                        replaceDirContentsWithRollback(
+                            fromDir = databasesPayloadDir,
+                            toDir = liveDatabasesDir,
+                            rollbackDir = rollbackDir,
+                            rollbackEntries = rollbackEntries,
+                            persistBeforeMutation = { persistJournal(RestoreTransactionJournal.PHASE_SWAPPING) }
+                        )
+                        persistJournal(RestoreTransactionJournal.PHASE_COMMITTED)
+                        committedOrRolledBackCleanly = true
+                    } catch (failure: Exception) {
+                        AppLogger.e(TAG, "Raw snapshot replace failed; rolling back ${rollbackEntries.size} entries", failure)
+                        val rollbackComplete = rollbackRecordedChanges(rollbackEntries, failure)
+                        if (rollbackComplete) {
+                            runCatching { persistJournal(RestoreTransactionJournal.PHASE_COMMITTED) }
+                            committedOrRolledBackCleanly = true
+                            throw failure
+                        } else {
+                            runCatching {
+                                persistJournal(
+                                    phase = RestoreTransactionJournal.PHASE_NEEDS_RECOVERY,
+                                    lastError = failure.message ?: failure.javaClass.simpleName
+                                )
+                            }.onFailure { journalErr ->
+                                failure.addSuppressed(journalErr)
+                            }
+                            throw RestoreRollbackIncompleteException(
+                                rollbackDir = rollbackDir,
+                                journalFile = journalFile,
+                                message = "Raw snapshot restore failed and rollback was incomplete; previous generation preserved at ${rollbackDir.absolutePath}",
+                                cause = failure
+                            )
+                        }
+                    } finally {
+                        // 仅在提交成功或 100% 完整回滚成功时才清理回滚副本与恢复日志；
+                        // 若回滚失败，必须完整保留 rollbackDir 与 journalFile 供下次启动恢复。
+                        if (committedOrRolledBackCleanly) {
+                            RestoreTransactionRecovery.cleanupCommittedArtifacts(journalFile, rollbackDir)
+                        }
                     }
-                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_SHARED_PREFS) }
-                    replaceDirContentsWithRollback(
-                        fromDir = File(payloadDir, "shared_prefs"),
-                        toDir = File(context.dataDir, "shared_prefs"),
-                        rollbackDir = rollbackDir,
-                        rollbackRecords = rollbackRecords
-                    )
-                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_DATASTORE) }
-                    replaceDirContentsWithRollback(
-                        fromDir = File(payloadDir, "datastore"),
-                        toDir = File(context.dataDir, "datastore"),
-                        rollbackDir = rollbackDir,
-                        rollbackRecords = rollbackRecords
-                    )
-                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_DATABASES) }
-                    val databasesPayloadDir = File(payloadDir, "databases")
-                    val liveDatabasesDir = File(context.dataDir, "databases")
-                    cleanupStaleDatabaseSidecarsWithRollback(
-                        payloadDatabasesDir = databasesPayloadDir,
-                        liveDatabasesDir = liveDatabasesDir,
-                        rollbackDir = rollbackDir,
-                        rollbackRecords = rollbackRecords
-                    )
-                    replaceDirContentsWithRollback(
-                        fromDir = databasesPayloadDir,
-                        toDir = liveDatabasesDir,
-                        rollbackDir = rollbackDir,
-                        rollbackRecords = rollbackRecords
-                    )
-                } catch (failure: Exception) {
-                    AppLogger.e(TAG, "Raw snapshot replace failed; rolling back ${rollbackRecords.size} entries", failure)
-                    rollbackRecordedChanges(rollbackRecords, failure)
-                    throw failure
-                } finally {
-                    runCatching { rollbackDir.deleteRecursively() }
                 }
 
                 withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.FINALIZING) }
@@ -411,15 +517,30 @@ object RawSnapshotBackupManager {
         val payloadRoot = File(workDir, "payload")
         payloadRoot.mkdirs()
 
+        val budget = ArchiveExtractionBudget(
+            maxEntries = MAX_SNAPSHOT_ENTRIES,
+            maxSingleFileBytes = MAX_SNAPSHOT_SINGLE_FILE_BYTES,
+            maxTotalBytes = MAX_SNAPSHOT_TOTAL_UNCOMPRESSED_BYTES,
+            maxCompressedInputBytes = MAX_SNAPSHOT_ARCHIVE_BYTES
+        )
+        budget.validateCompressedInputSize(zipFile.length())
+
         var manifestText: String? = null
         var extractedPayloadFiles = 0
+        val seenEntries = HashSet<String>()
 
         val buffer = ByteArray(64 * 1024)
         val extractMs = measureTimeMillis {
-            ZipInputStream(BufferedInputStream(FileInputStream(zipFile))).use { zis ->
+            val countingStream = CountingInputStream(BufferedInputStream(FileInputStream(zipFile)))
+            ZipInputStream(countingStream).use { zis ->
                 while (true) {
                     val entry = zis.nextEntry ?: break
                     val name = entry.name
+                    val compressedStart = countingStream.bytesRead
+                    budget.onEntry(name, entry.size)
+                    if (!seenEntries.add(name)) {
+                        throw IllegalArgumentException("Duplicate backup entry: $name")
+                    }
 
                     if (entry.isDirectory) {
                         zis.closeEntry()
@@ -428,12 +549,27 @@ object RawSnapshotBackupManager {
 
                     if (name == ENTRY_MANIFEST) {
                         val bytes = zis.readBytesSafely(maxBytes = 512 * 1024)
+                        budget.onBytesWritten(
+                            entryName = name,
+                            entryBytesSoFar = bytes.size.toLong(),
+                            deltaBytes = bytes.size,
+                            compressedSize = entry.compressedSize,
+                            observedCompressedDeltaBytes = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                        )
                         manifestText = bytes.toString(Charsets.UTF_8)
                         zis.closeEntry()
                         continue
                     }
 
                     if (!name.startsWith(ENTRY_PAYLOAD_PREFIX)) {
+                        ArchiveExtractionBudget.drainSkippedEntry(
+                            zis = zis,
+                            entryName = name,
+                            declaredCompressedSize = entry.compressedSize,
+                            budget = budget,
+                            compressedCounter = countingStream,
+                            compressedStartOffset = compressedStart
+                        )
                         zis.closeEntry()
                         continue
                     }
@@ -448,18 +584,46 @@ object RawSnapshotBackupManager {
 
                     val normalizedName = targetCanonical.relativeTo(workCanonical).invariantSeparatorsPath
                     if (isGitHubCredentialSnapshotEntry(normalizedName)) {
+                        ArchiveExtractionBudget.drainSkippedEntry(
+                            zis = zis,
+                            entryName = name,
+                            declaredCompressedSize = entry.compressedSize,
+                            budget = budget,
+                            compressedCounter = countingStream,
+                            compressedStartOffset = compressedStart
+                        )
                         zis.closeEntry()
                         continue
                     }
 
                     target.parentFile?.mkdirs()
-                    BufferedOutputStream(FileOutputStream(target)).use { output ->
-                        while (true) {
-                            val read = zis.read(buffer)
-                            if (read <= 0) break
-                            output.write(buffer, 0, read)
+                    var entryBytes = 0L
+                    FileOutputStream(target).use { fos ->
+                        BufferedOutputStream(NonClosingOutputStream(fos)).use { output ->
+                            while (true) {
+                                val read = zis.read(buffer)
+                                if (read <= 0) break
+                                entryBytes += read.toLong()
+                                val observedCompressed = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                                budget.onBytesWritten(
+                                    entryName = name,
+                                    entryBytesSoFar = entryBytes,
+                                    deltaBytes = read,
+                                    compressedSize = entry.compressedSize,
+                                    observedCompressedDeltaBytes = observedCompressed
+                                )
+                                output.write(buffer, 0, read)
+                            }
+                            output.flush()
                         }
+                        fos.flush()
                     }
+                    budget.onEntryFinished(
+                        entryName = name,
+                        entryBytesWritten = entryBytes,
+                        finalCompressedSize = entry.compressedSize,
+                        observedCompressedBytes = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                    )
 
                     extractedPayloadFiles++
 
@@ -480,6 +644,9 @@ object RawSnapshotBackupManager {
         if (!isSupportedSnapshotPackageName(manifest.packageName)) {
             throw IllegalArgumentException("Backup package mismatch: ${manifest.packageName}")
         }
+
+        // 在替换任何线上文件之前校验 payload/databases 下所有候选数据库（拒绝非 SQLite/损坏 WAL）。
+        SqliteCandidateValidator.validateStagedDatabasesDirectory(File(payloadRoot, "databases"))
 
         return manifest
     }
@@ -653,11 +820,13 @@ object RawSnapshotBackupManager {
         payloadDatabasesDir: File,
         liveDatabasesDir: File,
         rollbackDir: File,
-        rollbackRecords: MutableList<Pair<File, File?>>
+        rollbackEntries: MutableList<RestoreJournalEntry>,
+        persistBeforeMutation: () -> Unit
     ) {
         if (!payloadDatabasesDir.isDirectory || !liveDatabasesDir.isDirectory) return
         val payloadFiles = payloadDatabasesDir.listFiles()?.filter { it.isFile }.orEmpty()
         val payloadNames = payloadFiles.map { it.name }.toSet()
+        val sidecarsToDelete = mutableListOf<File>()
         for (payloadFile in payloadFiles) {
             val name = payloadFile.name
             if (name.endsWith("-wal") || name.endsWith("-shm") || name.endsWith("-journal")) continue
@@ -666,12 +835,29 @@ object RawSnapshotBackupManager {
                 if (sidecarName !in payloadNames) {
                     val liveSidecar = File(liveDatabasesDir, sidecarName)
                     if (liveSidecar.isFile) {
-                        val backupCopy = File(rollbackDir, "rb_${rollbackRecords.size}_${liveSidecar.name}")
-                        liveSidecar.copyTo(backupCopy, overwrite = true)
-                        rollbackRecords.add(liveSidecar to backupCopy)
-                        liveSidecar.delete()
+                        val backupCopy = File(rollbackDir, "rb_${rollbackEntries.size}_${liveSidecar.name}")
+                        val sha = RestoreTransactionRecovery.sha256Hex(liveSidecar)
+                        RestoreTransactionRecovery.copyWithSync(liveSidecar, backupCopy)
+                        rollbackEntries.add(
+                            RestoreJournalEntry(
+                                targetPath = liveSidecar.absolutePath,
+                                backupPath = backupCopy.absolutePath,
+                                existedBefore = true,
+                                originalSha256 = sha,
+                                originalSizeBytes = liveSidecar.length(),
+                                backupVerified = true
+                            )
+                        )
+                        sidecarsToDelete.add(liveSidecar)
                     }
                 }
+            }
+        }
+        if (sidecarsToDelete.isNotEmpty()) {
+            // Write-ahead: persist all planned sidecar deletions AFTER fsyncing backups and BEFORE deleting live files.
+            persistBeforeMutation()
+            for (liveSidecar in sidecarsToDelete) {
+                liveSidecar.delete()
             }
         }
     }
@@ -680,7 +866,8 @@ object RawSnapshotBackupManager {
         fromDir: File,
         toDir: File,
         rollbackDir: File,
-        rollbackRecords: MutableList<Pair<File, File?>>,
+        rollbackEntries: MutableList<RestoreJournalEntry>,
+        persistBeforeMutation: () -> Unit,
         preservedTopLevelDirNames: Set<String> = emptySet()
     ) {
         if (!toDir.exists()) {
@@ -688,6 +875,9 @@ object RawSnapshotBackupManager {
         }
         if (!fromDir.exists() || !fromDir.isDirectory) return
         val baseCanonical = fromDir.canonicalFile
+        val plannedFiles = mutableListOf<Pair<File, File>>()
+        val plannedDirs = mutableListOf<File>()
+
         fromDir.walkTopDown().forEach { f ->
             val canonical = f.canonicalFile
             if (!canonical.path.startsWith(baseCanonical.path + File.separator) && canonical != baseCanonical) {
@@ -704,45 +894,88 @@ object RawSnapshotBackupManager {
                 }
             }
             val target = File(toDir, rel)
-
             if (canonical.isDirectory) {
-                target.mkdirs()
+                plannedDirs.add(target)
             } else if (canonical.isFile) {
-                target.parentFile?.mkdirs()
-                val backupCopy = if (target.isFile) {
-                    File(rollbackDir, "rb_${rollbackRecords.size}_${target.name}").also { dst ->
-                        target.copyTo(dst, overwrite = true)
-                    }
-                } else {
-                    null
-                }
-                rollbackRecords.add(target to backupCopy)
-                canonical.inputStream().use { input ->
-                    target.outputStream().use { output ->
-                        input.copyTo(output)
-                        output.fd.sync()
-                    }
-                }
+                plannedFiles.add(canonical to target)
             }
+        }
+
+        // Phase A (write-ahead): durably copy & fsync EVERY pre-existing live target into rollbackDir
+        // and persist the updated recovery journal BEFORE overwriting ANY live file in this directory.
+        for ((_, target) in plannedFiles) {
+            if (target.isFile) {
+                val sha = RestoreTransactionRecovery.sha256Hex(target)
+                val backupCopy = File(rollbackDir, "rb_${rollbackEntries.size}_${target.name}")
+                RestoreTransactionRecovery.copyWithSync(target, backupCopy)
+                rollbackEntries.add(
+                    RestoreJournalEntry(
+                        targetPath = target.absolutePath,
+                        backupPath = backupCopy.absolutePath,
+                        existedBefore = true,
+                        originalSha256 = sha,
+                        originalSizeBytes = target.length(),
+                        backupVerified = true
+                    )
+                )
+            } else {
+                rollbackEntries.add(
+                    RestoreJournalEntry(
+                        targetPath = target.absolutePath,
+                        backupPath = null,
+                        existedBefore = false
+                    )
+                )
+            }
+        }
+        if (plannedFiles.isNotEmpty()) {
+            persistBeforeMutation()
+        }
+
+        // Phase B: apply directories and overwrite targets with fsync.
+        for (dir in plannedDirs) {
+            dir.mkdirs()
+        }
+        for ((source, target) in plannedFiles) {
+            target.parentFile?.mkdirs()
+            RestoreTransactionRecovery.copyWithSync(source, target)
         }
     }
 
     private fun rollbackRecordedChanges(
-        rollbackRecords: List<Pair<File, File?>>,
+        rollbackEntries: List<RestoreJournalEntry>,
         cause: Exception
-    ) {
-        for ((target, backupCopy) in rollbackRecords.asReversed()) {
+    ): Boolean {
+        var allSucceeded = true
+        for (entry in rollbackEntries.asReversed()) {
+            val target = File(entry.targetPath)
+            val backupCopy = entry.backupPath?.let { File(it) }
             runCatching {
-                if (backupCopy != null && backupCopy.isFile) {
-                    target.parentFile?.mkdirs()
-                    backupCopy.copyTo(target, overwrite = true)
+                if (entry.existedBefore) {
+                    if (backupCopy != null && backupCopy.isFile) {
+                        target.parentFile?.mkdirs()
+                        RestoreTransactionRecovery.copyWithSync(backupCopy, target)
+                        if (entry.originalSha256 != null &&
+                            RestoreTransactionRecovery.sha256Hex(target) != entry.originalSha256
+                        ) {
+                            throw java.io.IOException("Rollback hash verification failed for ${target.absolutePath}")
+                        }
+                    } else if (!(target.isFile && entry.originalSha256 != null &&
+                            RestoreTransactionRecovery.sha256Hex(target) == entry.originalSha256)
+                    ) {
+                        throw java.io.IOException("Missing rollback backup for ${target.absolutePath}")
+                    }
                 } else if (target.isFile) {
-                    target.delete()
+                    if (!target.delete()) {
+                        throw java.io.IOException("Failed to delete newly created file during rollback: ${target.absolutePath}")
+                    }
                 }
             }.onFailure { restoreErr ->
+                allSucceeded = false
                 cause.addSuppressed(restoreErr)
             }
         }
+        return allSucceeded
     }
 
     private fun ZipInputStream.readBytesSafely(maxBytes: Int): ByteArray {

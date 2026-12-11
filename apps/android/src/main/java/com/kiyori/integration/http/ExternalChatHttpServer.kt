@@ -9,6 +9,7 @@ import com.ai.assistance.operit.integrations.externalchat.ExternalChatHttpReques
 import com.ai.assistance.operit.integrations.externalchat.ExternalChatResponseMode
 import com.ai.assistance.operit.integrations.externalchat.ExternalChatResult
 import com.ai.assistance.operit.integrations.externalchat.ExternalChatStreamEnvelope
+import com.kiyori.data.backup.DataMaintenanceInProgressException
 import com.kiyori.data.preferences.ExternalHttpApiPreferences
 import com.kiyori.integration.externalchat.ExternalChatRequestExecutor
 import com.kiyori.integration.externalchat.ExternalChatResponseSanitizer
@@ -53,7 +54,8 @@ class ExternalChatHttpServer(
     private val appContext = context.applicationContext
     private val executor = ExternalChatRequestExecutor(appContext)
     private val webChatBridge = WebChatHttpBridge(appContext, preferences, serviceScope)
-    private val asyncJobStore = ExternalChatAsyncJobStore(appContext)
+    // 使用进程级唯一 owner，防止切端口/切 LAN 重建 HTTP server 时产生多个竞争 store 并误把在途协程标为 interrupted。
+    private val asyncJobStore = ExternalChatAsyncJobStore.getSharedInstance(appContext)
     private val callbackClient = OkHttpClient.Builder()
         .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -64,6 +66,7 @@ class ExternalChatHttpServer(
         .retryOnConnectionFailure(false)
         .build()
     private val running = AtomicBoolean(false)
+    private val pendingCommitFlushRunning = AtomicBoolean(false)
 
     fun startServer() {
         if (running.get()) {
@@ -73,11 +76,16 @@ class ExternalChatHttpServer(
         running.set(true)
         val bindHost = if (allowLanAccess) LAN_LISTEN_HOST else LOOPBACK_LISTEN_HOST
         AppLogger.i(TAG, "External HTTP chat server started on $bindHost:$listeningPort")
-        // 进程重启后若有已完成但待投递回调的任务，仅重投已保存结果，绝不重新生成。
+        // 进程重启后若有已完成或中断待投递回调的任务，走单飞持久化 outbox 调度重投，绝不重新生成。
         serviceScope.launch(Dispatchers.IO) {
-            asyncJobStore.pendingRedeliveryJobs().forEach { record ->
-                val result = record.result ?: return@forEach
-                deliverCallbackWithRetry(record.requestId, record.callbackUrl, result)
+            if (asyncJobStore.hasPendingCommits()) {
+                schedulePendingCommitFlush()
+            }
+            val pending = runCatching { asyncJobStore.pendingRedeliveryJobs(includeFutureScheduled = true) }
+                .onFailure { err -> AppLogger.e(TAG, "Failed to inspect pending async callback outbox", err) }
+                .getOrDefault(emptyList())
+            pending.forEach { record ->
+                scheduleOutboxDelivery(record.requestId)
             }
         }
     }
@@ -241,13 +249,57 @@ class ExternalChatHttpServer(
                 ).withCors()
             }
 
-            when (val accepted = asyncJobStore.tryAccept(resolvedRequestId, callbackUrl)) {
+            val accepted = try {
+                asyncJobStore.tryAccept(resolvedRequestId, callbackUrl)
+            } catch (e: AsyncJobCapacityExceededException) {
+                return jsonResponse(
+                    Response.Status.TOO_MANY_REQUESTS,
+                    ExternalChatResult(
+                        requestId = resolvedRequestId,
+                        success = false,
+                        error = e.message ?: "Too many active async jobs"
+                    )
+                ).withCors()
+            } catch (e: AsyncJobStoreCorruptedException) {
+                return jsonResponse(
+                    Response.Status.SERVICE_UNAVAILABLE,
+                    ExternalChatResult(
+                        requestId = resolvedRequestId,
+                        success = false,
+                        error = e.message ?: "Async job store corrupted"
+                    )
+                ).withCors()
+            } catch (e: AsyncJobPersistenceException) {
+                return jsonResponse(
+                    Response.Status.SERVICE_UNAVAILABLE,
+                    ExternalChatResult(
+                        requestId = resolvedRequestId,
+                        success = false,
+                        error = e.message ?: "Unable to persist async job acceptance"
+                    )
+                ).withCors()
+            } catch (e: DataMaintenanceInProgressException) {
+                return jsonResponse(
+                    Response.Status.SERVICE_UNAVAILABLE,
+                    ExternalChatResult(
+                        requestId = resolvedRequestId,
+                        success = false,
+                        error = e.message ?: "Data maintenance in progress"
+                    )
+                ).withCors()
+            }
+
+            when (accepted) {
                 is AsyncJobAcceptResult.Duplicate -> {
                     val existing = accepted.existing
-                    if (existing.result != null && existing.callbackStatus != ExternalChatAsyncJobRecord.CALLBACK_DELIVERED) {
-                        serviceScope.launch(Dispatchers.IO) {
-                            deliverCallbackWithRetry(existing.requestId, existing.callbackUrl, existing.result)
+                    if (existing.result != null &&
+                        existing.callbackStatus != ExternalChatAsyncJobRecord.CALLBACK_DELIVERED &&
+                        existing.callbackStatus != ExternalChatAsyncJobRecord.CALLBACK_PERMANENT_FAILED
+                    ) {
+                        if (existing.callbackStatus == ExternalChatAsyncJobRecord.CALLBACK_FAILED) {
+                            runCatching { asyncJobStore.scheduleManualRedelivery(existing.requestId) }
                         }
+                        scheduleOutboxDelivery(existing.requestId)
                     }
                     return jsonResponse(
                         Response.Status.ACCEPTED,
@@ -257,7 +309,8 @@ class ExternalChatHttpServer(
                 is AsyncJobAcceptResult.NewlyAccepted -> {
                     val executionRequest = request.toExecutionRequest(resolvedRequestId)
                     serviceScope.launch(Dispatchers.IO) {
-                        asyncJobStore.markRunning(resolvedRequestId)
+                        runCatching { asyncJobStore.markRunning(resolvedRequestId) }
+                            .onFailure { AppLogger.w(TAG, "Failed to mark async job running: $resolvedRequestId", it) }
                         val result = try {
                             executor.execute(executionRequest)
                         } catch (cancelled: CancellationException) {
@@ -269,8 +322,19 @@ class ExternalChatHttpServer(
                                 error = e.message ?: "Unknown error"
                             )
                         }
-                        asyncJobStore.recordResult(resolvedRequestId, result)
-                        deliverCallbackWithRetry(resolvedRequestId, callbackUrl, result)
+                        val persisted = runCatching { asyncJobStore.recordResult(resolvedRequestId, result) }
+                            .onFailure { err ->
+                                AppLogger.e(
+                                    TAG,
+                                    "Failed to durably persist async job result for $resolvedRequestId; retained in owner for bounded recovery flush",
+                                    err
+                                )
+                                schedulePendingCommitFlush()
+                            }
+                            .getOrNull()
+                        if (persisted != null) {
+                            scheduleOutboxDelivery(resolvedRequestId)
+                        }
                     }
                     return jsonResponse(
                         Response.Status.ACCEPTED,
@@ -298,7 +362,14 @@ class ExternalChatHttpServer(
                 ExternalChatResult(success = false, error = "Invalid request_id")
             ).withCors()
         }
-        val record = asyncJobStore.getJob(requestId)
+        val record = try {
+            asyncJobStore.getJob(requestId)
+        } catch (e: AsyncJobStoreCorruptedException) {
+            return jsonResponse(
+                Response.Status.SERVICE_UNAVAILABLE,
+                ExternalChatResult(requestId = requestId, success = false, error = e.message ?: "Async job store corrupted")
+            ).withCors()
+        }
             ?: return jsonResponse(
                 Response.Status.NOT_FOUND,
                 ExternalChatResult(requestId = requestId, success = false, error = "Job not found")
@@ -496,52 +567,137 @@ class ExternalChatHttpServer(
         }
     }
 
-    private suspend fun deliverCallbackWithRetry(
-        requestId: String,
-        callbackUrl: String,
-        result: ExternalChatResult
-    ) {
-        val backoffMs = longArrayOf(0L, 1_000L, 4_000L)
-        var lastError: String? = null
-        for ((index, delayMs) in backoffMs.withIndex()) {
-            if (delayMs > 0L) {
-                delay(delayMs)
+    private fun scheduleOutboxDelivery(requestId: String) {
+        if (!asyncJobStore.tryAcquireDeliveryLease(requestId)) {
+            return
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                deliverOutboxJob(requestId)
+            } finally {
+                asyncJobStore.releaseDeliveryLease(requestId)
             }
-            val attempt = index + 1
-            val outcome = postCallbackOnce(callbackUrl, result)
-            if (outcome == null) {
-                asyncJobStore.recordCallbackOutcome(
-                    requestId = requestId,
-                    delivered = true,
-                    attempts = attempt
-                )
+        }
+    }
+
+    private suspend fun deliverOutboxJob(requestId: String) {
+        while (true) {
+            val record = runCatching { asyncJobStore.getJob(requestId) }.getOrNull() ?: return
+            val result = record.result ?: return
+            if (!record.isCallbackPendingOrRetryable) {
                 return
             }
-            lastError = outcome
-            // 仅对网络错误或 5xx 重试；4xx 客户端错误无需重试。
-            if (outcome.startsWith("HTTP 4")) {
+            val now = System.currentTimeMillis()
+            val waitMs = (record.callbackNextAttemptAtMs ?: now) - now
+            if (waitMs > 0L) {
+                delay(waitMs)
+            }
+
+            val nextAttempt = record.callbackAttempts + 1
+            val outcome = postCallbackOnce(
+                callbackUrl = record.callbackUrl,
+                requestId = record.requestId,
+                deliveryId = record.deliveryId,
+                attempt = nextAttempt,
+                result = result
+            )
+            if (outcome == null) {
+                runCatching {
+                    asyncJobStore.recordCallbackOutcome(
+                        requestId = requestId,
+                        delivered = true,
+                        attempts = nextAttempt
+                    )
+                }.onFailure { err ->
+                    AppLogger.e(
+                        TAG,
+                        "Failed to persist delivered callback state for $requestId; scheduling durable commit recovery",
+                        err
+                    )
+                    schedulePendingCommitFlush()
+                }
+                return
+            }
+
+            val updated = runCatching {
                 asyncJobStore.recordCallbackOutcome(
                     requestId = requestId,
                     delivered = false,
-                    attempts = attempt,
-                    error = lastError
+                    attempts = nextAttempt,
+                    error = outcome.error,
+                    retryable = outcome.retryable
                 )
+            }.onFailure { err ->
+                AppLogger.e(
+                    TAG,
+                    "Failed to persist callback retry state for $requestId; scheduling durable commit recovery",
+                    err
+                )
+                schedulePendingCommitFlush()
+            }.getOrNull()
+
+            if (updated == null || !updated.isCallbackPendingOrRetryable) {
                 return
             }
         }
-        asyncJobStore.recordCallbackOutcome(
-            requestId = requestId,
-            delivered = false,
-            attempts = backoffMs.size,
-            error = lastError
-        )
     }
 
-    private fun postCallbackOnce(callbackUrl: String, result: ExternalChatResult): String? {
+    /**
+     * Single-flight bounded durability recovery loop (R3-05): flushes uncommitted results/callback
+     * states retained by [asyncJobStore] once transient storage/maintenance faults clear, then
+     * resumes outbox delivery without re-executing the completed turn.
+     */
+    private fun schedulePendingCommitFlush() {
+        if (!pendingCommitFlushRunning.compareAndSet(false, true)) {
+            return
+        }
+        serviceScope.launch(Dispatchers.IO) {
+            try {
+                var attempt = 0
+                while (asyncJobStore.hasPendingCommits()) {
+                    attempt++
+                    val delayMs = ExternalChatAsyncJobStore.computeBackoffDelayMs(attempt)
+                    delay(delayMs)
+                    val flushed = runCatching { asyncJobStore.flushPendingCommits() }
+                        .onFailure { err ->
+                            AppLogger.w(
+                                TAG,
+                                "Pending async job commit flush attempt $attempt deferred: ${err.message}"
+                            )
+                        }
+                        .getOrNull()
+                    if (flushed != null) {
+                        flushed.forEach { id -> scheduleOutboxDelivery(id) }
+                    }
+                }
+            } finally {
+                pendingCommitFlushRunning.set(false)
+                if (asyncJobStore.hasPendingCommits()) {
+                    schedulePendingCommitFlush()
+                }
+            }
+        }
+    }
+
+    private data class CallbackAttemptFailure(
+        val error: String,
+        val retryable: Boolean
+    )
+
+    private fun postCallbackOnce(
+        callbackUrl: String,
+        requestId: String,
+        deliveryId: String,
+        attempt: Int,
+        result: ExternalChatResult
+    ): CallbackAttemptFailure? {
         return try {
             val requestBody = json.encodeToString(result).toRequestBody(JSON_MEDIA_TYPE)
             val request = Request.Builder()
                 .url(callbackUrl)
+                .header("X-Kiyori-Request-Id", requestId)
+                .header("X-Kiyori-Delivery-Id", deliveryId)
+                .header("X-Kiyori-Delivery-Attempt", attempt.toString())
                 .post(requestBody)
                 .build()
 
@@ -549,13 +705,15 @@ class ExternalChatHttpServer(
                 if (response.isSuccessful) {
                     null
                 } else {
-                    AppLogger.w(TAG, "Async callback failed: code=${response.code}")
-                    "HTTP ${response.code}"
+                    val code = response.code
+                    val retryable = code == 408 || code == 429 || code >= 500
+                    AppLogger.w(TAG, "Async callback failed: code=$code retryable=$retryable attempt=$attempt")
+                    CallbackAttemptFailure(error = "HTTP $code", retryable = retryable)
                 }
             }
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Async callback failed: ${e.javaClass.simpleName}", e)
-            e.message ?: e.javaClass.simpleName
+            AppLogger.e(TAG, "Async callback failed: ${e.javaClass.simpleName} attempt=$attempt", e)
+            CallbackAttemptFailure(error = e.message ?: e.javaClass.simpleName, retryable = true)
         }
     }
 

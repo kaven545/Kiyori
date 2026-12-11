@@ -243,13 +243,18 @@ fun ModelConfigScreen(
         }
     }
 
-    // 加载选中的配置
+    var selectedConfigLoadState by remember(selectedConfigId) {
+        mutableStateOf<ModelConfigManager.ModelConfigLoadState?>(null)
+    }
+
+    // 加载选中的配置（同时感知 Ready / Missing / Corrupted 显式状态，R2-18）
     LaunchedEffect(selectedConfigId) {
         testResults = null
         testedModelName = ""
         selectedConfig.value = null
-        configManager.getModelConfigFlow(selectedConfigId).collect { config ->
-            selectedConfig.value = config
+        configManager.getModelConfigLoadStateFlow(selectedConfigId).collect { loadState ->
+            selectedConfigLoadState = loadState
+            selectedConfig.value = loadState.displayConfig
         }
     }
 
@@ -292,6 +297,82 @@ fun ModelConfigScreen(
                     .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
+
+            val corruptedState = selectedConfigLoadState as? ModelConfigManager.ModelConfigLoadState.Corrupted
+            if (corruptedState != null) {
+                item(key = "corrupted_config_banner_${corruptedState.configId}") {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(bottom = 8.dp),
+                        shape = KiyoriUiShapes.card,
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.errorContainer
+                        ),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.5f)),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Warning,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.error
+                                )
+                                Text(
+                                    text = "当前模型配置数据损坏（已阻止覆盖写入）",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onErrorContainer
+                                )
+                            }
+                            Text(
+                                text = "配置 \"${corruptedState.configId}\" 的原始持久化记录无法解析，系统已保留原文并阻止使用默认值静默覆盖。原因：${corruptedState.reason}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onErrorContainer
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Button(
+                                    onClick = {
+                                        scope.launch {
+                                            runCatching {
+                                                configManager.backupAndResetCorruptedConfig(
+                                                    configId = corruptedState.configId,
+                                                    expectedRawJson = corruptedState.rawJson
+                                                )
+                                            }.onSuccess { (backupFile, _) ->
+                                                val backupNote = if (backupFile != null) {
+                                                    "原文已安全备份至隔离目录（${backupFile.name}）"
+                                                } else {
+                                                    "已重置为默认配置"
+                                                }
+                                                showNotification("已恢复配置 ${corruptedState.configId}（$backupNote）")
+                                            }.onFailure { err ->
+                                                showNotification("备份或重置失败，原记录已保留：${err.message ?: err.javaClass.simpleName}")
+                                            }
+                                        }
+                                    },
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = MaterialTheme.colorScheme.error,
+                                        contentColor = MaterialTheme.colorScheme.onError
+                                    )
+                                ) {
+                                    Text("备份原文并重置")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
 
             item {
                 Card(

@@ -48,6 +48,11 @@
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.tmp"/>
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.bak"/>
         <exclude domain="file" path="browser_download_tasks.json"/>
+        <!-- 崩溃诊断、错误原文备份与损坏模型配置副本不可进入云备份（R3-11 / R3-16）。 -->
+        <exclude domain="file" path="crash-reports/"/>
+        <exclude domain="file" path="Kiyori/errors/"/>
+        <exclude domain="file" path="kiyori_corrupted_configs/"/>
+        <exclude domain="file" path="kiyori_restore_recovery/"/>
         <!-- TODO: Use <include> and <exclude> to control what is backed up.
         <include .../>
         <exclude .../>
@@ -97,5 +102,10 @@
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.tmp"/>
         <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.bak"/>
         <exclude domain="file" path="browser_download_tasks.json"/>
+        <!-- 崩溃诊断、错误原文备份与损坏模型配置副本不可进入设备间迁移备份（R3-11 / R3-16）。 -->
+        <exclude domain="file" path="crash-reports/"/>
+        <exclude domain="file" path="Kiyori/errors/"/>
+        <exclude domain="file" path="kiyori_corrupted_configs/"/>
+        <exclude domain="file" path="kiyori_restore_recovery/"/>
     </device-transfer>
 </data-extraction-rules>

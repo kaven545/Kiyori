@@ -1744,14 +1744,47 @@ class SafFileSystemTools(
 
         return withContext(Dispatchers.IO) {
             try {
+                val maxBytes = tool.parameters.find { it.name == "max_bytes" }?.value?.toLongOrNull()
+                val declaredSize = querySize(uri)
+                if (maxBytes != null && maxBytes > 0L && declaredSize != null && declaredSize > maxBytes) {
+                    return@withContext ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "FILE_TOO_LARGE: file exceeds maximum allowed size ($maxBytes bytes)"
+                    )
+                }
                 val input = contentResolver.openInputStream(uri)
                     ?: return@withContext ToolResult(toolName = tool.name, success = false, result = StringResultData(""), error = "Failed to open uri: $path")
-                val bytes = input.use { it.readBytes() }
+                val bytes = input.use { stream ->
+                    if (maxBytes != null && maxBytes > 0L) {
+                        val out = java.io.ByteArrayOutputStream()
+                        val buf = ByteArray(16 * 1024)
+                        var total = 0L
+                        while (true) {
+                            val read = stream.read(buf)
+                            if (read <= 0) break
+                            total += read
+                            if (total > maxBytes) {
+                                return@withContext ToolResult(
+                                    toolName = tool.name,
+                                    success = false,
+                                    result = StringResultData(""),
+                                    error = "FILE_TOO_LARGE: file exceeds maximum allowed size ($maxBytes bytes)"
+                                )
+                            }
+                            out.write(buf, 0, read)
+                        }
+                        out.toByteArray()
+                    } else {
+                        stream.readBytes()
+                    }
+                }
                 val base64 = Base64.encodeToString(bytes, Base64.NO_WRAP)
                 ToolResult(
                     toolName = tool.name,
                     success = true,
-                    result = BinaryFileContentData(path = path, contentBase64 = base64, size = querySize(uri) ?: bytes.size.toLong(), env = envLabel),
+                    result = BinaryFileContentData(path = path, contentBase64 = base64, size = bytes.size.toLong(), env = envLabel),
                     error = ""
                 )
             } catch (e: Exception) {

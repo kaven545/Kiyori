@@ -63,6 +63,7 @@ class QuestionBankDatabase(
     }
 
     private fun ensureCatalogOpen(): QbConnection {
+        com.kiyori.data.backup.DataMaintenanceCoordinator.assertDatabaseOpenAllowed("question_bank_catalog_open")
         catalogConn?.let { return it }
         val conn = driver.openReadWrite(catalogFile)
         conn.execSQL("PRAGMA foreign_keys = ON")
@@ -113,6 +114,7 @@ class QuestionBankDatabase(
     }
 
     private fun ensureStateOpen(): QbConnection {
+        com.kiyori.data.backup.DataMaintenanceCoordinator.assertDatabaseOpenAllowed("question_bank_state_open")
         stateConn?.let { return it }
         val conn = driver.openReadWrite(stateFile)
         conn.execSQL("PRAGMA foreign_keys = ON")

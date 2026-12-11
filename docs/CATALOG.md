@@ -338,6 +338,8 @@
 | 文档 | 用途或标题 |
 | --- | --- |
 | [01_audit_report.md](TODO/enterprise_product_audit/01_audit_report.md) | Kiyori 企业级产品全面审计报告 |
+| [02_post_remediation_audit.md](TODO/enterprise_product_audit/02_post_remediation_audit.md) | Kiyori 第二轮企业级深度审计：整改复核与回归分析 |
+| [03_third_round_audit.md](TODO/enterprise_product_audit/03_third_round_audit.md) | Kiyori 第三轮企业级深度审计：恢复协议、交付语义与资源生命周期 |
 | [index.md](TODO/enterprise_product_audit/index.md) | 企业级产品全面审计 |
 
 ## docs/TODO/ffmpeg_runtime_completion

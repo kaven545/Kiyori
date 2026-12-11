@@ -309,6 +309,7 @@ internal data class BrowserDownloadTaskRecord(
     var musicPayloadReady: Boolean = false,
     var errorMessage: String?,
     var completedAt: Long?,
+    val cookieProfile: String? = null,
     val segments: MutableList<BrowserDownloadSegmentRecord> = mutableListOf()
 ) {
     fun snapshot(): BrowserDownloadTaskRecord =
@@ -367,6 +368,7 @@ internal data class BrowserDownloadTaskRecord(
             .put("is_m3u8_package", isM3u8Package)
             .put("error_message", errorMessage)
             .put("completed_at", completedAt)
+            .put("cookie_profile", cookieProfile)
             .put(
                 "headers",
                 JSONObject().also { json ->
@@ -465,6 +467,7 @@ internal data class BrowserDownloadTaskRecord(
                 musicPayloadReady = json.optBoolean("music_payload_ready", false),
                 errorMessage = json.optString("error_message").ifBlank { null },
                 completedAt = json.optLong("completed_at").takeIf { it > 0L },
+                cookieProfile = json.optString("cookie_profile").ifBlank { null },
                 segments = segments
             )
         }
@@ -482,7 +485,15 @@ private enum class BrowserDownloadWorkerStopAction {
 private data class BrowserDownloadActiveControl(
     val job: Job,
     @Volatile var stopAction: BrowserDownloadWorkerStopAction? = null,
-)
+    @Volatile var transport: BrowserDownloadTransport? = null,
+) {
+    fun requestStop(action: BrowserDownloadWorkerStopAction, reason: String) {
+        stopAction = action
+        // R2-24: 立即取消该任务独享 transport 的所有在途 OkHttp Call 与退避等待，真正唤醒阻塞读取。
+        transport?.cancelActiveRequests()
+        job.cancel(CancellationException(reason))
+    }
+}
 
 private data class BrowserDownloadInlinePayload(
     val bytes: ByteArray
@@ -603,7 +614,7 @@ internal class BrowserDownloadManager private constructor(
                 }
             }
         controls.forEach { control ->
-            control.job.cancel(CancellationException("download runtime stopped"))
+            control.requestStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND, "download runtime stopped")
         }
         val now = System.currentTimeMillis()
         synchronized(tasks) {
@@ -701,7 +712,7 @@ internal class BrowserDownloadManager private constructor(
                         }
                 }
             controls.forEach { control ->
-                control.job.cancel(CancellationException("download network policy changed"))
+                control.requestStop(BrowserDownloadWorkerStopAction.RUNTIME_SUSPEND, "download network policy changed")
             }
             val now = System.currentTimeMillis()
             synchronized(tasks) {
@@ -840,6 +851,7 @@ internal class BrowserDownloadManager private constructor(
         musicOptions: String? = null,
         companionAudioUrl: String? = null,
         filterM3u8Ads: Boolean = false,
+        cookieProfile: String? = null,
     ): BrowserDownloadTaskRecord {
         if (companionAudioUrl != null) {
             require(musicOptions == null)
@@ -895,6 +907,7 @@ internal class BrowserDownloadManager private constructor(
                         completedAt = null,
                         musicOptions = musicOptions,
                         companionAudioUrl = companionAudioUrl,
+                        cookieProfile = cookieProfile,
                     )
                 tasks[reservedTask.id] = reservedTask
                 reservedTask
@@ -1613,9 +1626,8 @@ internal class BrowserDownloadManager private constructor(
         if (!file.exists()) {
             return null
         }
-        return FileProvider.getUriForFile(
+        return com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(
             appContext,
-            "${appContext.packageName}.fileprovider",
             file,
         )
     }
@@ -1710,8 +1722,7 @@ internal class BrowserDownloadManager private constructor(
     private fun pauseTask(taskId: String) {
         val control = activeControls[taskId]
         if (control != null) {
-            control.stopAction = BrowserDownloadWorkerStopAction.PAUSE
-            control.job.cancel(CancellationException("pause requested"))
+            control.requestStop(BrowserDownloadWorkerStopAction.PAUSE, "pause requested")
             return
         }
         mutateTask(taskId, eventStatus = "paused") { task ->
@@ -1727,8 +1738,7 @@ internal class BrowserDownloadManager private constructor(
     private fun cancelTask(taskId: String) {
         val control = activeControls[taskId]
         if (control != null) {
-            control.stopAction = BrowserDownloadWorkerStopAction.CANCEL
-            control.job.cancel(CancellationException("cancel requested"))
+            control.requestStop(BrowserDownloadWorkerStopAction.CANCEL, "cancel requested")
             return
         }
         mutateTask(taskId, eventStatus = "canceled") { task ->
@@ -1811,7 +1821,7 @@ internal class BrowserDownloadManager private constructor(
     private fun deleteTask(taskId: String, deleteFile: Boolean) {
         val control = activeControls[taskId]
         if (control != null) {
-            control.stopAction =
+            val stopAction =
                 if (deleteFile) {
                     BrowserDownloadWorkerStopAction.DELETE_WITH_FILE
                 } else {
@@ -1819,7 +1829,7 @@ internal class BrowserDownloadManager private constructor(
                 }
             scope.launch {
                 runCatching {
-                    control.job.cancel(CancellationException("delete requested"))
+                    control.requestStop(stopAction, "delete requested")
                     control.job.join()
                 }
                 deleteTaskArtifacts(taskId, deleteFile)
@@ -1943,92 +1953,114 @@ internal class BrowserDownloadManager private constructor(
                 return
             }
             createBrowserDownloadTransport(originalTask).use { transport ->
-                // Bilibili 签名 CDN 的 HEAD 可返回 404，而同一 URL 的 GET 正常。
-                // 明确采用实际下载方法做探测，不通过错误重试或改写 CDN 掩盖问题。
-                val probe = transport.probe(originalTask.sourceUrl.orEmpty(), originalTask.headers,
-                    useRangeRequest = originalTask.sessionId?.startsWith("bilibili:") == true)
-                currentCoroutineContext().ensureActive()
-                updateTaskProbeMimeType(taskId, probe.mimeType)
-                if (
-                    isBrowserDownloadM3u8Resource(
-                        url = probe.finalUrl,
-                        fileName = originalTask.fileName,
-                        mimeType = probe.mimeType,
+                activeControls[taskId]?.transport = transport
+                try {
+                    val coroutineContext = currentCoroutineContext()
+                    val isCancelled = {
+                        activeControls[taskId]?.stopAction != null || !coroutineContext.isActive
+                    }
+                    // Bilibili 签名 CDN 的 HEAD 可返回 404，而同一 URL 的 GET 正常。
+                    // 明确采用实际下载方法做探测，不通过错误重试或改写 CDN 掩盖问题。
+                    val probe = transport.probe(
+                        url = originalTask.sourceUrl.orEmpty(),
+                        headers = originalTask.headers,
+                        useRangeRequest = originalTask.sessionId?.startsWith("bilibili:") == true,
+                        isCancelled = isCancelled,
                     )
-                ) {
-                    require(originalTask.musicOptions == null) { "音乐下载暂不支持 HLS 流，请选择返回音频文件的音源或音质" }
-                    runM3u8Task(
-                        taskId = taskId,
-                        task = originalTask,
-                        probe = probe,
-                        transport = transport,
-                    )
-                    return@use
-                }
-                configureTaskSegments(taskId, probe)
-                initializeDownloadedBytes(taskId)
-                updateTaskStatus(taskId, BrowserDownloadStatus.DOWNLOADING)
+                    // R2-23: 后续实际下载和 HLS 子资源必须使用经过跨站过滤的 probe.effectiveHeaders，
+                    // 绝不能把原站 Cookie/Authorization/X-Api-Key 重新附给跨站重定向后的 finalUrl。
+                    val effectiveHeaders = probe.effectiveHeaders
+                    currentCoroutineContext().ensureActive()
+                    updateTaskProbeMimeType(taskId, probe.mimeType)
+                    if (
+                        isBrowserDownloadM3u8Resource(
+                            url = probe.finalUrl,
+                            fileName = originalTask.fileName,
+                            mimeType = probe.mimeType,
+                        )
+                    ) {
+                        require(originalTask.musicOptions == null) { "音乐下载暂不支持 HLS 流，请选择返回音频文件的音源或音质" }
+                        runM3u8Task(
+                            taskId = taskId,
+                            task = originalTask,
+                            probe = probe,
+                            effectiveHeaders = effectiveHeaders,
+                            transport = transport,
+                        )
+                        return@use
+                    }
+                    configureTaskSegments(taskId, probe)
+                    initializeDownloadedBytes(taskId)
+                    updateTaskStatus(taskId, BrowserDownloadStatus.DOWNLOADING)
 
-                val speedLock = Any()
-                var bytesAtLastSample = currentDownloadedBytes(taskId)
-                var sampledAt = System.currentTimeMillis()
-                val onChunk: (Int) -> Unit = { chunkBytes ->
-                    incrementDownloadedBytes(taskId, chunkBytes.toLong())
-                    val now = System.currentTimeMillis()
-                    synchronized(speedLock) {
-                        if (now - sampledAt >= 500L) {
-                            val downloadedNow = currentDownloadedBytes(taskId)
-                            val delta = max(0L, downloadedNow - bytesAtLastSample)
-                            val speed = (delta * 1000L) / max(1L, now - sampledAt)
-                            updateTaskSpeed(taskId, speed)
-                            bytesAtLastSample = downloadedNow
-                            sampledAt = now
+                    val speedLock = Any()
+                    var bytesAtLastSample = currentDownloadedBytes(taskId)
+                    var sampledAt = System.currentTimeMillis()
+                    val onChunk: (Int) -> Unit = { chunkBytes ->
+                        incrementDownloadedBytes(taskId, chunkBytes.toLong())
+                        val now = System.currentTimeMillis()
+                        synchronized(speedLock) {
+                            if (now - sampledAt >= 500L) {
+                                val downloadedNow = currentDownloadedBytes(taskId)
+                                val delta = max(0L, downloadedNow - bytesAtLastSample)
+                                val speed = (delta * 1000L) / max(1L, now - sampledAt)
+                                updateTaskSpeed(taskId, speed)
+                                bytesAtLastSample = downloadedNow
+                                sampledAt = now
+                            }
                         }
                     }
-                }
 
-                val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return
-                if (task.supportsResume && task.segments.size > 1) {
-                    val limiter =
-                        Semaphore(
-                            resolveBrowserDownloadSegmentThreadCount(
-                                totalBytes = task.totalBytes,
-                                supportsRanges = true,
-                                requestedThreadCount = task.threadCount,
-                            ),
-                        )
-                    coroutineScope {
-                        task.segments.map { segment ->
-                            async(Dispatchers.IO) {
-                                limiter.withPermit {
-                                    downloadSegment(
-                                        taskId = taskId,
-                                        task = task,
-                                        resolvedUrl = probe.finalUrl,
-                                        segment = segment,
-                                        transport = transport,
-                                        onChunk = onChunk,
-                                    )
+                    val task = synchronized(tasks) { tasks[taskId]?.snapshot() } ?: return@use
+                    if (task.supportsResume && task.segments.size > 1) {
+                        val limiter =
+                            Semaphore(
+                                resolveBrowserDownloadSegmentThreadCount(
+                                    totalBytes = task.totalBytes,
+                                    supportsRanges = true,
+                                    requestedThreadCount = task.threadCount,
+                                ),
+                            )
+                        coroutineScope {
+                            task.segments.map { segment ->
+                                async(Dispatchers.IO) {
+                                    limiter.withPermit {
+                                        downloadSegment(
+                                            taskId = taskId,
+                                            task = task,
+                                            resolvedUrl = probe.finalUrl,
+                                            effectiveHeaders = effectiveHeaders,
+                                            segment = segment,
+                                            transport = transport,
+                                            onChunk = onChunk,
+                                        )
+                                    }
                                 }
-                            }
-                        }.awaitAll()
+                            }.awaitAll()
+                        }
+                    } else {
+                        downloadSegment(
+                            taskId = taskId,
+                            task = task,
+                            resolvedUrl = probe.finalUrl,
+                            effectiveHeaders = effectiveHeaders,
+                            segment = task.segments.first(),
+                            transport = transport,
+                            onChunk = onChunk,
+                        )
                     }
-                } else {
-                    downloadSegment(
-                        taskId = taskId,
-                        task = task,
-                        resolvedUrl = probe.finalUrl,
-                        segment = task.segments.first(),
-                        transport = transport,
-                        onChunk = onChunk,
-                    )
-                }
 
-                currentCoroutineContext().ensureActive()
-                updateTaskSpeed(taskId, 0L)
-                if (originalTask.musicOptions != null) mutateTask(taskId, forcePersist = true) { it.musicPayloadReady = true }
-                if (originalTask.companionAudioUrl != null) mutateTask(taskId, forcePersist = true) { it.mediaPayloadReady = true }
-                mergeCompletedTask(taskId)
+                    currentCoroutineContext().ensureActive()
+                    updateTaskSpeed(taskId, 0L)
+                    if (originalTask.musicOptions != null) mutateTask(taskId, forcePersist = true) { it.musicPayloadReady = true }
+                    if (originalTask.companionAudioUrl != null) mutateTask(taskId, forcePersist = true) { it.mediaPayloadReady = true }
+                    mergeCompletedTask(taskId)
+                } finally {
+                    val currentControl = activeControls[taskId]
+                    if (currentControl?.transport === transport) {
+                        currentControl.transport = null
+                    }
+                }
             }
         } catch (cancelled: CancellationException) {
             handleTaskCancellation(taskId, cancelled)
@@ -2041,6 +2073,7 @@ internal class BrowserDownloadManager private constructor(
         taskId: String,
         task: BrowserDownloadTaskRecord,
         resolvedUrl: String,
+        effectiveHeaders: Map<String, String>,
         segment: BrowserDownloadSegmentRecord,
         transport: BrowserDownloadTransport,
         onChunk: (Int) -> Unit
@@ -2080,7 +2113,7 @@ internal class BrowserDownloadManager private constructor(
         if (endInclusive != null) {
             transport.downloadRangeWithRetry(
                 url = resolvedUrl,
-                headers = task.headers,
+                headers = effectiveHeaders,
                 startInclusive = startInclusive,
                 endInclusive = endInclusive,
                 destination = segmentFile,
@@ -2097,7 +2130,7 @@ internal class BrowserDownloadManager private constructor(
         } else {
             transport.downloadStreamWithRetry(
                 url = resolvedUrl,
-                headers = task.headers,
+                headers = effectiveHeaders,
                 destination = segmentFile,
                 bufferSizeBytes = task.chunkSizeKb * 1024,
                 append = append,
@@ -2112,6 +2145,7 @@ internal class BrowserDownloadManager private constructor(
         taskId: String,
         task: BrowserDownloadTaskRecord,
         probe: BrowserDownloadProbeResult,
+        effectiveHeaders: Map<String, String>,
         transport: BrowserDownloadTransport,
     ) {
         val packageOffline = task.packageM3u8Offline
@@ -2145,7 +2179,7 @@ internal class BrowserDownloadManager private constructor(
             val result =
                 downloadBrowserM3u8(
                     playlistUrl = probe.finalUrl,
-                    headers = preparedTask.headers,
+                    headers = effectiveHeaders,
                     transport = transport,
                     packageOffline = packageOffline,
                     filterAds = preparedTask.filterM3u8Ads,
@@ -2230,6 +2264,19 @@ internal class BrowserDownloadManager private constructor(
         }
     }
 
+    internal fun resolveTargetCookieProviderForProfile(cookieProfile: String?): ((String) -> String?)? {
+        // R3-12: 仅当下载任务显式归属于 NORMAL profile 时才允许跨站刷新目标站点合法 Cookie；
+        // INCOGNITO 或无明确归属的后台任务严禁借用默认 profile 或当前活动标签页的 Cookie。
+        if (cookieProfile != WebSessionProfile.NORMAL.wireName) {
+            return null
+        }
+        return { targetUrl ->
+            runCatching {
+                android.webkit.CookieManager.getInstance().getCookie(targetUrl)
+            }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+    }
+
     private fun createBrowserDownloadTransport(
         task: BrowserDownloadTaskRecord,
     ): BrowserDownloadTransport =
@@ -2247,6 +2294,7 @@ internal class BrowserDownloadManager private constructor(
                 enableHttp2 = task.enableHttp2,
             ),
             network = BrowserDownloadRuntimeCoordinator.currentJobNetwork(),
+            targetCookieProvider = resolveTargetCookieProviderForProfile(task.cookieProfile),
         )
 
     private fun updateTaskProbeMimeType(taskId: String, mimeType: String) {
@@ -2388,9 +2436,26 @@ internal class BrowserDownloadManager private constructor(
                     val audio = File(staging, "companion.audio")
                     val coroutine = currentCoroutineContext()
                     createBrowserDownloadTransport(original).use { transport ->
-                        transport.downloadResourceWithRetry(
-                            com.kiyori.platform.bilibili.validateBangumiMediaUrl(original.companionAudioUrl),
-                            original.headers, audio, isCancelled = { !coroutine.isActive || activeControls[taskId]?.stopAction != null })
+                        activeControls[taskId]?.transport = transport
+                        try {
+                            val audioUrl = com.kiyori.platform.bilibili.validateBangumiMediaUrl(original.companionAudioUrl)
+                            val scopedHeaders = transport.scopeHeadersForTarget(
+                                sourceUrl = original.sourceUrl.orEmpty(),
+                                targetUrl = audioUrl,
+                                sourceHeaders = original.headers,
+                            )
+                            transport.downloadResourceWithRetry(
+                                audioUrl,
+                                scopedHeaders,
+                                audio,
+                                isCancelled = { !coroutine.isActive || activeControls[taskId]?.stopAction != null },
+                            )
+                        } finally {
+                            val currentControl = activeControls[taskId]
+                            if (currentControl?.transport === transport) {
+                                currentControl.transport = null
+                            }
+                        }
                     }
                     coroutine.ensureActive()
                     val output = File(staging, "merged.mp4")
@@ -3096,6 +3161,7 @@ internal data class PendingBrowserDownloadRequest(
     val headers: Map<String, String>,
     val engine: BrowserDownloadEngine,
     val destination: BrowserDownloadDestination = BrowserDownloadDestination.FollowSettings,
+    val cookieProfile: String? = null,
     val createdAt: Long = System.currentTimeMillis(),
 )
 
@@ -3293,6 +3359,7 @@ internal fun StandardBrowserSessionTools.startBrowserManagedDownload(
             contentLength = contentLength,
             headers = headers.toMap(),
             engine = settings.defaultEngine,
+            cookieProfile = session.profile.wireName,
         )
     if (settings.skipConfirmation) {
         dispatchBrowserDownloadRequest(request)
@@ -3390,6 +3457,7 @@ internal fun StandardBrowserSessionTools.startManualBrowserDownload(
             contentLength = -1L,
             headers = headers.toMap(),
             engine = engine,
+            cookieProfile = session?.profile?.wireName,
         ),
     )
 }
@@ -3445,6 +3513,7 @@ internal fun StandardBrowserSessionTools.dispatchBrowserDownloadRequest(
                     headers = request.headers,
                     destinationPolicy = request.destination,
                     companionAudioUrl = companionAudioUrl,
+                    cookieProfile = request.cookieProfile,
                 )
                 showToast(context.getString(com.ai.assistance.operit.R.string.download_started, request.fileName))
             }

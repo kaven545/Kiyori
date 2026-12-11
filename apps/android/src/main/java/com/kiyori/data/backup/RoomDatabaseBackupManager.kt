@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteDatabase
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.kiyori.platform.storage.KiyoriBackupPaths
+import com.kiyori.platform.storage.NonClosingOutputStream
 import com.kiyori.platform.util.AppLogger
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
@@ -134,34 +135,84 @@ object RoomDatabaseBackupManager {
             return
         }
 
-        // Older Android SQLite (< 3.27.0): acquire exclusive transaction and verify full WAL checkpoint
-        // completed with busy == 0 before copying the quiescent database file.
-        sqliteDb.beginTransaction()
-        try {
-            var busy = -1
-            var logPages = -1
-            var checkpointedPages = -1
-            sqliteDb.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
-                if (cursor.moveToFirst()) {
-                    busy = cursor.getInt(0)
-                    logPages = cursor.getInt(1)
-                    checkpointedPages = cursor.getInt(2)
+        // Older Android SQLite (< 3.27.0): NEVER call PRAGMA wal_checkpoint(TRUNCATE) inside a write
+        // transaction on the same connection (SQLite returns SQLITE_LOCKED). Instead, enter the
+        // process-wide maintenance barrier to pause application writers, run TRUNCATE checkpoint
+        // outside any transaction, verify busy == 0 and all pages checkpointed, copy the quiescent
+        // database file, and re-verify that no WAL frames were appended during the copy window.
+        DataMaintenanceCoordinator.withExclusiveMaintenance("room_db_legacy_snapshot") {
+            captureLegacyQuiescentSnapshot(
+                liveDbFile = liveDbFile,
+                snapshotDbFile = snapshotDbFile,
+                isInTransaction = { sqliteDb.inTransaction() },
+                runWalTruncateCheckpoint = {
+                    var busy = -1
+                    var logPages = -1
+                    var checkpointedPages = -1
+                    sqliteDb.query("PRAGMA wal_checkpoint(TRUNCATE)").use { cursor ->
+                        if (cursor.moveToFirst()) {
+                            busy = cursor.getInt(0)
+                            logPages = cursor.getInt(1)
+                            checkpointedPages = cursor.getInt(2)
+                        }
+                    }
+                    Triple(busy, logPages, checkpointedPages)
                 }
+            )
+        }
+    }
+
+    internal fun captureLegacyQuiescentSnapshot(
+        liveDbFile: File,
+        snapshotDbFile: File,
+        isInTransaction: () -> Boolean,
+        runWalTruncateCheckpoint: () -> Triple<Int, Int, Int>,
+        maxAttempts: Int = 3
+    ) {
+        if (isInTransaction()) {
+            throw IOException("Cannot run legacy WAL checkpoint while a SQLite transaction is active on this connection")
+        }
+        var lastResult = Triple(-1, -1, -1)
+        var checkpointed = false
+        for (attempt in 1..maxAttempts) {
+            val result = runWalTruncateCheckpoint()
+            lastResult = result
+            val (busy, logPages, checkpointedPages) = result
+            if (busy == 0 && logPages >= 0 && checkpointedPages >= 0 && logPages == checkpointedPages) {
+                checkpointed = true
+                break
             }
-            if (busy != 0 || (logPages >= 0 && checkpointedPages >= 0 && logPages != checkpointedPages)) {
-                throw IOException(
-                    "Database WAL checkpoint incomplete (busy=$busy, log=$logPages, checkpointed=$checkpointedPages)"
-                )
+            if (attempt < maxAttempts) {
+                Thread.sleep(50L * attempt)
             }
-            liveDbFile.inputStream().use { input ->
-                FileOutputStream(snapshotDbFile).use { output ->
-                    input.copyTo(output, bufferSize = 64 * 1024)
-                    output.fd.sync()
-                }
+        }
+        if (!checkpointed) {
+            val (busy, logPages, checkpointedPages) = lastResult
+            throw IOException(
+                "Database WAL checkpoint incomplete (busy=$busy, log=$logPages, checkpointed=$checkpointedPages)"
+            )
+        }
+
+        val liveWalFile = File(liveDbFile.absolutePath + "-wal")
+        val preCopyWalLength = if (liveWalFile.isFile) liveWalFile.length() else 0L
+        if (preCopyWalLength > 0L) {
+            throw IOException("Live WAL file is non-empty ($preCopyWalLength bytes) after TRUNCATE checkpoint")
+        }
+
+        liveDbFile.inputStream().use { input ->
+            FileOutputStream(snapshotDbFile).use { output ->
+                input.copyTo(output, bufferSize = 64 * 1024)
+                output.flush()
+                output.fd.sync()
             }
-            sqliteDb.setTransactionSuccessful()
-        } finally {
-            sqliteDb.endTransaction()
+        }
+
+        val postCopyWalLength = if (liveWalFile.isFile) liveWalFile.length() else 0L
+        if (postCopyWalLength > 0L) {
+            runCatching { snapshotDbFile.delete() }
+            throw IOException(
+                "Concurrent database write detected during legacy snapshot copy (WAL grew to $postCopyWalLength bytes)"
+            )
         }
     }
 
@@ -267,7 +318,10 @@ object RoomDatabaseBackupManager {
     private fun writeZip(outputFile: File, entries: Map<String, File>) {
         val buffer = ByteArray(64 * 1024)
         FileOutputStream(outputFile).use { fos ->
-            ZipOutputStream(BufferedOutputStream(fos)).use { zos ->
+            // NonClosingOutputStream lets ZipOutputStream.use() emit the central directory,
+            // flush BufferedOutputStream, and release the native Deflater WITHOUT closing fos,
+            // so fos.fd.sync() executes while the file descriptor is still open.
+            ZipOutputStream(BufferedOutputStream(NonClosingOutputStream(fos))).use { zos ->
                 entries.forEach { (entryName, file) ->
                     if (!file.exists() || !file.isFile) return@forEach
 
@@ -281,11 +335,13 @@ object RoomDatabaseBackupManager {
                     }
                     zos.closeEntry()
                 }
+                zos.finish()
                 zos.flush()
             }
+            fos.flush()
             fos.fd.sync()
         }
     }
 
-    internal val SQLITE_HEADER_MAGIC: ByteArray = "SQLite format 3\u0000".toByteArray(Charsets.US_ASCII)
+    internal val SQLITE_HEADER_MAGIC: ByteArray = SqliteCandidateValidator.SQLITE_HEADER_MAGIC
 }

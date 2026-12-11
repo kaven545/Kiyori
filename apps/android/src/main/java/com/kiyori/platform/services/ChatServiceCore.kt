@@ -304,6 +304,32 @@ class ChatServiceCore(
 
     // ========== 消息处理相关 ==========
 
+    fun submitUserMessage(
+        promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+        roleCardIdOverride: String? = null,
+        chatIdOverride: String? = null,
+        messageTextOverride: String? = null,
+        attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
+        proxySenderNameOverride: String? = null,
+        chatModelConfigIdOverride: String? = null,
+        chatModelIndexOverride: Int? = null,
+        turnOptions: ChatTurnOptions = ChatTurnOptions(),
+        preferActiveRoleCard: Boolean = false
+    ): kotlinx.coroutines.CompletableDeferred<com.kiyori.platform.services.core.ChatTurnSubmissionResult> {
+        return messageCoordinationDelegate.submitUserMessage(
+            promptFunctionType = promptFunctionType,
+            roleCardIdOverride = roleCardIdOverride,
+            preferActiveRoleCard = preferActiveRoleCard,
+            chatIdOverride = chatIdOverride,
+            messageTextOverride = messageTextOverride,
+            attachmentsOverride = attachmentsOverride,
+            proxySenderNameOverride = proxySenderNameOverride,
+            chatModelConfigIdOverride = chatModelConfigIdOverride,
+            chatModelIndexOverride = chatModelIndexOverride,
+            turnOptions = turnOptions
+        )
+    }
+
     /** 发送用户消息（使用 MessageCoordinationDelegate，包含总结逻辑） */
     fun sendUserMessage(
         promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,

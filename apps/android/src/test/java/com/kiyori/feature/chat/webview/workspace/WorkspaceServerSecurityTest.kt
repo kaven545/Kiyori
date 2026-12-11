@@ -79,13 +79,13 @@ class WorkspaceServerSecurityTest {
     }
 
     @Test
-    fun `extractCookieValue parses workspace lease cookie accurately`() {
-        val header = "other=1; ${WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE}=abc_123; theme=dark"
-        assertEquals(
-            "abc_123",
-            WorkspaceServerSecurity.extractCookieValue(header, WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE)
-        )
-        assertEquals(null, WorkspaceServerSecurity.extractCookieValue("other=1", WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE))
+    fun `workspace lease token and port matching enforce strict same-port isolation`() {
+        val token = WorkspaceServerSecurity.generateSessionToken()
+        assertTrue(WorkspaceServerSecurity.constantTimeEquals(token, token))
+        assertFalse(WorkspaceServerSecurity.constantTimeEquals(token, "${token}x"))
+        assertTrue(WorkspaceServerSecurity.isWorkspaceServerUrl("http://127.0.0.1:8093/index.html", 8093))
+        assertFalse(WorkspaceServerSecurity.isWorkspaceServerUrl("http://127.0.0.1:19999/index.html", 8093))
+        assertFalse(WorkspaceServerSecurity.isWorkspaceServerUrl("https://127.0.0.1:8093/index.html", 8093))
     }
 
     @Test

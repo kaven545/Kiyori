@@ -783,46 +783,89 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        const val CURRENT_SCHEMA_VERSION: Int = 26
+
+        internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
+            MIGRATION_1_2,
+            MIGRATION_2_3,
+            MIGRATION_3_4,
+            MIGRATION_4_5,
+            MIGRATION_5_6,
+            MIGRATION_6_7,
+            MIGRATION_7_8,
+            MIGRATION_8_9,
+            MIGRATION_9_10,
+            MIGRATION_10_11,
+            MIGRATION_11_12,
+            MIGRATION_12_13,
+            MIGRATION_13_14,
+            MIGRATION_14_15,
+            MIGRATION_15_16,
+            MIGRATION_16_17,
+            MIGRATION_17_18,
+            MIGRATION_18_19,
+            MIGRATION_19_20,
+            MIGRATION_20_21,
+            MIGRATION_21_22,
+            MIGRATION_22_23,
+            MIGRATION_23_24,
+            MIGRATION_24_25,
+            MIGRATION_25_26
+        )
+
+        /**
+         * Opens an isolated copy of a staged database file using Room with all registered
+         * migrations to prove full application-level schema compatibility, Room identity hash
+         * integrity, and migration executability BEFORE touching the live database.
+         */
+        fun validateStagedRoomMigrationCopy(context: Context, stagedCopyFile: java.io.File) {
+            val probeDb = Room.databaseBuilder(
+                context.applicationContext,
+                AppDatabase::class.java,
+                stagedCopyFile.absolutePath
+            )
+                .addMigrations(*ALL_MIGRATIONS)
+                .build()
+            try {
+                val db = probeDb.openHelper.writableDatabase
+                val integrity = db.query("PRAGMA integrity_check").use { cursor ->
+                    if (cursor.moveToFirst()) cursor.getString(0) else null
+                }
+                if (!integrity.equals("ok", ignoreCase = true)) {
+                    throw IllegalArgumentException("Migrated staged Room DB failed integrity_check: $integrity")
+                }
+                // Verify core domain tables are queryable after migration.
+                db.query("SELECT COUNT(*) FROM `chats`").use { it.moveToFirst() }
+                db.query("SELECT COUNT(*) FROM `messages`").use { it.moveToFirst() }
+            } finally {
+                runCatching { probeDb.close() }
+            }
+        }
+
         /** 获取数据库实例，单例模式 */
         fun getDatabase(context: Context): AppDatabase {
+            // 维护窗口、重启锁定或未完成恢复状态下禁止打开正式业务库（R3-01 / R3-03）。
+            com.kiyori.data.backup.DataMaintenanceCoordinator.assertDatabaseOpenAllowed("app_database_open")
             return INSTANCE
                 ?: synchronized(this) {
+                    com.kiyori.data.backup.DataMaintenanceCoordinator.assertDatabaseOpenAllowed("app_database_open")
                     // 等锁期间另一个调用可能已完成初始化，必须复用它发布的 Room 实例。
                     // 否则聊天 DAO 与审计事务会持有不同连接 owner，在嵌套写入时互相锁住。
                     INSTANCE?.let { return@synchronized it }
+                    // 打开正式数据库前先检查并自动恢复任何被进程崩溃中断的恢复事务；
+                    // 若日志损坏或回滚不完整，recovery 会锁定 RECOVERY_REQUIRED 并由下方断言阻止建空库。
+                    val recovery = com.kiyori.data.backup.RestoreTransactionRecovery
+                        .runStartupRecoveryIfNeeded(context.applicationContext)
+                    if (!recovery.allowsNormalAccess) {
+                        com.kiyori.data.backup.DataMaintenanceCoordinator.assertDatabaseOpenAllowed("app_database_open")
+                    }
                     val instance =
                         Room.databaseBuilder(
                             context.applicationContext,
                             AppDatabase::class.java,
                             "app_database"
                         )
-                            .addMigrations(
-                                MIGRATION_1_2,
-                                MIGRATION_2_3,
-                                MIGRATION_3_4,
-                                MIGRATION_4_5,
-                                MIGRATION_5_6,
-                                MIGRATION_6_7,
-                                MIGRATION_7_8,
-                                MIGRATION_8_9,
-                                MIGRATION_9_10,
-                                MIGRATION_10_11,
-                                MIGRATION_11_12,
-                                MIGRATION_12_13,
-                                MIGRATION_13_14,
-                                MIGRATION_14_15,
-                                MIGRATION_15_16,
-                                MIGRATION_16_17,
-                                MIGRATION_17_18,
-                                MIGRATION_18_19,
-                                MIGRATION_19_20,
-                                MIGRATION_20_21,
-                                MIGRATION_21_22,
-                                MIGRATION_22_23,
-                                MIGRATION_23_24,
-                                MIGRATION_24_25,
-                                MIGRATION_25_26
-                            ) // 添加新的迁移
+                            .addMigrations(*ALL_MIGRATIONS) // 添加新的迁移
                             .build()
                     INSTANCE = instance
                     instance

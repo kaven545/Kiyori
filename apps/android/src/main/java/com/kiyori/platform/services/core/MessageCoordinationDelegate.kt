@@ -343,6 +343,59 @@ class MessageCoordinationDelegate(
         return newWindowSize
     }
 
+    fun submitUserMessage(
+        promptFunctionType: PromptFunctionType = PromptFunctionType.CHAT,
+        roleCardIdOverride: String? = null,
+        preferActiveRoleCard: Boolean = false,
+        chatIdOverride: String? = null,
+        messageTextOverride: String? = null,
+        attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
+        proxySenderNameOverride: String? = null,
+        chatModelConfigIdOverride: String? = null,
+        chatModelIndexOverride: Int? = null,
+        turnOptions: ChatTurnOptions = ChatTurnOptions()
+    ): kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult> {
+        val deferred = kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>()
+        if (chatIdOverride.isNullOrBlank() && chatHistoryDelegate.currentChatId.value == null) {
+            coroutineScope.launch {
+                val createdChatId = runCatching { chatHistoryDelegate.createNewChatAndReturnId() }.getOrNull()
+                if (createdChatId.isNullOrBlank()) {
+                    uiStateDelegate.showErrorMessage(context.getString(R.string.chat_cannot_create_new))
+                    deferred.complete(ChatTurnSubmissionResult.Rejected("", "Failed to create conversation"))
+                    return@launch
+                }
+                sendMessageInternal(
+                    promptFunctionType = promptFunctionType,
+                    roleCardIdOverride = roleCardIdOverride,
+                    preferActiveRoleCard = preferActiveRoleCard,
+                    chatIdOverride = createdChatId,
+                    messageTextOverride = messageTextOverride,
+                    attachmentsOverride = attachmentsOverride,
+                    proxySenderNameOverride = proxySenderNameOverride,
+                    chatModelConfigIdOverride = chatModelConfigIdOverride,
+                    chatModelIndexOverride = chatModelIndexOverride,
+                    turnOptions = turnOptions,
+                    submissionDeferred = deferred
+                )
+            }
+        } else {
+            sendMessageInternal(
+                promptFunctionType = promptFunctionType,
+                roleCardIdOverride = roleCardIdOverride,
+                preferActiveRoleCard = preferActiveRoleCard,
+                chatIdOverride = chatIdOverride,
+                messageTextOverride = messageTextOverride,
+                attachmentsOverride = attachmentsOverride,
+                proxySenderNameOverride = proxySenderNameOverride,
+                chatModelConfigIdOverride = chatModelConfigIdOverride,
+                chatModelIndexOverride = chatModelIndexOverride,
+                turnOptions = turnOptions,
+                submissionDeferred = deferred
+            )
+        }
+        return deferred
+    }
+
     /**
      * 发送用户消息
      * 检查是否有当前对话，如果没有则自动创建新对话
@@ -566,7 +619,8 @@ class MessageCoordinationDelegate(
         enableGroupOrchestration: Boolean = true,
         isGroupOrchestrationTurn: Boolean = false,
         groupParticipantNamesText: String? = null,
-        turnOptions: ChatTurnOptions = ChatTurnOptions()
+        turnOptions: ChatTurnOptions = ChatTurnOptions(),
+        submissionDeferred: kotlinx.coroutines.CompletableDeferred<ChatTurnSubmissionResult>? = null
     ) {
         // 如果不是自动续写，更新当前的 promptFunctionType
         if (!isAutoContinuation) {
@@ -584,10 +638,14 @@ class MessageCoordinationDelegate(
         val chatId = chatIdOverride ?: chatHistoryDelegate.currentChatId.value
         if (chatId == null) {
             uiStateDelegate.showErrorMessage(context.getString(R.string.chat_no_active_conversation))
+            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected("", "No active conversation"))
             return
         }
         if (messageProcessingDelegate.isChatLoading(chatId) || _isSendTriggeredSummarizing.value) {
             AppLogger.w(TAG, "发送消息已忽略：chat 正在处理上一回合, chatId=$chatId")
+            submissionDeferred?.complete(
+                ChatTurnSubmissionResult.Busy(chatId, messageProcessingDelegate.getActiveTurnId(chatId))
+            )
             return
         }
         try {
@@ -604,6 +662,9 @@ class MessageCoordinationDelegate(
                     R.string.message_send_failed,
                     error.message ?: error::class.java.simpleName,
                 )
+            )
+            submissionDeferred?.complete(
+                ChatTurnSubmissionResult.Rejected(chatId, error.message ?: error::class.java.simpleName)
             )
             return
         }
@@ -747,8 +808,8 @@ class MessageCoordinationDelegate(
         }
 
         val dispatchMessage: () -> Unit = {
-            // 调用messageProcessingDelegate发送消息，并传递附件信息和工作区路径
-            messageProcessingDelegate.sendUserMessage(
+            // 调用messageProcessingDelegate原子受理并获取本次提交专属回执，杜绝猜测全局流身份。
+            val result = messageProcessingDelegate.submitUserMessage(
                 attachments = currentAttachments,
                 chatId = chatId,
                 messageTextOverride = effectiveMessageTextOverride,
@@ -774,9 +835,16 @@ class MessageCoordinationDelegate(
                 groupParticipantNamesText = groupParticipantNamesText,
                 turnOptions = turnOptions
             )
+            submissionDeferred?.complete(result)
 
-            // 只有在用户界面主动发送（未传入冻结附件）时才清空附件和UI状态
-            if (attachmentsOverride == null && shouldReadComposerState && !isBackgroundSend && !isContinuation && chatHistoryDelegate.currentChatId.value == chatId) {
+            // 只有在用户界面主动发送（未传入冻结附件）且受理成功时才清空附件和UI状态
+            if (result is ChatTurnSubmissionResult.Accepted &&
+                attachmentsOverride == null &&
+                shouldReadComposerState &&
+                !isBackgroundSend &&
+                !isContinuation &&
+                chatHistoryDelegate.currentChatId.value == chatId
+            ) {
                 // 压缩等待期间新编辑的附件和回复引用属于下一次发送。
                 if (attachmentDelegate.attachments.value == currentAttachments) {
                     if (currentAttachments.isNotEmpty()) attachmentDelegate.clearAttachments()
@@ -826,11 +894,16 @@ class MessageCoordinationDelegate(
                         tokenUsageThreshold = tokenUsageThresholdForSend,
                         onCompacted = dispatchMessage,
                         pendingInputTokens = pendingInputTokens,
+                        onAborted = { reason ->
+                            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, reason))
+                        },
                     )
 
                     return
                 }
-                uiStateDelegate.showErrorMessage(context.getString(R.string.chat_summarize_failed_no_valid_summary))
+                val noSummaryMsg = context.getString(R.string.chat_summarize_failed_no_valid_summary)
+                uiStateDelegate.showErrorMessage(noSummaryMsg)
+                submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, noSummaryMsg))
                 return
             }
         }
@@ -1927,6 +2000,7 @@ class MessageCoordinationDelegate(
         tokenUsageThreshold: Double,
         onCompacted: () -> Unit,
         pendingInputTokens: Int,
+        onAborted: ((String) -> Unit)? = null,
     ) {
         val originalChatId = compactionPlan.snapshot.chatId
 
@@ -2006,10 +2080,12 @@ class MessageCoordinationDelegate(
                 }
                 readyToSend = true
             } catch (e: CancellationException) {
+                onAborted?.invoke("Summary compaction cancelled")
                 throw e
             } catch (e: Exception) {
                 AppLogger.e(TAG, "Async summary during send failed: ${e.message}", e)
                 val failureMessage = context.getString(R.string.chat_summarize_generation_failed, e.message ?: "")
+                onAborted?.invoke(failureMessage)
                 // 失败属于启动总结的聊天；切换聊天后不能污染新页面，也不能在 finally 清成 Idle。
                 if (messageProcessingDelegate.inputProcessingStateByChatId.value[originalChatId] is InputProcessingState.Summarizing) {
                     messageProcessingDelegate.setInputProcessingStateForChat(originalChatId, InputProcessingState.Error(failureMessage))

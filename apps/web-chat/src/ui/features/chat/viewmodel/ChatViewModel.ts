@@ -643,6 +643,10 @@ export function useChatViewModel(): ChatViewModel {
   const bootstrapGenRef = useRef(0);
   const conversationGenRef = useRef(0);
   const paginationGenRef = useRef(0);
+  const newerPaginationGenRef = useRef(0);
+  const sendGenRef = useRef(0);
+  const uploadGenRef = useRef(0);
+  const promptSyncGenRef = useRef(0);
   const tokenRef = useRef(token);
   tokenRef.current = token;
   const queueIdRef = useRef(1);
@@ -687,6 +691,9 @@ export function useChatViewModel(): ChatViewModel {
     }
 
     selectedChatIdRef.current = chatId;
+    paginationGenRef.current += 1;
+    newerPaginationGenRef.current += 1;
+    promptSyncGenRef.current += 1;
     setSelectedChatId(chatId);
     const nextInput = chatId != null ? messageDraftsByChatIdRef.current[chatId] ?? '' : '';
     messageInputRef.current = nextInput;
@@ -696,6 +703,9 @@ export function useChatViewModel(): ChatViewModel {
   function resetChatDrafts() {
     messageDraftsByChatIdRef.current = {};
     selectedChatIdRef.current = null;
+    paginationGenRef.current += 1;
+    newerPaginationGenRef.current += 1;
+    promptSyncGenRef.current += 1;
     messageInputRef.current = '';
     setSelectedChatId(null);
     setMessageInput('');
@@ -879,6 +889,10 @@ export function useChatViewModel(): ChatViewModel {
     bootstrapGenRef.current += 1;
     conversationGenRef.current += 1;
     paginationGenRef.current += 1;
+    newerPaginationGenRef.current += 1;
+    sendGenRef.current += 1;
+    uploadGenRef.current += 1;
+    promptSyncGenRef.current += 1;
 
     if (!token) {
       setBoot(null);
@@ -951,6 +965,7 @@ export function useChatViewModel(): ChatViewModel {
     const activeToken = token;
     const activeChatId = selectedChatId;
     const pageGen = ++paginationGenRef.current;
+    newerPaginationGenRef.current += 1;
     setLoadingHistoryBefore(true);
     try {
       const page = await getMessages(activeToken, activeChatId, {
@@ -986,19 +1001,32 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
+    const activeChatId = selectedChatId;
+    const pageGen = ++newerPaginationGenRef.current;
+    paginationGenRef.current += 1;
     setLoadingHistoryAfter(true);
     try {
-      const page = await getMessages(token, selectedChatId, {
+      const page = await getMessages(activeToken, activeChatId, {
         afterTimestamp: newestTimestamp,
         limit: INITIAL_MESSAGES_PAGE_SIZE
       });
+      if (
+        newerPaginationGenRef.current !== pageGen ||
+        tokenRef.current !== activeToken ||
+        selectedChatIdRef.current !== activeChatId
+      ) {
+        return;
+      }
       setMessages((currentMessages) => appendNewerMessages(currentMessages, page.messages));
       setHasMoreHistoryBefore(page.has_more_before);
       setHasMoreHistoryAfter(page.has_more_after);
     } catch (loadError: unknown) {
-      handleApiFailure(loadError);
+      handleApiFailure(loadError, activeToken);
     } finally {
-      setLoadingHistoryAfter(false);
+      if (newerPaginationGenRef.current === pageGen) {
+        setLoadingHistoryAfter(false);
+      }
     }
   }
 
@@ -1036,13 +1064,27 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const syncGen = ++promptSyncGenRef.current;
     const selectorData = await setActivePromptOnServer(currentToken, target);
+    if (promptSyncGenRef.current !== syncGen || tokenRef.current !== currentToken) {
+      return;
+    }
     setCharacterSelector(selectorData);
     await refreshModelSelector(currentToken);
 
-    if (selectedChatId === chat.id) {
+    if (
+      promptSyncGenRef.current === syncGen &&
+      tokenRef.current === currentToken &&
+      selectedChatIdRef.current === chat.id
+    ) {
       const themeData = await getTheme(currentToken, chat.id);
-      setTheme(themeData);
+      if (
+        promptSyncGenRef.current === syncGen &&
+        tokenRef.current === currentToken &&
+        selectedChatIdRef.current === chat.id
+      ) {
+        setTheme(themeData);
+      }
     }
   }
 
@@ -1068,6 +1110,9 @@ export function useChatViewModel(): ChatViewModel {
     if (!token || isStreaming || (!text.trim() && uploadsSnapshot.length === 0)) {
       return;
     }
+    const activeToken = token;
+    const sendGen = ++sendGenRef.current;
+    const abortController = new AbortController();
     setBusy(true);
     setStreaming(true);
     setError(null);
@@ -1076,10 +1121,13 @@ export function useChatViewModel(): ChatViewModel {
 
     try {
       if (!targetChatId) {
-        const chat = await createChat(token, {
+        const chat = await createChat(activeToken, {
           ...buildCreateChatBinding(characterSelector?.active_prompt ?? null),
           set_current: true
         });
+        if (sendGenRef.current !== sendGen || tokenRef.current !== activeToken) {
+          return;
+        }
         targetChatId = chat.id;
         skipNextConversationLoadRef.current = true;
         activateChat(chat.id);
@@ -1114,9 +1162,8 @@ export function useChatViewModel(): ChatViewModel {
         currentMessages.concat(optimisticUserMessage, optimisticAssistantMessage)
       );
       setAutoScrollToBottom(true);
-      streamAbortRef.current = new AbortController();
+      streamAbortRef.current = abortController;
 
-      const activeToken = token;
       const boundTargetChatId = targetChatId;
 
       await streamMessage(
@@ -1129,7 +1176,11 @@ export function useChatViewModel(): ChatViewModel {
         },
         {
           onEvent: (event) => {
-            if (tokenRef.current !== activeToken || selectedChatIdRef.current !== boundTargetChatId) {
+            if (
+              sendGenRef.current !== sendGen ||
+              tokenRef.current !== activeToken ||
+              selectedChatIdRef.current !== boundTargetChatId
+            ) {
               return;
             }
             if (event.event === 'user_message' && event.message) {
@@ -1169,24 +1220,33 @@ export function useChatViewModel(): ChatViewModel {
             }
           }
         },
-        streamAbortRef.current.signal
+        abortController.signal
       );
     } catch (sendError: unknown) {
-      if (!isAbortError(sendError)) {
-        handleApiFailure(sendError, token);
+      if (!isAbortError(sendError) && sendGenRef.current === sendGen) {
+        handleApiFailure(sendError, activeToken);
       }
     } finally {
-      setBusy(false);
-      setStreaming(false);
-      setInputProcessingStage('idle');
-      streamAbortRef.current = null;
-      setAttachmentPanelOpen(false);
-      if (token && targetChatId && tokenRef.current === token && selectedChatIdRef.current === targetChatId) {
-        await loadConversation(token, targetChatId, 'merge-latest').catch((refreshError: unknown) => {
-          handleApiFailure(refreshError, token);
-        });
-        if (historyLoaded && tokenRef.current === token) {
-          await ensureChatsLoaded(token, true);
+      if (streamAbortRef.current === abortController) {
+        streamAbortRef.current = null;
+      }
+      if (sendGenRef.current === sendGen) {
+        setBusy(false);
+        setStreaming(false);
+        setInputProcessingStage('idle');
+        setAttachmentPanelOpen(false);
+        if (
+          activeToken &&
+          targetChatId &&
+          tokenRef.current === activeToken &&
+          selectedChatIdRef.current === targetChatId
+        ) {
+          await loadConversation(activeToken, targetChatId, 'merge-latest').catch((refreshError: unknown) => {
+            handleApiFailure(refreshError, activeToken);
+          });
+          if (historyLoaded && tokenRef.current === activeToken) {
+            await ensureChatsLoaded(activeToken, true);
+          }
         }
       }
     }
@@ -1210,14 +1270,21 @@ export function useChatViewModel(): ChatViewModel {
     }
     setBusy(true);
 
+    const activeToken = token;
     try {
-      const chat = await createChat(token, {
+      const chat = await createChat(activeToken, {
         group: options?.group ?? null,
         ...buildCreateChatBinding(characterSelector?.active_prompt ?? null),
         set_current: true
       });
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       if (historyLoaded) {
-        await ensureChatsLoaded(token, true);
+        await ensureChatsLoaded(activeToken, true);
+      }
+      if (tokenRef.current !== activeToken) {
+        return;
       }
       setMessages([]);
       setTheme(null);
@@ -1226,7 +1293,7 @@ export function useChatViewModel(): ChatViewModel {
       activateChat(chat.id);
       setHistoryOpenState(false);
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     } finally {
       setBusy(false);
     }
@@ -1237,6 +1304,7 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     const nextTitle = title.trim();
     if (!nextTitle || nextTitle === chat.title) {
       return;
@@ -1247,7 +1315,7 @@ export function useChatViewModel(): ChatViewModel {
         title: nextTitle
       });
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1256,16 +1324,23 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     try {
       const isDeletingSelectedChat = selectedChatId === chat.id;
       const deleteReplacementTarget = resolveDeleteReplacementTarget(
         chat,
         characterSelector?.active_prompt ?? null
       );
-      await deleteChat(token, chat.id);
+      await deleteChat(activeToken, chat.id);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       clearMessageDraft(chat.id);
       setChats((currentChats) => currentChats.filter((item) => item.id !== chat.id));
-      const nextChats = await refreshChats(token);
+      const nextChats = await refreshChats(activeToken);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       const fallbackId = nextChats[0]?.id ?? null;
       const hasSelectedChat = selectedChatId
         ? nextChats.some((item) => item.id === selectedChatId)
@@ -1306,7 +1381,7 @@ export function useChatViewModel(): ChatViewModel {
         activateChat(fallbackId, false);
       }
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1326,8 +1401,9 @@ export function useChatViewModel(): ChatViewModel {
     activateChat(chatId);
 
     if (token && targetChat) {
-      void syncActivePromptForChat(token, targetChat).catch((actionError: unknown) => {
-        handleApiFailure(actionError);
+      const activeToken = token;
+      void syncActivePromptForChat(activeToken, targetChat).catch((actionError: unknown) => {
+        handleApiFailure(actionError, activeToken);
       });
     }
   }
@@ -1342,23 +1418,36 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
+    const uploadGen = ++uploadGenRef.current;
     setBusy(true);
     setInputProcessingStage('uploading');
 
     try {
       const uploaded: WebUploadedAttachment[] = [];
       for (const file of normalizedFiles) {
-        uploaded.push(await uploadAttachment(token, file));
+        const result = await uploadAttachment(activeToken, file);
+        if (uploadGenRef.current !== uploadGen || tokenRef.current !== activeToken) {
+          return;
+        }
+        uploaded.push(result);
+      }
+      if (uploadGenRef.current !== uploadGen || tokenRef.current !== activeToken) {
+        return;
       }
       setPendingUploads((currentUploads) =>
         currentUploads.concat(makeUploadsFileNamesUnique(currentUploads, uploaded))
       );
       setAttachmentPanelOpen(false);
     } catch (uploadError: unknown) {
-      handleApiFailure(uploadError);
+      if (uploadGenRef.current === uploadGen) {
+        handleApiFailure(uploadError, activeToken);
+      }
     } finally {
-      setBusy(false);
-      setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      if (uploadGenRef.current === uploadGen) {
+        setBusy(false);
+        setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      }
     }
   }
 
@@ -1391,8 +1480,9 @@ export function useChatViewModel(): ChatViewModel {
     }
     setHistoryOpenState(value);
     if (value && token) {
-      void ensureChatsLoaded(token).catch((loadError: unknown) => {
-        handleApiFailure(loadError);
+      const activeToken = token;
+      void ensureChatsLoaded(activeToken).catch((loadError: unknown) => {
+        handleApiFailure(loadError, activeToken);
       });
     }
   }
@@ -1403,8 +1493,9 @@ export function useChatViewModel(): ChatViewModel {
     }
     setCharacterSelectorOpenState(value);
     if (value && token) {
-      void refreshCharacterSelector(token).catch((loadError: unknown) => {
-        handleApiFailure(loadError);
+      const activeToken = token;
+      void refreshCharacterSelector(activeToken).catch((loadError: unknown) => {
+        handleApiFailure(loadError, activeToken);
       });
     }
   }
@@ -1414,26 +1505,36 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
+    const expectedChatId = selectedChatId;
     setCharacterSelectorLoading(true);
     try {
-      const selectorData = await setActivePromptOnServer(token, target);
+      const selectorData = await setActivePromptOnServer(activeToken, target);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       setCharacterSelector(selectorData);
       const didSwitchChat =
         autoSwitchChatOnCharacterSelect && selectChatForPrompt(target, selectorData);
-      const requests: Array<Promise<unknown>> = [refreshModelSelector(token)];
-      if (!didSwitchChat && selectedChatId) {
+      const requests: Array<Promise<unknown>> = [refreshModelSelector(activeToken)];
+      if (!didSwitchChat && expectedChatId) {
         requests.push(
-          getTheme(token, selectedChatId).then((themeData) => {
-            setTheme(themeData);
+          getTheme(activeToken, expectedChatId).then((themeData) => {
+            if (tokenRef.current === activeToken && selectedChatIdRef.current === expectedChatId) {
+              setTheme(themeData);
+            }
             return null;
           })
         );
       }
       await Promise.all(requests);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       setCharacterSelectorOpenState(false);
       setError(null);
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     } finally {
       setCharacterSelectorLoading(false);
     }
@@ -1493,8 +1594,9 @@ export function useChatViewModel(): ChatViewModel {
     writeStoredValue(AUTO_SWITCH_CHARACTER_CARD_KEY, String(value));
 
     if (value && token && selectedChat) {
-      void syncActivePromptForChat(token, selectedChat).catch((actionError: unknown) => {
-        handleApiFailure(actionError);
+      const activeToken = token;
+      void syncActivePromptForChat(activeToken, selectedChat).catch((actionError: unknown) => {
+        handleApiFailure(actionError, activeToken);
       });
     }
   }
@@ -1525,22 +1627,29 @@ export function useChatViewModel(): ChatViewModel {
       return null;
     }
 
+    const activeToken = token;
     try {
-      const updated = await updateChatOnServer(token, chat.id, payload);
-      const refreshedChats = await refreshChats(token);
+      const updated = await updateChatOnServer(activeToken, chat.id, payload);
+      if (tokenRef.current !== activeToken) {
+        return null;
+      }
+      const refreshedChats = await refreshChats(activeToken);
+      if (tokenRef.current !== activeToken) {
+        return null;
+      }
       const nextChat = refreshedChats.find((item) => item.id === updated.id) ?? updated;
 
-      if (selectedChatId === updated.id && payload.update_binding) {
+      if (selectedChatIdRef.current === updated.id && payload.update_binding) {
         if (autoSwitchCharacterCard) {
-          await syncActivePromptForChat(token, nextChat);
+          await syncActivePromptForChat(activeToken, nextChat);
         } else {
-          await refreshCharacterSelector(token);
+          await refreshCharacterSelector(activeToken);
         }
       }
 
       return nextChat;
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
       return null;
     }
   }
@@ -1550,11 +1659,14 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     try {
-      await reorderChatsOnServer(token, items);
-      await refreshChats(token);
+      await reorderChatsOnServer(activeToken, items);
+      if (tokenRef.current === activeToken) {
+        await refreshChats(activeToken);
+      }
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1567,6 +1679,7 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     const normalizedOldName = oldName.trim();
     const normalizedNewName = newName.trim();
     if (!normalizedOldName || !normalizedNewName || normalizedOldName === normalizedNewName) {
@@ -1574,14 +1687,16 @@ export function useChatViewModel(): ChatViewModel {
     }
 
     try {
-      await renameGroupOnServer(token, {
+      await renameGroupOnServer(activeToken, {
         old_name: normalizedOldName,
         new_name: normalizedNewName,
         character_card_name: characterCardName ?? null
       });
-      await refreshChats(token);
+      if (tokenRef.current === activeToken) {
+        await refreshChats(activeToken);
+      }
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1594,19 +1709,26 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     const normalizedGroupName = groupName.trim();
     if (!normalizedGroupName) {
       return;
     }
 
     try {
-      await deleteGroupOnServer(token, {
+      await deleteGroupOnServer(activeToken, {
         group_name: normalizedGroupName,
         delete_chats: deleteChats,
         character_card_name: characterCardName ?? null
       });
-      const refreshedChats = await refreshChats(token);
-      if (selectedChatId && !refreshedChats.some((chat) => chat.id === selectedChatId)) {
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
+      const refreshedChats = await refreshChats(activeToken);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
+      if (selectedChatIdRef.current && !refreshedChats.some((chat) => chat.id === selectedChatIdRef.current)) {
         const fallbackChatId = refreshedChats[0]?.id ?? null;
         setMessages([]);
         setTheme(null);
@@ -1616,7 +1738,7 @@ export function useChatViewModel(): ChatViewModel {
         activateChat(fallbackChatId, false);
       }
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1637,12 +1759,16 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     try {
-      const nextSettings = await updateInputSettingsOnServer(token, payload);
+      const nextSettings = await updateInputSettingsOnServer(activeToken, payload);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       setInputSettings(nextSettings);
       setError(null);
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1651,12 +1777,16 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     try {
-      const nextSelector = await selectMemoryProfileOnServer(token, profileId);
+      const nextSelector = await selectMemoryProfileOnServer(activeToken, profileId);
+      if (tokenRef.current !== activeToken) {
+        return;
+      }
       setMemorySelector(nextSelector);
       setError(null);
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1665,11 +1795,14 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     try {
-      await runManualMemoryUpdateOnServer(token);
-      setError(null);
+      await runManualMemoryUpdateOnServer(activeToken);
+      if (tokenRef.current === activeToken) {
+        setError(null);
+      }
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1678,11 +1811,14 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
     try {
-      await runManualConversationSummaryOnServer(token);
-      setError(null);
+      await runManualConversationSummaryOnServer(activeToken);
+      if (tokenRef.current === activeToken) {
+        setError(null);
+      }
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1691,11 +1827,12 @@ export function useChatViewModel(): ChatViewModel {
       return [];
     }
 
+    const activeToken = token;
     try {
-      return await getMessageLocatorEntries(token, chatId, query);
+      return await getMessageLocatorEntries(activeToken, chatId, query);
     } catch (actionError: unknown) {
       console.error('加载消息定位列表失败', actionError);
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
       throw actionError;
     }
   }
@@ -1705,15 +1842,29 @@ export function useChatViewModel(): ChatViewModel {
       return false;
     }
 
+    // R3-09: 与分页/切换会话共享同一代际、会话和令牌上下文守卫，
+    // 防止晚返回的旧定位结果覆盖新会话，或旧令牌 401 注销新令牌。
+    const activeToken = token;
+    const activeChatId = selectedChatId;
+    const windowGen = ++newerPaginationGenRef.current;
+    const olderGen = ++paginationGenRef.current;
     try {
-      const page = await revealMessageWindow(token, selectedChatId, targetTimestamp);
+      const page = await revealMessageWindow(activeToken, activeChatId, targetTimestamp);
+      if (
+        newerPaginationGenRef.current !== windowGen ||
+        paginationGenRef.current !== olderGen ||
+        tokenRef.current !== activeToken ||
+        selectedChatIdRef.current !== activeChatId
+      ) {
+        return false;
+      }
       setMessages(page.messages);
       setHasMoreHistoryBefore(page.has_more_before);
       setHasMoreHistoryAfter(page.has_more_after);
       setAutoScrollToBottom(false);
       return page.messages.some((message) => message.timestamp === targetTimestamp);
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
       return false;
     }
   }
@@ -1723,10 +1874,12 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
+    const activeChatId = selectedChatId;
     try {
-      await toggleMessageFavoriteOnServer(token, selectedChatId, timestamp, isFavorite);
+      await toggleMessageFavoriteOnServer(activeToken, activeChatId, timestamp, isFavorite);
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
     }
   }
 
@@ -1763,18 +1916,22 @@ export function useChatViewModel(): ChatViewModel {
       return null;
     }
 
+    const activeToken = token;
     setModelSelectorLoading(true);
     try {
-      const response = await selectModelOnServer(token, {
+      const response = await selectModelOnServer(activeToken, {
         config_id: configId,
         model_index: modelIndex,
         confirm_character_card_switch: confirmCharacterCardSwitch
       });
+      if (tokenRef.current !== activeToken) {
+        return null;
+      }
       setModelSelector(response.selector);
       setError(null);
       return response;
     } catch (actionError: unknown) {
-      handleApiFailure(actionError);
+      handleApiFailure(actionError, activeToken);
       return null;
     } finally {
       setModelSelectorLoading(false);

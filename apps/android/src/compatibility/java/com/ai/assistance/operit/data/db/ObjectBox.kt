@@ -2,6 +2,7 @@ package com.ai.assistance.operit.data.db
 
 import android.content.Context
 import com.ai.assistance.operit.data.model.MyObjectBox
+import com.kiyori.data.backup.DataMaintenanceCoordinator
 import io.objectbox.BoxStore
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
@@ -11,7 +12,9 @@ object ObjectBoxManager {
     private val storeLock = Any()
 
     fun get(context: Context, profileId: String): BoxStore {
+        DataMaintenanceCoordinator.assertDatabaseOpenAllowed("objectbox_open:$profileId")
         synchronized(storeLock) {
+            DataMaintenanceCoordinator.assertDatabaseOpenAllowed("objectbox_open:$profileId")
             stores[profileId]?.let { return it }
             val store = buildStore(context, profileId)
             stores[profileId] = store
@@ -41,12 +44,14 @@ object ObjectBoxManager {
      * 物理删除指定profileId的数据库（包括关闭store和删除文件夹）。
      */
     fun delete(context: Context, profileId: String) {
-        synchronized(storeLock) {
-            stores.remove(profileId)?.close() // 先关闭
-            val dbName = if (profileId == "default") "objectbox" else "objectbox_$profileId"
-            val dbDir = File(context.filesDir, dbName)
-            if (dbDir.exists()) {
-                dbDir.deleteRecursively()
+        DataMaintenanceCoordinator.withWriteAccess("objectbox_delete:$profileId") {
+            synchronized(storeLock) {
+                stores.remove(profileId)?.close() // 先关闭
+                val dbName = if (profileId == "default") "objectbox" else "objectbox_$profileId"
+                val dbDir = File(context.filesDir, dbName)
+                if (dbDir.exists()) {
+                    dbDir.deleteRecursively()
+                }
             }
         }
     }

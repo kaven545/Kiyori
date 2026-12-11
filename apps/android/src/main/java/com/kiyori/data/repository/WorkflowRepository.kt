@@ -683,10 +683,6 @@ class WorkflowRepository(private val context: Context) {
                 AppLogger.w(TAG, "Rejected external workflow Intent broadcast: Intent integration is disabled (action=$action)")
                 return@withContext
             }
-            if (!com.kiyori.integration.http.ExternalIntegrationSecurity.externalWorkflowRateLimiter.tryAcquire()) {
-                AppLogger.w(TAG, "Rejected external workflow Intent broadcast: rate limit exceeded (action=$action)")
-                return@withContext
-            }
             globalExternalAuthorized = externalConfig.bearerToken.isNotBlank() &&
                 com.kiyori.integration.http.ExternalIntegrationSecurity.constantTimeEquals(
                     externalConfig.bearerToken,
@@ -697,54 +693,79 @@ class WorkflowRepository(private val context: Context) {
         val triggerId = rawExtras[com.kiyori.integration.http.ExternalIntegrationSecurity.EXTRA_TRIGGER_ID]
             ?.trim()
             ?.takeIf { it.isNotEmpty() }
-        if (triggerId != null &&
-            !com.kiyori.integration.http.ExternalIntegrationSecurity.workflowTriggerDedup.tryRecord("$action:$triggerId")
-        ) {
-            AppLogger.w(TAG, "Ignored duplicate workflow Intent trigger_id=$triggerId for action=$action")
-            return@withContext
-        }
 
         val sanitizedExtras = com.kiyori.integration.http.ExternalIntegrationSecurity.sanitizeWorkflowExtras(rawExtras)
         val workflows = getAllWorkflows().getOrNull() ?: return@withContext
 
+        // R2-19: 先以零副作用方式识别候选工作流节点并校验认证，只有已认证的候选匹配才消费
+        // 业务限流与按主体/工作流隔离命名空间的去重表，彻底杜绝未授权请求抢占合法 trigger_id 或挤占额度。
+        val authorizedMatches = mutableListOf<Triple<com.ai.assistance.operit.data.model.Workflow, TriggerNode, String>>()
+        workflows.filter { it.enabled }.forEach { workflow ->
+            val matchedNode = workflow.nodes.filterIsInstance<TriggerNode>().firstOrNull { node ->
+                if (node.triggerType != "intent") return@firstOrNull false
+                val expectedAction = node.triggerConfig["action"]
+                if (expectedAction == null || !expectedAction.equals(action, ignoreCase = true)) {
+                    return@firstOrNull false
+                }
+                if (isInternal) {
+                    true
+                } else {
+                    val nodeToken = node.triggerConfig["auth_token"]?.takeIf { it.isNotBlank() }
+                    val nodeAuthorized = nodeToken != null &&
+                        com.kiyori.integration.http.ExternalIntegrationSecurity.constantTimeEquals(
+                            nodeToken,
+                            providedToken
+                        )
+                    globalExternalAuthorized || nodeAuthorized
+                }
+            }
+            if (matchedNode != null) {
+                val principalScope = when {
+                    isInternal -> "internal"
+                    globalExternalAuthorized -> "global"
+                    else -> "node:${matchedNode.id}"
+                }
+                authorizedMatches.add(Triple(workflow, matchedNode, principalScope))
+            } else if (!isInternal && workflow.nodes.any {
+                    it is TriggerNode &&
+                        it.triggerType == "intent" &&
+                        it.triggerConfig["action"]?.equals(action, ignoreCase = true) == true
+                }
+            ) {
+                AppLogger.w(
+                    TAG,
+                    "Rejected unauthorized Intent trigger for workflow '${workflow.name}' (action=$action)"
+                )
+            }
+        }
+
+        if (authorizedMatches.isEmpty()) {
+            return@withContext
+        }
+
+        if (!isInternal && !com.kiyori.integration.http.ExternalIntegrationSecurity.externalWorkflowRateLimiter.tryAcquire()) {
+            AppLogger.w(TAG, "Rejected authorized external workflow Intent broadcast: rate limit exceeded (action=$action)")
+            return@withContext
+        }
+
         coroutineScope {
-            workflows.filter { it.enabled }.forEach { workflow ->
-                val matchedNode = workflow.nodes.firstOrNull { node ->
-                    if (node !is TriggerNode || node.triggerType != "intent") return@firstOrNull false
-                    val expectedAction = node.triggerConfig["action"]
-                    if (expectedAction == null || !expectedAction.equals(action, ignoreCase = true)) {
-                        return@firstOrNull false
-                    }
-                    if (isInternal) {
-                        true
-                    } else {
-                        val nodeToken = node.triggerConfig["auth_token"]?.takeIf { it.isNotBlank() }
-                        val nodeAuthorized = nodeToken != null &&
-                            com.kiyori.integration.http.ExternalIntegrationSecurity.constantTimeEquals(
-                                nodeToken,
-                                providedToken
-                            )
-                        globalExternalAuthorized || nodeAuthorized
+            authorizedMatches.forEach { (workflow, matchedNode, principalScope) ->
+                if (triggerId != null) {
+                    val dedupKey = "$principalScope:${workflow.id}:${matchedNode.id}:$action:$triggerId"
+                    if (!com.kiyori.integration.http.ExternalIntegrationSecurity.workflowTriggerDedup.tryRecord(dedupKey)) {
+                        AppLogger.w(
+                            TAG,
+                            "Ignored duplicate workflow Intent trigger_id=$triggerId for workflow '${workflow.name}' (action=$action)"
+                        )
+                        return@forEach
                     }
                 }
-                if (matchedNode != null) {
-                    AppLogger.d(
-                        TAG,
-                        "Intent trigger matched for workflow '${workflow.name}' on node '${matchedNode.name}' (internal=$isInternal). Triggering."
-                    )
-                    launch {
-                        triggerWorkflow(workflow.id, matchedNode.id, sanitizedExtras)
-                    }
-                } else if (!isInternal && workflow.nodes.any {
-                        it is TriggerNode &&
-                            it.triggerType == "intent" &&
-                            it.triggerConfig["action"]?.equals(action, ignoreCase = true) == true
-                    }
-                ) {
-                    AppLogger.w(
-                        TAG,
-                        "Rejected unauthorized Intent trigger for workflow '${workflow.name}' (action=$action)"
-                    )
+                AppLogger.d(
+                    TAG,
+                    "Intent trigger matched for workflow '${workflow.name}' on node '${matchedNode.name}' (internal=$isInternal). Triggering."
+                )
+                launch {
+                    triggerWorkflow(workflow.id, matchedNode.id, sanitizedExtras)
                 }
             }
         }

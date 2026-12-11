@@ -8,6 +8,7 @@ import android.system.StructPollfd
 import android.util.Base64
 import com.ai.assistance.operit.core.tools.BinaryFileContentData
 import com.ai.assistance.operit.core.tools.DirectoryListingData
+import com.ai.assistance.operit.core.tools.FileInfoData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.kiyori.feature.chat.webview.isFileWithinWorkspace
@@ -18,6 +19,7 @@ import com.kiyori.integration.http.ExternalChatRequestBodyReader
 import com.kiyori.integration.http.InvalidContentLengthException
 import com.kiyori.integration.http.PayloadTooLargeException
 import com.kiyori.platform.network.KiyoriNetworkModule
+import com.kiyori.platform.network.OutboundCredentialPolicy
 import com.kiyori.platform.network.applyKiyoriNetworkProxy
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.OperitPaths
@@ -463,14 +465,10 @@ private constructor(
             ).applyNoStore()
         }
 
+        // R2-12: 彻底移除跨端口共享的 Cookie 租约认证，只接受严格同端口宿主附加的
+        // X-Kiyori-Workspace-Token 请求头，杜绝向 127.0.0.1 其他端口泄漏工作区能力。
         val headerToken = session.headers[HEADER_WORKSPACE_TOKEN.lowercase(Locale.ROOT)]
-        val cookieToken = WorkspaceServerSecurity.extractCookieValue(
-            session.headers["cookie"],
-            WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE
-        )
-        val authenticatedByHeader = WorkspaceServerSecurity.constantTimeEquals(location.sessionToken, headerToken)
-        val authenticatedByCookie = WorkspaceServerSecurity.constantTimeEquals(location.sessionToken, cookieToken)
-        if (!authenticatedByHeader && !authenticatedByCookie) {
+        if (!WorkspaceServerSecurity.constantTimeEquals(location.sessionToken, headerToken)) {
             return newFixedLengthResponse(
                 Response.Status.UNAUTHORIZED,
                 MIME_PLAINTEXT,
@@ -488,13 +486,6 @@ private constructor(
             } else {
                 serveFileFromDisk(session, uri, mimeType, location, origin)
             }
-        }
-
-        if (authenticatedByHeader) {
-            response.addHeader(
-                "Set-Cookie",
-                "${WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE}=${location.sessionToken}; HttpOnly; SameSite=Strict; Path=/"
-            )
         }
         return response
     }
@@ -533,45 +524,103 @@ private constructor(
         return try {
             val toolHandler = AIToolHandler.getInstance(context)
             val fullPath = joinVirtualRoot(rootPath, uri)
-            val tool = AITool(
-                name = "read_file_binary",
+
+            // R2-22: 先通过 file_info 读取元数据，确保 HEAD 请求零正文开销，且在大文件进入 Base64
+            // 编码/解码之前拦截超限体积。
+            val infoTool = AITool(
+                name = "file_info",
                 parameters = listOf(
                     ToolParameter("path", fullPath),
                     ToolParameter("environment", workspaceEnv ?: "")
                 )
             )
+            val infoResult = toolHandler.executeTool(infoTool)
+            val fileInfo = infoResult.result as? FileInfoData
+            if (infoResult.success && fileInfo != null) {
+                if (!fileInfo.exists || !fileInfo.fileType.equals("file", ignoreCase = true)) {
+                    return newFixedLengthResponse(
+                        Response.Status.NOT_FOUND,
+                        MIME_PLAINTEXT,
+                        "File not found"
+                    ).addCorsHeaders(origin)
+                }
+                if (session.method == Method.HEAD) {
+                    val headResponse = newFixedLengthResponse(
+                        Response.Status.OK,
+                        mimeType,
+                        ByteArrayInputStream(ByteArray(0)),
+                        0L
+                    )
+                    headResponse.setGzipEncoding(false)
+                    headResponse.addHeader("Content-Length", fileInfo.size.coerceAtLeast(0L).toString())
+                    headResponse.addHeader("Accept-Ranges", "none")
+                    return headResponse.addCorsHeaders(origin)
+                }
+                if (fileInfo.size > WorkspaceServerSecurity.MAX_VIRTUAL_FILE_BYTES) {
+                    return newFixedLengthResponse(
+                        Response.Status.PAYLOAD_TOO_LARGE,
+                        MIME_PLAINTEXT,
+                        "Virtual workspace file exceeds maximum preview size (${WorkspaceServerSecurity.MAX_VIRTUAL_FILE_BYTES} bytes)"
+                    ).addCorsHeaders(origin)
+                }
+            } else {
+                // R3-15: 元数据不可用时不静默回退到无界读取；HEAD 直接返回 404，GET 仍强制向底层工具传递硬字节上限。
+                if (session.method == Method.HEAD) {
+                    return newFixedLengthResponse(
+                        Response.Status.NOT_FOUND,
+                        MIME_PLAINTEXT,
+                        infoResult.error ?: "File not found"
+                    ).addCorsHeaders(origin)
+                }
+            }
 
-            AppLogger.d(TAG, "execute read_file_binary path=$fullPath env=$workspaceEnv")
+            val tool = AITool(
+                name = "read_file_binary",
+                parameters = listOf(
+                    ToolParameter("path", fullPath),
+                    ToolParameter("environment", workspaceEnv ?: ""),
+                    ToolParameter("max_bytes", WorkspaceServerSecurity.MAX_VIRTUAL_FILE_BYTES.toString())
+                )
+            )
+
+            AppLogger.d(TAG, "execute read_file_binary path=$fullPath env=$workspaceEnv max_bytes=${WorkspaceServerSecurity.MAX_VIRTUAL_FILE_BYTES}")
             val result = toolHandler.executeTool(tool)
             AppLogger.d(TAG, "result read_file_binary success=${result.success} error=${result.error}")
 
             if (!result.success || result.result !is BinaryFileContentData) {
+                val errText = result.error.orEmpty()
+                if (errText.contains("FILE_TOO_LARGE", ignoreCase = true) ||
+                    errText.contains("exceeds maximum", ignoreCase = true)
+                ) {
+                    return newFixedLengthResponse(
+                        Response.Status.PAYLOAD_TOO_LARGE,
+                        MIME_PLAINTEXT,
+                        errText.ifBlank { "Virtual workspace file exceeds maximum preview size" }
+                    ).addCorsHeaders(origin)
+                }
                 return newFixedLengthResponse(
                     Response.Status.NOT_FOUND,
                     MIME_PLAINTEXT,
-                    result.error ?: "File not found"
+                    errText.ifBlank { "File not found" }
                 ).addCorsHeaders(origin)
             }
 
             val data = result.result
             val base64Content = data.contentBase64
-            val bytes = Base64.decode(base64Content, Base64.DEFAULT)
-
-            if (session.method == Method.HEAD) {
-                val headResponse = newFixedLengthResponse(
-                    Response.Status.OK,
-                    mimeType,
-                    ByteArrayInputStream(ByteArray(0)),
-                    0L
-                )
-                headResponse.setGzipEncoding(false)
-                headResponse.addHeader("Content-Length", bytes.size.toString())
-                return headResponse.addCorsHeaders(origin)
+            // Base64 解码前二次校验估算长度，防止未支持 file_info 的极端后端返回超限正文。
+            val estimatedBytes = (base64Content.length.toLong() * 3L) / 4L
+            if (estimatedBytes > WorkspaceServerSecurity.MAX_VIRTUAL_FILE_BYTES) {
+                return newFixedLengthResponse(
+                    Response.Status.PAYLOAD_TOO_LARGE,
+                    MIME_PLAINTEXT,
+                    "Virtual workspace file exceeds maximum preview size"
+                ).addCorsHeaders(origin)
             }
+            val bytes = Base64.decode(base64Content, Base64.DEFAULT)
 
             if (mimeType == "text/html" && bytes.size.toLong() <= WorkspaceServerSecurity.MAX_HTML_INJECT_BYTES) {
                 val htmlContent = String(bytes, Charsets.UTF_8)
-                val injectedHtml = injectConsoleBootstrapIntoHtml(htmlContent)
+                val injectedHtml = injectConsoleBootstrapIntoHtml(htmlContent, location.sessionToken)
                 return newFixedLengthResponse(Response.Status.OK, mimeType, injectedHtml)
                     .apply { setGzipEncoding(false) }
                     .addCorsHeaders(origin)
@@ -580,6 +629,7 @@ private constructor(
             val inputStream = ByteArrayInputStream(bytes)
             val response = newFixedLengthResponse(Response.Status.OK, mimeType, inputStream, bytes.size.toLong())
             response.setGzipEncoding(false)
+            response.addHeader("Accept-Ranges", "none")
             response.addCorsHeaders(origin)
             response
         } catch (e: Exception) {
@@ -623,7 +673,7 @@ private constructor(
 
             if (mimeType == "text/html" && fileLength <= WorkspaceServerSecurity.MAX_HTML_INJECT_BYTES) {
                 val htmlContent = file.readText(Charsets.UTF_8)
-                val injectedHtml = injectConsoleBootstrapIntoHtml(htmlContent)
+                val injectedHtml = injectConsoleBootstrapIntoHtml(htmlContent, location.sessionToken)
                 val htmlBytes = injectedHtml.toByteArray(Charsets.UTF_8)
                 val response = newFixedLengthResponse(
                     Response.Status.OK,
@@ -678,13 +728,54 @@ private constructor(
         }
     }
 
-    private fun injectConsoleBootstrapIntoHtml(htmlContent: String): String {
+    private fun injectConsoleBootstrapIntoHtml(htmlContent: String, leaseToken: String): String {
+        val escapedLease = leaseToken.replace("\\", "\\\\").replace("'", "\\'")
         val consoleBootstrapScript =
             """
             <script>
             (function() {
                 if (window.__operitConsoleBootstrapInstalled) { return; }
                 window.__operitConsoleBootstrapInstalled = true;
+                var __kiyoriDocLease = '$escapedLease';
+                var __kiyoriDocOrigin = window.location.origin;
+                function __kiyoriIsSameWorkspaceOrigin(rawUrl) {
+                    try {
+                        var resolved = new URL(rawUrl, window.location.href);
+                        return resolved.origin === __kiyoriDocOrigin;
+                    } catch (e) {
+                        return false;
+                    }
+                }
+                if (typeof window.fetch === 'function') {
+                    var __kiyoriOrigFetch = window.fetch.bind(window);
+                    window.fetch = function(input, init) {
+                        var targetUrl = typeof input === 'string' ? input : (input && input.url ? input.url : '');
+                        if (targetUrl && __kiyoriIsSameWorkspaceOrigin(targetUrl)) {
+                            var nextInit = Object.assign({}, init || {});
+                            var headers = new Headers(nextInit.headers || (typeof input !== 'string' && input && input.headers ? input.headers : undefined));
+                            if (!headers.has('X-Kiyori-Workspace-Token')) {
+                                headers.set('X-Kiyori-Workspace-Token', __kiyoriDocLease);
+                            }
+                            nextInit.headers = headers;
+                            return __kiyoriOrigFetch(input, nextInit);
+                        }
+                        return __kiyoriOrigFetch(input, init);
+                    };
+                }
+                if (typeof window.XMLHttpRequest === 'function') {
+                    var __kiyoriOrigXhrOpen = XMLHttpRequest.prototype.open;
+                    var __kiyoriOrigXhrSend = XMLHttpRequest.prototype.send;
+                    XMLHttpRequest.prototype.open = function(method, url) {
+                        this.__kiyoriSameOrigin = typeof url === 'string' && __kiyoriIsSameWorkspaceOrigin(url);
+                        return __kiyoriOrigXhrOpen.apply(this, arguments);
+                    };
+                    XMLHttpRequest.prototype.send = function() {
+                        if (this.__kiyoriSameOrigin) {
+                            try { this.setRequestHeader('X-Kiyori-Workspace-Token', __kiyoriDocLease); } catch (e) {}
+                        }
+                        return __kiyoriOrigXhrSend.apply(this, arguments);
+                    };
+                }
                 var originalConsole = window.console || {};
                 var levels = ['log', 'info', 'warn', 'error', 'debug'];
                 var buffer = window.__operitEarlyConsoleBuffer = window.__operitEarlyConsoleBuffer || [];
@@ -851,9 +942,15 @@ private constructor(
             ByteArray(0)
         }
 
-        var currentUri = (initialValidation as WorkspaceServerSecurity.ProxyTargetValidation.Allowed).uri
+        val initialAllowed = initialValidation as WorkspaceServerSecurity.ProxyTargetValidation.Allowed
+        val initialOrigin = OutboundCredentialPolicy.parseOrigin(initialAllowed.uri)
+        var currentUri = initialAllowed.uri
+        var currentValidatedAddresses = initialAllowed.validatedAddresses
         var currentMethod = session.method.name
         var currentBodyBytes: ByteArray? = if (hasBodyMethod) bodyBytes else null
+        var currentHeaders: Map<String, String> = session.headers.entries
+            .filterNot { (name, _) -> name.lowercase(Locale.US) in WorkspaceServerSecurity.BLOCKED_PROXY_REQUEST_HEADERS }
+            .associate { (k, v) -> k to v }
 
         try {
             var hop = 0
@@ -866,14 +963,29 @@ private constructor(
                 val requestBuilder = Request.Builder()
                     .url(currentUri.toString())
                     .method(currentMethod, requestBody)
-                session.headers.forEach { (name, value) ->
-                    val lower = name.lowercase(Locale.US)
-                    if (lower in WorkspaceServerSecurity.BLOCKED_PROXY_REQUEST_HEADERS) return@forEach
+                currentHeaders.forEach { (name, value) ->
                     requestBuilder.addHeader(name, value)
                 }
 
+                // R2-10 / R3-07: 验证出站路由不会经 HTTP/SOCKS 代理绕过目标 IP pinning，
+                // 直连路径将预检验证过的 IP 直接绑定到 OkHttp 连接层 Dns，同时完整保留 Host/SNI/TLS 校验。
+                val hopClient = try {
+                    WorkspaceServerSecurity.buildPinnedHopClient(
+                        baseClient = proxyClient,
+                        targetUri = currentUri,
+                        pinnedAddresses = currentValidatedAddresses
+                    )
+                } catch (blocked: com.kiyori.feature.chat.webview.workspace.WorkspaceProxyRouteBlockedException) {
+                    val status = Response.Status.lookup(blocked.statusCode) ?: Response.Status.FORBIDDEN
+                    return newFixedLengthResponse(
+                        status,
+                        MIME_PLAINTEXT,
+                        blocked.message ?: "Blocked workspace proxy route"
+                    ).addCorsHeaders(origin)
+                }
+
                 // 严格禁止无条件读取并附加普通 WebView CookieManager 中的用户站点登录态。
-                val response = proxyClient.newCall(requestBuilder.build()).execute()
+                val response = hopClient.newCall(requestBuilder.build()).execute()
                 val code = response.code
                 val locationHeader = response.header("Location")
                 if (code in setOf(301, 302, 303, 307, 308) && !locationHeader.isNullOrBlank()) {
@@ -896,7 +1008,39 @@ private constructor(
                         val status = Response.Status.lookup(hopValidation.statusCode) ?: Response.Status.FORBIDDEN
                         return newFixedLengthResponse(status, MIME_PLAINTEXT, hopValidation.reason).addCorsHeaders(origin)
                     }
-                    currentUri = (hopValidation as WorkspaceServerSecurity.ProxyTargetValidation.Allowed).uri
+                    val nextAllowed = hopValidation as WorkspaceServerSecurity.ProxyTargetValidation.Allowed
+                    val prevOrigin = OutboundCredentialPolicy.parseOrigin(currentUri)
+                    val nextOrigin = OutboundCredentialPolicy.parseOrigin(nextAllowed.uri)
+                    val hasCredentials = OutboundCredentialPolicy.hasSensitiveCredentials(currentHeaders)
+
+                    // R2-11: 禁止携带凭据的请求从 HTTPS 降级重定向到明文 HTTP；跨源重定向剥离所有敏感凭据头，
+                    // 并阻止跨源 307/308 重放携带原始请求体的敏感提交。
+                    if (hasCredentials && OutboundCredentialPolicy.isSchemeDowngrade(prevOrigin, nextOrigin)) {
+                        return newFixedLengthResponse(
+                            Response.Status.FORBIDDEN,
+                            MIME_PLAINTEXT,
+                            "Blocked HTTPS to HTTP redirect downgrade for authenticated proxy request"
+                        ).addCorsHeaders(origin)
+                    }
+                    val crossOrigin = !OutboundCredentialPolicy.isSameOrigin(initialOrigin, nextOrigin) ||
+                        !OutboundCredentialPolicy.isSameOrigin(prevOrigin, nextOrigin)
+                    if (crossOrigin) {
+                        currentHeaders = OutboundCredentialPolicy.filterHeadersForTarget(
+                            sourceOrigin = initialOrigin,
+                            targetUrl = nextAllowed.uri.toString(),
+                            headers = currentHeaders
+                        )
+                        if (code in setOf(307, 308) && currentBodyBytes != null && currentBodyBytes.isNotEmpty() && hasCredentials) {
+                            return newFixedLengthResponse(
+                                Response.Status.FORBIDDEN,
+                                MIME_PLAINTEXT,
+                                "Blocked cross-origin 307/308 redirect preserving authenticated request body"
+                            ).addCorsHeaders(origin)
+                        }
+                    }
+
+                    currentUri = nextAllowed.uri
+                    currentValidatedAddresses = nextAllowed.validatedAddresses
                     if (code == 303 || ((code == 301 || code == 302) && currentMethod == "POST")) {
                         currentMethod = "GET"
                         currentBodyBytes = null

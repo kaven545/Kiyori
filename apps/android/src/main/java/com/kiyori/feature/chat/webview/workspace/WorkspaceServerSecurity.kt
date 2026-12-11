@@ -7,17 +7,26 @@ import java.io.RandomAccessFile
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
+import java.net.Proxy
 import java.net.URI
+import java.net.UnknownHostException
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.Locale
+import okhttp3.Dns
+import okhttp3.OkHttpClient
+
+class WorkspaceProxyRouteBlockedException(
+    val statusCode: Int = 403,
+    message: String
+) : SecurityException(message)
 
 internal object WorkspaceServerSecurity {
     const val HEADER_WORKSPACE_TOKEN: String = "X-Kiyori-Workspace-Token"
-    const val COOKIE_WORKSPACE_LEASE: String = "__kiyori_ws_lease"
     const val MAX_PROXY_REDIRECTS: Int = 5
     const val MAX_HTML_INJECT_BYTES: Long = 8L * 1024L * 1024L // 8 MiB
+    const val MAX_VIRTUAL_FILE_BYTES: Long = 32L * 1024L * 1024L // 32 MiB
 
     private val secureRandom = SecureRandom()
 
@@ -76,21 +85,6 @@ internal object WorkspaceServerSecurity {
         )
     }
 
-    fun extractCookieValue(cookieHeader: String?, cookieName: String): String? {
-        if (cookieHeader.isNullOrBlank()) return null
-        val pairs = cookieHeader.split(';')
-        for (pair in pairs) {
-            val idx = pair.indexOf('=')
-            if (idx <= 0) continue
-            val name = pair.substring(0, idx).trim()
-            if (name == cookieName) {
-                val value = pair.substring(idx + 1).trim()
-                if (value.isNotEmpty()) return value
-            }
-        }
-        return null
-    }
-
     fun isTrustedWorkspaceOrigin(origin: String?, port: Int): Boolean {
         if (origin.isNullOrBlank()) return false
         val uri = runCatching { URI(origin.trim()) }.getOrNull() ?: return false
@@ -110,7 +104,11 @@ internal object WorkspaceServerSecurity {
     }
 
     sealed class ProxyTargetValidation {
-        data class Allowed(val uri: URI) : ProxyTargetValidation()
+        data class Allowed(
+            val uri: URI,
+            val validatedAddresses: List<InetAddress> = emptyList()
+        ) : ProxyTargetValidation()
+
         data class Rejected(val statusCode: Int, val reason: String) : ProxyTargetValidation()
     }
 
@@ -154,6 +152,7 @@ internal object WorkspaceServerSecurity {
         if (addresses.isEmpty()) {
             return ProxyTargetValidation.Rejected(502, "Target host resolved to no addresses")
         }
+        val safeAddresses = ArrayList<InetAddress>(addresses.size)
         for (address in addresses) {
             if (isDisallowedProxyAddress(address)) {
                 return ProxyTargetValidation.Rejected(
@@ -161,8 +160,84 @@ internal object WorkspaceServerSecurity {
                     "Proxy target resolves to a forbidden local or private address"
                 )
             }
+            safeAddresses.add(address)
         }
-        return ProxyTargetValidation.Allowed(uri)
+        return ProxyTargetValidation.Allowed(uri, safeAddresses)
+    }
+
+    /**
+     * Binds OkHttp connection-layer DNS resolution directly to validated addresses (R2-10),
+     * preventing DNS rebinding / check-vs-connect TOCTOU while preserving the original hostname
+     * for HTTP Host headers, TLS SNI, and certificate hostname verification.
+     */
+    fun createPinnedValidatingDns(
+        expectedHost: String,
+        pinnedAddresses: List<InetAddress>,
+        fallbackResolver: (String) -> Array<InetAddress> = InetAddress::getAllByName
+    ): Dns {
+        val normalizedExpected = expectedHost.trim().lowercase(Locale.ROOT)
+        val sanitizedPinned = pinnedAddresses.filterNot(::isDisallowedProxyAddress)
+        return Dns { hostname ->
+            val normalized = hostname.trim().lowercase(Locale.ROOT)
+            if (normalized == normalizedExpected && sanitizedPinned.isNotEmpty()) {
+                return@Dns sanitizedPinned
+            }
+            val resolved = try {
+                fallbackResolver(normalized)
+            } catch (e: Exception) {
+                throw UnknownHostException("Unable to resolve host: $hostname").apply { initCause(e) }
+            }
+            if (resolved.isEmpty()) {
+                throw UnknownHostException("No addresses resolved for host: $hostname")
+            }
+            val filtered = resolved.toList()
+            if (filtered.any(::isDisallowedProxyAddress)) {
+                throw UnknownHostException("Blocked connection to forbidden local or private address for host: $hostname")
+            }
+            filtered
+        }
+    }
+
+    /**
+     * Builds an OkHttp client for a single workspace proxy hop that strictly enforces target IP
+     * pinning (R2-10 / R3-07).
+     *
+     * Because OkHttp forwards HTTP/HTTPS requests over an HTTP or SOCKS proxy without invoking the
+     * client's target [Dns], forwarding through an external proxy would bypass local private-IP
+     * pinning. Rather than silently overriding user proxy settings to `DIRECT` or allowing the
+     * bypass, this guard checks the effective proxy route for [targetUri] and fails closed with
+     * [WorkspaceProxyRouteBlockedException] whenever a non-DIRECT proxy would be used.
+     */
+    fun buildPinnedHopClient(
+        baseClient: OkHttpClient,
+        targetUri: URI,
+        pinnedAddresses: List<InetAddress>,
+        fallbackResolver: (String) -> Array<InetAddress> = InetAddress::getAllByName
+    ): OkHttpClient {
+        val explicitProxy = baseClient.proxy
+        if (explicitProxy != null && explicitProxy.type() != Proxy.Type.DIRECT) {
+            throw WorkspaceProxyRouteBlockedException(
+                statusCode = 403,
+                message = "Blocked workspace proxy request: configured ${explicitProxy.type()} proxy cannot enforce target private-address pinning"
+            )
+        }
+        val selectedProxies = runCatching { baseClient.proxySelector.select(targetUri) }.getOrNull().orEmpty()
+        val nonDirect = selectedProxies.firstOrNull { it != null && it.type() != Proxy.Type.DIRECT }
+        if (nonDirect != null) {
+            throw WorkspaceProxyRouteBlockedException(
+                statusCode = 403,
+                message = "Blocked workspace proxy request: selected ${nonDirect.type()} proxy cannot enforce target private-address pinning"
+            )
+        }
+        val pinnedDns = createPinnedValidatingDns(
+            expectedHost = targetUri.host.orEmpty(),
+            pinnedAddresses = pinnedAddresses,
+            fallbackResolver = fallbackResolver
+        )
+        return baseClient.newBuilder()
+            .proxy(Proxy.NO_PROXY)
+            .dns(pinnedDns)
+            .build()
     }
 
     internal fun isDisallowedProxyAddress(address: InetAddress): Boolean {
@@ -179,15 +254,35 @@ internal object WorkspaceServerSecurity {
             is Inet4Address -> {
                 val b0 = raw[0].toInt() and 0xFF
                 val b1 = raw[1].toInt() and 0xFF
-                // 0.0.0.0/8 (this network), 100.64.0.0/10 (CGNAT), 192.0.0.0/24, 198.18.0.0/15, 240.0.0.0/4
+                val b2 = raw[2].toInt() and 0xFF
+                // 0.0.0.0/8 (this network)
                 if (b0 == 0) return true
+                // 10.0.0.0/8 (RFC1918)
+                if (b0 == 10) return true
+                // 100.64.0.0/10 (CGNAT RFC6598)
                 if (b0 == 100 && (b1 in 64..127)) return true
-                if (b0 >= 240) return true
+                // 127.0.0.0/8 (loopback)
+                if (b0 == 127) return true
+                // 169.254.0.0/16 (link-local / cloud metadata)
+                if (b0 == 169 && b1 == 254) return true
+                // 172.16.0.0/12 (RFC1918)
+                if (b0 == 172 && (b1 in 16..31)) return true
+                // 192.0.0.0/24 (IETF Protocol Assignments RFC6890)
+                if (b0 == 192 && b1 == 0 && b2 == 0) return true
+                // 192.168.0.0/16 (RFC1918)
+                if (b0 == 192 && b1 == 168) return true
+                // 198.18.0.0/15 (Benchmarking RFC2544)
+                if (b0 == 198 && (b1 == 18 || b1 == 19)) return true
+                // 224.0.0.0/4 (multicast) & 240.0.0.0/4 (reserved/broadcast)
+                if (b0 >= 224) return true
             }
             is Inet6Address -> {
                 val b0 = raw[0].toInt() and 0xFF
+                val b1 = raw[1].toInt() and 0xFF
                 // fc00::/7 Unique Local Addresses
                 if ((b0 and 0xFE) == 0xFC) return true
+                // fe80::/10 Link-Local
+                if (b0 == 0xFE && (b1 and 0xC0) == 0x80) return true
                 // Check IPv4-mapped IPv6 (::ffff:0:0/96)
                 if (raw.size == 16 &&
                     (0..9).all { raw[it] == 0.toByte() } &&
@@ -219,7 +314,6 @@ internal object WorkspaceServerSecurity {
         }
         val spec = trimmed.substring(6).trim()
         if (spec.isEmpty() || spec.contains(',')) {
-            // Multiple ranges not needed; treat single-range strictly
             return ByteRangeResult.Full
         }
         val dashIndex = spec.indexOf('-')
@@ -228,7 +322,6 @@ internal object WorkspaceServerSecurity {
         val endPart = spec.substring(dashIndex + 1).trim()
 
         return if (startPart.isEmpty()) {
-            // Suffix range: bytes=-500
             val suffix = endPart.toLongOrNull() ?: return ByteRangeResult.Unsatisfiable
             if (suffix <= 0L) return ByteRangeResult.Unsatisfiable
             val start = maxOf(0L, totalLength - suffix)

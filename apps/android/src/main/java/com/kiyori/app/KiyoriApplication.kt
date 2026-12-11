@@ -173,6 +173,16 @@ class KiyoriApplication :
         ApplicationContextAccess.installForProcess(this)
         val isMainProcess = processName == packageName
         if (isMainProcess) {
+            // 在主进程打开任何数据库、ObjectBox、DataStore 或偏好设置 owner 之前，
+            // 先完成任何被崩溃/回滚失败中断的恢复事务，防止陈旧或半提交数据被打开。
+            val startupRecovery =
+                com.kiyori.data.backup.RestoreTransactionRecovery.runStartupRecoveryIfNeeded(this)
+            if (!startupRecovery.allowsNormalAccess) {
+                com.kiyori.platform.util.AppLogger.e(
+                    TAG,
+                    "Startup data recovery did not complete cleanly ($startupRecovery); normal database/writer access remains locked in RECOVERY_REQUIRED"
+                )
+            }
             com.ai.assistance.operit.terminal.utils.SSHTransportPolicy.resolveProxy = { host, port ->
                 val proxies = KiyoriNetworkProxyManager.getInstance(this)
                     .proxySelectorBlocking(com.kiyori.platform.network.KiyoriNetworkModule.AI_TOOLS)

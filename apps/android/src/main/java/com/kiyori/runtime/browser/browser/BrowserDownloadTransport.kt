@@ -5,14 +5,21 @@ import com.kiyori.platform.android.ApplicationContextAccess
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.KiyoriNetworkProxyLogStore
 import com.kiyori.platform.network.KiyoriNetworkProxyManager
+import com.kiyori.platform.network.OutboundCredentialPolicy
 import java.io.Closeable
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.net.URI
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.CancellationException
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import okhttp3.Call
 import okhttp3.ConnectionPool
 import okhttp3.Dispatcher
 import okhttp3.Dns
@@ -40,6 +47,7 @@ internal data class BrowserDownloadProbeResult(
     val mimeType: String,
     val etag: String?,
     val lastModified: String?,
+    val effectiveHeaders: Map<String, String> = emptyMap(),
 )
 
 internal fun resolveBrowserDownloadIfRangeValidator(
@@ -71,6 +79,7 @@ internal data class BrowserDownloadTextResult(
     val finalUrl: String,
     val mimeType: String,
     val content: String,
+    val effectiveHeaders: Map<String, String> = emptyMap(),
 )
 
 private fun validateBrowserDownloadTransportConfig(
@@ -103,9 +112,16 @@ private fun validateBrowserDownloadTransportConfig(
 internal class BrowserDownloadTransport(
     config: BrowserDownloadTransportConfig,
     network: Network? = null,
-    private val retryDelay: (Long) -> Unit = { delayMillis -> Thread.sleep(delayMillis) },
+    private val retryDelay: ((Long) -> Unit)? = null,
+    private val targetCookieProvider: ((String) -> String?)? = null,
 ) : Closeable {
     private val config = validateBrowserDownloadTransportConfig(config)
+    private val cancelled = AtomicBoolean(false)
+    private val activeCalls = ConcurrentHashMap.newKeySet<Call>()
+    private val cancelSignal = Object()
+    private val cancelWatcherExecutor = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "kiyori-dl-cancel-watch").apply { isDaemon = true }
+    }
     private val dispatcher =
         Dispatcher().apply {
             maxRequests = config.maxConcurrentTasks * maxOf(config.normalThreadCount, config.m3u8ThreadCount)
@@ -135,8 +151,9 @@ internal class BrowserDownloadTransport(
             .apply {
                 resolvedProxySelector?.let { proxySelector(it) }
             }
-            .followRedirects(true)
-            .followSslRedirects(true)
+            // R2-23: 禁用 OkHttp 盲目自动重定向，改为逐跳受控重定向以严格隔离跨站 Cookie、Authorization 与自定义认证头。
+            .followRedirects(false)
+            .followSslRedirects(false)
             .retryOnConnectionFailure(true)
             .connectTimeout(20L, TimeUnit.SECONDS)
             .readTimeout(90L, TimeUnit.SECONDS)
@@ -170,44 +187,214 @@ internal class BrowserDownloadTransport(
     internal val protocols: List<Protocol>
         get() = client.protocols
 
+    /**
+     * Immediately cancels every in-flight OkHttp Call owned by this task's transport and wakes any
+     * sleeping retry backoff thread without affecting sibling download tasks (R2-24).
+     */
+    internal fun cancelActiveRequests() {
+        cancelled.set(true)
+        synchronized(cancelSignal) {
+            cancelSignal.notifyAll()
+        }
+        activeCalls.forEach { call ->
+            runCatching { call.cancel() }
+        }
+    }
+
+    internal fun scopeHeadersForTarget(
+        sourceUrl: String,
+        targetUrl: String,
+        sourceHeaders: Map<String, String>,
+    ): Map<String, String> =
+        OutboundCredentialPolicy.filterHeadersForTarget(
+            sourceOrigin = OutboundCredentialPolicy.parseOrigin(sourceUrl),
+            targetUrl = targetUrl,
+            headers = sourceHeaders,
+            targetCookieProvider = targetCookieProvider,
+        )
+
+    private data class RedirectedCall(
+        val call: Call,
+        val response: Response,
+        val finalUrl: String,
+        val effectiveHeaders: Map<String, String>,
+    )
+
+    private fun <T> withCancellableCall(
+        url: String,
+        headers: Map<String, String>,
+        method: String = "GET",
+        range: Pair<Long, Long>? = null,
+        ifRangeValidator: String? = null,
+        isCancelled: () -> Boolean = { false },
+        block: (RedirectedCall) -> T,
+    ): T {
+        // R3-12: 逐跳追踪当前 headers 所属的 origin，而非永远与 initialOrigin 比较。
+        // 这样 A -> B -> A 返跳时 B -> A 会被正确识别为跨源，剥离 B 的 Cookie 并重取 A 的 Cookie。
+        var currentOrigin = OutboundCredentialPolicy.parseOrigin(url)
+        var currentUrl = url
+        var currentHeaders = headers
+        var currentMethod = method
+        var hop = 0
+        var activeCall: Call? = null
+        var watcher: ScheduledFuture<*>? = null
+
+        try {
+            while (true) {
+                if (cancelled.get() || isCancelled()) {
+                    throw CancellationException("Browser download cancelled")
+                }
+                val request = buildRequest(
+                    url = currentUrl,
+                    headers = currentHeaders,
+                    range = range,
+                    ifRangeValidator = ifRangeValidator,
+                    method = currentMethod,
+                )
+                val call = client.newCall(request)
+                activeCall = call
+                activeCalls.add(call)
+
+                // Watch external isCancelled() predicate while blocking in connect/read so flipping
+                // the flag actively cancels the OkHttp Call and unblocks socket I/O immediately.
+                watcher = runCatching {
+                    cancelWatcherExecutor.scheduleWithFixedDelay(
+                        {
+                            if (cancelled.get() || isCancelled()) {
+                                runCatching { call.cancel() }
+                            }
+                        },
+                        10L,
+                        15L,
+                        TimeUnit.MILLISECONDS,
+                    )
+                }.getOrNull()
+
+                val response = try {
+                    call.execute()
+                } catch (e: IOException) {
+                    if (cancelled.get() || isCancelled() || call.isCanceled()) {
+                        throw CancellationException("Browser download cancelled").apply { initCause(e) }
+                    }
+                    throw e
+                }
+
+                val code = response.code
+                val locationHeader = response.header("Location")
+                if (code in REDIRECT_STATUS_CODES && !locationHeader.isNullOrBlank()) {
+                    response.close()
+                    watcher?.cancel(false)
+                    watcher = null
+                    activeCalls.remove(call)
+                    activeCall = null
+
+                    if (hop >= MAX_DOWNLOAD_REDIRECTS) {
+                        throw BrowserDownloadNonRetryableException(
+                            "Too many redirects while downloading ($MAX_DOWNLOAD_REDIRECTS)",
+                        )
+                    }
+                    val nextUri = runCatching { URI(currentUrl).resolve(locationHeader.trim()) }.getOrNull()
+                        ?: throw BrowserDownloadNonRetryableException("Invalid redirect location: $locationHeader")
+                    val nextScheme = nextUri.scheme?.lowercase()
+                    if (nextScheme != "http" && nextScheme != "https") {
+                        throw BrowserDownloadNonRetryableException("Unsupported redirect scheme: $nextScheme")
+                    }
+                    val nextUrl = nextUri.toString()
+                    currentHeaders = OutboundCredentialPolicy.filterHeadersForTarget(
+                        sourceOrigin = currentOrigin,
+                        targetUrl = nextUrl,
+                        headers = currentHeaders,
+                        targetCookieProvider = targetCookieProvider,
+                    )
+                    currentOrigin = OutboundCredentialPolicy.parseOrigin(nextUrl)
+                    if (code == 303 && currentMethod != "HEAD") {
+                        currentMethod = "GET"
+                    }
+                    currentUrl = nextUrl
+                    hop += 1
+                    continue
+                }
+
+                return try {
+                    response.use { openResponse ->
+                        block(
+                            RedirectedCall(
+                                call = call,
+                                response = openResponse,
+                                finalUrl = currentUrl,
+                                effectiveHeaders = currentHeaders,
+                            ),
+                        )
+                    }
+                } catch (e: IOException) {
+                    if (cancelled.get() || isCancelled() || call.isCanceled()) {
+                        throw CancellationException("Browser download cancelled").apply { initCause(e) }
+                    }
+                    throw e
+                }
+            }
+        } finally {
+            watcher?.cancel(false)
+            activeCall?.let { activeCalls.remove(it) }
+        }
+    }
+
     internal fun probe(
         url: String,
         headers: Map<String, String> = emptyMap(),
         useRangeRequest: Boolean = false,
+        isCancelled: () -> Boolean = { false },
     ): BrowserDownloadProbeResult =
-        executeWithRetry(operation = "probe", targetUrl = url) {
-            if (useRangeRequest) probeWithRange(url, headers, headResult = null) else probeOnce(url, headers)
+        executeWithRetry(operation = "probe", targetUrl = url, isCancelled = isCancelled) {
+            if (useRangeRequest) {
+                probeWithRange(url, headers, headResult = null, isCancelled = isCancelled)
+            } else {
+                probeOnce(url, headers, isCancelled = isCancelled)
+            }
         }
 
     private fun probeOnce(
         url: String,
         headers: Map<String, String>,
+        isCancelled: () -> Boolean,
     ): BrowserDownloadProbeResult {
-        val head = executeHead(url, headers)
-        if (head.code == 405 || head.code == 501) {
-            head.close()
-            return probeWithRange(url, headers, headResult = null)
-        }
-        if (!head.isSuccessful) {
-            val code = head.code
-            head.close()
-            throw browserDownloadHttpException(code, "probing download metadata")
-        }
-
-        val headResult =
+        var fallbackToRange = false
+        val headResult = withCancellableCall(
+            url = url,
+            headers = headers,
+            method = "HEAD",
+            isCancelled = isCancelled,
+        ) { redirected ->
+            val head = redirected.response
+            if (head.code == 405 || head.code == 501) {
+                fallbackToRange = true
+                return@withCancellableCall null
+            }
+            if (!head.isSuccessful) {
+                throw browserDownloadHttpException(head.code, "probing download metadata")
+            }
             BrowserDownloadProbeResult(
-                finalUrl = head.request.url.toString(),
+                finalUrl = redirected.finalUrl,
                 contentLength = head.header("Content-Length")?.toLongOrNull() ?: -1L,
                 acceptsRanges = head.header("Accept-Ranges").equals("bytes", ignoreCase = true),
                 mimeType = head.header("Content-Type").orEmpty(),
                 etag = head.header("ETag"),
                 lastModified = head.header("Last-Modified"),
+                effectiveHeaders = redirected.effectiveHeaders,
             )
-        head.close()
+        }
+        if (fallbackToRange || headResult == null) {
+            return probeWithRange(url, headers, headResult = null, isCancelled = isCancelled)
+        }
         if (headResult.contentLength > 0L && headResult.acceptsRanges) {
             return headResult
         }
-        return probeWithRange(url, headers, headResult)
+        return probeWithRange(
+            url = headResult.finalUrl,
+            headers = headResult.effectiveHeaders,
+            headResult = headResult,
+            isCancelled = isCancelled,
+        )
     }
 
     internal fun downloadRangeWithRetry(
@@ -231,6 +418,7 @@ internal class BrowserDownloadTransport(
         return executeWithRetry(
             operation = "range",
             targetUrl = url,
+            isCancelled = isCancelled,
             onAttemptFailure = {
                 rollbackFile(destination, initialLength, append)
                 emitNegativeChunkDelta(attemptBytes, onChunk)
@@ -271,6 +459,7 @@ internal class BrowserDownloadTransport(
         return executeWithRetry(
             operation = "stream",
             targetUrl = url,
+            isCancelled = isCancelled,
             onAttemptFailure = {
                 rollbackFile(destination, initialLength, append)
                 emitNegativeChunkDelta(attemptBytes, onChunk)
@@ -313,11 +502,17 @@ internal class BrowserDownloadTransport(
         url: String,
         headers: Map<String, String> = emptyMap(),
         maxBytes: Long = BROWSER_DOWNLOAD_MAX_TEXT_RESPONSE_BYTES,
+        isCancelled: () -> Boolean = { false },
     ): BrowserDownloadTextResult =
-        executeWithRetry(operation = "text", targetUrl = url) {
+        executeWithRetry(operation = "text", targetUrl = url, isCancelled = isCancelled) {
             require(maxBytes > 0L) { "Browser download text limit must be positive" }
-            val request = buildRequest(url, headers, range = null)
-            client.newCall(request).execute().use { response ->
+            withCancellableCall(
+                url = url,
+                headers = headers,
+                method = "GET",
+                isCancelled = isCancelled,
+            ) { redirected ->
+                val response = redirected.response
                 if (!response.isSuccessful) {
                     throw browserDownloadHttpException(response.code, "reading download content")
                 }
@@ -338,30 +533,38 @@ internal class BrowserDownloadTransport(
                     body.contentType()?.charset(StandardCharsets.UTF_8)
                         ?: StandardCharsets.UTF_8
                 BrowserDownloadTextResult(
-                    finalUrl = response.request.url.toString(),
+                    finalUrl = redirected.finalUrl,
                     mimeType = response.header("Content-Type") ?: body.contentType()?.toString().orEmpty(),
                     content = String(source.readByteArray(), charset),
+                    effectiveHeaders = redirected.effectiveHeaders,
                 )
             }
         }
 
     override fun close() {
+        cancelActiveRequests()
+        cancelWatcherExecutor.shutdownNow()
         dispatcher.cancelAll()
         dispatcher.executorService.shutdownNow()
         connectionPool.evictAll()
     }
 
-    private fun executeHead(url: String, headers: Map<String, String>): Response =
-        client.newCall(buildRequest(url, headers, range = null, method = "HEAD")).execute()
-
     private fun probeWithRange(
         url: String,
         headers: Map<String, String>,
         headResult: BrowserDownloadProbeResult?,
+        isCancelled: () -> Boolean,
     ): BrowserDownloadProbeResult {
-        client.newCall(buildRequest(url, headers, range = 0L to 0L)).execute().use { response ->
-            val finalUrl = response.request.url.toString()
-            return when (response.code) {
+        return withCancellableCall(
+            url = url,
+            headers = headers,
+            method = "GET",
+            range = 0L to 0L,
+            isCancelled = isCancelled,
+        ) { redirected ->
+            val response = redirected.response
+            val finalUrl = redirected.finalUrl
+            when (response.code) {
                 206 -> {
                     val contentRange = parseContentRange(response.header("Content-Range"))
                     if (contentRange.startInclusive != 0L || contentRange.endInclusive != 0L) {
@@ -376,6 +579,7 @@ internal class BrowserDownloadTransport(
                         mimeType = response.header("Content-Type") ?: headResult?.mimeType.orEmpty(),
                         etag = response.header("ETag") ?: headResult?.etag,
                         lastModified = response.header("Last-Modified") ?: headResult?.lastModified,
+                        effectiveHeaders = redirected.effectiveHeaders,
                     )
                 }
                 200 -> {
@@ -389,6 +593,7 @@ internal class BrowserDownloadTransport(
                         mimeType = response.header("Content-Type") ?: headResult?.mimeType.orEmpty(),
                         etag = response.header("ETag") ?: headResult?.etag,
                         lastModified = response.header("Last-Modified") ?: headResult?.lastModified,
+                        effectiveHeaders = redirected.effectiveHeaders,
                     )
                 }
                 else -> throw browserDownloadHttpException(response.code, "probing byte-range support")
@@ -408,14 +613,15 @@ internal class BrowserDownloadTransport(
         onChunk: (Int) -> Unit,
         isCancelled: () -> Boolean,
     ): Long {
-        client.newCall(
-            buildRequest(
-                url = url,
-                headers = headers,
-                range = startInclusive to endInclusive,
-                ifRangeValidator = ifRangeValidator,
-            ),
-        ).execute().use { response ->
+        return withCancellableCall(
+            url = url,
+            headers = headers,
+            method = "GET",
+            range = startInclusive to endInclusive,
+            ifRangeValidator = ifRangeValidator,
+            isCancelled = isCancelled,
+        ) { redirected ->
+            val response = redirected.response
             if (response.code == 200 && !ifRangeValidator.isNullOrBlank()) {
                 throw BrowserDownloadRepresentationChangedException()
             }
@@ -445,7 +651,7 @@ internal class BrowserDownloadTransport(
             val expectedLength = endInclusive - startInclusive + 1L
             val body = response.body
 
-            return writeBody(
+            writeBody(
                 body = body,
                 destination = destination,
                 bufferSizeBytes = BROWSER_DOWNLOAD_TRANSPORT_RESOURCE_BUFFER_BYTES,
@@ -480,13 +686,20 @@ internal class BrowserDownloadTransport(
         onChunk: (Int) -> Unit,
         isCancelled: () -> Boolean,
     ): Long {
-        client.newCall(buildRequest(url, headers, range = null)).execute().use { response ->
+        return withCancellableCall(
+            url = url,
+            headers = headers,
+            method = "GET",
+            range = null,
+            isCancelled = isCancelled,
+        ) { redirected ->
+            val response = redirected.response
             if (!response.isSuccessful) {
                 throw browserDownloadHttpException(response.code, "downloading content")
             }
             val body = response.body
 
-            return writeBody(
+            writeBody(
                 body = body,
                 destination = destination,
                 bufferSizeBytes = bufferSizeBytes,
@@ -513,7 +726,7 @@ internal class BrowserDownloadTransport(
         body.byteStream().use { input ->
             FileOutputStream(destination, append).buffered().use { output ->
                 while (true) {
-                    if (isCancelled()) {
+                    if (cancelled.get() || isCancelled()) {
                         throw CancellationException("Browser download cancelled")
                     }
                     val read = input.read(buffer)
@@ -579,12 +792,16 @@ internal class BrowserDownloadTransport(
     private fun <T> executeWithRetry(
         operation: String,
         targetUrl: String,
+        isCancelled: () -> Boolean = { false },
         onAttemptFailure: () -> Unit = {},
         action: () -> T,
     ): T {
         var attempt = 0
         var lastError: IOException? = null
         while (attempt < BROWSER_DOWNLOAD_TRANSPORT_RETRY_COUNT) {
+            if (cancelled.get() || isCancelled()) {
+                throw CancellationException("Browser download cancelled")
+            }
             try {
                 return action()
             } catch (error: CancellationException) {
@@ -599,6 +816,10 @@ internal class BrowserDownloadTransport(
                 )
                 throw error
             } catch (error: IOException) {
+                if (cancelled.get() || isCancelled()) {
+                    onAttemptFailure()
+                    throw CancellationException("Browser download cancelled").apply { initCause(error) }
+                }
                 lastError = error
                 attempt += 1
                 onAttemptFailure()
@@ -621,11 +842,41 @@ internal class BrowserDownloadTransport(
                     )
                 }
                 if (attempt < BROWSER_DOWNLOAD_TRANSPORT_RETRY_COUNT) {
-                    retryDelay(250L * attempt)
+                    waitBeforeRetry(250L * attempt, isCancelled)
                 }
             }
         }
         throw lastError ?: IOException("Browser download transport failed")
+    }
+
+    private fun waitBeforeRetry(delayMillis: Long, isCancelled: () -> Boolean) {
+        if (cancelled.get() || isCancelled()) {
+            throw CancellationException("Browser download cancelled")
+        }
+        val customDelay = retryDelay
+        if (customDelay != null) {
+            customDelay(delayMillis)
+            if (cancelled.get() || isCancelled()) {
+                throw CancellationException("Browser download cancelled")
+            }
+            return
+        }
+        val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(delayMillis)
+        synchronized(cancelSignal) {
+            while (true) {
+                if (cancelled.get() || isCancelled()) {
+                    throw CancellationException("Browser download cancelled")
+                }
+                val remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime())
+                if (remainingMs <= 0L) break
+                try {
+                    cancelSignal.wait(minOf(remainingMs, 25L))
+                } catch (interrupted: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                    throw CancellationException("Browser download cancelled").apply { initCause(interrupted) }
+                }
+            }
+        }
     }
 
     private fun rollbackFile(destination: File, initialLength: Long, append: Boolean) {
@@ -680,6 +931,8 @@ internal class BrowserDownloadTransport(
     }
 
     companion object {
+        private const val MAX_DOWNLOAD_REDIRECTS = 10
+        private val REDIRECT_STATUS_CODES = setOf(301, 302, 303, 307, 308)
         private val CONTENT_RANGE_PATTERN = Regex("bytes\\s+(\\d+)-(\\d+)/(\\d+)", RegexOption.IGNORE_CASE)
     }
 }

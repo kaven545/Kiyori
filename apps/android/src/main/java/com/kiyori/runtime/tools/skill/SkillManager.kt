@@ -489,12 +489,15 @@ class SkillManager private constructor(private val context: Context) {
     private fun unzipToDirectory(zipFile: File, destinationDir: File, checkCancelled: () -> Unit) {
         val destCanonical = destinationDir.canonicalFile
         val budget = com.kiyori.platform.storage.ArchiveExtractionBudget()
+        budget.validateCompressedInputSize(zipFile.length())
         val seenPaths = HashSet<String>()
-        ZipInputStream(FileInputStream(zipFile)).use { zis ->
+        val countingStream = com.kiyori.platform.storage.CountingInputStream(java.io.BufferedInputStream(FileInputStream(zipFile)))
+        ZipInputStream(countingStream).use { zis ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
                 checkCancelled()
                 val entry = zis.nextEntry ?: break
+                val compressedStart = countingStream.bytesRead
                 budget.onEntry(entry.name, entry.size)
 
                 val outFile = File(destinationDir, entry.name)
@@ -516,17 +519,30 @@ class SkillManager private constructor(private val context: Context) {
 
                 outFile.parentFile?.let { check(it.isDirectory || it.mkdirs()) { "Cannot create skill archive parent" } }
                 var entryWritten = 0L
-                val compressedSize = entry.compressedSize
+                val declaredCompressedSize = entry.compressedSize
                 FileOutputStream(outFile).use { fos ->
                     while (true) {
                         checkCancelled()
                         val read = zis.read(buffer)
                         if (read <= 0) break
                         entryWritten += read.toLong()
-                        budget.onBytesWritten(entry.name, entryWritten, read, compressedSize)
+                        val observedCompressed = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                        budget.onBytesWritten(
+                            entryName = entry.name,
+                            entryBytesSoFar = entryWritten,
+                            deltaBytes = read,
+                            compressedSize = declaredCompressedSize,
+                            observedCompressedDeltaBytes = observedCompressed
+                        )
                         fos.write(buffer, 0, read)
                     }
                 }
+                budget.onEntryFinished(
+                    entryName = entry.name,
+                    entryBytesWritten = entryWritten,
+                    finalCompressedSize = entry.compressedSize,
+                    observedCompressedBytes = (countingStream.bytesRead - compressedStart).coerceAtLeast(1L)
+                )
                 zis.closeEntry()
             }
         }

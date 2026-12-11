@@ -264,6 +264,27 @@ open class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(cont
                 )
             }
 
+            val maxBytes = tool.parameters.find { it.name == "max_bytes" }?.value?.toLongOrNull()
+            val declaredSize = provider.getFileSize(path)
+            if (maxBytes != null && maxBytes > 0L) {
+                if (declaredSize < 0L) {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "Unable to determine file size before bounded binary read: $path"
+                    )
+                }
+                if (declaredSize > maxBytes) {
+                    return ToolResult(
+                        toolName = tool.name,
+                        success = false,
+                        result = StringResultData(""),
+                        error = "FILE_TOO_LARGE: file exceeds maximum allowed size ($maxBytes bytes)"
+                    )
+                }
+            }
+
             val bytes = provider.readFileBytes(path)
             if (bytes == null) {
                 return ToolResult(
@@ -273,9 +294,17 @@ open class LinuxFileSystemTools(context: Context) : StandardFileSystemTools(cont
                     error = "Failed to read file bytes: $path"
                 )
             }
+            if (maxBytes != null && maxBytes > 0L && bytes.size.toLong() > maxBytes) {
+                return ToolResult(
+                    toolName = tool.name,
+                    success = false,
+                    result = StringResultData(""),
+                    error = "FILE_TOO_LARGE: file exceeds maximum allowed size ($maxBytes bytes)"
+                )
+            }
 
             val base64 = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-            val size = provider.getFileSize(path)
+            val size = bytes.size.toLong()
 
             ToolResult(
                 toolName = tool.name,

@@ -241,9 +241,14 @@ fun WorkspaceManager(
     }
     val workspacePreviewOptions = remember(workspacePreviewUrl) { previewWebViewOptions(workspacePreviewUrl) }
     fun loadPreviewUrlWithLease(view: WebView, targetUrl: String) {
-        val authHeaders = com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer
+        val localServer = com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer
             .getInstance(context, com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer.ServerType.WORKSPACE)
-            .buildAuthHeadersForUrl(targetUrl)
+        val authHeaders = localServer.buildAuthHeadersForUrl(targetUrl)
+        val leaseToken = authHeaders[com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity.HEADER_WORKSPACE_TOKEN]
+        webViewHandler.bindWorkspaceLease(
+            port = com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer.WORKSPACE_PORT,
+            token = leaseToken
+        )
         if (authHeaders.isNotEmpty()) {
             view.loadUrl(targetUrl, authHeaders)
         } else {

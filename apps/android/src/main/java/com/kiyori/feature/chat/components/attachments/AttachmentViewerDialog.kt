@@ -425,10 +425,10 @@ private fun openFile(
     fileNameForError: String
 ): String? {
     return try {
-        val uri = FileProvider.getUriForFile(
-            context,
-            context.applicationContext.packageName + ".fileprovider",
-            file
+        // R3-13: 所有可变路径的外部授权统一经由 FileProviderShareGuard，防止授予内部私密目录读取权限。
+        val uri = com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(
+            context = context,
+            file = file
         )
 
         val intent = Intent(Intent.ACTION_VIEW)
@@ -438,6 +438,9 @@ private fun openFile(
 
         context.startActivity(intent)
         null
+    } catch (security: SecurityException) {
+        AppLogger.w("AttachmentViewerDialog", "Blocked external open of protected file: ${security.message}")
+        security.message ?: context.getString(R.string.file_open_failed, fileNameForError)
     } catch (_: ActivityNotFoundException) {
         context.getString(R.string.file_open_failed, fileNameForError)
     } catch (e: Exception) {

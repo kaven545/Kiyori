@@ -58,6 +58,22 @@ class WebViewHandler(
         val loadWithOverviewMode: Boolean = true
     )
 
+    private data class BoundWorkspaceLease(
+        val port: Int,
+        val token: String
+    )
+
+    @Volatile
+    private var boundWorkspaceLease: BoundWorkspaceLease? = null
+
+    fun bindWorkspaceLease(port: Int, token: String?) {
+        boundWorkspaceLease = if (!token.isNullOrBlank()) {
+            BoundWorkspaceLease(port = port, token = token)
+        } else {
+            null
+        }
+    }
+
     private var filePathCallback: ValueCallback<Array<Uri>>? = null
 
     // 用于覆盖URL加载行为的回调
@@ -272,20 +288,73 @@ class WebViewHandler(
                 Handler(Looper.getMainLooper()).post { builder.create().show() }
             }
 
-            // 重写此方法以拦截和修改请求
+            // R2-12: 对严格匹配当前工作区端口的回环 GET/HEAD 请求，由宿主注入绑定的租约头，
+            // 彻底消除共享 host 的 Cookie 跨端口泄露及旧文档自动继承新工作区租约。
             override fun shouldInterceptRequest(
                     view: WebView?,
                     request: WebResourceRequest?
             ): WebResourceResponse? {
-                // 添加必要的CORS头
-                if (request?.url?.scheme == "http" || request?.url?.scheme == "https") {
-                    val url = request.url.toString()
-                    if (url.contains("localhost") || url.contains("127.0.0.1")) {
-                        // 对本地请求不做特殊处理
-                        return super.shouldInterceptRequest(view, request)
+                if (mode == WebViewMode.WORKSPACE && request != null) {
+                    val lease = boundWorkspaceLease
+                    val method = request.method?.uppercase(Locale.ROOT)
+                    val uri = request.url
+                    val scheme = uri?.scheme?.lowercase(Locale.ROOT)
+                    val host = uri?.host?.lowercase(Locale.ROOT)
+                    val port = uri?.port ?: -1
+                    if (lease != null &&
+                        (method == "GET" || method == "HEAD") &&
+                        scheme == "http" &&
+                        (host == "127.0.0.1" || host == "localhost") &&
+                        port == lease.port
+                    ) {
+                        return proxyBoundWorkspaceResource(request, lease)
                     }
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+
+            private fun proxyBoundWorkspaceResource(
+                request: WebResourceRequest,
+                lease: BoundWorkspaceLease
+            ): WebResourceResponse? {
+                return try {
+                    val conn = java.net.URL(request.url.toString()).openConnection(java.net.Proxy.NO_PROXY) as java.net.HttpURLConnection
+                    conn.requestMethod = request.method ?: "GET"
+                    conn.instanceFollowRedirects = false
+                    conn.connectTimeout = 10_000
+                    conn.readTimeout = 30_000
+                    request.requestHeaders?.forEach { (key, value) ->
+                        if (!key.equals("cookie", ignoreCase = true) &&
+                            !key.equals(com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity.HEADER_WORKSPACE_TOKEN, ignoreCase = true)
+                        ) {
+                            conn.setRequestProperty(key, value)
+                        }
+                    }
+                    conn.setRequestProperty(
+                        com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity.HEADER_WORKSPACE_TOKEN,
+                        lease.token
+                    )
+                    val statusCode = conn.responseCode
+                    val reasonPhrase = conn.responseMessage?.takeIf { it.isNotBlank() } ?: "OK"
+                    val rawContentType = conn.contentType ?: "application/octet-stream"
+                    val mimeType = rawContentType.substringBefore(';').trim().ifEmpty { "application/octet-stream" }
+                    val encoding = rawContentType.substringAfter("charset=", "").substringBefore(';').trim().ifEmpty { "UTF-8" }
+                    val responseHeaders = LinkedHashMap<String, String>()
+                    conn.headerFields?.forEach { (name, values) ->
+                        if (!name.isNullOrBlank() && !name.equals("set-cookie", ignoreCase = true) && !values.isNullOrEmpty()) {
+                            responseHeaders[name] = values.joinToString(", ")
+                        }
+                    }
+                    val stream = if (statusCode >= 400) {
+                        conn.errorStream ?: java.io.ByteArrayInputStream(ByteArray(0))
+                    } else {
+                        conn.inputStream
+                    }
+                    WebResourceResponse(mimeType, encoding, statusCode, reasonPhrase, responseHeaders, stream)
+                } catch (e: Exception) {
+                    AppLogger.w("WebViewHandler", "Workspace bound resource intercept failed: ${e.message}")
+                    null
+                }
             }
         }
     }
@@ -617,12 +686,7 @@ class WebViewHandler(
     // 打开下载的文件
     private fun openDownloadedFile(file: File, mimeType: String) {
         try {
-            val uri =
-                    FileProvider.getUriForFile(
-                            context,
-                            context.applicationContext.packageName + ".fileprovider",
-                            file
-                    )
+            val uri = com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(context, file)
 
             val intent = Intent(Intent.ACTION_VIEW)
             intent.setDataAndType(uri, mimeType)

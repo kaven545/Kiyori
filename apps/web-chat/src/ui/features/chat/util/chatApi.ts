@@ -34,7 +34,9 @@ export class StreamInterruptedError extends ApiError {
   }
 }
 
-const MAX_SSE_BUFFER_CHARS = 2 * 1024 * 1024;
+// 仅约束单个尚未闭合的 SSE 事件帧长度，避免将大网络分块中包含的多个合法事件误判为超限，
+// 同时允许合法的大体积 assistant_done 权威快照，且防御无分隔符无限内存增长（R2-17）。
+const MAX_SSE_SINGLE_EVENT_CHARS = 8 * 1024 * 1024;
 
 export interface StreamCallbacks {
   onEvent: (event: WebChatStreamEvent) => void;
@@ -412,56 +414,119 @@ export async function streamMessage(
   }
 
   const reader = response.body.getReader();
-  const decoder = new TextDecoder('utf-8', { fatal: false });
-  let buffer = '';
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+  let pendingFrame = '';
   let receivedTerminal = false;
+  let streamEndedNaturally = false;
 
-  const dispatchCompleteBlocks = () => {
-    const blocks = buffer.split(/\r?\n\r?\n/);
-    buffer = blocks.pop() ?? '';
+  const findNextDelimiter = (text: string, fromIndex: number): { index: number; length: number } | null => {
+    let i = fromIndex;
+    while (i < text.length) {
+      const ch = text.charCodeAt(i);
+      if (ch === 10) { // \n
+        if (i + 1 < text.length && text.charCodeAt(i + 1) === 10) {
+          return { index: i, length: 2 };
+        }
+        if (i + 2 < text.length && text.charCodeAt(i + 1) === 13 && text.charCodeAt(i + 2) === 10) {
+          return { index: i, length: 3 };
+        }
+      } else if (ch === 13 && i + 1 < text.length && text.charCodeAt(i + 1) === 10) { // \r\n
+        if (i + 3 < text.length && text.charCodeAt(i + 2) === 13 && text.charCodeAt(i + 3) === 10) {
+          return { index: i, length: 4 };
+        }
+        if (i + 2 < text.length && text.charCodeAt(i + 2) === 10) {
+          return { index: i, length: 3 };
+        }
+      }
+      i += 1;
+    }
+    return null;
+  };
 
-    for (const block of blocks) {
+  const ingestText = (chunkText: string) => {
+    if (!chunkText || receivedTerminal) {
+      return;
+    }
+    let cursor = 0;
+    while (cursor < chunkText.length && !receivedTerminal) {
+      // 将当前未闭合帧与新数据拼接，逐帧消费后再继续，确保协议行为与网络分块边界完全无关。
+      const sliceBudget = MAX_SSE_SINGLE_EVENT_CHARS - pendingFrame.length + 4;
+      const takeEnd = Math.min(chunkText.length, cursor + Math.max(sliceBudget, 64 * 1024));
+      const piece = chunkText.slice(cursor, takeEnd);
+      cursor = takeEnd;
+
+      const combined = pendingFrame + piece;
+      let scanPos = 0;
+      while (!receivedTerminal) {
+        const delim = findNextDelimiter(combined, scanPos);
+        if (!delim) {
+          break;
+        }
+        const rawBlock = combined.slice(scanPos, delim.index);
+        scanPos = delim.index + delim.length;
+        if (rawBlock.length > MAX_SSE_SINGLE_EVENT_CHARS) {
+          throw new StreamInterruptedError('单个 SSE 事件超出最大缓冲上限，连接已中止');
+        }
+        const trimmed = rawBlock.trim();
+        if (!trimmed) {
+          continue;
+        }
+        const event = parseSseBlock(trimmed);
+        if (!event) {
+          continue;
+        }
+        if (event.event === 'assistant_done' || event.event === 'error') {
+          receivedTerminal = true;
+        }
+        callbacks.onEvent(event);
+      }
+
       if (receivedTerminal) {
+        pendingFrame = '';
         return;
       }
-      const trimmed = block.trim();
-      if (!trimmed) {
-        continue;
+
+      pendingFrame = combined.slice(scanPos);
+      if (pendingFrame.length > MAX_SSE_SINGLE_EVENT_CHARS) {
+        throw new StreamInterruptedError('SSE 未闭合事件缓冲超出上限，连接已中止');
       }
-      const event = parseSseBlock(trimmed);
-      if (!event) {
-        continue;
-      }
-      if (event.event === 'assistant_done' || event.event === 'error') {
-        receivedTerminal = true;
-      }
-      callbacks.onEvent(event);
     }
   };
 
   try {
-    while (true) {
+    while (!receivedTerminal) {
       const { done, value } = await reader.read();
       if (done) {
-        const trailing = decoder.decode();
+        streamEndedNaturally = true;
+        let trailing: string;
+        try {
+          trailing = decoder.decode();
+        } catch {
+          throw new StreamInterruptedError('SSE 流包含非法 UTF-8 字节序列，连接已中止');
+        }
         if (trailing) {
-          if (buffer.length + trailing.length > MAX_SSE_BUFFER_CHARS) {
-            throw new StreamInterruptedError('SSE 事件缓冲超出上限，连接已中止');
-          }
-          buffer += trailing;
-          dispatchCompleteBlocks();
+          ingestText(trailing);
         }
         break;
       }
 
-      const chunkText = decoder.decode(value, { stream: true });
-      if (buffer.length + chunkText.length > MAX_SSE_BUFFER_CHARS) {
-        throw new StreamInterruptedError('SSE 事件缓冲超出上限，连接已中止');
+      let chunkText: string;
+      try {
+        chunkText = decoder.decode(value, { stream: true });
+      } catch {
+        throw new StreamInterruptedError('SSE 流包含非法 UTF-8 字节序列，连接已中止');
       }
-      buffer += chunkText;
-      dispatchCompleteBlocks();
+      ingestText(chunkText);
     }
   } finally {
+    // 收到终态事件或异常退出时主动取消 reader，既避免终态后无限等待 EOF，又确保及时释放底层连接。
+    if (!streamEndedNaturally) {
+      try {
+        await reader.cancel();
+      } catch {
+        // Stream already closed or errored.
+      }
+    }
     try {
       reader.releaseLock();
     } catch {

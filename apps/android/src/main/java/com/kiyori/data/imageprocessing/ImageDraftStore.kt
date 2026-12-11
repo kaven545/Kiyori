@@ -304,67 +304,192 @@ internal class ImageDraftStore(
         decoded.document
     }
 
+    sealed class AssetReferenceScanResult {
+        data class Complete(
+            val protectedIds: Set<String>,
+            val protectedNames: Set<String>
+        ) : AssetReferenceScanResult()
+
+        data class Incomplete(
+            val blockingSources: List<String>,
+            val reason: String
+        ) : AssetReferenceScanResult()
+
+        data class UnsupportedSchema(
+            val documentId: String,
+            val schemaVersion: Int
+        ) : AssetReferenceScanResult()
+    }
+
+    data class AssetGcResult(
+        val deletedCount: Int,
+        val scanResult: AssetReferenceScanResult
+    )
+
+    sealed class AuxiliaryStoreLoadResult<out T> {
+        data object Absent : AuxiliaryStoreLoadResult<Nothing>()
+        data class Loaded<T>(val value: T, val recoveredFromBackup: Boolean = false) : AuxiliaryStoreLoadResult<T>()
+        data class Corrupted(val sourceName: String, val reason: String) : AuxiliaryStoreLoadResult<Nothing>()
+    }
+
     /**
-     * 安全清理未被引用的私有素材：仅删除既不在任何草稿、水印预设、持久化批量队列中，
-     * 也不在任何活跃编辑器会话 lease（撤销栈/导出/批量/AI）中的文件。
+     * 安全清理未被引用的私有素材：仅当全部草稿、水印预设、持久化批量队列均被完整扫描且无
+     * 损坏/不可读/未知高版本清单时才执行删除；引用图不完整时保守跳过删除并返回 0（R3-18）。
      */
-    fun gcUnusedAssets(extraProtectedAssetIds: Set<String> = emptySet()): Int = synchronized(lock) {
-        if (!assetsDir.isDirectory) return 0
-        val protectedNames = HashSet<String>()
-        val protectedIds = HashSet<String>(extraProtectedAssetIds)
-        activeAssetLeases.values.forEach { protectedIds.addAll(it) }
+    fun gcUnusedAssets(extraProtectedAssetIds: Set<String> = emptySet()): Int =
+        gcUnusedAssetsDetailed(extraProtectedAssetIds).deletedCount
 
-        // 1. 保护所有已保存草稿及其备份引用的素材
-        draftsDir.listFiles().orEmpty()
-            .filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".json.bak")) }
-            .forEach { file ->
-                val idGuess = file.name.removeSuffix(".bak").removeSuffix(".json")
-                val decoded = decodeDraftFile(file, idGuess)
-                if (decoded is DraftLoadResult.Success) {
-                    val doc = decoded.document
-                    doc.assets.values.forEach { asset ->
-                        protectedIds.add(asset.assetId)
-                        protectedNames.add(asset.relativePath)
-                    }
-                    doc.referencedAssetIds().forEach { protectedIds.add(it) }
-                } else if (decoded is DraftLoadResult.UnsupportedSchema) {
-                    // 未知高版本草稿存在时保守跳过 GC，避免误删其素材
-                    return 0
-                }
-            }
-
-        // 2. 保护所有图片水印预设引用的素材（F06）
-        loadWatermarkPresets().forEach { preset ->
-            preset.spec.imageAssetId?.let { protectedIds.add(it) }
-            preset.imageAsset?.let { asset ->
-                protectedIds.add(asset.assetId)
-                protectedNames.add(asset.relativePath)
-            }
+    fun gcUnusedAssetsDetailed(extraProtectedAssetIds: Set<String> = emptySet()): AssetGcResult = synchronized(lock) {
+        if (!assetsDir.isDirectory) {
+            return AssetGcResult(0, AssetReferenceScanResult.Complete(emptySet(), emptySet()))
         }
-
-        // 3. 保护持久化批量队列中的素材（F32）
-        loadBatchQueue()?.items?.forEach { item ->
-            protectedIds.add(item.asset.assetId)
-            protectedNames.add(item.asset.relativePath)
+        val scanResult = scanReferencedAssetsLocked(extraProtectedAssetIds)
+        if (scanResult !is AssetReferenceScanResult.Complete) {
+            return AssetGcResult(0, scanResult)
         }
-
         var deleted = 0
         assetsDir.listFiles().orEmpty().forEach { file ->
             if (!file.isFile || Files.isSymbolicLink(file.toPath())) return@forEach
             val baseId = file.nameWithoutExtension
-            if (file.name !in protectedNames && baseId !in protectedIds) {
+            if (file.name !in scanResult.protectedNames && baseId !in scanResult.protectedIds) {
                 if (file.delete()) deleted++
             }
         }
-        deleted
+        AssetGcResult(deleted, scanResult)
+    }
+
+    internal fun scanReferencedAssetsLocked(
+        extraProtectedAssetIds: Set<String> = emptySet()
+    ): AssetReferenceScanResult {
+        val protectedNames = HashSet<String>()
+        val protectedIds = HashSet<String>(extraProtectedAssetIds)
+        val blockingSources = mutableListOf<String>()
+        activeAssetLeases.values.forEach { protectedIds.addAll(it) }
+
+        // 1. 保护所有已保存草稿及其备份引用的素材；任何损坏/不可读清单都代表引用图不完整，
+        // 严禁把“解码失败”等同于“无引用”而永久删除可恢复素材（R3-18）。
+        if (draftsDir.exists()) {
+            val draftFiles = draftsDir.listFiles()
+            if (draftFiles == null) {
+                return AssetReferenceScanResult.Incomplete(
+                    blockingSources = listOf(draftsDir.name),
+                    reason = "Failed to list drafts directory for asset GC"
+                )
+            }
+            draftFiles
+                .filter { it.isFile && (it.name.endsWith(".json") || it.name.endsWith(".json.bak")) }
+                .forEach { file ->
+                    val idGuess = file.name.removeSuffix(".bak").removeSuffix(".json")
+                    when (val decoded = decodeDraftFile(file, idGuess)) {
+                        is DraftLoadResult.Success -> {
+                            val doc = decoded.document
+                            doc.assets.values.forEach { asset ->
+                                protectedIds.add(asset.assetId)
+                                protectedNames.add(asset.relativePath)
+                            }
+                            doc.referencedAssetIds().forEach { protectedIds.add(it) }
+                        }
+                        is DraftLoadResult.UnsupportedSchema -> {
+                            return AssetReferenceScanResult.UnsupportedSchema(
+                                documentId = decoded.documentId,
+                                schemaVersion = decoded.foundVersion
+                            )
+                        }
+                        is DraftLoadResult.Corrupted -> {
+                            blockingSources.add(file.name)
+                        }
+                        is DraftLoadResult.NotFound -> Unit
+                    }
+                }
+        }
+
+        // 2. 保护所有图片水印预设引用的素材（F06 / R3-18）
+        when (val presetsLoad = loadWatermarkPresetsStrictLocked()) {
+            is AuxiliaryStoreLoadResult.Loaded -> {
+                if (presetsLoad.recoveredFromBackup) {
+                    blockingSources.add("watermark_presets.json")
+                }
+                presetsLoad.value.forEach { preset ->
+                    preset.spec.imageAssetId?.let { protectedIds.add(it) }
+                    preset.imageAsset?.let { asset ->
+                        protectedIds.add(asset.assetId)
+                        protectedNames.add(asset.relativePath)
+                    }
+                }
+            }
+            is AuxiliaryStoreLoadResult.Corrupted -> {
+                blockingSources.add(presetsLoad.sourceName)
+            }
+            AuxiliaryStoreLoadResult.Absent -> Unit
+        }
+
+        // 3. 保护持久化批量队列中的素材（F32 / R3-18）
+        when (val queueLoad = loadBatchQueueStrictLocked()) {
+            is AuxiliaryStoreLoadResult.Loaded -> {
+                if (queueLoad.recoveredFromBackup) {
+                    blockingSources.add("batch_queue.json")
+                }
+                queueLoad.value.items.forEach { item ->
+                    protectedIds.add(item.asset.assetId)
+                    protectedNames.add(item.asset.relativePath)
+                }
+            }
+            is AuxiliaryStoreLoadResult.Corrupted -> {
+                blockingSources.add(queueLoad.sourceName)
+            }
+            AuxiliaryStoreLoadResult.Absent -> Unit
+        }
+
+        if (blockingSources.isNotEmpty()) {
+            return AssetReferenceScanResult.Incomplete(
+                blockingSources = blockingSources.distinct(),
+                reason = "Skipping destructive asset GC because reference graph is incomplete (${blockingSources.distinct().joinToString()})"
+            )
+        }
+        return AssetReferenceScanResult.Complete(protectedIds, protectedNames)
+    }
+
+    private fun loadWatermarkPresetsStrictLocked(): AuxiliaryStoreLoadResult<List<WatermarkPreset>> {
+        val file = File(presetsDir, "watermark_presets.json")
+        val bak = File(presetsDir, "watermark_presets.json.bak")
+        if (file.isFile) {
+            val primary = runCatching {
+                imageEditorJson.decodeFromString<List<WatermarkPreset>>(file.readText(Charsets.UTF_8))
+            }
+            if (primary.isSuccess) {
+                return AuxiliaryStoreLoadResult.Loaded(primary.getOrThrow(), recoveredFromBackup = false)
+            }
+            if (bak.isFile) {
+                val backup = runCatching {
+                    imageEditorJson.decodeFromString<List<WatermarkPreset>>(bak.readText(Charsets.UTF_8))
+                }
+                if (backup.isSuccess) {
+                    return AuxiliaryStoreLoadResult.Loaded(backup.getOrThrow(), recoveredFromBackup = true)
+                }
+            }
+            return AuxiliaryStoreLoadResult.Corrupted(
+                sourceName = file.name,
+                reason = primary.exceptionOrNull()?.message ?: "Corrupted watermark_presets.json"
+            )
+        }
+        if (bak.isFile) {
+            return runCatching {
+                AuxiliaryStoreLoadResult.Loaded(
+                    imageEditorJson.decodeFromString<List<WatermarkPreset>>(bak.readText(Charsets.UTF_8)),
+                    recoveredFromBackup = true
+                )
+            }.getOrElse {
+                AuxiliaryStoreLoadResult.Corrupted(bak.name, it.message ?: "Corrupted watermark_presets.json.bak")
+            }
+        }
+        return AuxiliaryStoreLoadResult.Absent
     }
 
     fun loadWatermarkPresets(): List<WatermarkPreset> = synchronized(lock) {
-        val file = File(presetsDir, "watermark_presets.json")
-        if (!file.isFile) return emptyList()
-        runCatching {
-            imageEditorJson.decodeFromString<List<WatermarkPreset>>(file.readText(Charsets.UTF_8))
-        }.getOrElse { emptyList() }
+        when (val result = loadWatermarkPresetsStrictLocked()) {
+            is AuxiliaryStoreLoadResult.Loaded -> result.value
+            else -> emptyList()
+        }
     }
 
     fun saveWatermarkPreset(preset: WatermarkPreset): List<WatermarkPreset> = synchronized(lock) {
@@ -403,10 +528,47 @@ internal class ImageDraftStore(
         atomicWriteText(tmp, target, bak, imageEditorJson.encodeToString(ledger))
     }
 
-    fun loadBatchQueue(): PersistedBatchQueue? = synchronized(lock) {
+    private fun loadBatchQueueStrictLocked(): AuxiliaryStoreLoadResult<PersistedBatchQueue> {
         val file = File(presetsDir, "batch_queue.json")
-        if (!file.isFile) return null
-        runCatching { imageEditorJson.decodeFromString<PersistedBatchQueue>(file.readText(Charsets.UTF_8)) }.getOrNull()
+        val bak = File(presetsDir, "batch_queue.json.bak")
+        if (file.isFile) {
+            val primary = runCatching {
+                imageEditorJson.decodeFromString<PersistedBatchQueue>(file.readText(Charsets.UTF_8))
+            }
+            if (primary.isSuccess) {
+                return AuxiliaryStoreLoadResult.Loaded(primary.getOrThrow(), recoveredFromBackup = false)
+            }
+            if (bak.isFile) {
+                val backup = runCatching {
+                    imageEditorJson.decodeFromString<PersistedBatchQueue>(bak.readText(Charsets.UTF_8))
+                }
+                if (backup.isSuccess) {
+                    return AuxiliaryStoreLoadResult.Loaded(backup.getOrThrow(), recoveredFromBackup = true)
+                }
+            }
+            return AuxiliaryStoreLoadResult.Corrupted(
+                sourceName = file.name,
+                reason = primary.exceptionOrNull()?.message ?: "Corrupted batch_queue.json"
+            )
+        }
+        if (bak.isFile) {
+            return runCatching {
+                AuxiliaryStoreLoadResult.Loaded(
+                    imageEditorJson.decodeFromString<PersistedBatchQueue>(bak.readText(Charsets.UTF_8)),
+                    recoveredFromBackup = true
+                )
+            }.getOrElse {
+                AuxiliaryStoreLoadResult.Corrupted(bak.name, it.message ?: "Corrupted batch_queue.json.bak")
+            }
+        }
+        return AuxiliaryStoreLoadResult.Absent
+    }
+
+    fun loadBatchQueue(): PersistedBatchQueue? = synchronized(lock) {
+        when (val result = loadBatchQueueStrictLocked()) {
+            is AuxiliaryStoreLoadResult.Loaded -> result.value
+            else -> null
+        }
     }
 
     fun saveBatchQueue(queue: PersistedBatchQueue) = synchronized(lock) {

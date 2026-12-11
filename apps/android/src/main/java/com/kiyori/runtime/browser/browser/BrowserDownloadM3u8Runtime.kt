@@ -59,6 +59,7 @@ internal suspend fun downloadBrowserM3u8(
                 url = playlistUrl,
                 headers = headers,
                 maxBytes = BROWSER_DOWNLOAD_MAX_TEXT_RESPONSE_BYTES,
+                isCancelled = isCancelled,
             )
         require(isValidBrowserM3u8Playlist(playlist.content)) {
             "远程内容不是有效的 M3U8 播放列表"
@@ -91,11 +92,17 @@ internal suspend fun downloadBrowserM3u8(
                 require(visitedPlaylistUrls.add(variant.url)) {
                     "Browser M3U8 master playlist contains a cycle"
                 }
+                val variantHeaders = transport.scopeHeadersForTarget(
+                    sourceUrl = playlist.finalUrl,
+                    targetUrl = variant.url,
+                    sourceHeaders = playlist.effectiveHeaders,
+                )
                 playlist =
                     transport.readTextWithRetry(
                         url = variant.url,
-                        headers = headers,
+                        headers = variantHeaders,
                         maxBytes = BROWSER_DOWNLOAD_MAX_TEXT_RESPONSE_BYTES,
+                        isCancelled = isCancelled,
                     )
                 require(visitedPlaylistUrls.add(playlist.finalUrl) || playlist.finalUrl == variant.url) {
                     "Browser M3U8 master playlist redirects into a cycle"
@@ -142,9 +149,16 @@ internal suspend fun downloadBrowserM3u8(
                             currentCoroutineContext().ensureActive()
                             ensureBrowserM3u8Active(isCancelled)
                             val destination = File(packageDirectory, resource.localFileName)
+                            // R2-23: 对每个 HLS 子资源（key/map/segment/audio/subtitle）按 origin 隔离凭据，
+                            // 绝不把主清单站点的 Cookie/Authorization 透传给跨域 CDN 或第三方密钥服务。
+                            val resourceHeaders = transport.scopeHeadersForTarget(
+                                sourceUrl = playlist.finalUrl,
+                                targetUrl = resource.sourceUrl,
+                                sourceHeaders = playlist.effectiveHeaders,
+                            )
                             transport.downloadResourceWithRetry(
                                 url = resource.sourceUrl,
-                                headers = headers,
+                                headers = resourceHeaders,
                                 destination = destination,
                                 onChunk = report,
                                 isCancelled = isCancelled,
