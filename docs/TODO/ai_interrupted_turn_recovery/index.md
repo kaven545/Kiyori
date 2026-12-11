@@ -86,6 +86,20 @@ E 已推送为 `57cf1a207e5709f3ec8cf892e21365addf142bca`。
 2026-12-12 A 的全量 Rust 命令 133 项通过，Clippy、定向 rustfmt 与 JVM Responses JNI 通过。
 可单独运行 `cargo test --locked -p kiyori_core --test responses_recovery`。
 
+### G · 减少恢复时的 JNI 快照复制
+
+F 已推送为 `122c86b8940963e6347cbcb35edb5c0debf616b1`。
+`OpenAIResponsesExecutionState.restore` 原来逐事件接收、解析再丢弃累积快照。
+`committed.rs` 新增操作 5，`KiyoriCommittedResponsesStream` 通过它重放每条事件，
+末尾读取一次快照再核对身份和游标。原操作 3 仍可用。仅减少恢复返回数据，
+不推断设备延迟或 Rust 内部投影成本。宿主与 JNI 必须一起构建、回滚。
+
+2026-12-12 Rust 134 项、Clippy 和 Responses Java JNI 通过。对照 129 条事件的操作 3/5，
+逐条确认返回固定 `{}`、末次快照相同且拒绝重复回执。用 Kotlin 2.4.21、仓库锁定的
+org.json 和 JUnit 在 Linux 独立编译两份 JNI 适配源码与 `KiyoriCommittedResponsesStreamTest`，
+通过 2 项，覆盖 8 会话及错误回执。未通过 Gradle 编译应用，新增
+`OpenAIResponsesCommitBoundaryTest` 恢复用例仍待本地运行，需覆盖截断账本和中间摘要损坏。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。

@@ -1,6 +1,7 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
 import com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome
+import com.ai.assistance.operit.data.model.ProviderExecutionEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEventEntity
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
@@ -9,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,6 +29,44 @@ class OpenAIResponsesCommitBoundaryTest {
         payloadSha256 = MessageDigest.getInstance("SHA-256").digest(event.payloadJson.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }, receivedAt = 1L,
     )
+
+    @Test
+    fun recoveryValidatesEveryReceiptAndChecksFinalCursorBeforeContinuing() = runBlocking {
+        val history = mutableListOf<ProviderExecutionEventEntity>()
+        val live = state()
+        for (sequence in 0L..64L) {
+            val raw = if (sequence == 0L) payload(sequence) else {
+                payload(sequence, "response.output_text.delta")
+                    .put("item_id", "m").put("output_index", 0).put("content_index", 0).put("delta", "中😀")
+            }
+            live.commitEvent(raw) { event, _ ->
+                ProviderEventAppendOutcome.Appended(stored(event).also(history::add))
+            }
+        }
+        val execution = ProviderExecutionEntity(
+            localExecutionId = "execution", chatId = "chat", messageTimestamp = 1L,
+            variantIndex = 0, hopOrdinal = 0, provider = "OPENAI", modelName = "fixture",
+            transportKind = "RESPONSES", requestFingerprint = "fixture", status = "IN_PROGRESS",
+            remoteResponseId = "r", lastAppliedSequence = 64L, createdAt = 1L, updatedAt = 2L,
+        )
+        val corrupt = history.toMutableList()
+        corrupt[32] = corrupt[32].copy(payloadSha256 = "0".repeat(64))
+        assertThrows(IllegalStateException::class.java) {
+            OpenAIResponsesExecutionState.restore(execution, corrupt)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAIResponsesExecutionState.restore(execution, history.dropLast(1))
+        }
+        OpenAIResponsesExecutionState.restore(execution, history).use { restored ->
+            assertEquals(live.toMessageProviderState(2L), restored.toMessageProviderState(2L))
+            val next = payload(65, "response.output_text.delta")
+                .put("item_id", "m").put("output_index", 0).put("content_index", 0).put("delta", "next")
+            val result = restored.commitProjectedEvent(next) { event, _ ->
+                ProviderEventAppendOutcome.Appended(stored(event))
+            }
+            assertEquals("next", result.projection.getJSONObject("update").getString("textDelta"))
+        }
+    }
 
     @Test
     fun candidateDoesNotAdvanceUntilWriterReturnsAndFailureRetainsCommittedState() = runBlocking {

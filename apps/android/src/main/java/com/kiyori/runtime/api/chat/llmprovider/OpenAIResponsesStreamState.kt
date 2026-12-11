@@ -121,9 +121,11 @@ internal class OpenAIResponsesExecutionState private constructor(
                 execution.messageTimestamp, execution.variantIndex, execution.hopOrdinal),
                 execution.provider, execution.modelName, execution.createdAt)
             return try {
+                val stream = checkNotNull(state.stream)
                 for (event in events) {
-                    state.snapshot = checkNotNull(state.stream).replay(event.payloadJson, receipt(event)).getJSONObject("messageState")
+                    stream.replayEvent(event.payloadJson, receipt(event))
                 }
+                state.snapshot = stream.snapshot()
                 require(state.remoteResponseId == execution.remoteResponseId && state.lastAppliedSequence == execution.lastAppliedSequence) {
                     "Responses recovered ledger does not match the execution cursor"
                 }

@@ -140,7 +140,7 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
             .finish()
             .map(|()| json!({}))
             .map_err(|error| error.to_string()),
-        3 => (|| {
+        3 | 5 => (|| {
             let value: Value =
                 serde_json::from_str(payload).map_err(|_| "RESPONSES_JNI_INVALID_RECEIPT")?;
             let payload = value["payloadJson"]
@@ -150,7 +150,13 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
             stream
                 .replay_committed(payload, &receipt)
                 .map_err(|error| error.to_string())?;
-            Ok(json!({"messageState": stream.committed_projection().snapshot()}))
+            // 3 保留原 ABI；5 逐条验回执，整段历史只由最后一次 4 取快照。
+            // 避免长流恢复时为每个前缀跨 JNI 复制、解析一次全部历史正文。
+            if operation == 5 {
+                Ok(json!({}))
+            } else {
+                Ok(json!({"messageState": stream.committed_projection().snapshot()}))
+            }
         })(),
         4 => Ok(json!({"messageState": stream.committed_projection().snapshot()})),
         _ => Err("RESPONSES_JNI_INVALID_OPERATION".into()),
@@ -219,6 +225,39 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_closeComm
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn replay_ack_has_constant_size_and_the_same_validation_as_snapshot_replay() {
+        let legacy = open("restore".into()).unwrap();
+        let compact = open("restore".into()).unwrap();
+        let mut source = CommittedResponsesStream::new("restore".into()).unwrap();
+        for seq in 0..=128 {
+            let payload = if seq == 0 {
+                json!({"type":"response.created","response":{"id":"r"},"sequence_number":0})
+            } else {
+                json!({"type":"response.output_text.delta","sequence_number":seq,
+                    "item_id":"m","output_index":0,"content_index":0,"delta":"中😀".repeat(16)})
+            }
+            .to_string();
+            let receipt = source.prepare(&payload).unwrap();
+            source.confirm(&receipt, false).unwrap();
+            let input = json!({"payloadJson":payload,"receipt":identity_json(receipt)}).to_string();
+            let snapshot = action(legacy, 3, &input).unwrap();
+            assert_eq!(action(compact, 5, &input).unwrap(), "{}");
+            if seq == 128 {
+                assert_eq!(action(compact, 4, "").unwrap(), snapshot);
+                for (handle, opcode) in [(legacy, 3), (compact, 5)] {
+                    assert_eq!(
+                        action(handle, opcode, &input).unwrap_err(),
+                        "RESPONSES_COMMIT_IDENTITY_CONFLICT"
+                    );
+                    assert_eq!(action(handle, 4, "").unwrap(), snapshot);
+                }
+            }
+        }
+        close(legacy).unwrap();
+        close(compact).unwrap();
+    }
+
     #[test]
     fn closed_handles_never_alias_and_no_projection_precedes_real_receipt() {
         let id = open("execution".into()).unwrap();
