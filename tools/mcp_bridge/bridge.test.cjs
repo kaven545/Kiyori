@@ -48,6 +48,16 @@ async function childMode() {
     const Bridge = require(path.join(root, 'apps/android/src/main/assets/bridge/index.js')).default;
     const bridge = new Bridge({ port: 0, host: '127.0.0.1', registryPath: path.join(process.cwd(), 'registry.json') });
     bridge.start();
+    // 只在测试子进程中推进指定服务的闲置期，不等待真实五分钟，也不改调用超时。
+    const ageAndCollect = name => {
+      const entry = bridge.serviceRegistry.get(name);
+      if (entry?.lastUsed !== undefined) entry.lastUsed -= bridge.IDLE_TIMEOUT_MS + 1;
+      bridge.checkIdleServices();
+    };
+    process.on('message', ({ name }) => {
+      ageAndCollect(name);
+      process.send({ active: bridge.serviceHelpers.has(name) });
+    });
     // 在真实 bundle 已派发命令、子进程还不能回包的同一个 data 回调周期注入空闲事件。
     // 下一条同步 list 命令结束后再注入一次，验证空闲回收仍然有效。
     bridge.server.on('connection', socket => {
@@ -59,6 +69,12 @@ async function childMode() {
         }
         for (const pending of [bridge.pendingRequests, bridge.pendingSpawnRequests]) {
           for (const request of pending.values()) {
+            if (request.socket === socket && request.id === 'helper-probe') {
+              const name = 'busy-helper';
+              bridge.serviceRegistry.get(name).lastUsed = Date.now();
+              ageAndCollect(name);
+              return;
+            }
             if (request.socket === socket && request.id === 'idle-probe') {
               injected = true;
               socket.emit('timeout');
@@ -96,7 +112,7 @@ function toolFrame(name, value) {
 
 async function verifyBridge(t) {
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'kiyori-mcp-test-'));
-  const child = spawn(process.execPath, [__filename, '--bridge'], { cwd: temporary, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [__filename, '--bridge'], { cwd: temporary, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });
   let logs = ''; // 仅保留本地夹具日志，失败时用于诊断。
   let socket;
   let command;
@@ -235,6 +251,39 @@ async function verifyBridge(t) {
       }
     });
     const local = { name: 'lifecycle', type: 'local', command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
+    await t.test('unused ready helper expires and a restarted helper owns a fresh idle period', async () => {
+      const name = 'unused-helper';
+      activeServices.add(name);
+      assert.equal((await command('spawn', { ...local, name })).success, true);
+      const reply = once(child, 'message', { signal: AbortSignal.timeout(5000) });
+      child.send({ name });
+      assert.equal((await reply)[0].active, false, 'unused helper was not reclaimed');
+      assert.equal((await command('listtools', { name })).success, true);
+      assert.equal((await command('spawn', { name })).success, true);
+      const entry = (await command('list', {})).result.services.find(entry => entry.name === name);
+      assert.ok(entry.lastUsed >= entry.created);
+      assert.equal(entry.ready, true);
+      assert.equal((await command('shutdown', { name })).success, true);
+      activeServices.delete(name);
+    });
+    await t.test('helper idle collection skips pending spawn and tool and renews after reply', async () => {
+      const name = 'busy-helper';
+      activeServices.add(name);
+      for (const operation of ['spawn', 'toolcall']) {
+        const params = operation === 'spawn' ? { ...local, name } :
+          { name, method: 'echo', params: { value: 'idle-boundary' } };
+        await withPeer(port, async (peer, read) => {
+          peer.write(JSON.stringify({ command: operation, id: 'helper-probe', params }) + '\n');
+          const response = await read();
+          assert.equal(response.success, true, operation + ' lost during idle collection');
+          if (operation === 'toolcall') assert.equal(response.result.content[0].text, 'idle-boundary');
+        });
+        const entry = (await command('list', {})).result.services.find(entry => entry.name === name);
+        assert.ok(entry.lastUsed >= entry.created, 'idle period was not renewed');
+      }
+      assert.equal((await command('shutdown', { name })).success, true);
+      activeServices.delete(name);
+    });
     for (const operation of ['spawn', 'toolcall']) {
       await t.test('idle timeout protects an outstanding ' + operation + ' and then recycles the socket', async () => {
         const name = 'idle-' + operation;

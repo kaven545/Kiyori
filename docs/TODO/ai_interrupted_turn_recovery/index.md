@@ -307,6 +307,17 @@ OpenAIProvider 先前只读取末帧局部用量，兼容路径的顶层 error �
 未完成应用类型检查。新增两项 MockWebServer 兼容流回归待本地执行；一并运行
 OpenAIResponsesSubmissionFaultInjectionTest 与 OpenAIUsageObservationTest，复查真机统计面板。
 
+### X · MCP helper 闲置回收与请求所有权
+
+W 已推送为 `391dbf7d62afe3685f735ae35a80a704b4ac5621`。
+仅访问服务详情或调用工具才更新 lastUsed，导致单纯 spawn 的进程长期残留，重启还能继承过期时间。
+现在以本次启动、就绪、复用、调用及匹配回执更新活动；回收扫描按 helper 排除在途工具，
+同时排除等待启动的服务。保留既有五分钟阈值、请求时限及 unspawn 后缓存语义。
+
+2026-12-12 在测试子进程调整单服务活动时间触发生产回收入口，旧包复现未回收及启动被中断。
+重新编译 TypeScript 并同步 Android 资产，npm 测试共 14 项通过，含三种实际回环传输。
+本地按固定 Node 重建后核对资产，并在真实宿主检查闲置、重启、长启动取消以及连接池回收。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。

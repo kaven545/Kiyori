@@ -196,14 +196,15 @@ class McpBridge {
      */
     private checkIdleServices(): void {
         const now = Date.now();
-        for (const serviceName of this.serviceHelpers.keys()) {
-            const serviceInfo = this.serviceRegistry.get(serviceName);
-            if (serviceInfo && serviceInfo.lastUsed) {
-                if (now - serviceInfo.lastUsed > this.IDLE_TIMEOUT_MS) {
-                    console.log(`[${serviceName}] Service has been idle for over ${this.IDLE_TIMEOUT_MS / 1000}s. Unspawning...`);
-
-                    this.stopHelper(serviceName);
-                }
+        const busy = new Set<ChildProcess>();
+        for (const request of this.pendingRequests.values()) busy.add(request.helper);
+        for (const [serviceName, helper] of this.serviceHelpers) {
+            // 在途请求只服从自身 deadline。一次扫描按实际 helper 判断，不能借用旧进程的活动。
+            if (busy.has(helper) || this.pendingSpawnRequests.has(serviceName)) continue;
+            const lastUsed = this.serviceRegistry.get(serviceName)?.lastUsed;
+            if (lastUsed !== undefined && now - lastUsed > this.IDLE_TIMEOUT_MS) {
+                console.log(`[${serviceName}] Service has been idle for over ${this.IDLE_TIMEOUT_MS / 1000}s. Unspawning...`);
+                this.stopHelper(serviceName);
             }
         }
     }
@@ -479,6 +480,7 @@ class McpBridge {
         });
 
         this.serviceHelpers.set(serviceName, helper);
+        serviceInfo.lastUsed = Date.now();
         this.serviceReadyMap.set(serviceName, false);
         this.mcpToolsMap.delete(serviceName);
         this.mcpErrors.delete(serviceName);
@@ -510,7 +512,7 @@ class McpBridge {
 
         helper.on('message', (message: any) => {
             if (!isCurrent()) return;
-            this.handleHelperMessage(helper, message);
+            this.handleHelperMessage(helper, serviceInfo, message);
         });
 
         helper.on('exit', (code, signal) => {
@@ -542,12 +544,13 @@ class McpBridge {
     /**
      * Handles messages from helper processes
      */
-    private handleHelperMessage(helper: ChildProcess, message: any): void {
+    private handleHelperMessage(helper: ChildProcess, serviceInfo: McpServiceInfo, message: any): void {
         const { event, id, params, result } = message;
         const serviceName = params?.serviceName;
 
         switch (event) {
             case 'ready':
+                serviceInfo.lastUsed = Date.now();
                 console.log(`MCP service ${serviceName} is ready with ${params.tools.length} tools`);
                 this.mcpToolsMap.set(serviceName, params.tools);
                 this.serviceReadyMap.set(serviceName, true);
@@ -560,6 +563,7 @@ class McpBridge {
             case 'tool_result':
                 const pendingRequest = this.pendingRequests.get(id);
                 if (pendingRequest?.helper === helper) {
+                    serviceInfo.lastUsed = Date.now();
                     const response: McpResponse = {
                         id: pendingRequest.id,
                         success: result.success,
@@ -814,6 +818,8 @@ class McpBridge {
                     }
 
                     if ((this.serviceReadyMap.get(spawnServiceName) || false) && this.isServiceActive(spawnServiceName)) {
+                        const active = this.serviceRegistry.get(spawnServiceName);
+                        if (active) active.lastUsed = Date.now();
                         response = {
                             id,
                             success: true,
