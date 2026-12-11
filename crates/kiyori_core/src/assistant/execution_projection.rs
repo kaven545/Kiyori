@@ -85,14 +85,29 @@ impl ExecutionProjection {
                 let output = output.as_array().ok_or(Error::InvalidField)?;
                 // 只索引上一份不可变投影，避免对快照的每一项线性扫描整段历史。
                 let mut known = BTreeMap::new();
+                let mut calls = BTreeMap::new();
                 for (&index, item) in &self.items {
                     if let Some(id) = item.value.get("id").and_then(Value::as_str)
                         && known.insert(id, index).is_some()
                     {
                         return Err(Error::IdentityConflict);
                     }
+                    if item.value["type"] == "function_call"
+                        && let Some(id) = item
+                            .value
+                            .get("call_id")
+                            .and_then(Value::as_str)
+                            .filter(|id| !id.is_empty())
+                        && calls.insert(id, index).is_some()
+                    {
+                        return Err(Error::IdentityConflict);
+                    }
                 }
-                let indices = snapshot_indices(output, |id| known.get(id).copied())?;
+                let indices = snapshot_indices(
+                    output,
+                    |id| known.get(id).copied(),
+                    |id| calls.get(id).copied(),
+                )?;
                 for (index, item) in indices.into_iter().zip(output) {
                     next.merge_item(index, item)?;
                 }
@@ -708,6 +723,54 @@ mod tests {
             stream.committed_projection().snapshot()["lastAppliedSequence"],
             1
         );
+    }
+
+    #[test]
+    fn filtered_terminal_links_by_call_id_before_item_id_arrives() {
+        let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+        commit(&mut stream, &created());
+        commit(&mut stream, &delta(1, "visible"));
+        let args = event(
+            2,
+            "response.function_call_arguments.done",
+            json!({"output_index":7,"call_id":"c","name":"echo","arguments":"{}"}),
+        );
+        commit(&mut stream, &args);
+        let raw = event(
+            3,
+            "response.completed",
+            json!({"response":{"id":"r","status":"completed","output":[{"type":"function_call","id":"late","call_id":"c","name":"echo","arguments":"{}"}]}}),
+        );
+        let receipt = stream.prepare(&raw).unwrap();
+        let update = stream.confirm(&receipt, false).unwrap().unwrap();
+        assert_eq!(update.completed_tools.unwrap()[0].output_index, 7);
+        let state = stream.committed_projection();
+        assert_eq!(state.items.len(), 2);
+        assert_eq!(state.items[&7].value["id"], "late");
+        assert_eq!(state.items[&0].value["id"], "m");
+    }
+
+    #[test]
+    fn filtered_terminal_tool_keeps_position_from_in_progress_snapshot() {
+        let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+        commit(&mut stream, &created());
+        let tool =
+            json!({"type":"function_call","id":"f","call_id":"c","name":"echo","arguments":"{}"});
+        let before = event(
+            1,
+            "response.in_progress",
+            json!({"response":{"id":"r","output":[{"type":"message","id":"m","content":[]},tool]}}),
+        );
+        commit(&mut stream, &before);
+        let raw = event(
+            2,
+            "response.completed",
+            json!({"response":{"id":"r","status":"completed","output":[tool]}}),
+        );
+        let receipt = stream.prepare(&raw).unwrap();
+        let update = stream.confirm(&receipt, false).unwrap().unwrap();
+        assert_eq!(update.completed_tools.unwrap()[0].output_index, 1);
+        assert_eq!(stream.committed_projection().items[&1].value["id"], "f");
     }
 
     #[test]

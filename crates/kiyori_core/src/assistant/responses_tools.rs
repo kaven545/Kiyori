@@ -86,6 +86,9 @@ impl ResponsesToolStream {
     pub(super) fn response_id(&self) -> &str {
         &self.response_id
     }
+    pub(super) fn call_index(&self, call_id: &str) -> Option<u32> {
+        self.group.by_call.get(call_id).copied()
+    }
     pub(super) fn observe_value(
         &mut self,
         event: &Value,
@@ -148,6 +151,9 @@ impl ResponsesToolStream {
                 self.group
                     .arguments(index()?, event, kind.ends_with(".done"))?;
             }
+            "response.queued" => {
+                self.group.preview(&event["response"]["output"])?;
+            }
             "response.created" | "response.in_progress" | "response.completed" => {
                 let response = event
                     .get("response")
@@ -172,6 +178,7 @@ impl ResponsesToolStream {
                     self.completed = true;
                     return Ok(Some(tools));
                 }
+                self.group.preview(&response["output"])?;
             }
             "response.failed"
             | "response.error"
@@ -230,6 +237,12 @@ struct Call {
     snapshot: String,
 }
 
+enum Observation {
+    Preview,
+    Item,
+    Arguments { snapshot: bool },
+}
+
 /// 一条 Responses 的解析状态；仅 completed 后校验完全部调用才能发布组，不执行工具。
 #[derive(Default)]
 pub struct ResponsesToolGroup {
@@ -239,8 +252,17 @@ pub struct ResponsesToolGroup {
     closed: bool,
 }
 impl ResponsesToolGroup {
+    /// 非终态整份 output 只保留工具身份和位置。即使携带完整参数，也不能仅依靠
+    /// 这份预览在缺失后续工具观测的情况下生成可执行调用。
+    fn preview(&mut self, output: &Value) -> Result<(), ToolProtocolError> {
+        if let Some(items) = output.as_array() {
+            self.merge_output(items, true)?;
+        }
+        Ok(())
+    }
+
     pub fn item(&mut self, index: u32, item: &Value) -> Result<(), ToolProtocolError> {
-        self.update(index, item, true, true)
+        self.update(index, item, Observation::Item)
     }
     pub fn arguments(
         &mut self,
@@ -248,19 +270,18 @@ impl ResponsesToolGroup {
         event: &Value,
         snapshot: bool,
     ) -> Result<(), ToolProtocolError> {
-        self.update(index, event, false, snapshot)
+        self.update(index, event, Observation::Arguments { snapshot })
     }
     fn update(
         &mut self,
         index: u32,
         value: &Value,
-        item: bool,
-        snapshot: bool,
+        observation: Observation,
     ) -> Result<(), ToolProtocolError> {
         if self.closed {
             return Err(ToolProtocolError::Closed);
         }
-        let result = self.update_inner(index, value, item, snapshot);
+        let result = self.update_inner(index, value, observation);
         if result.is_err() {
             self.closed = true;
         }
@@ -270,8 +291,7 @@ impl ResponsesToolGroup {
         &mut self,
         index: u32,
         value: &Value,
-        item: bool,
-        snapshot: bool,
+        observation: Observation,
     ) -> Result<(), ToolProtocolError> {
         if !value.is_object() || index > i32::MAX as u32 {
             return Err(ToolProtocolError::InvalidField);
@@ -279,7 +299,16 @@ impl ResponsesToolGroup {
         if !self.calls.contains_key(&index) && self.calls.len() >= MAX_TOOLS {
             return Err(ToolProtocolError::Limit);
         }
-        let item_id = field(value, if item { "id" } else { "item_id" })?;
+        let (id_field, text, snapshot) = match observation {
+            Observation::Preview => ("id", "", true),
+            Observation::Item => ("id", field(value, "arguments")?, true),
+            Observation::Arguments { snapshot } => (
+                "item_id",
+                field(value, if snapshot { "arguments" } else { "delta" })?,
+                snapshot,
+            ),
+        };
+        let item_id = field(value, id_field)?;
         let call_id = field(value, "call_id")?;
         let name = field(value, "name")?;
         for identity in [item_id, call_id, name] {
@@ -296,7 +325,6 @@ impl ResponsesToolGroup {
             }
             call.name = name.to_owned();
         }
-        let text = field(value, if snapshot { "arguments" } else { "delta" })?;
         if text.len() > MAX_ARGUMENT_BYTES {
             return Err(ToolProtocolError::Limit);
         }
@@ -338,33 +366,49 @@ impl ResponsesToolGroup {
         self.closed = true;
         result
     }
+    fn merge_output(&mut self, items: &[Value], preview: bool) -> Result<(), ToolProtocolError> {
+        let mut seen = BTreeSet::new();
+        for (ordinal, item) in items.iter().enumerate() {
+            if field(item, "type")? != "function_call" {
+                continue;
+            }
+            let call_id = field(item, "call_id")?;
+            let item_id = field(item, "id")?;
+            let index = self
+                .by_call
+                .get(call_id)
+                .or_else(|| self.by_item.get(item_id))
+                .copied()
+                .unwrap_or(u32::try_from(ordinal).map_err(|_| ToolProtocolError::Limit)?);
+            if !seen.insert(index) {
+                return Err(if preview {
+                    ToolProtocolError::IdentityConflict
+                } else {
+                    ToolProtocolError::DuplicateTerminalTool
+                });
+            }
+            self.update_inner(
+                index,
+                item,
+                if preview {
+                    Observation::Preview
+                } else {
+                    Observation::Item
+                },
+            )?;
+        }
+        if !preview && seen.len() != self.calls.len() {
+            return Err(ToolProtocolError::MissingTerminalTool);
+        }
+        Ok(())
+    }
     fn complete_inner(
         &mut self,
         output: Option<&Value>,
     ) -> Result<Vec<ToolCall>, ToolProtocolError> {
         if let Some(output) = output {
             let items = output.as_array().ok_or(ToolProtocolError::InvalidField)?;
-            let mut seen = BTreeSet::new();
-            for (ordinal, item) in items.iter().enumerate() {
-                if field(item, "type")? != "function_call" {
-                    continue;
-                }
-                let call_id = field(item, "call_id")?;
-                let item_id = field(item, "id")?;
-                let index = self
-                    .by_call
-                    .get(call_id)
-                    .or_else(|| self.by_item.get(item_id))
-                    .copied()
-                    .unwrap_or(u32::try_from(ordinal).map_err(|_| ToolProtocolError::Limit)?);
-                if !seen.insert(index) {
-                    return Err(ToolProtocolError::DuplicateTerminalTool);
-                }
-                self.update_inner(index, item, true, true)?;
-            }
-            if seen.len() != self.calls.len() {
-                return Err(ToolProtocolError::MissingTerminalTool);
-            }
+            self.merge_output(items, false)?;
         }
         let mut group = Vec::new();
         for (&index, call) in &self.calls {

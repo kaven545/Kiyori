@@ -182,6 +182,40 @@ fn semantic_equal_reordering_accepted_but_changed_values_and_prefix_reversal_rej
 }
 
 #[test]
+fn preview_never_supplies_executable_arguments_or_masks_omitted_tools() {
+    let tool = item("f", "c", "echo", "{}");
+    for output in [None, Some(json!([]))] {
+        let mut stream = ResponsesToolStream::default();
+        let preview = json!({"type":"response.created","sequence_number":0,"response":{"id":"r","output":[tool]}});
+        assert!(stream.observe(&preview.to_string()).unwrap().is_none());
+        let terminal = json!({"type":"response.completed","sequence_number":1,"response":{"id":"r","status":"completed","output":output}});
+        assert!(matches!(
+            stream.observe(&terminal.to_string()),
+            Err(ToolProtocolError::MissingTerminalTool | ToolProtocolError::InvalidArguments)
+        ));
+        assert_eq!(stream.finish(), Err(ToolProtocolError::Closed));
+    }
+}
+
+#[test]
+fn preview_preserves_identity_when_terminal_list_is_filtered_and_reordered() {
+    let first = item("f1", "c1", "echo", "{}");
+    let second = item("f2", "c2", "other", "{}");
+    let mut stream = ResponsesToolStream::default();
+    let preview = json!({"type":"response.in_progress","sequence_number":1,"response":{"id":"r","output":[{"type":"message"},first,second]}});
+    stream.observe(&preview.to_string()).unwrap();
+    let terminal = json!({"type":"response.completed","sequence_number":2,"response":{"id":"r","status":"completed","output":[second,first]}});
+    let calls = stream.observe(&terminal.to_string()).unwrap().unwrap();
+    assert_eq!(
+        calls
+            .iter()
+            .map(|call| (call.output_index, call.call_id.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "c1"), (2, "c2")]
+    );
+}
+
+#[test]
 fn terminal_only_tools_keep_unfiltered_output_position() {
     let mut group = ResponsesToolGroup::default();
     let calls = group

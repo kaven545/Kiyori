@@ -139,7 +139,7 @@ impl ResponsesStream {
             self.usage = Some(Arc::new(merged));
         }
         let calls = calls?;
-        let mut update = self.projection.observe(event)?;
+        let mut update = self.projection.observe(event, &self.tools)?;
         update.response_id = self.tools.response_id().to_owned();
         update.sequence_number = event["sequence_number"]
             .as_u64()
@@ -179,7 +179,11 @@ struct TextProjection {
     reasoning_metadata: BTreeMap<u32, String>,
 }
 impl TextProjection {
-    fn observe(&mut self, event: &Value) -> Result<ResponseUpdate, ResponseProtocolError> {
+    fn observe(
+        &mut self,
+        event: &Value,
+        tools: &ResponsesToolStream,
+    ) -> Result<ResponseUpdate, ResponseProtocolError> {
         let mut update = ResponseUpdate::default();
         let kind = string(event, "type")?;
         match kind {
@@ -196,7 +200,11 @@ impl TextProjection {
             "response.created" | "response.in_progress" | "response.queued" => {
                 // 只登记已知身份，不从非终态快照提前发布正文或工具。
                 if let Some(output) = event["response"]["output"].as_array() {
-                    let indices = snapshot_indices(output, |id| self.by_id.get(id).copied())?;
+                    let indices = snapshot_indices(
+                        output,
+                        |id| self.by_id.get(id).copied(),
+                        |id| tools.call_index(id),
+                    )?;
                     for (position, item) in indices.into_iter().zip(output) {
                         if let (Some(id), Some(kind)) = (item["id"].as_str(), item["type"].as_str())
                         {
@@ -312,7 +320,11 @@ impl TextProjection {
                     let output = output
                         .as_array()
                         .ok_or(ResponseProtocolError::InvalidField)?;
-                    let indices = snapshot_indices(output, |id| self.by_id.get(id).copied())?;
+                    let indices = snapshot_indices(
+                        output,
+                        |id| self.by_id.get(id).copied(),
+                        |id| tools.call_index(id),
+                    )?;
                     let (text, reasoning) = terminal_text(output)?;
                     // part 验证还不足以确认整条文本：终态分段重排或在中间插入
                     // 内容时，不能把新增尾部拼到另一段后面。
@@ -492,16 +504,36 @@ fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, ResponseProtocolEr
 pub(super) fn snapshot_indices(
     output: &[Value],
     lookup: impl Fn(&str) -> Option<u32>,
+    lookup_call: impl Fn(&str) -> Option<u32>,
 ) -> Result<Vec<u32>, ResponseProtocolError> {
     if output.len() > MAX_PARTS {
         return Err(ResponseProtocolError::Limit);
     }
     let mut ids = BTreeSet::new();
+    let mut calls = BTreeSet::new();
     let mut positions = BTreeSet::new();
     let mut indices = Vec::with_capacity(output.len());
     for (ordinal, item) in output.iter().enumerate() {
         let id = item.get("id").and_then(Value::as_str);
-        let position = id.and_then(&lookup).unwrap_or(ordinal as u32);
+        let from_item = id.and_then(&lookup);
+        let from_call = if item["type"] == "function_call" {
+            let call_id = item
+                .get("call_id")
+                .and_then(Value::as_str)
+                .filter(|id| !id.is_empty());
+            if call_id.is_some_and(|id| !calls.insert(id)) {
+                return Err(ResponseProtocolError::IdentityConflict);
+            }
+            call_id.and_then(&lookup_call)
+        } else {
+            None
+        };
+        if let (Some(a), Some(b)) = (from_item, from_call)
+            && a != b
+        {
+            return Err(ResponseProtocolError::IdentityConflict);
+        }
+        let position = from_item.or(from_call).unwrap_or(ordinal as u32);
         if id.is_some_and(|id| !ids.insert(id)) || !positions.insert(position) {
             return Err(ResponseProtocolError::IdentityConflict);
         }
