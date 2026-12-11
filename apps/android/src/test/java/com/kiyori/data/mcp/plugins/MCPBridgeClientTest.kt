@@ -71,6 +71,26 @@ class MCPBridgeClientTest {
     }
 
     @Test
+    fun `helper loss clears only cached readiness before a later explicit call`() = runBlocking {
+        for (state in listOf("INACTIVE", "NOT_READY", "HELPER_STOPPED")) {
+            commands.clear()
+            val response = failure("fixture").apply {
+                getJSONObject("error").put("code", -32603).put("data", JSONObject().put("bridgeState", state))
+            }
+            var calls = 0
+            val client = client { request ->
+                if (request.getString("command") == "list") ready()
+                else if (calls++ == 0) response else JSONObject().put("success", true)
+            }
+            assertSame(response, client.callTool("write", JSONObject()))
+            assertEquals(listOf("list", "toolcall"), commandTypes())
+            assertFalse(client.isConnected())
+            assertTrue(client.callTool("write", JSONObject())!!.getBoolean("success"))
+            assertEquals(listOf("list", "toolcall", "list", "toolcall"), commandTypes())
+        }
+    }
+
+    @Test
     fun `ordinary tool failure retains connection and preserves response`() = runBlocking {
         val response = failure("invalid input")
         val client = client { if (it.getString("command") == "list") ready() else response }

@@ -221,6 +221,9 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
   即使从未调用也要回收闲置 helper；等待启动或工具结果期间不执行闲置停止。
 - 只允许当前连接且已完成工具发现的 helper 接收调用。启动中、已报告关闭或 IPC 断开时
   拒绝派发，不排队补发。缓存的工具目录不能替代当前进程的 ready 确认。
+- bridge 内部错误 `-32603` 的 `error.data.bridgeState` 可标识 `INACTIVE`、
+  `NOT_READY` 或 `HELPER_STOPPED`。Android 清除连接缓存并保留原响应，仅在下次显式调用
+  重新检查服务；已派发的工具随 helper 停止时仍按结果未知处理。旧版本保留完整错误匹配。
 - Node bridge 的 `unspawn` 和闲置停止保留注册及工具缓存，立即撤销 helper 身份与重连。
   `unregister`、该桥的 `shutdown`、`reset` 和变更配置的重新注册同时清除旧缓存。
   重复注册相同配置不打断执行。仅当前 helper 的回调能发布 ready、错误或触发重连，

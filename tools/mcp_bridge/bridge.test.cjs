@@ -259,6 +259,7 @@ async function verifyBridge(t) {
       assert.deepEqual(calls, []);
       assert.equal(denied.success, false);
       assert.match(denied.error.message, /not ready/i);
+      assert.equal(denied.error.data.bridgeState, 'NOT_READY');
       const accepted = await command('toolcall', { name, method: 'echo', params: { value: 'after' } });
       assert.equal(accepted.result.content[0].text, 'after');
       assert.deepEqual(calls, ['after']);
@@ -363,6 +364,9 @@ async function verifyBridge(t) {
       assert.equal(stopped.success, true);
       assert.equal(stopped.result.active, false);
       assert.equal(stopped.result.ready, false);
+      const denied = await command('toolcall', { name, method: 'echo', params: { value: 'after stop' } });
+      assert.equal(denied.success, false);
+      assert.equal(denied.error.data.bridgeState, 'INACTIVE');
       assert.equal((await command('spawn', { name })).result.ready, true);
       assert.equal((await command('unregister', { name })).success, true);
       activeServices.delete(name);
@@ -390,6 +394,7 @@ async function verifyBridge(t) {
       const result = await pendingCall;
       assert.equal(result.success, false);
       assert.match(result.error.message, /outcome unknown/i);
+      assert.equal(result.error.data.bridgeState, 'HELPER_STOPPED');
       assert.equal((await command('list', { name })).success, false);
       assert.equal((await command('spawn', { ...local, name })).result.ready, true);
       assert.equal((await command('unspawn', { name })).success, true);

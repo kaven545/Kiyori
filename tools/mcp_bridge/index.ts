@@ -365,7 +365,10 @@ class McpBridge {
             if (request.socket.writable) {
                 const response: McpResponse = {
                     id: request.id, success: false,
-                    error: { code: -32603, message: 'MCP helper stopped; tool outcome unknown' }
+                    error: {
+                        code: -32603, message: 'MCP helper stopped; tool outcome unknown',
+                        data: { bridgeState: 'HELPER_STOPPED' }
+                    }
                 };
                 request.socket.write(JSON.stringify(response) + '\n');
             }
@@ -1182,7 +1185,10 @@ class McpBridge {
             const response: McpResponse = {
                 id,
                 success: false,
-                error: { code: -32603, message: `Service '${serviceName}' is not ${helper ? 'ready' : 'active'}` }
+                error: {
+                    code: -32603, message: `Service '${serviceName}' is not ${helper ? 'ready' : 'active'}`,
+                    data: { bridgeState: helper ? 'NOT_READY' : 'INACTIVE' }
+                }
             };
             socket.write(JSON.stringify(response) + '\n');
             return;

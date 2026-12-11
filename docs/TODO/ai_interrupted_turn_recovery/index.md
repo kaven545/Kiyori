@@ -329,6 +329,19 @@ X 已推送为 `ee5993db2fc8ff88923e10bbecc86e5a22683914`。
 重新打包 Android 资产，npm 测试 15 项通过。本地检查宿主缓存的连接标志在重启和闲置后
 能否随失败失效，以及下一次用户显式调用的重新连接；不能自动重试第一次调用。
 
+### Z · MCP Android 连接缓存失效与显式重连
+
+Y 已推送为 `9622d4bb69c681a8213beebb1f224e2d41d29345`。
+Android 原错误识别不包含 bridge 的 not active、not ready 和 helper 停止；
+isConnected 仍为 true 时后续调用会持续跳过连接准备。新增结构化 bridgeState，
+兼容旧 bridge 的完整错误，并复用工具调用和列表请求的失效判定。失败命令原样返回，不重发。
+回滚时可先撤本包，旧宿主仍能读取原 code/message。
+
+2026-12-12 重建并比对 Android bundle，Node 15 项、主机连接和错误判定 JUnit 11 项通过。
+MCPBridgeClient 与 MCPBridgeClientTest 通过 Kotlin PSI 语法检查，未编译 Android 调用层；
+本地运行两组连接测试及客户端测试，特别验证首次结果不变、显式第二次调用重新检查身份、
+普通工具失败不被错认成生命周期错误。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
