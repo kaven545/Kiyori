@@ -110,6 +110,15 @@ G 已推送为 `456cf4b0d12703f56172cd9d864f34e36390ea22`。
 累计申请从 12019060 降至 3162244 字节。计数不代表峰值、耗时、真机收益或供应商命中。
 A 的 Rust 命令 135 项、Clippy、定向 rustfmt 与 Responses Java JNI 通过。
 
+### I · 搜索 JNI 验收漂移
+
+H 已推送为 `7354473271068bca1313d94e266f90894748930f`。
+2026-12-12 补跑四个宿主 Java 入口时，搜索夹具报 `context contract drift`，旧断言仍期待无
+行号正文，和生产 `ContextPreview.push_numbered_line`、Rust 精确预览用例不一致。
+仅更新 `KiyoriNativeSearch.java` 的逐字断言，增加零上下文、CRLF、无尾换行、跨组与
+补充平面字符验证。重新运行四个 `java -Xcheck:jni` 入口全部通过。没有加载真实模型，
+没有变更搜索生产输出。Android 存储权限和映射路径仍待设备验收。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。
