@@ -1,0 +1,19 @@
+<resources>
+    <string name="kiyori_model_empty_hint">可更换关键词、清除搜索，或调整用途与模型系列筛选。</string>
+    <string name="kiyori_language_scope">仅更改图片生成的语言，不影响 Kiyori 主界面和其他工具。</string>
+    <string name="kiyori_source_scope">用于 Hugging Face 模型文件下载；GitHub 和 CivitAI 保留各自地址。修改从下一次下载开始生效。</string>
+    <string name="kiyori_source_url">自定义下载地址</string>
+    <string name="kiyori_source_hint">填写完整的 HTTP 或 HTTPS 地址，可包含路径前缀。</string>
+    <string name="kiyori_source_invalid">请填写有效的 HTTP 或 HTTPS 地址，不含账号密码、查询参数或片段。</string>
+    <string name="kiyori_source_save">保存下载源</string>
+    <string name="kiyori_source_active">当前生效：%1$s</string>
+    <string name="kiyori_source_unsaved">自定义地址尚未保存，下载仍使用上方当前生效的地址。</string>
+    <string name="kiyori_scanning">正在扫描临时文件…</string>
+    <string name="kiyori_scan_failed">无法扫描临时文件，请重试；未删除任何文件。</string>
+    <string name="kiyori_exit_java">图片生成进程因应用错误而停止。</string>
+    <string name="kiyori_exit_native">图片生成进程因原生代码错误而停止。</string>
+    <string name="kiyori_exit_anr">图片生成进程停止响应。</string>
+    <string name="kiyori_exit_low_memory">Android 为释放内存关闭了图片生成进程。</string>
+    <string name="kiyori_exit_memory_limit">图片生成进程达到应用内存限制，被 Android 关闭。</string>
+    <string name="kiyori_exit_stopped">Android 终止了图片生成进程。</string>
+</resources>

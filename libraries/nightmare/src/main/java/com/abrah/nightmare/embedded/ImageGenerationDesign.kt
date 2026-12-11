@@ -25,7 +25,7 @@ interface ImageGenerationChrome {
         fixedHeader: Boolean = false, headerAction: (@Composable () -> Unit)? = null,
         onMenu: (() -> Unit)? = null,
         content: @Composable ColumnScope.() -> Unit)
-    @Composable fun SettingsCategories(labels: List<String>, initialPage: Int,
+    @Composable fun SettingsCategories(labels: List<String>, initialPage: Int, keys: List<String> = labels,
         content: @Composable (Int) -> Unit)
     @Composable fun Preview(onDismiss: () -> Unit, content: @Composable () -> Unit)
     @Composable fun Device(caps: com.abrah.nightmare.DeviceProbe.Caps, load: ShellLoad?,

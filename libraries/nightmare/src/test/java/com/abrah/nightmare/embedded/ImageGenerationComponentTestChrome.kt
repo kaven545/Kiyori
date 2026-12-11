@@ -54,7 +54,7 @@ object ImageGenerationComponentTestChrome : ImageGenerationChrome {
         onMenu: (() -> Unit)?, content: @Composable ColumnScope.() -> Unit) {
         Page("", onDismiss, overlay, content = content)
     }
-    @Composable override fun SettingsCategories(labels: List<String>, initialPage: Int,
+    @Composable override fun SettingsCategories(labels: List<String>, initialPage: Int, keys: List<String>,
         content: @Composable (Int) -> Unit) { content(initialPage.coerceIn(labels.indices)) }
     @Composable override fun Device(caps: com.abrah.nightmare.DeviceProbe.Caps, load: ShellLoad?,
         onDismiss: () -> Unit, capabilities: @Composable () -> Unit) {

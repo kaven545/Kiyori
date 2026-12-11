@@ -48,9 +48,10 @@ class ImageGenerationStartupTest {
                 }
             }
         }
-        rule.onNodeWithText("准备失败，请重试").assertIsDisplayed()
+        rule.onNodeWithText("准备失败").assertIsDisplayed()
+        rule.onNodeWithText("fixture initialization failed").assertIsDisplayed()
         rule.onNodeWithText("Ready workbench").assertDoesNotExist()
-        rule.onNodeWithText("重试").performClick()
+        rule.onNodeWithText("重新准备").performClick()
         rule.onNodeWithText("Ready workbench").assertIsDisplayed()
         assertEquals(2, attempts)
     }

@@ -1,0 +1,19 @@
+<resources>
+    <string name="kiyori_model_empty_hint">Try another keyword, clear the search, or change the purpose and model family filters.</string>
+    <string name="kiyori_language_scope">Only changes image generation. Kiyori and other tools keep their language.</string>
+    <string name="kiyori_source_scope">Applies to Hugging Face model downloads. GitHub and CivitAI keep their own addresses. Changes apply to the next download.</string>
+    <string name="kiyori_source_url">Custom download address</string>
+    <string name="kiyori_source_hint">Enter a full HTTP or HTTPS address. A path prefix is allowed.</string>
+    <string name="kiyori_source_invalid">Enter a valid HTTP or HTTPS address without credentials, a query, or a fragment.</string>
+    <string name="kiyori_source_save">Save download source</string>
+    <string name="kiyori_source_active">Current source: %1$s</string>
+    <string name="kiyori_source_unsaved">The custom draft has not been saved. Downloads still use the current source above.</string>
+    <string name="kiyori_scanning">Scanning temporary files…</string>
+    <string name="kiyori_scan_failed">Could not scan temporary files. Please try again; no files were deleted.</string>
+    <string name="kiyori_exit_java">The image generation process stopped because of an application error.</string>
+    <string name="kiyori_exit_native">The image generation process stopped because of a native code error.</string>
+    <string name="kiyori_exit_anr">The image generation process stopped responding.</string>
+    <string name="kiyori_exit_low_memory">Android closed image generation to free memory.</string>
+    <string name="kiyori_exit_memory_limit">Android closed image generation because it reached the app memory limit.</string>
+    <string name="kiyori_exit_stopped">Android stopped the image generation process.</string>
+</resources>

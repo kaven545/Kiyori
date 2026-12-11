@@ -371,18 +371,22 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
         }
     }
 
-    @Composable override fun SettingsCategories(labels: List<String>, initialPage: Int,
+    @Composable override fun SettingsCategories(labels: List<String>, initialPage: Int, keys: List<String>,
         content: @Composable (Int) -> Unit) {
-        var selected by rememberSaveable { mutableStateOf(initialPage.takeIf { it > 0 && it < labels.size }) }
+        require(keys.size == labels.size && keys.distinct().size == keys.size)
+        // 可选的性能分类会随系统状态变化；保存稳定身份，避免下标错位或越界。
+        var selected by rememberSaveable { mutableStateOf(keys.getOrNull(initialPage).takeIf { initialPage > 0 }) }
+        val index = keys.indexOf(selected).takeIf { it >= 0 }
+        val categoryState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
         val closeCategory: () -> Unit = { selected = null }
         val page = LocalPageNavigation.current
-        DisposableEffect(selected, labels, page) {
-            page?.title = selected?.let(labels::get)
-            page?.back = closeCategory.takeIf { selected != null }
+        DisposableEffect(index, labels, page) {
+            page?.title = index?.let(labels::get)
+            page?.back = closeCategory.takeIf { index != null }
             onDispose { page?.title = null; page?.back = null }
         }
-        androidx.activity.compose.BackHandler(enabled = selected != null, onBack = closeCategory)
-        val index = selected
+        LaunchedEffect(keys) { if (selected != null && index == null) selected = null }
+        androidx.activity.compose.BackHandler(enabled = index != null, onBack = closeCategory)
         if (index == null) {
             val ctx = LocalContext.current
             var proxySummary by remember { mutableStateOf("正在读取 Kiyori 网络路由…") }
@@ -399,11 +403,11 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                     val icons = listOf(Icons.Outlined.Palette, Icons.Outlined.Translate, Icons.Outlined.ViewInAr,
                         Icons.Outlined.Speed, Icons.Outlined.Tune)
                     val descriptions = listOf(
-                        "默认画布视图、布局方向与语言",
+                        "全局外观说明、独立语言与默认视图",
                         "提示词补全、词典与自动翻译",
-                        "镜像源、模型目录与本地导入",
-                        "NPU/GPU 后端、内存保留与加速开关",
-                        "临时缓存、诊断与存储路径",
+                        "存储位置、下载源与 LoRA 扩展",
+                        "内存管理、生成加速与完成提醒",
+                        "本地 API 与临时文件清理",
                     )
                     labels.forEachIndexed { i, label ->
                         if (i > 0) {
@@ -412,14 +416,17 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                                 color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                             )
                         }
-                        val slot = if (labels.size == 4 && i == 3) 4 else i.coerceAtMost(4)
-                        Row(Modifier.fillMaxWidth().heightIn(min = 54.dp).clickable { selected = i }
+                        val slot = when (keys[i]) {
+                            "APPEARANCE" -> 0; "PROMPTS" -> 1; "MODELS" -> 2; "PERFORMANCE" -> 3; "ADVANCED" -> 4
+                            else -> if (labels.size == 4 && i == 3) 4 else i.coerceAtMost(4)
+                        }
+                        Row(Modifier.fillMaxWidth().heightIn(min = 56.dp).clickable { selected = keys[i] }
                             .padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                             KiyoriSettingsIconBadge(icons[slot])
                             Column(Modifier.weight(1f).padding(horizontal = 14.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(label, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
                                 Text(descriptions[slot], style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                             Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
@@ -451,7 +458,7 @@ internal object KiyoriImageGenerationChrome : ImageGenerationChrome {
                 Icon(Icons.Outlined.ChevronLeft, null, Modifier.size(18.dp))
                 Text("全部设置 · ${labels[index]}", style = MaterialTheme.typography.labelLarge)
             }
-            Box(Modifier.weight(1f)) { content(index) }
+            Box(Modifier.weight(1f)) { categoryState.SaveableStateProvider(keys[index]) { content(index) } }
         }
     }
 

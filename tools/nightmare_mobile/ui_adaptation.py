@@ -27,6 +27,8 @@ def adapt_values(path: Path, text: str) -> str:
         # retain their original terms. Only current-product prose changes its subject.
         text = re.sub(r'(?<!Download/)(?<!Movies/)Nightmare(?: Mobile)?', "Kiyori", text)
         if path.parent.name == "values-zh":
+            text = once(text, '<string name="crash_title">上次运行时发生了错误</string>',
+                        '<string name="crash_title">图片生成上次异常退出</string>')
             text = once(text, '<string name="nav_flows">流程</string>',
                         '<string name="nav_flows">工作流</string>')
             text = once(text, '<string name="nav_results">结果</string>',
@@ -268,7 +270,105 @@ def adapt(path: Path, text: str) -> str:
         if name == "ReviewSheet.kt":
             text = text.replace(".height(56.dp)", ".heightIn(min = 40.dp)")
             text = once(text, "import androidx.compose.foundation.layout.height", "import androidx.compose.foundation.layout.heightIn\nimport androidx.compose.foundation.layout.height")
-    return adapt_workspace_navigation(path, adapt_diagnostics(path, adapt_refinements(path, adapt_navigation(path, text))))
+    return adapt_reliability(path, adapt_workspace_navigation(path, adapt_diagnostics(path, adapt_refinements(path, adapt_navigation(path, text)))))
+
+
+def adapt_reliability(path: Path, text: str) -> str:
+    """修复内置进程与设置的宿主边界；固定来源不回写。"""
+    name = path.name
+    if name == "CrashReport.kt":
+        text = once(text, 'am.getHistoricalProcessExitReasons(context.packageName, 0, 8)',
+                    'am.getHistoricalProcessExitReasons(context.packageName, 0, 0)')
+        text = once(text, 'it.timestamp > lastShown && worthReporting(it, doing)',
+                    '''// 同 UID 的退出历史包含主进程、阅读器等；不能把它们当成图片生成崩溃。
+            it.processName == "${context.packageName}:nightmare" &&
+                it.timestamp > lastShown && worthReporting(it, doing)''')
+        text = once(text, 'headlineFor(exit)', 'com.abrah.nightmare.embedded.imageGenerationExitHeadline(context, exit)')
+        # 原英文标题函数不再有消费者，避免维护两份退出原因文案。
+        start = text.index('    /** ⚠ Android\'s own words where it has them;')
+        text = text[:start] + '}\n'
+    elif name == "SettingsScreen.kt":
+        text = once(text, 'labels = pages.map { stringResource(it.label) }, initialPage = initialPage,',
+                    'labels = pages.map { stringResource(it.label) }, initialPage = initialPage, keys = pages.map { it.name },')
+        text = once(text, 'modifier.fillMaxSize(),', 'modifier.fillMaxSize().imePadding(),')
+        text = once(text, 'import androidx.compose.foundation.layout.size',
+                    'import androidx.compose.foundation.layout.size\nimport androidx.compose.foundation.layout.imePadding')
+        text = once(text, '                    Text("外观与字体",', '                    Text("全局外观",')
+        anchor = '                // ⭐ The views (2026-10-08):'
+        text = once(text, anchor, '                AppLanguageCard()\n' + anchor)
+        text = once(text, '    if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) return\n', '')
+        text = once(text, '            Row(Modifier.fillMaxWidth().clickable(onClick = pick), verticalAlignment = Alignment.CenterVertically) {',
+                    '''            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .selectable(selected = current == tag, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = pick),
+                verticalAlignment = Alignment.CenterVertically) {''')
+        text = once(text, 'RadioButton(selected = current == tag, onClick = pick)', 'RadioButton(selected = current == tag, onClick = null)')
+        text = once(text, 'import androidx.compose.foundation.layout.imePadding',
+                    'import androidx.compose.foundation.layout.imePadding\nimport androidx.compose.foundation.layout.heightIn\n'
+                    'import androidx.compose.foundation.layout.widthIn\nimport androidx.compose.foundation.layout.wrapContentWidth\n'
+                    'import androidx.compose.foundation.selection.selectableGroup')
+        text = once(text, '        SectionHeading(stringResource(R.string.language_title))',
+                    '        SectionHeading(stringResource(R.string.language_title), stringResource(R.string.kiyori_language_scope))')
+        text = once(text, '    StudioCard {\n        SectionHeading(stringResource(R.string.language_title)',
+                    '    StudioCard(modifier = Modifier.selectableGroup()) {\n        SectionHeading(stringResource(R.string.language_title)')
+        text = once(text, '                    Row(Modifier.fillMaxWidth()) {\n                        for (v in',
+                    '                    Column(Modifier.fillMaxWidth().selectableGroup()) {\n                        for (v in')
+        text = once(text, 'Modifier.weight(1f).clickable { onDefaultView(v) },',
+                    'Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = defaultView == v, role = androidx.compose.ui.semantics.Role.RadioButton, onClick = { onDefaultView(v) }),')
+        text = once(text, 'RadioButton(selected = defaultView == v, onClick = { onDefaultView(v) })',
+                    'RadioButton(selected = defaultView == v, onClick = null)')
+        text = once(text, 'Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)',
+                    'Modifier.fillMaxSize().wrapContentWidth(Alignment.CenterHorizontally).widthIn(max = 840.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp)')
+        text = once(text, '''            Column(
+                Modifier.fillMaxWidth().padding(top = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(stringResource(R.string.models_folder)''', '''            StudioCard {
+                Text(stringResource(R.string.models_folder)''')
+        text = once(text, '''                Column(
+                    Modifier.fillMaxWidth().padding(top = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(stringResource(R.string.lb_civitai_title)''', '''                StudioCard(modifier = Modifier.padding(top = 16.dp)) {
+                    Text(stringResource(R.string.lb_civitai_title)''')
+        text = once(text, '    var revealed by remember { mutableStateOf(false) }',
+                    '    var revealed by remember(api.token) { mutableStateOf(false) }')
+        # 显式保存代替失焦提交，避免切换单选项时旧字段回调覆盖新选择。
+        start = text.index('            // ⭐⭐⭐ **Where models are downloaded from.**')
+        end = text.index('            // ⭐⭐ **CivitAI**', start)
+        text = text[:start] + '''            com.abrah.nightmare.embedded.ModelDownloadSourceSettings(downloadBase, onDownloadBase)
+''' + text[end:]
+        # 每个设置分类拥有自己的可保存滚动状态，由宿主 SaveableStateHolder 保持。
+        text = once(text, '        Column(\n            Modifier.fillMaxSize().wrapContentWidth',
+                    '        androidx.compose.runtime.key(pages[index]) {\n        Column(\n            Modifier.fillMaxSize().wrapContentWidth')
+        text = once(text, '    // ⚠⚠ Only a REAL delete gets', '    }\n    // ⚠⚠ Only a REAL delete gets')
+        # IO 扫描异常必须可见并复位 busy；取消继续交给组合生命周期。
+        text = once(text, '    var scanning by remember { mutableStateOf(false) }',
+                    '    var scanning by remember { mutableStateOf(false) }\n    var scanError by remember { mutableStateOf<String?>(null) }')
+        text = once(text, '                        scanning = true\n                        scope.launch {',
+                    '                        scanning = true\n                        scanned = null\n                        scanError = null\n                        scope.launch {\n                            try {')
+        text = once(text, '                            scanning = false\n                            scanned = bytes',
+                    '''                            scanned = bytes
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                            catch (error: Exception) {
+                                android.util.Log.e("ImageGenerationSettings", "Temporary file scan failed", error)
+                                scanError = ctx.getString(R.string.kiyori_scan_failed)
+                            } finally { scanning = false }''')
+        text = once(text, ') { Text(stringResource(R.string.clean_temp_action)) }',
+                    ''') { Text(stringResource(if (scanning) R.string.kiyori_scanning else R.string.clean_temp_action)) }
+                scanError?.let { Text(it, style = NoteTextStyle, color = MaterialTheme.colorScheme.error) }''')
+    elif name == "ModelsScreen.kt":
+        # 专用工具入口必须覆盖实际绘制的全部工具，不能只依赖前三类。
+        text = once(text, 'if (segmenter != null || parser != null || describe.isNotEmpty()) add(ModelKind.TOOLS)',
+                    'if (listOfNotNull(segmenter, parser, pose, interp, wholeBody, detailer, depth).isNotEmpty() || controlnets.isNotEmpty() || describe.isNotEmpty()) add(ModelKind.TOOLS)')
+        text = once(text, 'val listState = remember(kind, fp)', 'val listState = remember(kind, fp, query, sub)')
+        # Anima 分为两个运行时分组；空分组不占标题，无匹配仍给出明确反馈。
+        text = once(text, '                    if (heading != null) {',
+                    '                    if (sec.isEmpty && groups.size > 1) continue\n                    if (heading != null) {')
+        text = once(text, '                    if (searchAll) {', '''                    if (groups.size > 1 && groups.all { (_, group) ->
+                        sectionsOf(group, ModelKind.ALL, query, fp, sub).isEmpty
+                    }) item { com.abrah.nightmare.embedded.ModelSearchEmpty() }
+                    if (searchAll) {''')
+    return text
 
 
 def adapt_navigation(path: Path, text: str) -> str:

@@ -170,6 +170,10 @@ private fun <T> CompactFilterRow(items: List<T>, selected: T, label: @Composable
 
 @Composable
 fun ModelSearchEmpty() {
-    Text(stringResource(R.string.nightmare_mb_no_match), Modifier.padding(vertical = 16.dp),
-        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Column(Modifier.fillMaxWidth().padding(vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(R.string.nightmare_mb_no_match), style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface)
+        Text(stringResource(R.string.kiyori_model_empty_hint), style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
 }

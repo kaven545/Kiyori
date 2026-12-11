@@ -28,6 +28,31 @@ status: verification_pending
 
 ## 实施阶段
 
+### 2026-12-11 首次进入误报与设置、模型完善
+
+- 目标：修复首次进入时把同 APK 其他进程历史退出误报成图片生成崩溃；完善设置分类、模型下载源、模型筛选和错误反馈。
+- 基线：`main` / `7b4ee308c0eb99eb54607a7108730accac07640e`，工作区干净。用户授权本轮相关变更全部提交推送 `main`。
+- 方案与范围：保留原执行器、偏好与模型存储 owner，只通过唯一适配脚本和自有 embedded/宿主组件修复。设置按稳定分类身份保存导航及草稿；自定义源显式校验保存；崩溃报告限定 `:nightmare` 进程，保留真实故障。
+- 非目标：依赖升级、生成后端/精度/模型格式变化、旧数据迁移、设备安装、生产服务或发布。
+- 阶段：源码定位 → 缺陷回归与 UI/功能实现 → 定向 JVM/Compose/Python 检查与截图审阅 → 串行 Debug APK 与实包审计 → 精确文件审计、提交推送及远端 ref 核验。
+- 风险与回滚：进程过滤必须保留图片生成真实 Java/native/ANR 及运行中回收记录；设置不允许无效源落盘、失焦覆盖选择或分类返回清空草稿。回滚以本轮起点和精确文件差异恢复，不改模型、作品或偏好格式。
+- 验收：覆盖其他进程/本进程退出、一次性报告、自定义 URL 校验及切换、分类返回与动态分类、模型搜索/筛选；检查窄屏、大字体、深浅主题。设备冷启动、真实导入/下载/出图及 OEM 触控仍单独保留 `verification_pending`。
+- 状态：本轮实现、本地验证和 APK 核验完成；设备现场保持 `verification_pending`，Git 交付以本节所在提交与 `origin/main` 核验为准。
+
+#### 本轮实现与验证证据
+
+- 退出历史限定 `${applicationId}:nightmare`，不再使用整包前 8 条记录；真实 Java/native/ANR 保留一次性报告，空闲回收保持安静，运行中中断保留证据。原因本地化并去除重复的通用 `crash` 描述。
+- 设置使用稳定分类身份与分类独立的可保存状态；恢复 Android 12+ 独立语言，默认视图/语言整行单选；模型目录、下载源与 CivitAI 分组，正文最大 840dp，长说明完整换行。
+- 自定义源校验 HTTP(S)、主机、端口、凭据/查询/片段，保留路径转义并明确保存；有效地址与未保存草稿分开呈现，切换预设不再被失焦回写覆盖。
+- 补齐所有辅助工具的用途入口，查询/子筛选变化重置列表，Anima 双运行时无匹配时显示空态；临时文件扫描失败恢复按钮并提供可见重试，API 令牌更换后恢复隐藏。
+- 模块定向 `:nightmare:testDebugUnitTest` 35 项、隔离的全屏作品 1 项通过。宿主 `com.kiyori.integration.imagegeneration.*` 56 项整套通过；新增最终设置专项 13 项再次通过，零失败、零错误、零跳过。日志：`work/image-generation-settings-regression.txt`、`work/image-generation-settings-final-tests.txt`。首屏重试测试同步到当前实际标题/按钮文案，继续验证失败详情与恢复。
+- Python `test_integration.py` 7 项、`ci/test/test_nightmare_adaptation.py` 4 项通过；`integration.py audit` 核对固定上游 1,010 个文件通过。`check_documentation.py --base 7b4ee308c0eb99eb54607a7108730accac07640e`、正式开发准备检查与差异空白检查通过；目录生成器仅补齐基线已跟踪文档的一个遗漏条目。
+- 已审阅宿主真实组件的浅色/深色模型设置、320dp/1.5 倍字体自定义源错误、1.6 倍字体设置首页、1200dp 宽屏截图：`apps/android/build/outputs/ui-design/image-generation/settings-*.png`。这是 Compose/Robolectric 主机渲染证据，不是手机截图。
+- 2026-12-11 标准串行 `:app:assembleDebug --no-daemon --console=plain` 成功，单启动入口、脚本代理及播放器包装检查通过，日志 `work/image-generation-settings-assemble.txt`。
+- APK：`build/android/app/outputs/apk/debug/app-debug.apk`，560,684,675 字节，SHA-256 `ddfaa7434084745a1d83a6301e1b04cf7fed9a64533ac30215124d1571ab50a0`。
+  `build/reports/android/image-generation-settings-host-audit-20261211.json` 与 `image-generation-settings-module-audit-20261211.json` 通过：`com.kiyori / 0.1.0 / 1`、可信证书锚点与 V2 签名、唯一启动入口、ZIP/ELF 16KB、C++ 符号闭合、5 个图片生成隔离组件及固定原生制品均核验。
+- 未执行设备安装、真实冷启动、下载/导入/出图、系统权限、OEM 输入法/触控和热稳定验收；未以本地主机回归或 APK 核验替代这些现场证据。
+
 ### 2026-11-13 生图诊断、模型规格与导航统一
 
 - 目标：新增共用首页顶栏的日志面板，移除右上角作品动作；按任务显示环境、工作流参数、节点事件、应用与后端完整日志，支持搜索、复制、保存和分享；修正可变 DiT 的固定 1024 误导，快捷模型第二行显示分辨率和占用。
