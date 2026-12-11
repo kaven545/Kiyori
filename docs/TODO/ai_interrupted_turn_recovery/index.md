@@ -76,6 +76,16 @@ D 已推送为 `b6fde3a2b3cfab7e2fc46f94f1fedc25fe9ffa70`。
 2026-12-12 C 的构建、回环入口 10 项通过，资产同步。外部自定义消费者若曾从 list 读取
 配置需单独核对，禁止用真实凭据测试。C 至 E 回滚时 TypeScript 和资产必须一起还原。
 
+### F · 可重复的 SSE 与中断恢复验证
+
+E 已推送为 `57cf1a207e5709f3ec8cf892e21365addf142bca`。
+`crates/kiyori_core/tests/responses_recovery.rs` 用实际 Rust SSE 解码器驱动提交会话，
+遍历带 BOM、多行 data、中文和工具参数的每个字节切点。分别在六个事件模拟回执丢失、
+事务已提交和未提交两种历史，核对恢复后不重复发布。长流注入 4096 个正文 delta、
+每 31 个序号一次重复交付和中途重建。夹具不发 HTTP，也不授予任何重试或执行权限。
+2026-12-12 A 的全量 Rust 命令 133 项通过，Clippy、定向 rustfmt 与 JVM Responses JNI 通过。
+可单独运行 `cargo test --locked -p kiyori_core --test responses_recovery`。
+
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
 状态：代码实现与本地验收完成；设备与真实 Provider 验收保持 `verification_pending`。

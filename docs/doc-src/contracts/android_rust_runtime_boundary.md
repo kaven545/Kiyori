@@ -85,3 +85,7 @@ JNI 层不自行读取 API Key、账号、Cookie、路径权限或数据库；�
 协议夹具在 `tools/android/test/`，Rust、真实 Java/JNI 和 Kotlin 消费相同输入。
 宿主回归与 Android APK/JNI/16 KB 审计分别提供证据；真实设备、真实模型、覆盖升级和
 进程故障恢复仍须按对应专项记录，构建通过不解除 `verification_pending`。
+
+`cargo test --locked -p kiyori_core --test responses_recovery` 单独运行离线分帧与提交回归。
+它组合 Rust SSE、提交会话和按原文独立计算的测试回执，覆盖任意字节截断、回执丢失、
+重复交付、长流中途恢复。Android 的网络读取器、Room 事务和真实权限仍需分别验证。
