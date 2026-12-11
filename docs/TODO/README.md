@@ -4,6 +4,9 @@
 
 ## 最近整理
 
+2026-12-11 [Scene 性能监控内置工具](scene_performance_monitor/index.md)：
+原生工作台、设备与应用采样、目标图层帧时间、后台记录和悬浮窗融合；实现与验收状态由专项维护。
+
 2026-12-10 [全项目架构整理、模块化权益底座、动效与文档优化](documentation_system_refinement/index.md#2026-12-10-全项目架构整理模块化权益与文档优化)
 与 [Kiyori 账号、卡密和模型授权](kiyori_account_license/index.md)：
 打通双端动态模块目录与 `/admin/plans` 可视化模块配置，建立 Android `capability/entitlement` 模块化权益与智能激活码组件，新增 `KiyoriMotion` 统一动效与减弱动效体系，清理 9 个已退役空包目录、修复弹窗合同测试、收口题库/语音 41 处手写圆角、补齐 7 语种全部缺失翻译（0 告警）并同步权威文档与双语 README。

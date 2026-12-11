@@ -5723,8 +5723,8 @@
     <string name="web_session_reader_truncated">O artigo excede o limite de exibição. Mostrando os primeiros %1$s caracteres.</string>
     <string name="chat_memory_rebuild_all_dates">Todas as datas (selecionar intervalo)</string>
     <string name="chat_memory_rebuild_date_range">Intervalo para reconstruir a memória</string>
-    <string name="runtime_performance_title" formatted="false">Diagnóstico de desempenho</string>
-    <string name="runtime_performance_description" formatted="false">Ver recursos do processo e tráfego</string>
+    <string name="runtime_performance_title" formatted="false">Monitor de desempenho</string>
+    <string name="runtime_performance_description" formatted="false">Monitoramento do dispositivo, aplicativos e camadas de jogos, gravação flutuante e diagnóstico</string>
     <string name="runtime_performance_scope" formatted="false">Amostra a cada segundo com esta página ativa; mantém 120 pontos. O uso da CPU é medido em relação a um núcleo lógico. PSS e heaps Java e nativo pertencem ao processo principal e não devem ser somados. A rede inclui todo o UID do aplicativo, reprodutor e terminal. A memória do dispositivo é separada; não se infere uso de plugins ou terminal.</string>
     <string name="runtime_performance_failed" formatted="false">Falha na amostragem. Pause e continue para tentar novamente. Veja os logs.</string>
     <string name="runtime_performance_cpu" formatted="false">CPU principal (um núcleo)</string>

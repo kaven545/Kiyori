@@ -87,6 +87,8 @@ private fun openSourceLicenseUrl(license: String): String =
 
 internal fun getOpenSourceLibraries(): List<OpenSourceLibrary> {
     return listOf(
+        OpenSourceLibrary("Scene", "设备节点与 CPU 差分监控算法参考及移植；helloklf / 嘟嘟斯基，5.0.0 Alpha，cfd05478b322", "GPL-3.0",
+            "https://github.com/helloklf/vtools", "https://github.com/helloklf/vtools/blob/cfd05478b322ba91c315555b56fea95865efec4d/LICENSE"),
         OpenSourceLibrary("ASR Bridge", "豆包网页语音识别协议参考与移植，Copyright (c) 2026 kuxiaowo", "MIT",
             "https://github.com/kuxiaowo/wechat-asr-bridge", "https://github.com/kuxiaowo/wechat-asr-bridge/blob/2b4657f/LICENSE"),
         // UI & Android Framework

@@ -1,5 +1,33 @@
 schema_version = 1
 
+# 性能监控：采样 owner 留在 runtime，工作台/窗口只承载宿主主题与用户控制。
+[[ownership]]
+id = "kiyori-performance-workbench"
+path = "apps/android/src/main/java/com/kiyori/feature/toolbox/screens/performance/**"
+owner = "kiyori-performance-workbench"
+sync_zone = "C"
+phase = "scene-performance"
+allowed_import_roots = [
+  "com.ai.assistance.operit.R", "com.kiyori.app.theme.KiyoriTheme",
+  "com.kiyori.feature.toolbox.screens.performance", "com.kiyori.feature.toolbox.screens.RuntimePerformanceScreen",
+  "com.kiyori.feature.browser.WebSessionFloatingTheme", "com.kiyori.integration.performance",
+  "com.kiyori.runtime.performance.monitor", "com.kiyori.runtime.tools.system.RootAuthorizer",
+  "com.kiyori.runtime.tools.system.ShizukuAuthorizer", "com.kiyori.design.theme", "com.kiyori.ui.components",
+  "com.kiyori.platform.util.AppLogger",
+]
+forbidden_import_roots = ["com.kiyori.app.ai", "com.kiyori.data"]
+forbid_inherited_runtime = false
+
+[[ownership]]
+id = "kiyori-performance-launch-integration"
+path = "apps/android/src/main/java/com/kiyori/integration/performance/**"
+owner = "kiyori-performance-launch-integration"
+sync_zone = "C"
+phase = "scene-performance"
+allowed_import_roots = ["com.kiyori.feature.toolbox.screens.performance.PerformanceMonitorActivity"]
+forbidden_import_roots = ["com.kiyori.app", "com.kiyori.data", "com.kiyori.runtime"]
+forbid_inherited_runtime = true
+
 # 网页打包接线只提供纯设计、来源导航及既有设置/Windows UI 的承载；业务归独立模块。
 [[ownership]]
 id = "kiyori-webtoapp-integration"

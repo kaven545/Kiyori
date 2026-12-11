@@ -1,4 +1,6 @@
 # Component rows use kind<TAB>value. Repeated rows preserve exact multiplicity.
+activity	com.kiyori.feature.toolbox.screens.performance.PerformanceMonitorActivity
+service	com.kiyori.feature.toolbox.screens.performance.PerformanceMonitorService
 # The application row has baseline and post-M-01 values.
 application	.core.application.OperitApplication	.core.application.KiyoriApplication	com.kiyori.app.KiyoriApplication
 activity	.core.tools.defaultTool.websession.browser.WebSessionDirectoryPickerActivity

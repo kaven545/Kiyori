@@ -6,6 +6,7 @@
 
 | 任务涉及 | 先读 | 继续阅读 |
 | --- | --- | --- |
+| 设备/应用性能、图层帧时间、监控记录与悬浮窗 | [性能监控](performance_monitor.md) | [Scene 内置专项](../../TODO/scene_performance_monitor/index.md) |
 | Android Rust/JNI、流提交、工具协调与算法 | [Android Rust 边界](android_rust_runtime_boundary.md) | [Android 专注决策](../decisions/0009_android_focus_and_flutter_retirement.md) |
 | 首页、首启、抽屉、设置、Back、主题 | [应用壳与导航](product_shell.md) | [产品壳架构](../architecture/kiyori_product_shell_and_navigation.md) |
 | GitHub 登录、账号验证、切换、加密凭据与回调 | [GitHub 账号](github_account.md) | [设置专项](../../TODO/kiyori_settings_information_architecture/index.md) |

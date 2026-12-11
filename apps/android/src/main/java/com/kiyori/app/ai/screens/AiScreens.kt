@@ -1631,7 +1631,7 @@ sealed class Screen(
             onError: (String) -> Unit,
             onGestureConsumed: (Boolean) -> Unit,
         ) {
-            com.kiyori.feature.toolbox.screens.RuntimePerformanceScreen()
+            com.kiyori.integration.performance.PerformanceMonitorRoute(onGoBack)
         }
     }
 

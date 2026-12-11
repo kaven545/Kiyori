@@ -1,0 +1,28 @@
+{
+  "repository": "https://github.com/helloklf/vtools",
+  "commit": "cfd05478b322ba91c315555b56fea95865efec4d",
+  "version": "5.0.0 Alpha",
+  "license": "GPL-3.0",
+  "files": [
+    {
+      "path": "LICENSE",
+      "sha256": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    },
+    {
+      "path": "app/src/main/java/com/omarea/library/shell/CpuLoadUtils.java",
+      "sha256": "d12da864f4680a933cb16767c0681f0ae7494d67792fdd995b3be86c3e966359"
+    },
+    {
+      "path": "app/src/main/java/com/omarea/library/shell/CpuFrequencyUtils.java",
+      "sha256": "e96e5e52ba076fdd9960f02731a1c3cf04ab205bd344f4712b784cd46280fd52"
+    },
+    {
+      "path": "app/src/main/java/com/omarea/library/shell/GpuUtils.java",
+      "sha256": "d427502e854502b1c1819df2e428dea51beb939bfb7acf4712cf990fecb84db5"
+    },
+    {
+      "path": "app/src/main/java/com/omarea/library/shell/FpsUtils.kt",
+      "sha256": "cedccc0c94bdf849b904606682d275a10307f49ba8cff136d8891718f9e089a5"
+    }
+  ]
+}

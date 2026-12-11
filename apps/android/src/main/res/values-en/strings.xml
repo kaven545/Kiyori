@@ -6592,8 +6592,8 @@
     <string name="web_session_reader_truncated">The article exceeds the display limit. Showing the first %1$s characters.</string>
     <string name="chat_memory_rebuild_all_dates">All dates (select a range)</string>
     <string name="chat_memory_rebuild_date_range">Memory rebuild date range</string>
-    <string name="runtime_performance_title" formatted="false">Performance diagnostics</string>
-    <string name="runtime_performance_description" formatted="false">Inspect process resources and app traffic</string>
+    <string name="runtime_performance_title" formatted="false">Performance monitor</string>
+    <string name="runtime_performance_description" formatted="false">Device, app and game layer monitoring, floating recording and diagnostics</string>
     <string name="runtime_performance_scope" formatted="false">Samples once per second while this page is foreground; retains 120 points. CPU usage is relative to one logical core. PSS, Java and native heaps belong to the main process and must not be added. Network covers the whole app UID, including player and terminal. Device memory is separate; plugin and terminal usage is not inferred.</string>
     <string name="runtime_performance_failed" formatted="false">Sampling failed. Pause and resume to retry. See app logs.</string>
     <string name="runtime_performance_cpu" formatted="false">Main process CPU (one core)</string>

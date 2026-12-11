@@ -179,6 +179,7 @@ internal fun ToolboxPage(
             READING_TOOL_ID -> com.kiyori.integration.reading.ReaderLauncher.openShelf(context)
             "toolbox.anima_local_generation" -> com.kiyori.integration.imagegeneration.NightmareLauncher.open(context)
             "toolbox.html_packager" -> com.kiyori.integration.webtoapp.WebToAppLauncher.open(context)
+            "toolbox.runtime_performance" -> com.kiyori.integration.performance.PerformanceMonitorLauncher.open(context)
             else -> tool.entry?.let(onOpenTool)
         }
     }

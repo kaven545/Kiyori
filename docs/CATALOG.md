@@ -8,6 +8,7 @@
 | --- | --- |
 | [2026-12-10-ai-chat-extensions-market-redesign.md](../.agents/project-memory/2026-12-10-ai-chat-extensions-market-redesign.md) | AI 对话、扩展中心、Operit Market v2 / API 2.0 兼容与设置重构记录 |
 | [2026-12-10-tool-reliability-and-search-fixes.md](../.agents/project-memory/2026-12-10-tool-reliability-and-search-fixes.md) | QuickJS 扩展运行时与文件/搜索工具约束 |
+| [2026-12-11-performance-monitor-workbench.md](../.agents/project-memory/2026-12-11-performance-monitor-workbench.md) | 性能监控内置工作台架构与规范（2026-12-11） |
 | [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | 应用工坊（WebToApp）重构、IPC 契约、动效与激活码策略（2026-12-11） |
 
 ## .agents/rules
@@ -852,6 +853,12 @@
 | --- | --- |
 | [index.md](TODO/runtime_performance_refinement/index.md) | 全页面运行性能优化 |
 
+## docs/TODO/scene_performance_monitor
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/scene_performance_monitor/index.md) | Scene 性能监控内置工具 |
+
 ## docs/TODO/search_script_standardization
 
 | 文档 | 用途或标题 |
@@ -1008,6 +1015,7 @@
 | [legado_md3_reading.md](doc-src/contracts/legado_md3_reading.md) | 内置 MD3 阅读运行时 |
 | [media_downloads.md](doc-src/contracts/media_downloads.md) | 媒体、资源目录与下载契约 |
 | [network_proxy.md](doc-src/contracts/network_proxy.md) | 应用网络路由契约 |
+| [performance_monitor.md](doc-src/contracts/performance_monitor.md) | 性能监控内置合同 |
 | [platform_storage.md](doc-src/contracts/platform_storage.md) | 平台、存储与服务生命周期契约 |
 | [product_shell.md](doc-src/contracts/product_shell.md) | 应用壳、导航与设置契约 |
 | [speech_synthesis.md](doc-src/contracts/speech_synthesis.md) | 文字转语音 |
@@ -1117,6 +1125,7 @@
 | [memory_knowledge.md](user-guide/memory_knowledge.md) | 管理记忆与知识 |
 | [music_player.md](user-guide/music_player.md) | 音乐播放器 |
 | [network_and_media.md](user-guide/network_and_media.md) | 网络、媒体与特权能力 |
+| [performance_monitor.md](user-guide/performance_monitor.md) | 性能监控 |
 | [privacy_and_data.md](user-guide/privacy_and_data.md) | 隐私、数据与迁移 |
 | [project_overview.md](user-guide/project_overview.md) | Kiyori 项目导览与代表任务 |
 | [text_to_speech.md](user-guide/text_to_speech.md) | 文字转语音 |

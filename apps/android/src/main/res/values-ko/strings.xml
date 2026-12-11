@@ -5695,8 +5695,8 @@
     <string name="web_session_reader_truncated">본문이 표시 한도를 넘어 앞의 %1$s자만 표시합니다.</string>
     <string name="chat_memory_rebuild_all_dates">모든 날짜 (범위 선택)</string>
     <string name="chat_memory_rebuild_date_range">기억 재구성 날짜 범위</string>
-    <string name="runtime_performance_title" formatted="false">성능 진단</string>
-    <string name="runtime_performance_description" formatted="false">프로세스 자원 및 앱 트래픽 확인</string>
+    <string name="runtime_performance_title" formatted="false">성능 모니터</string>
+    <string name="runtime_performance_description" formatted="false">기기, 앱, 게임 레이어 모니터링과 플로팅 기록 및 진단</string>
     <string name="runtime_performance_scope" formatted="false">이 페이지가 활성화된 동안 초당 샘플링하며 120개 지점을 유지합니다. CPU 사용량은 논리 코어 하나를 기준으로 측정합니다. PSS, Java 및 Native 힙은 주 프로세스에 속하며 합산할 수 없습니다. 네트워크는 플레이어와 터미널을 포함한 앱 UID 전체입니다. 기기 메모리는 별도이며 플러그인과 터미널의 사용량을 추정하지 않습니다.</string>
     <string name="runtime_performance_failed" formatted="false">샘플링 실패. 일시 중지 후 계속하여 재시도하세요. 앱 로그를 확인하세요.</string>
     <string name="runtime_performance_cpu" formatted="false">주 프로세스 CPU (코어 하나)</string>

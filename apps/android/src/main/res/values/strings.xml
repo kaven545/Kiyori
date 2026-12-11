@@ -6612,8 +6612,8 @@
     <string name="test_system_instruction_unverified">端点未遵循系统指令，XML 工具及扩展发现可能失效；请核对中转协议支持</string>
     <string name="chat_memory_rebuild_all_dates">全部日期（点击选择范围）</string>
     <string name="chat_memory_rebuild_date_range">记忆重建日期范围</string>
-    <string name="runtime_performance_title" formatted="false">性能诊断</string>
-    <string name="runtime_performance_description" formatted="false">查看进程资源和应用流量</string>
+    <string name="runtime_performance_title" formatted="false">性能监控</string>
+    <string name="runtime_performance_description" formatted="false">设备、应用与游戏图层监控，悬浮窗记录和诊断</string>
     <string name="runtime_performance_scope" formatted="false">仅在本页前台每秒采样，保留最近 120 点。CPU 以一个逻辑核心的满载用量为百分之百；PSS、Java 与 Native 堆均属于主进程且不可相加。网络为整个应用 UID（包含播放器和终端）。设备内存单独显示，不推断插件或终端资源归属。</string>
     <string name="runtime_performance_failed" formatted="false">采样失败；暂停后继续可重试。详情见应用日志。</string>
     <string name="runtime_performance_cpu" formatted="false">主进程 CPU（单核心）</string>

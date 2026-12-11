@@ -21,6 +21,7 @@
 | `github/` | Issue 查询、提交辅助与 Skill 导入 | 可能读取私密 `.env`、调用模型或 GitHub；运行前核对具体命令 |
 | `legado_md3/` | 固定 `appComic` 源码导入、资源冲突检查与 `audit_integration.py` 源码/实包审计 | 原始 assets 与界面资源按锁核对；实包检查原始 assets 及全部阅读组件的 DEX 定义，报告只写新路径；使用方法见 [阅读专项](../docs/TODO/legado_md3_reading/index.md) |
 | `localization/` | 字符串查询、统计、补齐与翻译 | 查询只读；写入和翻译入口会修改资源或调用外部模型 |
+| `scene/` | `integration.py import/audit` | import 获取固定 Scene 参考输入并写来源锁；audit 离线核对原始字节与许可，见[性能监控合同](../docs/doc-src/contracts/performance_monitor.md) |
 | `mcp_bridge/` | [终端 MCP 桥](mcp_bridge/README.md) | Node.js 子工程；运行时连接按配置建立 |
 | `mihomo_parent_launcher/` | parent-death launcher C++ 源码 | 由 Gradle 编译，输出进入 build/android/app |
 | `mihomo_runtime/` | [固定核心源码、splice 修复与回归](mihomo_runtime/README.md) | Gradle 获取校验过的模块并构建；回归只连接本机测试服务 |

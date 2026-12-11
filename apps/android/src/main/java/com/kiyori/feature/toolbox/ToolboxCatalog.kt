@@ -12,6 +12,7 @@ import androidx.compose.material.icons.outlined.Book
 import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material.icons.outlined.PhotoFilter
 import androidx.compose.material.icons.outlined.ContentCut
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.automirrored.outlined.MenuBook
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.ai.assistance.operit.data.preferences.defaultToolboxGroups
@@ -98,7 +99,7 @@ private val presentations = mapOf(
     "toolbox.shell_executor" to ToolPresentation("命令执行器", ToolboxCategory.DEVELOPMENT, "Shell", "快捷执行单条 Shell 命令并查看标准输出与退出码"),
     "toolbox.ui_debugger" to ToolPresentation("界面调试", ToolboxCategory.DEVELOPMENT, "UI 控件", "检查屏幕节点层级与控件属性，辅助手机自动化调试"),
     "toolbox.logcat" to ToolPresentation("日志控制台", ToolboxCategory.DEVELOPMENT, "Logcat 应用日志 模块 扩展 诊断 导出 筛选", "实时筛选、诊断与导出应用运行及扩展执行日志"),
-    "toolbox.runtime_performance" to ToolPresentation("性能诊断", ToolboxCategory.DEVELOPMENT, "CPU 内存 流量 性能", "监测应用内存、线程、渲染帧率与网络性能开销"),
+    "toolbox.runtime_performance" to ToolPresentation("性能监控", ToolboxCategory.DEVICE, "Scene 性能诊断 CPU GPU 内存 温度 电池 功耗 游戏 FPS 帧时间 悬浮窗 记录 CSV", "设备与应用性能监控、目标图层帧时间、悬浮窗记录及 Kiyori 运行诊断", icon = Icons.Outlined.Speed),
     "toolbox.sql_viewer" to ToolPresentation("数据库工具", ToolboxCategory.DEVELOPMENT, "SQL SQLite", "只读检查与执行本地 SQLite 数据库诊断查询"),
     "toolbox.tool_tester" to ToolPresentation("工具测试", ToolboxCategory.DEVELOPMENT, description = "独立调试与验证内置及扩展工具的输入输出契约"),
     "toolbox.app_permissions" to ToolPresentation("应用权限管理", ToolboxCategory.DEVICE, description = "集中查看与管理设备已安装应用的系统权限状态"),

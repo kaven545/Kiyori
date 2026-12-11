@@ -157,6 +157,16 @@
             android:launchMode="singleTop"
             android:theme="@style/Theme.Kiyori" />
 
+        <!-- 用户主动启动的只读监控工作台；共享主进程权限与唯一采样 owner。 -->
+        <activity android:name="com.kiyori.feature.toolbox.screens.performance.PerformanceMonitorActivity"
+            android:exported="false" android:launchMode="singleTop"
+            android:label="@string/runtime_performance_title" android:theme="@style/Theme.Kiyori" />
+        <service android:name="com.kiyori.feature.toolbox.screens.performance.PerformanceMonitorService"
+            android:exported="false" android:foregroundServiceType="specialUse">
+            <property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="User-started read-only device/application performance recording with an optional floating monitor and an explicit stop action. No boot start or automatic restart." />
+        </service>
+
         <!-- The cropper library is a NoActionBar app by default; keep its cancel/confirm menu visible. -->
         <activity android:name="com.kiyori.feature.camera.PhotoWorkbenchActivity"
             android:exported="false" android:launchMode="singleTop" />

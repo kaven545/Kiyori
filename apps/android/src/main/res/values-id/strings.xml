@@ -5843,8 +5843,8 @@
     <string name="web_session_reader_truncated">Isi melebihi batas tampilan. Menampilkan %1$s karakter pertama.</string>
     <string name="chat_memory_rebuild_all_dates">Semua tanggal (pilih rentang)</string>
     <string name="chat_memory_rebuild_date_range">Rentang tanggal pembangunan ulang memori</string>
-    <string name="runtime_performance_title" formatted="false">Diagnostik kinerja</string>
-    <string name="runtime_performance_description" formatted="false">Lihat sumber daya proses dan lalu lintas</string>
+    <string name="runtime_performance_title" formatted="false">Monitor kinerja</string>
+    <string name="runtime_performance_description" formatted="false">Pemantauan perangkat, aplikasi dan lapisan game, perekaman mengambang serta diagnostik</string>
     <string name="runtime_performance_scope" formatted="false">Sampel setiap detik saat halaman aktif; menyimpan 120 titik. Penggunaan CPU diukur relatif terhadap satu inti logis. PSS, heap Java dan native milik proses utama dan tidak dijumlahkan. Jaringan mencakup seluruh UID aplikasi, termasuk pemutar dan terminal. Memori perangkat terpisah; penggunaan plugin dan terminal tidak disimpulkan.</string>
     <string name="runtime_performance_failed" formatted="false">Pengambilan sampel gagal. Jeda lalu lanjutkan untuk mencoba lagi. Lihat log aplikasi.</string>
     <string name="runtime_performance_cpu" formatted="false">CPU proses utama (satu inti)</string>

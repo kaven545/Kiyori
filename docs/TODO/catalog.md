@@ -85,6 +85,7 @@
 | [Pull Request 技术预审重构](pr_check_redesign/index.md) | `pr_check_redesign` |
 | [Kiyori 构建系统重构总计划](refactor_building_sys/index.md) | `refactor_building_sys` |
 | [全页面运行性能优化](runtime_performance_refinement/index.md) | `runtime_performance_refinement` |
+| [Scene 性能监控内置工具](scene_performance_monitor/index.md) | `scene_performance_monitor` |
 | [Search 内置脚本规范化与四家官方 API 完善](search_script_standardization/index.md) | `search_script_standardization` |
 | [文字转语音双页与合成文件重做](speech_synthesis_rework/index.md) | `speech_synthesis_rework` |
 | [语音转文字工作台重做](speech_transcription_rework/index.md) | `speech_transcription_rework` |
