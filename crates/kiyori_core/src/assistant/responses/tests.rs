@@ -20,6 +20,72 @@ fn completed(sequence: u64, output: Value) -> Value {
 }
 
 #[test]
+fn terminal_usage_merges_known_metrics_without_summing_or_reviving_bad_totals() {
+    for input in [Value::Null, json!(0), json!("bad")] {
+        let mut stream = start();
+        for (sequence, usage) in [
+            (
+                2,
+                json!({"input_tokens":100, "output_tokens":2,"output_tokens_details":{"reasoning_tokens":1}}),
+            ),
+            (
+                3,
+                json!({"input_tokens_details":{"cached_tokens":0},"output_tokens":4}),
+            ),
+        ] {
+            let event = json!({"type":"response.in_progress","sequence_number":sequence,"response":{"id":"r","usage":usage}});
+            assert!(
+                stream
+                    .observe(&event.to_string())
+                    .unwrap()
+                    .unwrap()
+                    .usage
+                    .is_none()
+            );
+        }
+        let mut terminal = completed(4, json!([]));
+        terminal["response"]["usage"] = json!({"input_tokens":input,"output_tokens_details":null});
+        let update = stream.observe(&terminal.to_string()).unwrap().unwrap();
+        if input.is_string() {
+            assert!(update.usage.is_none());
+            assert!(!update.reasoning_observed);
+        } else {
+            let usage = update.usage.unwrap();
+            assert_eq!(
+                usage.total_input_tokens,
+                if input.is_null() { 100 } else { 0 }
+            );
+            assert_eq!(usage.output_tokens, 4);
+            assert_eq!(usage.reasoning_tokens, 1);
+            assert!(update.reasoning_observed);
+        }
+    }
+}
+
+#[test]
+fn split_usage_cannot_accumulate_more_than_an_event() {
+    let mut stream = start();
+    let large = "x".repeat(MAX_EVENT_BYTES / 2);
+    for (sequence, key) in [(2, "input_tokens"), (3, "output_tokens")] {
+        let event = json!({"type":"response.in_progress","sequence_number":sequence,"response":{"id":"r","usage":{key:large}}});
+        let wire = event.to_string();
+        assert!(wire.len() < MAX_EVENT_BYTES);
+        if sequence == 2 {
+            stream.observe(&wire).unwrap();
+        } else {
+            assert_eq!(
+                stream.observe(&wire).unwrap_err(),
+                ResponseProtocolError::Limit
+            );
+            assert_eq!(
+                stream.observe(&wire).unwrap_err(),
+                ResponseProtocolError::Closed
+            );
+        }
+    }
+}
+
+#[test]
 fn refusal_deltas_done_and_terminal_are_visible_once_and_never_reasoning() {
     let mut stream = start();
     let mut visible = String::new();

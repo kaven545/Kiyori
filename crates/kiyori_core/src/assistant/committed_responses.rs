@@ -185,17 +185,18 @@ impl CommittedResponsesStream {
             }
         };
         let identity = self.identity(response_id, sequence_number, event_type, payload);
-        let projection =
-            match self
-                .projection
-                .advance(&parsed, &identity.response_id, identity.sequence_number)
-            {
-                Ok(value) => value,
-                Err(error) => {
-                    self.abandon();
-                    return Err(CommitError::Protocol(error));
-                }
-            };
+        let projection = match self.projection.advance(
+            &parsed,
+            &identity.response_id,
+            identity.sequence_number,
+            self.stream.usage_snapshot(),
+        ) {
+            Ok(value) => value,
+            Err(error) => {
+                self.abandon();
+                return Err(CommitError::Protocol(error));
+            }
+        };
         self.pending = Some(PendingEvent {
             identity: identity.clone(),
             update: Some(update),

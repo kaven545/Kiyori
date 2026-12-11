@@ -119,6 +119,18 @@ H 已推送为 `7354473271068bca1313d94e266f90894748930f`。
 补充平面字符验证。重新运行四个 `java -Xcheck:jni` 入口全部通过。没有加载真实模型，
 没有变更搜索生产输出。Android 存储权限和映射路径仍待设备验收。
 
+### J · Responses 分段用量与故障恢复
+
+首版验收清单为 `c2ce9df11136790969329282b54008754aa76f64`。
+原 writer 整体覆盖 usage，失败终态的输入 null 丢失已确认的输入 100 与缓存 72。
+Kotlin 宿主 JNI 回归先失败。现在 `responses.rs` 复用 `usage.rs` 的按字段规则，
+`committed_responses.rs` 和 `execution_projection.rs` 只共享只读结果，不复制未变的 usage。
+成功、失败、重放均测试，覆盖无效值、零、扩展字段及拆分超限。旧事件回执仍按原文校验。
+
+2026-12-12 使用 A 的测试入口通过 137 项、Clippy、定向 rustfmt 和 Responses Java JNI。
+G 的 Kotlin/JNI 入口通过 3 项。本地按下方清单另查历史事件重建前后的 usageJson 差异，
+验证 Room、UI 统计与同一 HTTP 请求的真实报告一致。不能将同一快照再次累加。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。

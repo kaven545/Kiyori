@@ -18,7 +18,7 @@ impl io::Write for CountingWriter {
     }
 }
 
-fn serialized_json_len(value: &Value) -> Result<usize, Error> {
+pub(super) fn serialized_json_len(value: &Value) -> Result<usize, Error> {
     let mut counter = CountingWriter(0);
     serde_json::to_writer(&mut counter, value).map_err(|_| Error::InvalidField)?;
     Ok(counter.0)
@@ -41,7 +41,7 @@ pub struct ExecutionProjection {
     // 未变化的 item 共享只读数据；单个 delta 只复制它所属的 item，不复制整段输出。
     items: BTreeMap<u32, Arc<OutputItem>>,
     item_bytes: usize,
-    usage: Option<Value>,
+    usage: Option<Arc<Value>>,
     error_code: Option<String>,
     error_message: Option<String>,
 }
@@ -69,8 +69,10 @@ impl ExecutionProjection {
         event: &Value,
         response_id: &str,
         sequence: u64,
+        usage: Option<Arc<Value>>,
     ) -> Result<Self, Error> {
         let mut next = self.clone();
+        next.usage = usage;
         next.response_id = Some(response_id.to_owned());
         next.sequence = Some(sequence);
         let kind = text(event, "type")?;
@@ -98,12 +100,6 @@ impl ExecutionProjection {
                         .unwrap_or(index as u32);
                     next.merge_item(output, item)?;
                 }
-            }
-            if let Some(usage) = response.get("usage").filter(|value| !value.is_null()) {
-                if !usage.is_object() {
-                    return Err(Error::InvalidField);
-                }
-                next.usage = Some(usage.clone());
             }
         }
         match kind {
@@ -266,7 +262,7 @@ impl ExecutionProjection {
             "status": self.status, "isTerminal": self.is_terminal(),
             "terminalEventType": self.terminal_event,
             "outputItems": self.items.values().map(|item| &item.value).collect::<Vec<_>>(),
-            "usage": self.usage, "lastErrorCode": self.error_code, "lastErrorMessage": self.error_message,
+            "usage": self.usage.as_deref(), "lastErrorCode": self.error_code, "lastErrorMessage": self.error_message,
         })
     }
 
@@ -608,13 +604,13 @@ mod tests {
     fn sparse_parts_snapshots_metadata_and_refusals_remain_exact() {
         let base = ExecutionProjection::default();
         let item = json!({"type":"response.output_item.added","output_index":2,"item":{"type":"reasoning","id":"thought","encrypted_content":"opaque","summary":[]}});
-        let state = base.advance(&item, "r", 0).unwrap();
+        let state = base.advance(&item, "r", 0, None).unwrap();
         let summary = json!({"type":"response.reasoning_summary_text.delta","output_index":2,"item_id":"thought","summary_index":1,"delta":"分析"});
-        let state = state.advance(&summary, "r", 1).unwrap();
+        let state = state.advance(&summary, "r", 1, None).unwrap();
         let summary_done = json!({"type":"response.reasoning_summary_text.done","output_index":2,"item_id":"thought","summary_index":1,"text":"分析完成"});
-        let state = state.advance(&summary_done, "r", 2).unwrap();
+        let state = state.advance(&summary_done, "r", 2, None).unwrap();
         let shortened = json!({"type":"response.output_item.done","output_index":2,"item":{"type":"reasoning","id":"thought","summary":[null,{"type":"summary_text","text":"分析"}]}});
-        let state = state.advance(&shortened, "r", 3).unwrap();
+        let state = state.advance(&shortened, "r", 3, None).unwrap();
         assert_eq!(
             state.snapshot()["outputItems"][0]["encrypted_content"],
             "opaque"
@@ -624,7 +620,7 @@ mod tests {
             "分析完成"
         );
         let refusal = json!({"type":"response.refusal.delta","output_index":5,"item_id":"m","content_index":0,"delta":"拒绝"});
-        let next = state.advance(&refusal, "r", 4).unwrap();
+        let next = state.advance(&refusal, "r", 4, None).unwrap();
         assert_eq!(
             next.snapshot()["outputItems"][1]["content"][0]["refusal"],
             "拒绝"
@@ -644,19 +640,19 @@ mod tests {
     fn conflicting_snapshots_and_part_limits_do_not_modify_committed_projection() {
         let event = json!({"type":"response.output_text.delta","output_index":0,"item_id":"m","content_index":0,"delta":"abc"});
         let state = ExecutionProjection::default()
-            .advance(&event, "r", 0)
+            .advance(&event, "r", 0, None)
             .unwrap();
         let mut conflict = event.clone();
         conflict["type"] = json!("response.output_text.done");
         conflict["text"] = json!("different");
         assert!(matches!(
-            state.advance(&conflict, "r", 1),
+            state.advance(&conflict, "r", 1, None),
             Err(Error::TextConflict)
         ));
         conflict["type"] = json!("response.output_text.delta");
         conflict["content_index"] = json!(MAX_ITEMS);
         assert!(matches!(
-            state.advance(&conflict, "r", 1),
+            state.advance(&conflict, "r", 1, None),
             Err(Error::Limit)
         ));
         assert_eq!(state.snapshot()["lastAppliedSequence"], 0);
@@ -670,10 +666,10 @@ mod tests {
     fn filtered_terminal_output_uses_existing_identity_instead_of_array_offset() {
         let event = json!({"type":"response.output_text.delta","output_index":7,"item_id":"m","content_index":0,"delta":"abc"});
         let state = ExecutionProjection::default()
-            .advance(&event, "r", 0)
+            .advance(&event, "r", 0, None)
             .unwrap();
         let terminal = json!({"type":"response.completed","response":{"id":"r","output":[{"type":"message","id":"m","content":[{"type":"output_text","text":"abc"}]}]}});
-        let state = state.advance(&terminal, "r", 1).unwrap();
+        let state = state.advance(&terminal, "r", 1, None).unwrap();
         assert_eq!(state.items.len(), 1);
         assert!(state.items.contains_key(&7));
         assert_eq!(state.snapshot()["status"], "COMPLETED");

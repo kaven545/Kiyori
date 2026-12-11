@@ -1,9 +1,11 @@
 //! 一条 Responses 流的统一解析 owner。只投影协议事实，不拥有网络、授权或执行账本。
+use super::execution_projection::serialized_json_len;
 use super::responses_tools::{ResponsesToolStream, ToolCall, ToolProtocolError};
-use super::usage::{UsageCounts, parse_usage};
+use super::usage::{UsageCounts, merge_response_usage, parse_usage};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::sync::Arc;
 
 const MAX_EVENT_BYTES: usize = 4 * 1024 * 1024;
 const MAX_TEXT_BYTES: usize = 4 * 1024 * 1024;
@@ -55,6 +57,7 @@ pub struct ResponseUpdate {
 pub struct ResponsesStream {
     tools: ResponsesToolStream,
     projection: TextProjection,
+    usage: Option<Arc<Value>>,
     failed: bool,
     completed: bool,
     finished: bool,
@@ -118,15 +121,42 @@ impl ResponsesStream {
             return Err(ResponseProtocolError::Closed);
         }
         // JSON 只解析一次，身份、顺序、终态和工具组仍由同一个既有核心收束。
-        let calls = self.tools.observe_value(event)?;
+        let calls = self.tools.observe_value(event);
+        // 失败终态也要把已校验身份的 usage 交给 writer，不能等到传播失败后再读取。
+        if matches!(calls, Ok(_) | Err(ToolProtocolError::GenerationFailed))
+            && let Some(usage) = event
+                .get("response")
+                .and_then(|v| v.get("usage"))
+                .filter(|v| !v.is_null())
+        {
+            if !usage.is_object() {
+                return Err(ResponseProtocolError::InvalidField);
+            }
+            let merged = merge_response_usage(self.usage.as_deref().unwrap_or(&Value::Null), usage);
+            if serialized_json_len(&merged)? > MAX_EVENT_BYTES {
+                return Err(ResponseProtocolError::Limit);
+            }
+            self.usage = Some(Arc::new(merged));
+        }
+        let calls = calls?;
         let mut update = self.projection.observe(event)?;
         update.response_id = self.tools.response_id().to_owned();
         update.sequence_number = event["sequence_number"]
             .as_u64()
             .ok_or(ResponseProtocolError::InvalidField)?;
         self.completed = calls.is_some();
+        if self.completed {
+            update.usage = self.usage.as_deref().and_then(parse_usage);
+            update.reasoning_observed |= update
+                .usage
+                .as_ref()
+                .is_some_and(|usage| usage.reasoning_tokens > 0);
+        }
         update.completed_tools = calls;
         Ok(Some(update))
+    }
+    pub(super) fn usage_snapshot(&self) -> Option<Arc<Value>> {
+        self.usage.clone()
     }
     pub fn finish(&mut self) -> Result<(), ResponseProtocolError> {
         if self.failed || self.finished {
@@ -280,11 +310,6 @@ impl TextProjection {
                         self.item(output_index, item, &mut update)?;
                     }
                 }
-                update.usage = response.get("usage").and_then(parse_usage);
-                update.reasoning_observed |= update
-                    .usage
-                    .as_ref()
-                    .is_some_and(|usage| usage.reasoning_tokens > 0);
             }
             _ => {}
         }

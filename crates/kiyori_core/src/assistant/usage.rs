@@ -68,26 +68,41 @@ const DETAILS: &[&str] = &[
 /// 单个请求的累计快照合并；不是求和，也不创建持久化事实或跨请求状态。
 /// 非空坏值必须覆盖旧快照，否则旧命中数会冒充新上报；缺失/null 则不撤销已有上报。
 pub fn merge_usage(previous: &Value, update: &Value) -> Value {
-    let mut merged = previous.as_object().cloned().unwrap_or_default();
+    merge_fields(previous, update, previous)
+}
+
+/// writer 仅保留最近一份上报的扩展字段。累计规则与 HTTP 观测相同，
+/// 不把各帧携带的任意供应商元数据累积到长任务结束。
+pub(super) fn merge_response_usage(previous: &Value, update: &Value) -> Value {
+    merge_fields(previous, update, update)
+}
+
+fn latest<'a>(previous: &'a Value, update: &'a Value, key: &str) -> Option<&'a Value> {
+    update
+        .get(key)
+        .filter(|v| !v.is_null())
+        .or_else(|| previous.get(key).filter(|v| !v.is_null()))
+}
+
+fn merge_fields(previous: &Value, update: &Value, seed: &Value) -> Value {
+    let mut merged = seed.as_object().cloned().unwrap_or_default();
     for &key in COUNTS {
-        if present(update, key) {
-            merged.insert(key.into(), update[key].clone());
+        if let Some(value) = latest(previous, update, key) {
+            merged.insert(key.into(), value.clone());
         }
     }
     for &key in DETAILS {
-        if !present(update, key) {
+        let Some(incoming) = latest(previous, update, key) else {
             continue;
-        }
-        let incoming = &update[key];
+        };
         if incoming.is_object() {
-            let mut details = merged
-                .get(key)
-                .and_then(Value::as_object)
-                .cloned()
-                .unwrap_or_default();
+            let mut details = match merged.remove(key) {
+                Some(Value::Object(details)) => details,
+                _ => Default::default(),
+            };
             for metric in ["cached_tokens", "cache_write_tokens", "reasoning_tokens"] {
-                if present(incoming, metric) {
-                    details.insert(metric.into(), incoming[metric].clone());
+                if let Some(value) = latest(&previous[key], incoming, metric) {
+                    details.insert(metric.into(), value.clone());
                 }
             }
             merged.insert(key.into(), Value::Object(details));
@@ -328,6 +343,7 @@ mod tests {
         }
         for sequence in fixture["sequences"].as_array().unwrap() {
             let mut snapshot = "{}".to_owned();
+            let mut writer = Value::Null;
             for (index, update) in sequence["updates"].as_array().unwrap().iter().enumerate() {
                 let result: Value = serde_json::from_str(
                     &observe_usage_json(&snapshot, &update.to_string()).unwrap(),
@@ -339,6 +355,11 @@ mod tests {
                     sequence["name"]
                 );
                 snapshot = result["snapshot"].as_str().unwrap().to_owned();
+                writer = merge_response_usage(&writer, update);
+                assert_eq!(
+                    parse_usage(&writer),
+                    parse_usage(&serde_json::from_str(&snapshot).unwrap())
+                );
             }
         }
     }

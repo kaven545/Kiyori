@@ -60,6 +60,38 @@ class KiyoriCommittedResponsesStreamTest {
     }
 
     @Test
+    fun partialUsageSurvivesCommitFailureAndReadonlyReplay() {
+        val first = """{"sequence_number":0,"type":"response.created","response":{"id":"response","usage":{"input_tokens":100,"input_tokens_details":{"cached_tokens":72,"old":1},"old":1}}}"""
+        val failed = """{"sequence_number":1,"type":"response.failed","response":{"id":"response","usage":{"input_tokens":null,"input_tokens_details":{"cached_tokens":null,"cache_write_tokens":0,"new":2},"output_tokens":7,"new":2}}}"""
+        val execution = "partial"
+        fun checkUsage(snapshot: JSONObject) {
+            val usage = snapshot.getJSONObject("usage")
+            val detail = usage.getJSONObject("input_tokens_details")
+            assertEquals(100, usage.getInt("input_tokens"))
+            assertEquals(7, usage.getInt("output_tokens"))
+            assertEquals(72, detail.getInt("cached_tokens"))
+            assertEquals(0, detail.getInt("cache_write_tokens"))
+            for (bucket in listOf(usage, detail)) {
+                assertFalse(bucket.has("old"))
+                assertEquals(2, bucket.getInt("new"))
+            }
+        }
+        KiyoriCommittedResponsesStream(execution).use { stream ->
+            stream.prepare(first)
+            stream.confirm(receipt(execution, first).put("duplicate", false))
+            checkUsage(stream.prepare(failed).getJSONObject("messageState"))
+            assertFalse(stream.snapshot().getJSONObject("usage").has("output_tokens"))
+            val result = stream.confirm(receipt(execution, failed).put("duplicate", false))
+            assertEquals(true, result.getBoolean("generationFailed"))
+            checkUsage(stream.snapshot())
+        }
+        KiyoriCommittedResponsesStream(execution).use { stream ->
+            for (raw in listOf(first, failed)) stream.replayEvent(raw, receipt(execution, raw))
+            checkUsage(stream.snapshot())
+        }
+    }
+
+    @Test
     fun corruptReceiptStopsRecoveryWithoutAdvancingTheLastConfirmedCursor() {
         for (badField in listOf("payloadSha256", "localExecutionId", "responseId", "eventType")) {
             KiyoriCommittedResponsesStream("exec").use { stream ->
