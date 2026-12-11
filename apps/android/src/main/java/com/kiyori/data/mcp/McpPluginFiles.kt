@@ -48,11 +48,18 @@ internal fun extractMcpPluginZip(zipFile: File, target: File, checkCancelled: ()
     Files.createDirectories(target.toPath())
     require(target.listFiles()?.isEmpty() == true) { "Extraction requires an empty staging directory" }
     val root = target.canonicalFile.toPath()
+    val budget = com.kiyori.platform.storage.ArchiveExtractionBudget()
     ZipFile(zipFile).use { zip ->
-        val entries = zip.entries().asSequence().filterNot { entry ->
-            entry.name.split('/').any { it == "__MACOSX" || it == ".DS_Store" }
-        }.toList()
-        // 在首次写入之前检查整个目录表，拒绝重复文件与路径歧义。
+        val entries = mutableListOf<java.util.zip.ZipEntry>()
+        val rawEntries = zip.entries()
+        while (rawEntries.hasMoreElements()) {
+            checkCancelled()
+            val entry = rawEntries.nextElement()
+            if (entry.name.split('/').any { it == "__MACOSX" || it == ".DS_Store" }) continue
+            budget.onEntry(entry.name, entry.size)
+            entries.add(entry)
+        }
+        // 在首次写入之前检查整个目录表，拒绝重复文件、路径歧义及超额声明大小。
         val targets = mutableSetOf<Path>()
         val resolved = entries.map { entry ->
             checkCancelled()
@@ -69,6 +76,8 @@ internal fun extractMcpPluginZip(zipFile: File, target: File, checkCancelled: ()
             if (entry.isDirectory) Files.createDirectories(destination)
             else {
                 Files.createDirectories(destination.parent)
+                var entryWritten = 0L
+                val compressedSize = entry.compressedSize
                 zip.getInputStream(entry).use { input ->
                     Files.newOutputStream(destination).use { output ->
                         val buffer = ByteArray(8192)
@@ -76,6 +85,8 @@ internal fun extractMcpPluginZip(zipFile: File, target: File, checkCancelled: ()
                             checkCancelled()
                             val size = input.read(buffer)
                             if (size < 0) break
+                            entryWritten += size.toLong()
+                            budget.onBytesWritten(entry.name, entryWritten, size, compressedSize)
                             output.write(buffer, 0, size)
                         }
                     }

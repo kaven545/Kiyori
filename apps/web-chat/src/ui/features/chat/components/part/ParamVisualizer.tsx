@@ -17,9 +17,7 @@ function unescapeXml(input: string) {
     .replace(/&apos;/g, "'");
 }
 
-function copyText(text: string) {
-  void navigator.clipboard.writeText(text).catch(() => {});
-}
+import { copyToClipboardSafely } from '../../util/clipboard';
 
 export function ParamVisualizer({ xmlContent }: { xmlContent: string }) {
   const params = Array.from(
@@ -42,7 +40,13 @@ export function ParamVisualizer({ xmlContent }: { xmlContent: string }) {
             <button
               aria-label={`Copy ${param.name}`}
               className="param-visualizer-copy"
-              onClick={() => copyText(param.value)}
+              onClick={() => {
+                void copyToClipboardSafely(param.value).then((outcome) => {
+                  if (outcome.outcome !== 'copied') {
+                    window.alert(outcome.message);
+                  }
+                });
+              }}
               type="button"
             >
               复制

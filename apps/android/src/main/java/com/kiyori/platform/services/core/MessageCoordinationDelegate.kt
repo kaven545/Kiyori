@@ -353,6 +353,7 @@ class MessageCoordinationDelegate(
         preferActiveRoleCard: Boolean = false,
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
+        attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -392,6 +393,7 @@ class MessageCoordinationDelegate(
                     preferActiveRoleCard = preferActiveRoleCard,
                     chatIdOverride = chatIdOverride,
                     messageTextOverride = messageTextOverride,
+                    attachmentsOverride = attachmentsOverride,
                     proxySenderNameOverride = proxySenderNameOverride,
                     chatModelConfigIdOverride = chatModelConfigIdOverride,
                     chatModelIndexOverride = chatModelIndexOverride,
@@ -406,6 +408,7 @@ class MessageCoordinationDelegate(
                 preferActiveRoleCard = preferActiveRoleCard,
                 chatIdOverride = chatIdOverride,
                 messageTextOverride = messageTextOverride,
+                attachmentsOverride = attachmentsOverride,
                 proxySenderNameOverride = proxySenderNameOverride,
                 chatModelConfigIdOverride = chatModelConfigIdOverride,
                 chatModelIndexOverride = chatModelIndexOverride,
@@ -552,6 +555,7 @@ class MessageCoordinationDelegate(
         preferActiveRoleCard: Boolean = false,
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
+        attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
         persistedGroupInput: ChatMessage? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
@@ -570,8 +574,9 @@ class MessageCoordinationDelegate(
         }
         val isBackgroundSend =
             !chatIdOverride.isNullOrBlank() && chatIdOverride != chatHistoryDelegate.currentChatId.value
-        // 自动续聊由总结消息中的续接指令驱动，不能消费用户尚未提交的编辑器状态。
-        val shouldReadComposerState = !isBackgroundSend && !isAutoContinuation
+        val hasExplicitSubmission = attachmentsOverride != null || messageTextOverride != null
+        // 自动续聊或显式冻结请求（如 WebChat/外部提交）不能消费或清空用户界面编辑器中的共享草稿/附件。
+        val shouldReadComposerState = !isBackgroundSend && !isAutoContinuation && !hasExplicitSubmission
         val effectiveMessageTextOverride = if (isAutoContinuation) "" else messageTextOverride
             ?: if (shouldReadComposerState) messageProcessingDelegate.userMessage.value.text else null
         val replyForSend = if (shouldReadComposerState) uiBridge.getReplyToMessage() else null
@@ -640,6 +645,7 @@ class MessageCoordinationDelegate(
                         preferActiveRoleCard = preferActiveRoleCard,
                         chatIdOverride = chatIdOverride,
                         messageTextOverride = messageTextOverride,
+                        attachmentsOverride = attachmentsOverride,
                         proxySenderNameOverride = proxySenderNameOverride,
                         chatModelConfigIdOverride = chatModelConfigIdOverride,
                         chatModelIndexOverride = chatModelIndexOverride,
@@ -661,9 +667,9 @@ class MessageCoordinationDelegate(
             uiBridge.updateWebServerForCurrentChat(chatId)
         }
 
-        // 获取当前附件列表
+        // 获取当前附件列表：显式冻结附件优先，绝不污染共享 UI 附件区
         val currentAttachments =
-            if (shouldReadComposerState) attachmentDelegate.attachments.value else emptyList()
+            attachmentsOverride ?: if (shouldReadComposerState) attachmentDelegate.attachments.value else emptyList()
         // 角色卡和群组地位相等，都可以为 null，优先使用 override，否则使用当前活跃的角色卡（可能为 null）
         // 手动发送必须与选择器一致；后台和定向消息仍由窗口绑定决定角色卡。
         val roleCardId = runBlocking {
@@ -769,8 +775,8 @@ class MessageCoordinationDelegate(
                 turnOptions = turnOptions
             )
 
-            // 只有在非续写（即用户主动发送）时才清空附件和UI状态
-            if (!isBackgroundSend && !isContinuation && chatHistoryDelegate.currentChatId.value == chatId) {
+            // 只有在用户界面主动发送（未传入冻结附件）时才清空附件和UI状态
+            if (attachmentsOverride == null && shouldReadComposerState && !isBackgroundSend && !isContinuation && chatHistoryDelegate.currentChatId.value == chatId) {
                 // 压缩等待期间新编辑的附件和回复引用属于下一次发送。
                 if (attachmentDelegate.attachments.value == currentAttachments) {
                     if (currentAttachments.isNotEmpty()) attachmentDelegate.clearAttachments()

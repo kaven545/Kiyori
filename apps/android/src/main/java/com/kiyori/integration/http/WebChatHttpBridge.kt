@@ -84,6 +84,8 @@ import com.kiyori.integration.http.bridge.WebChatManagementBridge
 import com.kiyori.integration.http.bridge.WebChatMemorySelectorBridge
 import com.kiyori.platform.services.core.MAX_DISPLAY_PAGE_COUNT
 import com.kiyori.platform.services.core.resolveDisplayPageRanges
+import com.kiyori.feature.chat.webview.workspace.BoundedFileInputStream
+import com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.platform.util.ChatMarkupRegex
 import com.kiyori.platform.util.StructuredAssistantContentParser
@@ -1045,6 +1047,38 @@ class WebChatHttpBridge(
             )
         }
 
+        // 在调用 NanoHTTPD parseBody 写盘之前先核对声明长度与总配额，防止超大 multipart 写满磁盘。
+        val rawContentLength = session.headers.entries.firstOrNull {
+            it.key.equals("content-length", ignoreCase = true)
+        }?.value
+        val declaredLength = try {
+            ExternalChatRequestBodyReader.parseContentLengthHeader(rawContentLength)
+        } catch (e: InvalidContentLengthException) {
+            return jsonResponse(
+                NanoHTTPD.Response.Status.BAD_REQUEST,
+                WebErrorResponse(e.message ?: "Invalid Content-Length")
+            )
+        } ?: return jsonResponse(
+            NanoHTTPD.Response.Status.LENGTH_REQUIRED,
+            WebErrorResponse("Content-Length header is required for uploads")
+        )
+        if (declaredLength > MAX_UPLOAD_REQUEST_BYTES) {
+            return jsonResponse(
+                NanoHTTPD.Response.Status.PAYLOAD_TOO_LARGE,
+                WebErrorResponse("Upload exceeds maximum allowed size of ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB")
+            )
+        }
+
+        val currentTotalUploadBytes = uploadsById.values.sumOf { it.attachment.fileSize }
+        if (uploadsById.size >= MAX_ACTIVE_UPLOADS ||
+            currentTotalUploadBytes + declaredLength > MAX_TOTAL_UPLOAD_BYTES
+        ) {
+            return jsonResponse(
+                NanoHTTPD.Response.Status.TOO_MANY_REQUESTS,
+                WebErrorResponse("Upload storage quota reached; please wait for pending uploads to expire")
+            )
+        }
+
         val tempFiles = HashMap<String, String>()
         return try {
             session.parseBody(tempFiles)
@@ -1061,10 +1095,17 @@ class WebChatHttpBridge(
                     WebErrorResponse("Uploaded file payload is missing")
                 )
             }
-            if (tempFile.length() > MAX_UPLOAD_BYTES) {
+            val actualSize = tempFile.length()
+            if (actualSize > MAX_UPLOAD_BYTES) {
                 return jsonResponse(
-                    NanoHTTPD.Response.Status.BAD_REQUEST,
+                    NanoHTTPD.Response.Status.PAYLOAD_TOO_LARGE,
                     WebErrorResponse("File exceeds maximum upload size of ${MAX_UPLOAD_BYTES / (1024 * 1024)}MB")
+                )
+            }
+            if (uploadsById.values.sumOf { it.attachment.fileSize } + actualSize > MAX_TOTAL_UPLOAD_BYTES) {
+                return jsonResponse(
+                    NanoHTTPD.Response.Status.TOO_MANY_REQUESTS,
+                    WebErrorResponse("Upload storage quota reached")
                 )
             }
 
@@ -1108,8 +1149,12 @@ class WebChatHttpBridge(
             AppLogger.e(TAG, "Failed to process web upload", e)
             jsonResponse(
                 NanoHTTPD.Response.Status.INTERNAL_ERROR,
-                WebErrorResponse("Failed to process upload: ${e.message ?: "unknown error"}")
+                WebErrorResponse("Failed to process upload")
             )
+        } finally {
+            tempFiles.values.forEach { path ->
+                runCatching { File(path).takeIf { it.isFile }?.delete() }
+            }
         }
     }
 
@@ -1150,29 +1195,16 @@ class WebChatHttpBridge(
         val pipeInput = PipedInputStream(SSE_PIPE_BUFFER_SIZE)
         val pipeOutput = PipedOutputStream(pipeInput)
         val activeChatId = AtomicReference(chatId)
+        val boundTurnId = java.util.concurrent.atomic.AtomicLong(0L)
+        val terminalDelivered = java.util.concurrent.atomic.AtomicBoolean(false)
         val streamJob: Job = serviceScope.launch(Dispatchers.IO) {
             val writer = pipeOutput.bufferedWriter(StandardCharsets.UTF_8)
             try {
-                    val switched = switchAppChatContext(
-                        chatId = chatId,
-                        syncActivePromptFromBinding = core.currentChatId.value != chatId
-                    )
-                    if (!switched) {
-                        writeSseEvent(
-                            writer,
-                            WebChatStreamEvent(
-                                event = STREAM_EVENT_ERROR,
-                                chatId = chatId,
-                                error = "Failed to switch chat context"
-                            )
-                        )
-                        return@launch
-                    }
                     val structuredRenderPreferences = resolveStructuredRenderPreferences()
-
-                    core.clearAttachments()
-                    val addedAttachments = core.getAttachmentDelegate().addAttachments(attachments)
-                    core.updateUserMessage(messageText)
+                    // 冻结发送输入快照，严禁修改手机端共享输入草稿、共享附件栏或全局当前会话。
+                    val frozenAttachments = attachments.toList()
+                    val preflightStream = core.getResponseStream(chatId)
+                    val preflightTurnId = core.getActiveTurnId(chatId)
 
                     val optimisticTimestamp = System.currentTimeMillis()
                     val optimisticUserMessage = WebChatMessage(
@@ -1181,7 +1213,7 @@ class WebChatHttpBridge(
                         contentRaw = messageText,
                         timestamp = optimisticTimestamp,
                         displayContent = messageText,
-                        attachments = addedAttachments.map { attachment ->
+                        attachments = frozenAttachments.map { attachment ->
                             WebMessageAttachment(
                                 id = attachment.filePath,
                                 fileName = attachment.fileName,
@@ -1208,19 +1240,33 @@ class WebChatHttpBridge(
                         )
                     )
 
-                    core.sendUserMessage(preferActiveRoleCard = true)
+                    core.sendUserMessage(
+                        chatIdOverride = chatId,
+                        messageTextOverride = messageText,
+                        attachmentsOverride = frozenAttachments,
+                        preferActiveRoleCard = true
+                    )
 
                     val responseStream: SharedStream<String>? =
                         withTimeoutOrNull<SharedStream<String>>(STREAM_READY_TIMEOUT_MS) {
                             var stream: SharedStream<String>? = null
-                            while (stream == null) {
+                            while (stream == null || stream === preflightStream) {
+                                val state = core.inputProcessingStateByChatId.value[chatId]
+                                if (state is InputProcessingState.Error) {
+                                    throw IllegalStateException(state.message)
+                                }
                                 stream = core.getResponseStream(chatId)
-                                if (stream == null) {
+                                if (stream == null || stream === preflightStream) {
                                     delay(40)
                                 }
                             }
                             return@withTimeoutOrNull stream
                         }
+
+                    val activeTurnNow = core.getActiveTurnId(chatId)
+                    if (activeTurnNow > 0L && activeTurnNow != preflightTurnId) {
+                        boundTurnId.set(activeTurnNow)
+                    }
 
                     if (responseStream == null) {
                         writeSseEvent(
@@ -1231,6 +1277,7 @@ class WebChatHttpBridge(
                                 error = "Timed out while waiting for response stream"
                             )
                         )
+                        terminalDelivered.set(true)
                         return@launch
                     }
 
@@ -1240,23 +1287,40 @@ class WebChatHttpBridge(
                     )
                     val assistantContent = StringBuilder()
                     val streamingAssistantTimestamp = System.currentTimeMillis() + 1
+                    var lastStructuredSnapshotAtMs = 0L
+                    var hasStructuredMarkup = false
                     streamToCollect.collect { chunk ->
                         if (chunk.isEmpty()) {
                             return@collect
                         }
                         assistantContent.append(chunk)
+                        if (!hasStructuredMarkup && (chunk.contains('<') || chunk.contains("[tool"))) {
+                            hasStructuredMarkup = true
+                        }
+                        // 默认只发送 O(1) 增量 delta，消除长回复每块全量序列化与解析的 O(N^2) 开销；
+                        // 仅当包含结构化标签且未超限长时按节流节奏（>=350ms）附带结构化投影，终态仍发完整权威快照。
+                        val now = System.currentTimeMillis()
+                        val shouldAttachStructuredSnapshot = hasStructuredMarkup &&
+                            assistantContent.length <= MAX_STREAMING_STRUCTURED_PARSE_CHARS &&
+                            (now - lastStructuredSnapshotAtMs >= STREAMING_STRUCTURED_SNAPSHOT_INTERVAL_MS)
+                        val partialSnapshot = if (shouldAttachStructuredSnapshot) {
+                            lastStructuredSnapshotAtMs = now
+                            buildStreamingAssistantMessage(
+                                chatId = chatId,
+                                timestamp = streamingAssistantTimestamp,
+                                content = assistantContent.toString(),
+                                structuredRenderPreferences = structuredRenderPreferences
+                            )
+                        } else {
+                            null
+                        }
                         writeSseEvent(
                             writer,
                             WebChatStreamEvent(
                                 event = STREAM_EVENT_ASSISTANT_DELTA,
                                 chatId = chatId,
                                 delta = chunk,
-                                message = buildStreamingAssistantMessage(
-                                    chatId = chatId,
-                                    timestamp = streamingAssistantTimestamp,
-                                    content = assistantContent.toString(),
-                                    structuredRenderPreferences = structuredRenderPreferences
-                                )
+                                message = partialSnapshot
                             )
                         )
                     }
@@ -1271,6 +1335,7 @@ class WebChatHttpBridge(
                                     error = finalState.message
                                 )
                             )
+                            terminalDelivered.set(true)
                         }
 
                         else -> {
@@ -1283,14 +1348,21 @@ class WebChatHttpBridge(
                                     message = finalMessage
                                 )
                             )
+                            terminalDelivered.set(true)
                         }
                     }
                 } catch (e: CancellationException) {
-                    core.cancelMessage(activeChatId.get())
+                    val turn = boundTurnId.get()
+                    if (!terminalDelivered.get() && turn > 0L) {
+                        core.cancelMessage(activeChatId.get(), turn)
+                    }
                     throw e
                 } catch (e: IOException) {
                     AppLogger.i(TAG, "Web SSE client disconnected for chatId=$chatId")
-                    core.cancelMessage(activeChatId.get())
+                    val turn = boundTurnId.get()
+                    if (!terminalDelivered.get() && turn > 0L) {
+                        core.cancelMessage(activeChatId.get(), turn)
+                    }
                 } catch (e: Exception) {
                     AppLogger.e(TAG, "Web SSE stream failed for chatId=$chatId", e)
                     runCatching {
@@ -1302,8 +1374,12 @@ class WebChatHttpBridge(
                                 error = e.message ?: "Unknown error"
                             )
                         )
+                        terminalDelivered.set(true)
                     }
-                    core.cancelMessage(activeChatId.get())
+                    val turn = boundTurnId.get()
+                    if (turn > 0L) {
+                        core.cancelMessage(activeChatId.get(), turn)
+                    }
             } finally {
                 closeSseWriter(writer, "chatId=$chatId")
             }
@@ -1315,7 +1391,11 @@ class WebChatHttpBridge(
                     super.close()
                 } finally {
                     streamJob.cancel()
-                    core.cancelMessage(activeChatId.get())
+                    // 仅在未收到终态事件且持有本回合冻结 turnId 时取消，防止延迟的旧流关闭回调误杀新回合。
+                    val turn = boundTurnId.get()
+                    if (!terminalDelivered.get() && turn > 0L) {
+                        core.cancelMessage(activeChatId.get(), turn)
+                    }
                 }
             }
         }
@@ -1347,24 +1427,25 @@ class WebChatHttpBridge(
                 WebErrorResponse("Asset not found")
             )
 
+        val currentGeneration = preferences.getTokenGeneration()
         val entry = assetsById[assetId]
             ?: return jsonResponse(
                 NanoHTTPD.Response.Status.NOT_FOUND,
                 WebErrorResponse("Asset not found")
             )
-        val payload = readRegisteredAsset(entry)
-            ?: return jsonResponse(
-                NanoHTTPD.Response.Status.NOT_FOUND,
-                WebErrorResponse("Asset content is unavailable")
-            )
-
-        return byteArrayResponse(
-            status = NanoHTTPD.Response.Status.OK,
-            mimeType = payload.mimeType,
-            bytes = payload.bytes
-        ).apply {
-            addHeader("Cache-Control", "no-store")
+        // 令牌轮换或重置后，旧代际签发的附件能力 URL 必须立即失效。
+        if (entry.tokenGeneration != currentGeneration) {
+            assetsById.remove(assetId)
+            assetIdBySource.entries.removeIf { it.value == assetId }
+            return jsonResponse(
+                NanoHTTPD.Response.Status.UNAUTHORIZED,
+                WebErrorResponse("Asset access revoked")
+            ).apply {
+                addHeader("Cache-Control", "no-store")
+            }
         }
+
+        return serveRegisteredAssetStream(session, entry)
     }
 
     private suspend fun buildChatSummary(history: ChatHistory): WebChatSummary {
@@ -2492,11 +2573,15 @@ class WebChatHttpBridge(
 
     private fun registerAsset(source: String?, mimeTypeHint: String? = null): String? {
         val normalizedSource = source?.trim()?.takeIf { it.isNotBlank() } ?: return null
-        val cacheKey = "$normalizedSource|${mimeTypeHint.orEmpty()}"
+        val currentGeneration = preferences.getTokenGeneration()
+        val cacheKey = "$currentGeneration|$normalizedSource|${mimeTypeHint.orEmpty()}"
         val existingId = assetIdBySource[cacheKey]
         if (existingId != null) {
-            assetsById[existingId]?.createdAt = System.currentTimeMillis()
-            return "$ASSET_ROUTE_PREFIX/$existingId"
+            val existing = assetsById[existingId]
+            if (existing != null && existing.tokenGeneration == currentGeneration) {
+                existing.createdAt = System.currentTimeMillis()
+                return "$ASSET_ROUTE_PREFIX/$existingId"
+            }
         }
 
         val assetId = UUID.randomUUID().toString()
@@ -2504,65 +2589,179 @@ class WebChatHttpBridge(
         assetsById[assetId] = RegisteredAsset(
             source = normalizedSource,
             mimeTypeHint = mimeTypeHint,
+            tokenGeneration = currentGeneration,
             createdAt = System.currentTimeMillis()
         )
         return "$ASSET_ROUTE_PREFIX/$assetId"
     }
 
-    private fun readRegisteredAsset(entry: RegisteredAsset): AssetPayload? {
+    private fun applyAssetSecurityHeaders(
+        response: NanoHTTPD.Response,
+        mimeType: String,
+        fileName: String?
+    ): NanoHTTPD.Response {
+        response.addHeader("Cache-Control", "no-store")
+        response.addHeader("X-Content-Type-Options", "nosniff")
+        response.addHeader("Cross-Origin-Resource-Policy", "same-origin")
+        if (ExternalIntegrationSecurity.isActiveWebContent(mimeType, fileName)) {
+            // HTML/SVG/JS 等活动内容严禁在 WebChat 同源上下文中直接执行脚本访问持久令牌。
+            val safeFileName = ExternalIntegrationSecurity.sanitizeDispositionFileName(fileName)
+            response.addHeader("Content-Security-Policy", "sandbox; default-src 'none'")
+            response.addHeader("Content-Disposition", "attachment; filename=\"$safeFileName\"")
+        } else {
+            response.addHeader(
+                "Content-Security-Policy",
+                "default-src 'none'; img-src 'self'; media-src 'self'; style-src 'none'; script-src 'none'"
+            )
+        }
+        return response
+    }
+
+    private fun serveRegisteredAssetStream(
+        session: NanoHTTPD.IHTTPSession,
+        entry: RegisteredAsset
+    ): NanoHTTPD.Response {
+        val isHead = session.method == NanoHTTPD.Method.HEAD
         return try {
             val source = entry.source
             when {
-                source.startsWith("file:///android_asset/") -> {
-                    val assetPath = source.removePrefix("file:///android_asset/")
-                    val bytes = appContext.assets.open(assetPath).use { it.readBytes() }
-                    AssetPayload(bytes, guessMimeType(assetPath, entry.mimeTypeHint))
-                }
-
-                source.startsWith("android_asset/") -> {
-                    val assetPath = source.removePrefix("android_asset/")
-                    val bytes = appContext.assets.open(assetPath).use { it.readBytes() }
-                    AssetPayload(bytes, guessMimeType(assetPath, entry.mimeTypeHint))
+                source.startsWith("file:///android_asset/") || source.startsWith("android_asset/") -> {
+                    val assetPath = source.removePrefix("file:///android_asset/").removePrefix("android_asset/")
+                    val mimeType = guessMimeType(assetPath, entry.mimeTypeHint)
+                    val fileName = assetPath.substringAfterLast('/')
+                    if (isHead) {
+                        val length = runCatching {
+                            appContext.assets.openFd(assetPath).use { it.length }
+                        }.getOrDefault(-1L)
+                        val response = NanoHTTPD.newFixedLengthResponse(
+                            NanoHTTPD.Response.Status.OK,
+                            mimeType,
+                            ByteArrayInputStream(ByteArray(0)),
+                            0L
+                        )
+                        response.setGzipEncoding(false)
+                        if (length >= 0L) response.addHeader("Content-Length", length.toString())
+                        return applyAssetSecurityHeaders(response, mimeType, fileName)
+                    }
+                    val stream = appContext.assets.open(assetPath)
+                    val response = NanoHTTPD.newChunkedResponse(NanoHTTPD.Response.Status.OK, mimeType, stream)
+                    response.setGzipEncoding(false)
+                    applyAssetSecurityHeaders(response, mimeType, fileName)
                 }
 
                 source.startsWith("content://") || source.startsWith("android.resource://") -> {
                     val uri = Uri.parse(source)
                     val mimeType = appContext.contentResolver.getType(uri)
                         ?: guessMimeType(source, entry.mimeTypeHint)
-                    val bytes = appContext.contentResolver.openInputStream(uri)
-                        ?.use { it.readBytes() }
-                        ?: return null
-                    AssetPayload(bytes, mimeType)
-                }
-
-                source.startsWith("file://") -> {
-                    val file = File(Uri.parse(source).path.orEmpty())
-                    if (!file.exists()) {
-                        null
-                    } else {
-                        AssetPayload(file.readBytes(), guessMimeType(file.name, entry.mimeTypeHint))
+                    val fileName = uri.lastPathSegment
+                    val knownLength = runCatching {
+                        appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length }
+                    }.getOrNull()?.takeIf { it >= 0L }
+                    if (isHead) {
+                        val response = NanoHTTPD.newFixedLengthResponse(
+                            NanoHTTPD.Response.Status.OK,
+                            mimeType,
+                            ByteArrayInputStream(ByteArray(0)),
+                            0L
+                        )
+                        response.setGzipEncoding(false)
+                        if (knownLength != null) response.addHeader("Content-Length", knownLength.toString())
+                        return applyAssetSecurityHeaders(response, mimeType, fileName)
                     }
+                    val stream = appContext.contentResolver.openInputStream(uri)
+                        ?: return jsonResponse(
+                            NanoHTTPD.Response.Status.NOT_FOUND,
+                            WebErrorResponse("Asset content is unavailable")
+                        )
+                    val response = if (knownLength != null) {
+                        NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, mimeType, stream, knownLength)
+                    } else {
+                        NanoHTTPD.newChunkedResponse(NanoHTTPD.Response.Status.OK, mimeType, stream)
+                    }
+                    response.setGzipEncoding(false)
+                    applyAssetSecurityHeaders(response, mimeType, fileName)
                 }
 
                 else -> {
-                    val file = File(source)
-                    if (!file.exists()) {
-                        null
+                    val file = if (source.startsWith("file://")) {
+                        File(Uri.parse(source).path.orEmpty())
                     } else {
-                        AssetPayload(file.readBytes(), guessMimeType(file.name, entry.mimeTypeHint))
+                        File(source)
+                    }
+                    if (!file.isFile) {
+                        return jsonResponse(
+                            NanoHTTPD.Response.Status.NOT_FOUND,
+                            WebErrorResponse("Asset content is unavailable")
+                        )
+                    }
+                    val fileLength = file.length()
+                    val mimeType = guessMimeType(file.name, entry.mimeTypeHint)
+                    if (isHead) {
+                        val response = NanoHTTPD.newFixedLengthResponse(
+                            NanoHTTPD.Response.Status.OK,
+                            mimeType,
+                            ByteArrayInputStream(ByteArray(0)),
+                            0L
+                        )
+                        response.setGzipEncoding(false)
+                        response.addHeader("Content-Length", fileLength.toString())
+                        response.addHeader("Accept-Ranges", "bytes")
+                        return applyAssetSecurityHeaders(response, mimeType, file.name)
+                    }
+                    when (val range = WorkspaceServerSecurity.parseByteRange(session.headers["range"], fileLength)) {
+                        WorkspaceServerSecurity.ByteRangeResult.Unsatisfiable -> {
+                            val response = plainTextResponse(
+                                NanoHTTPD.Response.Status.RANGE_NOT_SATISFIABLE,
+                                "Requested range not satisfiable"
+                            )
+                            response.addHeader("Content-Range", "bytes */$fileLength")
+                            response.addHeader("Accept-Ranges", "bytes")
+                            applyAssetSecurityHeaders(response, mimeType, file.name)
+                        }
+                        is WorkspaceServerSecurity.ByteRangeResult.Partial -> {
+                            val stream = BoundedFileInputStream(file, range.start, range.length)
+                            val response = NanoHTTPD.newFixedLengthResponse(
+                                NanoHTTPD.Response.Status.PARTIAL_CONTENT,
+                                mimeType,
+                                stream,
+                                range.length
+                            )
+                            response.setGzipEncoding(false)
+                            response.addHeader("Content-Range", "bytes ${range.start}-${range.endInclusive}/$fileLength")
+                            response.addHeader("Accept-Ranges", "bytes")
+                            applyAssetSecurityHeaders(response, mimeType, file.name)
+                        }
+                        WorkspaceServerSecurity.ByteRangeResult.Full -> {
+                            val stream = BoundedFileInputStream(file, 0L, fileLength)
+                            val response = NanoHTTPD.newFixedLengthResponse(
+                                NanoHTTPD.Response.Status.OK,
+                                mimeType,
+                                stream,
+                                fileLength
+                            )
+                            response.setGzipEncoding(false)
+                            response.addHeader("Accept-Ranges", "bytes")
+                            applyAssetSecurityHeaders(response, mimeType, file.name)
+                        }
                     }
                 }
             }
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to read registered asset: ${entry.source}", e)
-            null
+            AppLogger.e(TAG, "Failed to stream registered asset", e)
+            jsonResponse(
+                NanoHTTPD.Response.Status.NOT_FOUND,
+                WebErrorResponse("Asset content is unavailable")
+            )
         }
     }
 
     private fun cleanupExpiredEntries() {
         val now = System.currentTimeMillis()
+        val currentGeneration = preferences.getTokenGeneration()
 
-        val expiredAssets = assetsById.entries.filter { now - it.value.createdAt > ASSET_TTL_MS }
+        val expiredAssets = assetsById.entries.filter {
+            now - it.value.createdAt > ASSET_TTL_MS || it.value.tokenGeneration != currentGeneration
+        }
         expiredAssets.forEach { entry ->
             assetsById.remove(entry.key)
             assetIdBySource.entries.removeIf { it.value == entry.key }
@@ -2594,7 +2793,7 @@ class WebChatHttpBridge(
             ""
         }
 
-        return if (actualToken == expectedToken) {
+        return if (ExternalIntegrationSecurity.constantTimeEquals(expectedToken, actualToken)) {
             null
         } else {
             jsonResponse(
@@ -2728,26 +2927,13 @@ class WebChatHttpBridge(
 
     private fun readRequestBody(session: NanoHTTPD.IHTTPSession): WebRequestBodyResult {
         return try {
-            val contentLength = session.headers.entries.firstOrNull {
+            val rawHeader = session.headers.entries.firstOrNull {
                 it.key.equals("content-length", ignoreCase = true)
-            }?.value?.trim()?.toLongOrNull()
+            }?.value
+            val contentLength = ExternalChatRequestBodyReader.parseContentLengthHeader(rawHeader)
                 ?: return WebRequestBodyResult(error = "Missing or invalid Content-Length")
-            if (contentLength < 0L || contentLength > Int.MAX_VALUE.toLong()) {
-                return WebRequestBodyResult(error = "Unsupported Content-Length: $contentLength")
-            }
             if (contentLength == 0L) {
                 return WebRequestBodyResult(body = "")
-            }
-
-            val bodyBytes = ByteArray(contentLength.toInt())
-            var offset = 0
-            val inputStream = session.inputStream
-            while (offset < bodyBytes.size) {
-                val read = inputStream.read(bodyBytes, offset, bodyBytes.size - offset)
-                if (read < 0) {
-                    return WebRequestBodyResult(error = "Unexpected end of stream while reading request body")
-                }
-                offset += read
             }
 
             val charset = resolveRequestCharset(
@@ -2755,7 +2941,17 @@ class WebChatHttpBridge(
                     it.key.equals("content-type", ignoreCase = true)
                 }?.value
             )
-            WebRequestBodyResult(body = String(bodyBytes, charset))
+            val body = ExternalChatRequestBodyReader.read(
+                inputStream = session.inputStream,
+                contentLength = contentLength,
+                charset = charset,
+                maxBytes = ExternalChatRequestBodyReader.DEFAULT_MAX_JSON_BODY_BYTES
+            )
+            WebRequestBodyResult(body = body)
+        } catch (e: PayloadTooLargeException) {
+            WebRequestBodyResult(error = e.message ?: "Request payload too large")
+        } catch (e: InvalidContentLengthException) {
+            WebRequestBodyResult(error = e.message ?: "Invalid Content-Length")
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to read HTTP request body", e)
             WebRequestBodyResult(error = "Failed to read request body: ${e.message ?: "Unknown error"}")
@@ -2840,8 +3036,13 @@ class WebChatHttpBridge(
         private const val CHAT_SWITCH_TIMEOUT_MS = 3_000L
         private const val STREAM_READY_TIMEOUT_MS = 10_000L
         private const val STREAM_FINAL_STATE_TIMEOUT_MS = 10_000L
+        private const val STREAMING_STRUCTURED_SNAPSHOT_INTERVAL_MS = 350L
+        private const val MAX_STREAMING_STRUCTURED_PARSE_CHARS = 256 * 1024
         private const val SSE_PIPE_BUFFER_SIZE = 64 * 1024
         private const val MAX_UPLOAD_BYTES = 25L * 1024L * 1024L
+        private const val MAX_UPLOAD_REQUEST_BYTES = 26L * 1024L * 1024L
+        private const val MAX_ACTIVE_UPLOADS = 64
+        private const val MAX_TOTAL_UPLOAD_BYTES = 128L * 1024L * 1024L
         private const val ASSET_TTL_MS = 6L * 60L * 60L * 1000L
         private const val UPLOAD_TTL_MS = 2L * 60L * 60L * 1000L
         private const val STREAM_EVENT_START = "start"
@@ -2861,6 +3062,7 @@ class WebChatHttpBridge(
 private data class RegisteredAsset(
     val source: String,
     val mimeTypeHint: String? = null,
+    val tokenGeneration: Long,
     @Volatile
     var createdAt: Long
 )

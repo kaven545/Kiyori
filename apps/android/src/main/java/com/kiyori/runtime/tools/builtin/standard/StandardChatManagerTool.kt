@@ -1084,9 +1084,6 @@ class StandardChatManagerTool(private val context: Context) {
                 error = "ChatServiceCore not initialized"
             )
 
-            // 获取创建前的 chat list
-            val previousChatIds = core.chatHistories.value.map { it.id }.toSet()
-
             val group = tool.parameters.find { it.name == "group" }?.value?.trim()
             val effectiveGroup = group?.takeIf { it.isNotBlank() }
 
@@ -1124,25 +1121,15 @@ class StandardChatManagerTool(private val context: Context) {
                     )
                 }
             }
-            
-            // 创建新对话（不切换当前对话）
-            core.createNewChat(
-                group = effectiveGroup,
-                setAsCurrentChat = setAsCurrentChat,
-                characterCardId = characterCardId
-            )
 
+            // 原子创建新对话并直接返回稳定 chatId，避免并发创建时通过列表差集误识别其他请求的新会话。
             val newChatId = try {
                 withTimeout(5000L) {
-                    var newId: String? = null
-                    while (newId == null) {
-                        val newChat = core.chatHistories.value.firstOrNull { it.id !in previousChatIds }
-                        newId = newChat?.id
-                        if (newId == null) {
-                            delay(50)
-                        }
-                    }
-                    newId
+                    core.createNewChatAndReturnId(
+                        group = effectiveGroup,
+                        setAsCurrentChat = setAsCurrentChat,
+                        characterCardId = characterCardId
+                    )
                 }
             } catch (_: TimeoutCancellationException) {
                 currentCoroutineContext().ensureActive()
@@ -1599,6 +1586,9 @@ class StandardChatManagerTool(private val context: Context) {
                 val preflightResponseStream = preflightChatId?.let { chatId ->
                     core.getResponseStream(chatId)
                 }
+                val preflightTurnId = preflightChatId?.let { chatId ->
+                    core.getActiveTurnId(chatId)
+                } ?: 0L
 
                 try {
                     preflightChatId?.let { chatId ->
@@ -1681,7 +1671,10 @@ class StandardChatManagerTool(private val context: Context) {
                     requireNotNull(stream)
                 } catch (e: TimeoutCancellationException) {
                     currentCoroutineContext().ensureActive()
-                    runCatching { core.cancelMessage(resolvedChatId) }.onFailure { if (it is CancellationException) throw it }
+                    val activeTurnNow = core.getActiveTurnId(resolvedChatId)
+                    if (activeTurnNow > 0L && activeTurnNow != preflightTurnId) {
+                        runCatching { core.cancelMessage(resolvedChatId, activeTurnNow) }.onFailure { if (it is CancellationException) throw it }
+                    }
                     return MessageSendStreamStartResult.Failed(
                         ToolResult(
                             toolName = tool.name,
@@ -1691,6 +1684,9 @@ class StandardChatManagerTool(private val context: Context) {
                         )
                     )
                 }
+
+                // 冻结本次发送生成的回合租约 ID，延迟触发的关闭/取消回调只能作用于本回合，绝不误杀新回合。
+                val boundTurnId = core.getActiveTurnId(resolvedChatId)
 
                 MessageSendStreamStartResult.Started(
                     MessageSendStreamSession(
@@ -1703,7 +1699,9 @@ class StandardChatManagerTool(private val context: Context) {
                                 ?: InputProcessingState.Idle
                         },
                         cancelAction = {
-                            runCatching { core.cancelMessage(resolvedChatId) }.onFailure { if (it is CancellationException) throw it }
+                            if (boundTurnId > 0L) {
+                                runCatching { core.cancelMessage(resolvedChatId, boundTurnId) }.onFailure { if (it is CancellationException) throw it }
+                            }
                         }
                     )
                 )

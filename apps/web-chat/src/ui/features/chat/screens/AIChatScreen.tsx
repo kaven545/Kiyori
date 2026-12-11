@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { ChatScreenContent } from '../components/ChatScreenContent';
+import { copyToClipboardSafely } from '../util/clipboard';
 import { ConfigurationScreen } from './ConfigurationScreen';
 import { buildChatFontFaceCss, buildChatThemeStyle } from '../util/chatTheme';
 import { useChatViewModel } from '../viewmodel/ChatViewModel';
@@ -62,9 +63,11 @@ export function AIChatScreen() {
         <ConfigurationScreen
           error={viewModel.error}
           onCopyUrl={() => {
-            if (typeof navigator !== 'undefined' && navigator.clipboard) {
-              void navigator.clipboard.writeText(suggestedUrl);
-            }
+            void copyToClipboardSafely(suggestedUrl).then((outcome) => {
+              if (outcome.outcome !== 'copied') {
+                window.alert(outcome.message);
+              }
+            });
           }}
           onSubmit={viewModel.submitToken}
           onTokenDraftChange={viewModel.setTokenDraft}

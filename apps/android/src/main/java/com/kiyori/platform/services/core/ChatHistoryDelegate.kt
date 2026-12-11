@@ -969,94 +969,114 @@ class ChatHistoryDelegate(
         characterCardId: String? = null
     ) {
         coroutineScope.launch {
-            val (inputTokens, outputTokens, windowSize) = getChatStatistics()
-            saveCurrentChat(
-                inputTokens = inputTokens,
-                outputTokens = outputTokens,
-                actualContextWindowSize = windowSize,
-                providerUsage = getProviderUsageAggregate(),
-            ) // 使用获取到的完整统计数据
-
-            // 获取当前对话ID，以便继承分组
-            val currentChatId = _currentChatId.value
-            val inheritGroupFromChatId = if (inheritGroupFromCurrent) currentChatId else null
-
-            // 获取当前活跃的角色卡
-            val activePrompt = activePromptManager.getActivePrompt()
-            val activeCard = when (activePrompt) {
-                is ActivePrompt.CharacterCard -> characterCardManager.getCharacterCard(activePrompt.id)
-                is ActivePrompt.CharacterGroup -> null
-            }
-            val resolvedCard =
-                if (characterGroupId.isNullOrBlank()) {
-                    characterCardId
-                        ?.takeIf { it.isNotBlank() }
-                        ?.let { characterCardManager.getCharacterCard(it) }
-                        ?: activeCard
-                } else {
-                    null  // 群组模式下不使用角色卡
-                }
-
-            // 确定角色卡名称：如果参数指定了则使用参数，否则使用目标角色卡
-            val effectiveCharacterCardName =
-                if (characterGroupId.isNullOrBlank()) {
-                    characterCardName ?: resolvedCard?.name
-                } else {
-                    null  // 群组模式下不使用角色卡名称
-                }
-
-            val shouldSyncCurrentChatToGlobal =
-                selectionMode == ChatSelectionMode.FOLLOW_GLOBAL && setAsCurrentChat
-
-            // 创建新对话，如果有当前对话则继承其分组，并绑定角色卡
-            val newChat = chatHistoryManager.createNewChat(
-                group = group,
-                inheritGroupFromChatId = inheritGroupFromChatId,
-                characterCardName = effectiveCharacterCardName,
+            createNewChatAndReturnId(
+                characterCardName = characterCardName,
                 characterGroupId = characterGroupId,
-                setAsCurrentChat = shouldSyncCurrentChatToGlobal
+                group = group,
+                inheritGroupFromCurrent = inheritGroupFromCurrent,
+                setAsCurrentChat = setAsCurrentChat,
+                characterCardId = characterCardId
             )
+        }
+    }
 
-            // --- 新增：检查并添加开场白（群组模式跳过） ---
-            if (characterGroupId.isNullOrBlank() && characterCardName == null && resolvedCard != null && resolvedCard.openingStatement.isNotBlank()) {
-                val openingMessage = ChatMessage(
-                    sender = "ai",
-                    content = resolvedCard.openingStatement,
-                    timestamp = ChatMessageTimestampAllocator.next(),
-                    roleName = resolvedCard.name, // 使用角色卡的名称
-                    provider = "", // 开场白不是AI生成，使用空值
-                    modelName = "" // 开场白不是AI生成，使用空值
-                )
-                // 保存带开场白的消息到数据库
-                chatHistoryManager.addMessage(newChat.id, openingMessage)
+    /** 原子创建新聊天并直接返回稳定 chatId，避免并发调用方通过列表差集猜测身份。 */
+    suspend fun createNewChatAndReturnId(
+        characterCardName: String? = null,
+        characterGroupId: String? = null,
+        group: String? = null,
+        inheritGroupFromCurrent: Boolean = true,
+        setAsCurrentChat: Boolean = true,
+        characterCardId: String? = null
+    ): String {
+        val (inputTokens, outputTokens, windowSize) = getChatStatistics()
+        saveCurrentChat(
+            inputTokens = inputTokens,
+            outputTokens = outputTokens,
+            actualContextWindowSize = windowSize,
+            providerUsage = getProviderUsageAggregate(),
+        ) // 使用获取到的完整统计数据
+
+        // 获取当前对话ID，以便继承分组
+        val currentChatId = _currentChatId.value
+        val inheritGroupFromChatId = if (inheritGroupFromCurrent) currentChatId else null
+
+        // 获取当前活跃的角色卡
+        val activePrompt = activePromptManager.getActivePrompt()
+        val activeCard = when (activePrompt) {
+            is ActivePrompt.CharacterCard -> characterCardManager.getCharacterCard(activePrompt.id)
+            is ActivePrompt.CharacterGroup -> null
+        }
+        val resolvedCard =
+            if (characterGroupId.isNullOrBlank()) {
+                characterCardId
+                    ?.takeIf { it.isNotBlank() }
+                    ?.let { characterCardManager.getCharacterCard(it) }
+                    ?: activeCard
+            } else {
+                null  // 群组模式下不使用角色卡
             }
-            // --- 结束 ---
-            
-            // 等待数据库Flow更新，确保新对话在列表中（最多等待500ms）
-            withTimeoutOrNull(500) {
-                _chatHistories.first { histories ->
-                    histories.any { it.id == newChat.id }
-                }
+
+        // 确定角色卡名称：如果参数指定了则使用参数，否则使用目标角色卡
+        val effectiveCharacterCardName =
+            if (characterGroupId.isNullOrBlank()) {
+                characterCardName ?: resolvedCard?.name
+            } else {
+                null  // 群组模式下不使用角色卡名称
             }
-            
-            if (setAsCurrentChat) {
-                if (selectionMode == ChatSelectionMode.FOLLOW_GLOBAL) {
-                    // FOLLOW_GLOBAL 由 currentChatId 的 collector 负责驱动切换与加载。
-                    chatHistoryManager.setCurrentChatId(newChat.id)
-                } else {
-                    // LOCAL_ONLY 不写回全局 currentChatId，只切换悬浮窗自己的本地会话。
-                    currentChatWindow.selectChat(newChat.id)
-                    loadChatMessages(newChat.id)
-                }
-                onTokenStatisticsLoaded(
-                    newChat.id,
-                    0,
-                    0,
-                    0,
-                    newChat.toProviderUsageAggregate(),
-                )
+
+        val shouldSyncCurrentChatToGlobal =
+            selectionMode == ChatSelectionMode.FOLLOW_GLOBAL && setAsCurrentChat
+
+        // 创建新对话，如果有当前对话则继承其分组，并绑定角色卡
+        val newChat = chatHistoryManager.createNewChat(
+            group = group,
+            inheritGroupFromChatId = inheritGroupFromChatId,
+            characterCardName = effectiveCharacterCardName,
+            characterGroupId = characterGroupId,
+            setAsCurrentChat = shouldSyncCurrentChatToGlobal
+        )
+
+        // --- 新增：检查并添加开场白（群组模式跳过） ---
+        if (characterGroupId.isNullOrBlank() && characterCardName == null && resolvedCard != null && resolvedCard.openingStatement.isNotBlank()) {
+            val openingMessage = ChatMessage(
+                sender = "ai",
+                content = resolvedCard.openingStatement,
+                timestamp = ChatMessageTimestampAllocator.next(),
+                roleName = resolvedCard.name, // 使用角色卡的名称
+                provider = "", // 开场白不是AI生成，使用空值
+                modelName = "" // 开场白不是AI生成，使用空值
+            )
+            // 保存带开场白的消息到数据库
+            chatHistoryManager.addMessage(newChat.id, openingMessage)
+        }
+        // --- 结束 ---
+
+        // 等待数据库Flow更新，确保新对话在列表中（最多等待500ms）
+        withTimeoutOrNull(500) {
+            _chatHistories.first { histories ->
+                histories.any { it.id == newChat.id }
             }
         }
+
+        if (setAsCurrentChat) {
+            if (selectionMode == ChatSelectionMode.FOLLOW_GLOBAL) {
+                // FOLLOW_GLOBAL 由 currentChatId 的 collector 负责驱动切换与加载。
+                chatHistoryManager.setCurrentChatId(newChat.id)
+            } else {
+                // LOCAL_ONLY 不写回全局 currentChatId，只切换悬浮窗自己的本地会话。
+                currentChatWindow.selectChat(newChat.id)
+                loadChatMessages(newChat.id)
+            }
+            onTokenStatisticsLoaded(
+                newChat.id,
+                0,
+                0,
+                0,
+                newChat.toProviderUsageAggregate(),
+            )
+        }
+        return newChat.id
     }
 
     /** 兼容无需等待的服务入口，错误仍须反馈，不能抛出未处理的launch异常。 */

@@ -24,12 +24,29 @@ import com.ai.assistance.operit.data.preferences.ApiPreferences
 import com.kiyori.platform.util.AppLogger
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+
+/**
+ * Thrown when a persisted model config record cannot be parsed.
+ * The raw persisted JSON is preserved intact so a subsequent partial update cannot silently
+ * overwrite the user's original configuration with defaults.
+ */
+class CorruptedModelConfigException(
+    val configId: String,
+    cause: Throwable
+) : IllegalStateException(
+    "模型配置 [$configId] 解析失败，原始记录已保留，请先修复或显式重置后再修改",
+    cause
+)
 
 // 为ModelConfig创建专用的DataStore
 private val Context.modelConfigDataStore: DataStore<Preferences> by
@@ -150,6 +167,9 @@ class ModelConfigManager(
         }
     }
 
+    private val corruptedConfigIdsMutable = MutableStateFlow<Set<String>>(emptySet())
+    val corruptedConfigIdsFlow: StateFlow<Set<String>> = corruptedConfigIdsMutable.asStateFlow()
+
     // 从DataStore加载配置
     private suspend fun loadConfigFromDataStore(configId: String): ModelConfigData =
         readConfig(configDataStore.data.first(), configId)
@@ -158,9 +178,13 @@ class ModelConfigManager(
             val configJson = preferences[stringPreferencesKey("config_${configId}")]
             return if (configJson != null) {
                 try {
-                    json.decodeModelConfigDataWithLegacyProtocol(configJson)
+                    val decoded = json.decodeModelConfigDataWithLegacyProtocol(configJson)
+                    corruptedConfigIdsMutable.update { it - configId }
+                    decoded
                 } catch (e: Exception) {
-                    // 如果解析失败，回退到创建一个新配置
+                    // 记录损坏状态供诊断和 UI 提示，绝不静默写回覆盖原始持久化 JSON。
+                    AppLogger.e("ModelConfigManager", "Failed to parse model config '$configId'; preserving raw record", e)
+                    corruptedConfigIdsMutable.update { it + configId }
                     if (configId == DEFAULT_CONFIG_ID) {
                         createFreshDefaultConfig()
                     } else {
@@ -168,6 +192,7 @@ class ModelConfigManager(
                     }
                 }
             } else {
+                corruptedConfigIdsMutable.update { it - configId }
                 if (configId == DEFAULT_CONFIG_ID) {
                     createFreshDefaultConfig()
                 } else {
@@ -176,12 +201,25 @@ class ModelConfigManager(
             }
     }
 
+    /** 显式重置经用户确认已损坏的模型配置（同时解除损坏标记）。 */
+    suspend fun resetCorruptedConfig(configId: String): ModelConfigData {
+        val fresh = if (configId == DEFAULT_CONFIG_ID) {
+            createFreshDefaultConfig()
+        } else {
+            ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
+        }
+        saveConfigToDataStore(fresh)
+        corruptedConfigIdsMutable.update { it - configId }
+        return fresh
+    }
+
     // 将配置保存到DataStore
     private suspend fun saveConfigToDataStore(config: ModelConfigData) {
         val configKey = stringPreferencesKey("config_${config.id}")
         configDataStore.edit { preferences ->
             preferences[configKey] = json.encodeToString(config)
         }
+        corruptedConfigIdsMutable.update { it - config.id }
     }
 
     private suspend fun updateConfigInternal(
@@ -198,11 +236,14 @@ class ModelConfigManager(
                             try {
                                 json.decodeModelConfigDataWithLegacyProtocol(configJson)
                             } catch (e: Exception) {
-                                if (configId == DEFAULT_CONFIG_ID) {
-                                    createFreshDefaultConfig()
-                                } else {
-                                    ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
-                                }
+                                // 严禁在解析失败时用默认对象继续 transform 并写回覆盖原始配置。
+                                AppLogger.e(
+                                    "ModelConfigManager",
+                                    "Refusing to overwrite corrupted model config '$configId' with defaults",
+                                    e
+                                )
+                                corruptedConfigIdsMutable.update { it + configId }
+                                throw CorruptedModelConfigException(configId, e)
                             }
                         } else {
                             if (configId == DEFAULT_CONFIG_ID) {
@@ -217,6 +258,7 @@ class ModelConfigManager(
             preferences[configKey] = json.encodeToString(newConfig)
             updated = newConfig
         }
+        corruptedConfigIdsMutable.update { it - configId }
         return updated ?: ModelConfigData(id = configId, name = context.getString(R.string.model_config_config_id, configId))
     }
 

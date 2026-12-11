@@ -176,26 +176,43 @@ class ExternalChatRequestExecutor(context: Context) {
             }
         }
 
+        var resolvedTargetChatId: String? = null
         if (request.createNewChat) {
             val params = mutableListOf<ToolParameter>()
             request.group?.trim()?.takeIf { it.isNotBlank() }?.let {
                 params += ToolParameter(name = "group", value = it)
             }
-            chatTool.createNewChat(
+            val createResult = chatTool.createNewChat(
                 AITool(
                     name = "create_new_chat",
                     parameters = params
                 )
             )
+            val createdId = (createResult.result as? com.ai.assistance.operit.core.tools.ChatCreationResultData)
+                ?.chatId
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+            if (!createResult.success || createdId == null) {
+                return PreparationResult.Failed(
+                    ExternalChatResult(
+                        requestId = requestId,
+                        success = false,
+                        error = createResult.error?.takeIf { it.isNotBlank() }
+                            ?: "Failed to create new chat"
+                    )
+                )
+            }
+            // 冻结新建聊天的稳定 chatId 并显式传递给发送步骤，禁止依赖全局 currentChatId 猜测目标。
+            resolvedTargetChatId = createdId
+        } else {
+            resolvedTargetChatId = request.chatId?.trim()?.takeIf { it.isNotBlank() }
         }
 
         val sendParams = mutableListOf(
             ToolParameter(name = "message", value = message)
         )
-        if (!request.createNewChat) {
-            request.chatId?.trim()?.takeIf { it.isNotBlank() }?.let {
-                sendParams += ToolParameter(name = "chat_id", value = it)
-            }
+        resolvedTargetChatId?.let {
+            sendParams += ToolParameter(name = "chat_id", value = it)
         }
         if (request.timeoutMs > 0) {
             sendParams += ToolParameter(name = "timeout_ms", value = request.timeoutMs.toString())

@@ -1,10 +1,7 @@
 import { useMemo, useState, type HTMLAttributes, type ImgHTMLAttributes, type InputHTMLAttributes, type ReactNode } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-
-function copyText(text: string) {
-  void navigator.clipboard.writeText(text).catch(() => {});
-}
+import { copyToClipboardSafely } from '../../util/clipboard';
 
 function normalizeCodeBlockText(children: ReactNode) {
   const raw = String(children ?? '');
@@ -19,8 +16,15 @@ function MarkdownCodeBlock({
   language: string;
 }) {
   const [autoWrapEnabled, setAutoWrapEnabled] = useState(true);
+  const [copyFeedback, setCopyFeedback] = useState<string | null>(null);
   const lines = useMemo(() => code.split(/\r?\n/), [code]);
   const languageLabel = language || 'text';
+
+  async function handleCopy() {
+    const result = await copyToClipboardSafely(code);
+    setCopyFeedback(result.outcome === 'copied' ? '已复制' : '请手动复制');
+    window.setTimeout(() => setCopyFeedback(null), 2200);
+  }
 
   return (
     <section className="markdown-code-block">
@@ -36,10 +40,13 @@ function MarkdownCodeBlock({
           </button>
           <button
             className="markdown-code-action"
-            onClick={() => copyText(code)}
+            onClick={() => {
+              void handleCopy();
+            }}
+            title={copyFeedback ?? '复制代码'}
             type="button"
           >
-            复制
+            {copyFeedback ?? '复制'}
           </button>
         </div>
       </header>

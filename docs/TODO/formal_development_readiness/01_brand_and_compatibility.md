@@ -29,8 +29,8 @@ Kiyori 是用户可见的产品品牌、仓库名、Gradle 根项目名和 Andro
 
 全局替换会破坏已存在的数据导入、插件发现、OAuth 回调、AIDL、第三方市场和工作区。它也会把上游归属改写成不准确的历史描述。任何协议级改名都必须先提供独立的版本兼容和数据迁移方案。公共数据根目录是产品所有权，不是协议 ID；Kiyori 未发布版本直接使用 `Download/Kiyori`，旧 Operit 数据只允许从显式导入入口读取。
 
-Kiyori `versionName` 标识产品发布，不能代替 Operit 市场协议的兼容级别。当前
-`OPERIT_MARKET_COMPAT_VERSION` 为 `1.12.1+6`，产品身份仍为 `com.kiyori / 1 / 0.1.0`。
+Kiyori `versionName` 标识产品发布，不能代替 Operit 市场协议的兼容级别。
+`BuildConfig.OPERIT_MARKET_COMPAT_VERSION` 以 `apps/android/build.gradle.kts` 为唯一权威来源（2026-12-11 观察值为 `1.12.2+2`），产品身份仍为 `com.kiyori / 1 / 0.1.0`。
 ToolPkg API 支持集独立校验，目前为 `1.0.0/1.0.1/1.1.0/1.2.0`；新增浮窗和子任务能力
 不代表与 Operit 新产品版本全功能等价，也不自动提升市场产品版本兼容承诺。
 内置脚本自身使用 Kiyori 标识，历史 Operit 标识只在导入旧数据时解释。

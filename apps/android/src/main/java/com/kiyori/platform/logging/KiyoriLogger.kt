@@ -143,50 +143,58 @@ object KiyoriLogger {
 
     @JvmStatic
     fun v(tag: String, msg: String): Int {
-        writeToFile(VERBOSE, tag, msg, null)
-        return Log.v(tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(VERBOSE, tag, safe, null)
+        return Log.v(tag, safe)
     }
 
     @JvmStatic
     fun v(tag: String, msg: String, tr: Throwable): Int {
-        writeToFile(VERBOSE, tag, msg, tr)
-        return Log.v(tag, msg, tr)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(VERBOSE, tag, safe, tr)
+        return Log.v(tag, safe, tr)
     }
 
     @JvmStatic
     fun d(tag: String, msg: String): Int {
-        writeToFile(DEBUG, tag, msg, null)
-        return Log.d(tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(DEBUG, tag, safe, null)
+        return Log.d(tag, safe)
     }
 
     @JvmStatic
     fun d(tag: String, msg: String, tr: Throwable): Int {
-        writeToFile(DEBUG, tag, msg, tr)
-        return Log.d(tag, msg, tr)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(DEBUG, tag, safe, tr)
+        return Log.d(tag, safe, tr)
     }
 
     @JvmStatic
     fun i(tag: String, msg: String): Int {
-        writeToFile(INFO, tag, msg, null)
-        return Log.i(tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(INFO, tag, safe, null)
+        return Log.i(tag, safe)
     }
 
     @JvmStatic
     fun i(tag: String, msg: String, tr: Throwable): Int {
-        writeToFile(INFO, tag, msg, tr)
-        return Log.i(tag, msg, tr)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(INFO, tag, safe, tr)
+        return Log.i(tag, safe, tr)
     }
 
     @JvmStatic
     fun w(tag: String, msg: String): Int {
-        writeToFile(WARN, tag, msg, null)
-        return Log.w(tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(WARN, tag, safe, null)
+        return Log.w(tag, safe)
     }
 
     @JvmStatic
     fun w(tag: String, msg: String, tr: Throwable): Int {
-        writeToFile(WARN, tag, msg, tr)
-        return Log.w(tag, msg, tr)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(WARN, tag, safe, tr)
+        return Log.w(tag, safe, tr)
     }
 
     @JvmStatic
@@ -197,26 +205,30 @@ object KiyoriLogger {
 
     @JvmStatic
     fun e(tag: String, msg: String): Int {
-        writeToFile(ERROR, tag, msg, null)
-        return Log.e(tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(ERROR, tag, safe, null)
+        return Log.e(tag, safe)
     }
 
     @JvmStatic
     fun e(tag: String, msg: String, tr: Throwable): Int {
-        writeToFile(ERROR, tag, msg, tr)
-        return Log.e(tag, msg, tr)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(ERROR, tag, safe, tr)
+        return Log.e(tag, safe, tr)
     }
 
     @JvmStatic
     fun wtf(tag: String, msg: String): Int {
-        writeToFile(ASSERT, tag, msg, null)
-        return Log.wtf(tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(ASSERT, tag, safe, null)
+        return Log.wtf(tag, safe)
     }
 
     @JvmStatic
     fun wtf(tag: String, msg: String, tr: Throwable): Int {
-        writeToFile(ASSERT, tag, msg, tr)
-        return Log.wtf(tag, msg, tr)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(ASSERT, tag, safe, tr)
+        return Log.wtf(tag, safe, tr)
     }
 
     @JvmStatic
@@ -230,13 +242,14 @@ object KiyoriLogger {
 
     @JvmStatic
     fun println(priority: Int, tag: String, msg: String): Int {
-        writeToFile(priority, tag, msg, null)
-        return Log.println(priority, tag, msg)
+        val safe = KiyoriLogRedactor.redact(msg)
+        writeToFile(priority, tag, safe, null)
+        return Log.println(priority, tag, safe)
     }
 
     @JvmStatic
     fun getStackTraceString(tr: Throwable): String =
-        KiyoriLogTextFormatter.format(tr, MAX_LOG_THROWABLE_CHARS)
+        KiyoriLogRedactor.redact(KiyoriLogTextFormatter.format(tr, MAX_LOG_THROWABLE_CHARS))
 
     @JvmStatic
     fun getLogFile(): File? = resolveLogFile()
@@ -399,7 +412,9 @@ object KiyoriLogger {
             priority = priority,
             tag = tag,
             normalizedMessage = normalizeLogMessage(msg),
-            throwableText = tr?.let { KiyoriLogTextFormatter.format(it, MAX_LOG_THROWABLE_CHARS) },
+            throwableText = tr?.let {
+                KiyoriLogRedactor.redact(KiyoriLogTextFormatter.format(it, MAX_LOG_THROWABLE_CHARS))
+            },
         )
         val shouldSchedule: Boolean
         synchronized(pendingLock) {
@@ -567,7 +582,7 @@ object KiyoriLogger {
     ): Boolean = tag.equals(TOOLPKG_LOG_TAG, ignoreCase = true)
 
     private fun normalizeLogMessage(msg: String): String =
-        KiyoriLogTextFormatter.truncateText(msg, MAX_LOG_MESSAGE_CHARS)
+        KiyoriLogTextFormatter.truncateText(KiyoriLogRedactor.redact(msg), MAX_LOG_MESSAGE_CHARS)
 
     private fun extractFirstMatch(
         text: String,

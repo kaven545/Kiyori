@@ -4,10 +4,7 @@ import {
   StructuredIcon,
   type StructuredIconName
 } from './XmlCanvasSummaryComponents';
-
-function copyText(text: string) {
-  void navigator.clipboard.writeText(text).catch(() => {});
-}
+import { copyToClipboardSafely } from '../../util/clipboard';
 
 function normalizeIndent(line: string) {
   if (!line) {
@@ -214,7 +211,13 @@ export function ToolResultDetailDialog({
               <button
                 aria-label="复制结果"
                 className="structured-modal-icon-button"
-                onClick={() => copyText(result)}
+                onClick={() => {
+                  void copyToClipboardSafely(result).then((outcome) => {
+                    if (outcome.outcome !== 'copied') {
+                      window.alert(outcome.message);
+                    }
+                  });
+                }}
                 type="button"
               >
                 <StructuredIcon name="copy" size={20} />

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { FileDiffDisplay, type FileDiff } from './FileDiffDisplay';
 import { ToolResultDetailDialog } from './DialogComponents';
 import { ToolResultRow } from './XmlCanvasSummaryComponents';
+import { copyToClipboardSafely } from '../../util/clipboard';
 import type { WebMessageContentBlock } from '../../util/chatTypes';
 
 function extractTaggedContent(content: string, tagName: string) {
@@ -43,7 +44,11 @@ function extractFileDiff(result: string): FileDiff | null {
 }
 
 function copyText(text: string) {
-  void navigator.clipboard.writeText(text).catch(() => {});
+  void copyToClipboardSafely(text).then((outcome) => {
+    if (outcome.outcome !== 'copied') {
+      window.alert(outcome.message);
+    }
+  });
 }
 
 function isFileDiffTool(toolName: string) {

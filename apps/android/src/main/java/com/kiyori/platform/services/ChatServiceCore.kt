@@ -310,6 +310,7 @@ class ChatServiceCore(
         roleCardIdOverride: String? = null,
         chatIdOverride: String? = null,
         messageTextOverride: String? = null,
+        attachmentsOverride: List<com.ai.assistance.operit.data.model.AttachmentInfo>? = null,
         proxySenderNameOverride: String? = null,
         chatModelConfigIdOverride: String? = null,
         chatModelIndexOverride: Int? = null,
@@ -322,6 +323,7 @@ class ChatServiceCore(
             preferActiveRoleCard = preferActiveRoleCard,
             chatIdOverride = chatIdOverride,
             messageTextOverride = messageTextOverride,
+            attachmentsOverride = attachmentsOverride,
             proxySenderNameOverride = proxySenderNameOverride,
             chatModelConfigIdOverride = chatModelConfigIdOverride,
             chatModelIndexOverride = chatModelIndexOverride,
@@ -340,9 +342,20 @@ class ChatServiceCore(
         }
     }
 
+    fun getActiveTurnId(chatId: String): Long {
+        return messageProcessingDelegate.getActiveTurnId(chatId)
+    }
+
     fun cancelMessage(chatId: String) {
         messageCoordinationDelegate.cancelSummaryForChat(chatId)
         messageProcessingDelegate.cancelMessage(chatId)
+    }
+
+    fun cancelMessage(chatId: String, expectedTurnId: Long) {
+        if (expectedTurnId <= 0L) return
+        if (messageProcessingDelegate.getActiveTurnId(chatId) != expectedTurnId) return
+        messageCoordinationDelegate.cancelSummaryForChat(chatId)
+        messageProcessingDelegate.cancelMessage(chatId, expectedTurnId)
     }
 
     suspend fun cancelMessageForDestructiveMutation(chatId: String) {
@@ -370,6 +383,22 @@ class ChatServiceCore(
         characterCardId: String? = null
     ) {
         chatHistoryDelegate.createNewChat(
+            characterCardName = characterCardName,
+            group = group,
+            inheritGroupFromCurrent = inheritGroupFromCurrent,
+            setAsCurrentChat = setAsCurrentChat,
+            characterCardId = characterCardId
+        )
+    }
+
+    suspend fun createNewChatAndReturnId(
+        characterCardName: String? = null,
+        group: String? = null,
+        inheritGroupFromCurrent: Boolean = true,
+        setAsCurrentChat: Boolean = true,
+        characterCardId: String? = null
+    ): String {
+        return chatHistoryDelegate.createNewChatAndReturnId(
             characterCardName = characterCardName,
             group = group,
             inheritGroupFromCurrent = inheritGroupFromCurrent,

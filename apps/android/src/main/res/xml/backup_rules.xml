@@ -30,6 +30,25 @@
     <exclude domain="root" path="datastore/github_auth_preferences.preferences_pb"/>
     <exclude domain="root" path="datastore/github_auth_preferences.preferences_pb.tmp"/>
     <exclude domain="root" path="datastore/github_auth_preferences.preferences_pb.bak"/>
+    <!-- 模型 API 密钥与外部 HTTP 凭据不可进入系统自动备份。 -->
+    <exclude domain="file" path="datastore/model_configs.preferences_pb"/>
+    <exclude domain="file" path="datastore/model_configs.preferences_pb.tmp"/>
+    <exclude domain="file" path="datastore/model_configs.preferences_pb.bak"/>
+    <exclude domain="root" path="datastore/model_configs.preferences_pb"/>
+    <exclude domain="root" path="datastore/model_configs.preferences_pb.tmp"/>
+    <exclude domain="root" path="datastore/model_configs.preferences_pb.bak"/>
+    <exclude domain="file" path="datastore/api_settings.preferences_pb"/>
+    <exclude domain="file" path="datastore/api_settings.preferences_pb.tmp"/>
+    <exclude domain="file" path="datastore/api_settings.preferences_pb.bak"/>
+    <exclude domain="root" path="datastore/api_settings.preferences_pb"/>
+    <exclude domain="root" path="datastore/api_settings.preferences_pb.tmp"/>
+    <exclude domain="root" path="datastore/api_settings.preferences_pb.bak"/>
+    <exclude domain="file" path="datastore/external_http_api_preferences.preferences_pb"/>
+    <exclude domain="file" path="datastore/external_http_api_preferences.preferences_pb.tmp"/>
+    <exclude domain="file" path="datastore/external_http_api_preferences.preferences_pb.bak"/>
+    <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb"/>
+    <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.tmp"/>
+    <exclude domain="root" path="datastore/external_http_api_preferences.preferences_pb.bak"/>
     <exclude domain="file" path="browser_download_tasks.json"/>
     <!--
    <include domain="sharedpref" path="."/>

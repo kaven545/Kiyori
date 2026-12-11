@@ -385,6 +385,20 @@ function appendStreamingAssistantDelta(
     }
 
     found = true;
+    const nextRaw = partialMessage?.content_raw ?? message.content_raw + delta;
+    let nextBlocks = partialMessage?.content_blocks ?? message.content_blocks;
+    if (!partialMessage && nextBlocks && nextBlocks.length > 0 && delta) {
+      const last = nextBlocks[nextBlocks.length - 1];
+      if (last && last.kind === 'text') {
+        nextBlocks = [
+          ...nextBlocks.slice(0, -1),
+          {
+            ...last,
+            content: (last.content ?? '') + delta
+          }
+        ];
+      }
+    }
     return {
       ...message,
       ...(partialMessage
@@ -393,8 +407,8 @@ function appendStreamingAssistantDelta(
             id: assistantMessageId
           }
         : {}),
-      content_raw: partialMessage?.content_raw ?? message.content_raw + delta,
-      content_blocks: partialMessage?.content_blocks ?? message.content_blocks,
+      content_raw: nextRaw,
+      content_blocks: nextBlocks,
       streaming: true
     };
   });
@@ -624,6 +638,13 @@ export function useChatViewModel(): ChatViewModel {
   const [inputSettings, setInputSettings] = useState<WebInputSettingsState | null>(null);
   const [memorySelector, setMemorySelector] = useState<WebMemorySelectorState | null>(null);
   const streamAbortRef = useRef<AbortController | null>(null);
+  const bootstrapAbortRef = useRef<AbortController | null>(null);
+  const conversationAbortRef = useRef<AbortController | null>(null);
+  const bootstrapGenRef = useRef(0);
+  const conversationGenRef = useRef(0);
+  const paginationGenRef = useRef(0);
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
   const queueIdRef = useRef(1);
   const skipNextConversationLoadRef = useRef(false);
   const selectedChatIdRef = useRef<string | null>(null);
@@ -680,7 +701,17 @@ export function useChatViewModel(): ChatViewModel {
     setMessageInput('');
   }
 
-  function handleApiFailure(loadError: unknown) {
+  function isAbortError(error: unknown): boolean {
+    return error instanceof DOMException && error.name === 'AbortError';
+  }
+
+  function handleApiFailure(loadError: unknown, expectedToken?: string) {
+    if (isAbortError(loadError)) {
+      return;
+    }
+    if (expectedToken !== undefined && tokenRef.current !== expectedToken) {
+      return;
+    }
     if (handleUnauthorizedError(loadError, () => setToken(''))) {
       setTokenDraft('');
       clearStoredToken();
@@ -736,18 +767,26 @@ export function useChatViewModel(): ChatViewModel {
   }
 
   async function loadBootstrap(currentToken: string, preferredChatId?: string | null) {
+    bootstrapAbortRef.current?.abort();
+    const controller = new AbortController();
+    bootstrapAbortRef.current = controller;
+    const requestGen = ++bootstrapGenRef.current;
+
     setConnecting(true);
     setInputProcessingStage('connecting');
 
     try {
       const [bootData, selectorData, modelSelectorData, inputSettingsData, memorySelectorData] =
         await Promise.all([
-        bootstrap(currentToken),
+        bootstrap(currentToken, controller.signal),
         getCharacterSelector(currentToken),
         getModelSelector(currentToken),
         getInputSettings(currentToken),
         getMemorySelector(currentToken)
       ]);
+      if (bootstrapGenRef.current !== requestGen || tokenRef.current !== currentToken) {
+        return;
+      }
       setBoot(bootData);
       setCharacterSelector(selectorData);
       setModelSelector(modelSelectorData);
@@ -763,8 +802,10 @@ export function useChatViewModel(): ChatViewModel {
       }
       setError(null);
     } finally {
-      setConnecting(false);
-      setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      if (bootstrapGenRef.current === requestGen && tokenRef.current === currentToken) {
+        setConnecting(false);
+        setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      }
     }
   }
 
@@ -773,6 +814,11 @@ export function useChatViewModel(): ChatViewModel {
     chatId: string,
     mode: 'replace' | 'merge-latest' = 'replace'
   ) {
+    conversationAbortRef.current?.abort();
+    const controller = new AbortController();
+    conversationAbortRef.current = controller;
+    const requestGen = ++conversationGenRef.current;
+
     setConnecting(true);
     setInputProcessingStage((currentStage) => (isStreaming ? currentStage : 'connecting'));
 
@@ -780,14 +826,28 @@ export function useChatViewModel(): ChatViewModel {
       if (mode === 'replace') {
         await selectChatOnServer(currentToken, chatId);
       }
+      if (
+        conversationGenRef.current !== requestGen ||
+        tokenRef.current !== currentToken ||
+        selectedChatIdRef.current !== chatId
+      ) {
+        return;
+      }
       const [themeData, messagePage, selectorData, modelSelectorData, inputSettingsData] =
         await Promise.all([
-        getTheme(currentToken, chatId),
+        getTheme(currentToken, chatId, controller.signal),
         getMessages(currentToken, chatId, { limit: INITIAL_MESSAGES_PAGE_SIZE }),
         getCharacterSelector(currentToken),
         getModelSelector(currentToken),
         getInputSettings(currentToken)
       ]);
+      if (
+        conversationGenRef.current !== requestGen ||
+        tokenRef.current !== currentToken ||
+        selectedChatIdRef.current !== chatId
+      ) {
+        return;
+      }
       setTheme(themeData);
       setCharacterSelector(selectorData);
       setModelSelector(modelSelectorData);
@@ -801,12 +861,25 @@ export function useChatViewModel(): ChatViewModel {
       setHasMoreHistoryAfter(messagePage.has_more_after);
       setError(null);
     } finally {
-      setConnecting(false);
-      setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      if (
+        conversationGenRef.current === requestGen &&
+        tokenRef.current === currentToken &&
+        selectedChatIdRef.current === chatId
+      ) {
+        setConnecting(false);
+        setInputProcessingStage(isStreaming ? 'streaming' : 'idle');
+      }
     }
   }
 
   useEffect(() => {
+    bootstrapAbortRef.current?.abort();
+    conversationAbortRef.current?.abort();
+    streamAbortRef.current?.abort();
+    bootstrapGenRef.current += 1;
+    conversationGenRef.current += 1;
+    paginationGenRef.current += 1;
+
     if (!token) {
       setBoot(null);
       setTheme(null);
@@ -832,11 +905,14 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
-    void loadBootstrap(token).catch((loadError: unknown) => {
-      handleApiFailure(loadError);
-      setConnecting(false);
-      setInputProcessingStage('idle');
+    const activeToken = token;
+    void loadBootstrap(activeToken).catch((loadError: unknown) => {
+      handleApiFailure(loadError, activeToken);
     });
+
+    return () => {
+      bootstrapAbortRef.current?.abort();
+    };
   }, [token]);
 
   useEffect(() => {
@@ -848,9 +924,18 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
-    void loadConversation(token, selectedChatId).catch((loadError: unknown) => {
-      handleApiFailure(loadError);
+    const activeToken = token;
+    const activeChatId = selectedChatId;
+    void loadConversation(activeToken, activeChatId).catch((loadError: unknown) => {
+      if (selectedChatIdRef.current !== activeChatId) {
+        return;
+      }
+      handleApiFailure(loadError, activeToken);
     });
+
+    return () => {
+      conversationAbortRef.current?.abort();
+    };
   }, [selectedChatId, token]);
 
   async function loadOlderMessages() {
@@ -863,19 +948,31 @@ export function useChatViewModel(): ChatViewModel {
       return;
     }
 
+    const activeToken = token;
+    const activeChatId = selectedChatId;
+    const pageGen = ++paginationGenRef.current;
     setLoadingHistoryBefore(true);
     try {
-      const page = await getMessages(token, selectedChatId, {
+      const page = await getMessages(activeToken, activeChatId, {
         beforeTimestamp: oldestTimestamp,
         limit: INITIAL_MESSAGES_PAGE_SIZE
       });
+      if (
+        paginationGenRef.current !== pageGen ||
+        tokenRef.current !== activeToken ||
+        selectedChatIdRef.current !== activeChatId
+      ) {
+        return;
+      }
       setMessages((currentMessages) => prependOlderMessages(currentMessages, page.messages));
       setHasMoreHistoryBefore(page.has_more_before);
       setHasMoreHistoryAfter(page.has_more_after);
     } catch (loadError: unknown) {
-      handleApiFailure(loadError);
+      handleApiFailure(loadError, activeToken);
     } finally {
-      setLoadingHistoryBefore(false);
+      if (paginationGenRef.current === pageGen) {
+        setLoadingHistoryBefore(false);
+      }
     }
   }
 
@@ -1019,9 +1116,12 @@ export function useChatViewModel(): ChatViewModel {
       setAutoScrollToBottom(true);
       streamAbortRef.current = new AbortController();
 
+      const activeToken = token;
+      const boundTargetChatId = targetChatId;
+
       await streamMessage(
-        token,
-        targetChatId,
+        activeToken,
+        boundTargetChatId,
         {
           message: text,
           attachment_ids: uploadsSnapshot.map((item) => item.attachment_id),
@@ -1029,6 +1129,9 @@ export function useChatViewModel(): ChatViewModel {
         },
         {
           onEvent: (event) => {
+            if (tokenRef.current !== activeToken || selectedChatIdRef.current !== boundTargetChatId) {
+              return;
+            }
             if (event.event === 'user_message' && event.message) {
               setMessages((currentMessages) =>
                 currentMessages.map((item) =>
@@ -1069,9 +1172,8 @@ export function useChatViewModel(): ChatViewModel {
         streamAbortRef.current.signal
       );
     } catch (sendError: unknown) {
-      const domException = sendError as DOMException;
-      if (domException.name !== 'AbortError') {
-        handleApiFailure(sendError);
+      if (!isAbortError(sendError)) {
+        handleApiFailure(sendError, token);
       }
     } finally {
       setBusy(false);
@@ -1079,9 +1181,11 @@ export function useChatViewModel(): ChatViewModel {
       setInputProcessingStage('idle');
       streamAbortRef.current = null;
       setAttachmentPanelOpen(false);
-      if (token && targetChatId) {
-        await loadConversation(token, targetChatId, 'merge-latest');
-        if (historyLoaded) {
+      if (token && targetChatId && tokenRef.current === token && selectedChatIdRef.current === targetChatId) {
+        await loadConversation(token, targetChatId, 'merge-latest').catch((refreshError: unknown) => {
+          handleApiFailure(refreshError, token);
+        });
+        if (historyLoaded && tokenRef.current === token) {
           await ensureChatsLoaded(token, true);
         }
       }

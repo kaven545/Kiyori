@@ -208,6 +208,16 @@ def adapt_source(relative: Path, text: str) -> str:
     if relative.name == "LongPressHandler.kt":
         text = text.replace('Environment.DIRECTORY_PICTURES + "/WebToApp"', 'Environment.DIRECTORY_PICTURES + "/Kiyori/WebApps"')
         text = text.replace('File(picturesDir, "WebToApp")', 'File(picturesDir, "Kiyori/WebApps")')
+    if relative.name == "AppDatabase.kt":
+        text = replace_once(
+            text,
+            "                .fallbackToDestructiveMigrationOnDowngrade()\n"
+            "                .fallbackToDestructiveMigrationFrom(1, 2, 3, 4, 5, 6, 7)\n"
+            "                .build()",
+            "                // 禁止静默删库重建；不兼容或降级 schema 必须显式报错并保留原始用户项目库。\n"
+            "                .build()",
+            "studio-no-destructive-migration",
+        )
     if relative.name == "Theme.kt" and relative.parent.name == "theme":
         text = replace_once(text, "    val context = LocalContext.current\n    val themeManager",
             "    if (com.webtoapp.embedded.WebToAppDesign.isInstalled) {\n"

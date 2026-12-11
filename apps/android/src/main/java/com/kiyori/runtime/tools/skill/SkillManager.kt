@@ -488,17 +488,24 @@ class SkillManager private constructor(private val context: Context) {
 
     private fun unzipToDirectory(zipFile: File, destinationDir: File, checkCancelled: () -> Unit) {
         val destCanonical = destinationDir.canonicalFile
+        val budget = com.kiyori.platform.storage.ArchiveExtractionBudget()
+        val seenPaths = HashSet<String>()
         ZipInputStream(FileInputStream(zipFile)).use { zis ->
             val buffer = ByteArray(64 * 1024)
             while (true) {
                 checkCancelled()
                 val entry = zis.nextEntry ?: break
+                budget.onEntry(entry.name, entry.size)
 
                 val outFile = File(destinationDir, entry.name)
                 val outCanonical = outFile.canonicalFile
                 if (!outCanonical.path.startsWith(destCanonical.path + File.separator)) {
                     zis.closeEntry()
                     throw IllegalArgumentException("Zip entry is outside target dir: ${entry.name}")
+                }
+                if (!seenPaths.add(outCanonical.path)) {
+                    zis.closeEntry()
+                    throw IllegalArgumentException("Duplicate zip entry path: ${entry.name}")
                 }
 
                 if (entry.isDirectory) {
@@ -508,11 +515,15 @@ class SkillManager private constructor(private val context: Context) {
                 }
 
                 outFile.parentFile?.let { check(it.isDirectory || it.mkdirs()) { "Cannot create skill archive parent" } }
+                var entryWritten = 0L
+                val compressedSize = entry.compressedSize
                 FileOutputStream(outFile).use { fos ->
                     while (true) {
                         checkCancelled()
                         val read = zis.read(buffer)
                         if (read <= 0) break
+                        entryWritten += read.toLong()
+                        budget.onBytesWritten(entry.name, entryWritten, read, compressedSize)
                         fos.write(buffer, 0, read)
                     }
                 }

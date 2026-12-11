@@ -815,6 +815,7 @@ class AIForegroundService : Service() {
     private var audioRecordingCallback: AudioManager.AudioRecordingCallback? = null
     private var externalHttpServer: ExternalChatHttpServer? = null
     private var externalHttpCurrentPort: Int? = null
+    private var externalHttpCurrentAllowLan: Boolean? = null
 
     private var lastWakeTriggerAtMs: Long = 0L
 
@@ -862,11 +863,15 @@ class AIForegroundService : Service() {
             return
         }
 
-        if (externalHttpServer != null && externalHttpCurrentPort == config.port) {
+        if (externalHttpServer != null &&
+            externalHttpCurrentPort == config.port &&
+            externalHttpCurrentAllowLan == config.allowLanAccess
+        ) {
             updateExternalHttpState(
                 ExternalChatHttpState(
                     isRunning = true,
                     port = config.port,
+                    allowLanAccess = config.allowLanAccess,
                     lastError = null
                 )
             )
@@ -876,14 +881,21 @@ class AIForegroundService : Service() {
         stopExternalHttpServer()
 
         try {
-            val newServer = ExternalChatHttpServer(applicationContext, externalHttpPreferences, serviceScope)
+            val newServer = ExternalChatHttpServer(
+                context = applicationContext,
+                preferences = externalHttpPreferences,
+                serviceScope = serviceScope,
+                allowLanAccess = config.allowLanAccess
+            )
             newServer.startServer()
             externalHttpServer = newServer
             externalHttpCurrentPort = config.port
+            externalHttpCurrentAllowLan = config.allowLanAccess
             updateExternalHttpState(
                 ExternalChatHttpState(
                     isRunning = true,
                     port = config.port,
+                    allowLanAccess = config.allowLanAccess,
                     lastError = null
                 )
             )
@@ -905,12 +917,15 @@ class AIForegroundService : Service() {
         }
 
         val stoppedPort = portOverride ?: externalHttpCurrentPort ?: externalHttpStateFlow.value.port
+        val stoppedAllowLan = externalHttpCurrentAllowLan ?: externalHttpStateFlow.value.allowLanAccess
         externalHttpServer = null
         externalHttpCurrentPort = null
+        externalHttpCurrentAllowLan = null
         updateExternalHttpState(
             ExternalChatHttpState(
                 isRunning = false,
                 port = stoppedPort,
+                allowLanAccess = stoppedAllowLan,
                 lastError = lastError
             )
         )
@@ -1346,10 +1361,12 @@ class AIForegroundService : Service() {
         }
         externalHttpServer = null
         externalHttpCurrentPort = null
+        externalHttpCurrentAllowLan = null
         updateExternalHttpState(
             ExternalChatHttpState(
                 isRunning = false,
                 port = stoppedPort,
+                allowLanAccess = false,
                 lastError = null
             ),
             refreshNotification = false

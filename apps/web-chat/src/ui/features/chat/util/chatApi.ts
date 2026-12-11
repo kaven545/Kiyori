@@ -27,6 +27,15 @@ export class ApiError extends Error {
   }
 }
 
+export class StreamInterruptedError extends ApiError {
+  constructor(message = '响应流在收到结束确认前意外中断，请刷新查看实际结果，切勿盲目重复发送') {
+    super(message, 499);
+    this.name = 'StreamInterruptedError';
+  }
+}
+
+const MAX_SSE_BUFFER_CHARS = 2 * 1024 * 1024;
+
 export interface StreamCallbacks {
   onEvent: (event: WebChatStreamEvent) => void;
 }
@@ -97,8 +106,11 @@ function parseSseBlock(block: string): WebChatStreamEvent | null {
   };
 }
 
-export async function bootstrap(token: string): Promise<WebBootstrapResponse> {
-  return requestJson<WebBootstrapResponse>('/api/web/bootstrap', token);
+export async function bootstrap(
+  token: string,
+  signal?: AbortSignal
+): Promise<WebBootstrapResponse> {
+  return requestJson<WebBootstrapResponse>('/api/web/bootstrap', token, { signal });
 }
 
 export async function getCharacterSelector(token: string): Promise<WebCharacterSelectorResponse> {
@@ -347,10 +359,15 @@ export async function runManualConversationSummary(token: string): Promise<void>
   await requestJson('/api/web/actions/manual-conversation-summary', token, { method: 'POST' });
 }
 
-export async function getTheme(token: string, chatId: string): Promise<WebThemeSnapshot> {
+export async function getTheme(
+  token: string,
+  chatId: string,
+  signal?: AbortSignal
+): Promise<WebThemeSnapshot> {
   return requestJson<WebThemeSnapshot>(
     `/api/web/chats/${encodeURIComponent(chatId)}/theme`,
-    token
+    token,
+    { signal }
   );
 }
 
@@ -395,29 +412,66 @@ export async function streamMessage(
   }
 
   const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  const decoder = new TextDecoder('utf-8', { fatal: false });
   let buffer = '';
+  let receivedTerminal = false;
 
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) {
-      break;
-    }
-
-    buffer += decoder.decode(value, { stream: true });
+  const dispatchCompleteBlocks = () => {
     const blocks = buffer.split(/\r?\n\r?\n/);
     buffer = blocks.pop() ?? '';
 
     for (const block of blocks) {
-      const event = parseSseBlock(block.trim());
-      if (event) {
-        callbacks.onEvent(event);
+      if (receivedTerminal) {
+        return;
       }
+      const trimmed = block.trim();
+      if (!trimmed) {
+        continue;
+      }
+      const event = parseSseBlock(trimmed);
+      if (!event) {
+        continue;
+      }
+      if (event.event === 'assistant_done' || event.event === 'error') {
+        receivedTerminal = true;
+      }
+      callbacks.onEvent(event);
+    }
+  };
+
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) {
+        const trailing = decoder.decode();
+        if (trailing) {
+          if (buffer.length + trailing.length > MAX_SSE_BUFFER_CHARS) {
+            throw new StreamInterruptedError('SSE 事件缓冲超出上限，连接已中止');
+          }
+          buffer += trailing;
+          dispatchCompleteBlocks();
+        }
+        break;
+      }
+
+      const chunkText = decoder.decode(value, { stream: true });
+      if (buffer.length + chunkText.length > MAX_SSE_BUFFER_CHARS) {
+        throw new StreamInterruptedError('SSE 事件缓冲超出上限，连接已中止');
+      }
+      buffer += chunkText;
+      dispatchCompleteBlocks();
+    }
+  } finally {
+    try {
+      reader.releaseLock();
+    } catch {
+      // Lock already released or stream errored.
     }
   }
 
-  const tailEvent = parseSseBlock(buffer.trim());
-  if (tailEvent) {
-    callbacks.onEvent(tailEvent);
+  // 严禁将未以 SSE 空行闭合的残余尾帧当作完整事件派发；
+  // 若连接在收到 assistant_done / error 终态事件前结束，必须显式报错暴露中断/未知提交状态。
+  if (!receivedTerminal) {
+    throw new StreamInterruptedError();
   }
 }

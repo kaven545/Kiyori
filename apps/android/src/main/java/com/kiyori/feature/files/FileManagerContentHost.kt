@@ -50,7 +50,7 @@ internal fun FileManagerContentHost(viewModel: FileManagerViewModel, onOpenBrows
                 paths.map { path ->
                     val file = File(tools.resolveManagedContentPath(path, target.environment ?: "android"))
                     check(file.isFile && file.canRead()) { "文件不存在或没有读取权限：${file.name}" }
-                    FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                    com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(context, file)
                 }
             }
             val send = Intent(if (uris.size == 1) Intent.ACTION_SEND else Intent.ACTION_SEND_MULTIPLE).apply {
@@ -128,7 +128,7 @@ internal fun FileContentHost(request: FileManagerOpenRequest?, onOpenBrowserUrl:
                 check(file.isFile && file.canRead()) { "文件不存在或没有读取权限" }
                 // 应用内直接交给共享浏览器，保留 file 基址以加载同目录 CSS/图片；不经外部 Intent。
                 if (target.kind in setOf(FileManagerOpenKind.BROWSER, FileManagerOpenKind.MUSIC, FileManagerOpenKind.IMAGE)) Uri.fromFile(file)
-                else FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                else com.kiyori.platform.storage.FileProviderShareGuard.getGuardedUriForFile(context, file)
             }
             when (target.kind) {
                 FileManagerOpenKind.BROWSER -> {

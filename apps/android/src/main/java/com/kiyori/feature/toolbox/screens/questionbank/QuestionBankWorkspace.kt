@@ -998,7 +998,7 @@ class QuestionBankWorkspace internal constructor(
                     )
                     SearchMode.SEMANTIC -> {
                         val cfg = loadVectorConfig()
-                        val apiKey = db.getSetting("vector_api_key")
+                        val apiKey = readVectorApiKey()
                         require(st.vectorStatus.ready && cfg.baseUrl.isNotBlank()) {
                             "语义索引尚未就绪，请先在「设置 → 索引与搜索优化」中配置并构建向量索引"
                         }
@@ -1019,7 +1019,7 @@ class QuestionBankWorkspace internal constructor(
                             includeSolution = needSolution,
                         )
                         val cfg = loadVectorConfig()
-                        val apiKey = db.getSetting("vector_api_key")
+                        val apiKey = readVectorApiKey()
                         if (st.vectorStatus.ready && cfg.baseUrl.isNotBlank()) {
                             val semHits = vectorIndex.searchSemantic(q, cfg.baseUrl, apiKey, cfg.model, limit = 40)
                             val fused = vectorIndex.fuseRrf(kw.map { it.questionId }, semHits.map { it.first }, limit = 50)
@@ -1919,6 +1919,39 @@ class QuestionBankWorkspace internal constructor(
 
     // ==================== Semantic Vector Config & Build ====================
 
+    private val vectorKeyVault: QuestionBankVectorKeyVault? = appContext?.let { QuestionBankVectorKeyVault(it) }
+
+    private fun readVectorApiKey(): String {
+        val vault = vectorKeyVault
+        if (vault != null) {
+            val stored = vault.readKey()
+            if (stored.isNotEmpty()) {
+                if (db.getSetting("vector_api_key").isNotEmpty()) {
+                    db.putSetting("vector_api_key", "")
+                }
+                return stored
+            }
+            val legacy = db.getSetting("vector_api_key").trim()
+            if (legacy.isNotEmpty()) {
+                vault.writeKey(legacy)
+                db.putSetting("vector_api_key", "")
+                return legacy
+            }
+            return ""
+        }
+        return db.getSetting("vector_api_key")
+    }
+
+    private fun writeVectorApiKey(apiKey: String) {
+        val vault = vectorKeyVault
+        if (vault != null) {
+            vault.writeKey(apiKey)
+            db.putSetting("vector_api_key", "")
+        } else {
+            db.putSetting("vector_api_key", apiKey.trim())
+        }
+    }
+
     fun saveVectorConfig(
         baseUrl: String,
         apiKey: String?,
@@ -1931,7 +1964,7 @@ class QuestionBankWorkspace internal constructor(
                 if (baseUrl.isNotBlank()) QuestionBankVectorIndex.deriveEmbeddingsUrl(baseUrl)
                 db.putSetting("vector_base_url", baseUrl.trim())
                 if (!apiKey.isNullOrBlank()) {
-                    db.putSetting("vector_api_key", apiKey.trim())
+                    writeVectorApiKey(apiKey.trim())
                 }
                 db.putSetting("vector_model", model.trim().ifBlank { "Qwen/Qwen3-Embedding-0.6B" })
                 db.putSetting("vector_batch_size", batchSize.coerceIn(8, 256).toString())
@@ -1945,7 +1978,7 @@ class QuestionBankWorkspace internal constructor(
     fun testVectorConnection() {
         scope.launch {
             val cfg = loadVectorConfig()
-            val apiKey = db.getSetting("vector_api_key")
+            val apiKey = readVectorApiKey()
             runCatching {
                 val (dims, latencyMs) = vectorIndex.testConnection(cfg.baseUrl, apiKey, cfg.model)
                 emitBanner("嵌入服务连通正常：维度 $dims · 延迟 ${latencyMs}ms")
@@ -1965,7 +1998,7 @@ class QuestionBankWorkspace internal constructor(
             prevJob?.join()
             if (vectorBuildGen.get() != buildGen) return@launch
             val cfg = loadVectorConfig()
-            val apiKey = db.getSetting("vector_api_key")
+            val apiKey = readVectorApiKey()
             _state.update {
                 it.copy(vectorStatus = it.vectorStatus.copy(building = true, paused = false, progressMessage = "准备并发构建向量索引…", lastError = null))
             }
@@ -2115,7 +2148,7 @@ class QuestionBankWorkspace internal constructor(
 
     private fun loadVectorConfig(): VectorIndexConfig {
         val baseUrl = db.getSetting("vector_base_url")
-        val key = db.getSetting("vector_api_key")
+        val key = readVectorApiKey()
         val model = db.getSetting("vector_model", "Qwen/Qwen3-Embedding-0.6B")
         val batchSize = db.getSetting("vector_batch_size", "64").toIntOrNull()?.coerceIn(8, 256) ?: 64
         val concurrency = db.getSetting("vector_concurrency", "4").toIntOrNull()?.coerceIn(1, 8) ?: 4

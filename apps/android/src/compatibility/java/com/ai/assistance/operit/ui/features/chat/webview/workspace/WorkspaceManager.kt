@@ -240,6 +240,25 @@ fun WorkspaceManager(
         if (workspaceConfig.server.enabled) "http://127.0.0.1:${com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer.WORKSPACE_PORT}" else ""
     }
     val workspacePreviewOptions = remember(workspacePreviewUrl) { previewWebViewOptions(workspacePreviewUrl) }
+    fun loadPreviewUrlWithLease(view: WebView, targetUrl: String) {
+        val authHeaders = com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer
+            .getInstance(context, com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer.ServerType.WORKSPACE)
+            .buildAuthHeadersForUrl(targetUrl)
+        if (authHeaders.isNotEmpty()) {
+            view.loadUrl(targetUrl, authHeaders)
+        } else {
+            view.loadUrl(targetUrl)
+        }
+    }
+    fun reloadPreviewWithLease(view: WebView?, fallbackUrl: String) {
+        if (view == null) return
+        val currentUrl = view.url?.takeIf { it.isNotBlank() } ?: fallbackUrl
+        if (com.ai.assistance.operit.ui.features.chat.webview.LocalWebServer.isWorkspaceServerUrl(currentUrl)) {
+            loadPreviewUrlWithLease(view, currentUrl)
+        } else {
+            view.reload()
+        }
+    }
 
     var canWebViewGoBack by remember { mutableStateOf(false) }
     var canWebViewGoForward by remember { mutableStateOf(false) }
@@ -376,8 +395,8 @@ fun WorkspaceManager(
         // 仅处理新的刷新事件，避免重新进入页面时把旧计数误判成一次刷新。
         kotlinx.coroutines.delay(100)
         when {
-            isBrowserPreviewVisible -> workspaceWebView?.reload()
-            isCommandPreviewVisible -> commandPreviewWebView?.reload()
+            isBrowserPreviewVisible -> reloadPreviewWithLease(workspaceWebView, workspacePreviewUrl)
+            isCommandPreviewVisible -> reloadPreviewWithLease(commandPreviewWebView, commandPreviewUrl)
         }
     }
 
@@ -443,7 +462,7 @@ fun WorkspaceManager(
                 "WorkspaceManager",
                 "Workspace preview refresh requested by ${event.source}: ${event.affectedPaths.joinToString()}"
             )
-            workspaceWebView?.reload()
+            reloadPreviewWithLease(workspaceWebView, workspacePreviewUrl)
         }
     }
     
@@ -619,7 +638,10 @@ fun WorkspaceManager(
                             )
                         }
                         IconButton(
-                            onClick = { activePreviewWebView?.reload() },
+                            onClick = {
+                                val fallback = if (isCommandPreviewVisible) commandPreviewUrl else workspacePreviewUrl
+                                reloadPreviewWithLease(activePreviewWebView, fallback)
+                            },
                             modifier = Modifier.size(40.dp)
                         ) {
                             Icon(
@@ -683,7 +705,7 @@ fun WorkspaceManager(
                                                 "workspace_preview_webview",
                                                 workspacePreviewOptions
                                             )
-                                            loadUrl(workspacePreviewUrl)
+                                            loadPreviewUrlWithLease(this, workspacePreviewUrl)
                                             workspaceWebView = this
                                             webViewHandler.currentWebView = this
                                             lastLoadedWorkspacePreviewUrl = workspacePreviewUrl
@@ -693,7 +715,7 @@ fun WorkspaceManager(
                                         workspaceWebView = view
                                         webViewHandler.currentWebView = view
                                         if (lastLoadedWorkspacePreviewUrl != workspacePreviewUrl) {
-                                            view.loadUrl(workspacePreviewUrl)
+                                            loadPreviewUrlWithLease(view, workspacePreviewUrl)
                                             lastLoadedWorkspacePreviewUrl = workspacePreviewUrl
                                         }
                                     },
@@ -726,7 +748,7 @@ fun WorkspaceManager(
                                                 "workspace_preview_${workspacePath.hashCode()}",
                                                 commandPreviewOptions
                                             )
-                                            loadUrl(commandPreviewUrl)
+                                            loadPreviewUrlWithLease(this, commandPreviewUrl)
                                             commandPreviewWebView = this
                                             commandPreviewHandler.currentWebView = this
                                             lastLoadedCommandPreviewUrl = commandPreviewUrl
@@ -736,7 +758,7 @@ fun WorkspaceManager(
                                         commandPreviewWebView = webView
                                         commandPreviewHandler.currentWebView = webView
                                         if (lastLoadedCommandPreviewUrl != commandPreviewUrl) {
-                                            webView.loadUrl(commandPreviewUrl)
+                                            loadPreviewUrlWithLease(webView, commandPreviewUrl)
                                             lastLoadedCommandPreviewUrl = commandPreviewUrl
                                         }
                                         webView.requestFocus()

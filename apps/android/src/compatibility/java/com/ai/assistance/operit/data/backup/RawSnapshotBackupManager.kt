@@ -298,13 +298,14 @@ object RawSnapshotBackupManager {
 
                 AppLogger.i(TAG, "restore cached zip: ${cacheZip.absolutePath} (${cacheZip.length()} bytes)")
 
+                // 先完成完整解压与清单校验，确认候选快照有效后再关闭数据库并进入切换窗口。
+                withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.EXTRACTING) }
+                val manifest = extractZipToWorkDir(cacheZip, workDir)
+
                 AppDatabase.closeDatabase()
                 ObjectBoxManager.closeAll()
 
                 AppLogger.i(TAG, "restore closed databases (room + objectbox)")
-
-                withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.EXTRACTING) }
-                val manifest = extractZipToWorkDir(cacheZip, workDir)
 
                 val payloadDir = File(workDir, "payload")
                 val externalFilesPayloadDir = File(payloadDir, "external_files")
@@ -323,23 +324,70 @@ object RawSnapshotBackupManager {
                     "restore manifest ok (formatVersion=${manifest.formatVersion}, includeTerminalData=${manifest.includeTerminalData})"
                 )
 
-                AppLogger.i(TAG, "restore replace dirs (preserveTerminalTopLevel=${preservedNames.isNotEmpty()})")
-
-                withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_FILES) }
-                replaceDirContents(File(payloadDir, "files"), context.filesDir, preservedTopLevelDirNames = preservedNames)
-                if (externalFilesPayloadDir.exists()) {
-                    val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
-                        "External files dir is unavailable"
-                    }
-                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_EXTERNAL_FILES) }
-                    replaceDirContents(externalFilesPayloadDir, externalFilesDir)
+                val rollbackDir = File(context.cacheDir, "raw_snapshot_rollback_${java.util.UUID.randomUUID()}").apply {
+                    mkdirs()
                 }
-                withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_SHARED_PREFS) }
-                replaceDirContents(File(payloadDir, "shared_prefs"), File(context.dataDir, "shared_prefs"))
-                withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_DATASTORE) }
-                replaceDirContents(File(payloadDir, "datastore"), File(context.dataDir, "datastore"))
-                withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_DATABASES) }
-                replaceDirContents(File(payloadDir, "databases"), File(context.dataDir, "databases"))
+                val rollbackRecords = mutableListOf<Pair<File, File?>>()
+
+                try {
+                    AppLogger.i(TAG, "restore replace dirs (preserveTerminalTopLevel=${preservedNames.isNotEmpty()})")
+
+                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_FILES) }
+                    replaceDirContentsWithRollback(
+                        fromDir = File(payloadDir, "files"),
+                        toDir = context.filesDir,
+                        rollbackDir = rollbackDir,
+                        rollbackRecords = rollbackRecords,
+                        preservedTopLevelDirNames = preservedNames
+                    )
+                    if (externalFilesPayloadDir.exists()) {
+                        val externalFilesDir = requireNotNull(context.getExternalFilesDir(null)) {
+                            "External files dir is unavailable"
+                        }
+                        withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_EXTERNAL_FILES) }
+                        replaceDirContentsWithRollback(
+                            fromDir = externalFilesPayloadDir,
+                            toDir = externalFilesDir,
+                            rollbackDir = rollbackDir,
+                            rollbackRecords = rollbackRecords
+                        )
+                    }
+                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_SHARED_PREFS) }
+                    replaceDirContentsWithRollback(
+                        fromDir = File(payloadDir, "shared_prefs"),
+                        toDir = File(context.dataDir, "shared_prefs"),
+                        rollbackDir = rollbackDir,
+                        rollbackRecords = rollbackRecords
+                    )
+                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_DATASTORE) }
+                    replaceDirContentsWithRollback(
+                        fromDir = File(payloadDir, "datastore"),
+                        toDir = File(context.dataDir, "datastore"),
+                        rollbackDir = rollbackDir,
+                        rollbackRecords = rollbackRecords
+                    )
+                    withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.REPLACING_DATABASES) }
+                    val databasesPayloadDir = File(payloadDir, "databases")
+                    val liveDatabasesDir = File(context.dataDir, "databases")
+                    cleanupStaleDatabaseSidecarsWithRollback(
+                        payloadDatabasesDir = databasesPayloadDir,
+                        liveDatabasesDir = liveDatabasesDir,
+                        rollbackDir = rollbackDir,
+                        rollbackRecords = rollbackRecords
+                    )
+                    replaceDirContentsWithRollback(
+                        fromDir = databasesPayloadDir,
+                        toDir = liveDatabasesDir,
+                        rollbackDir = rollbackDir,
+                        rollbackRecords = rollbackRecords
+                    )
+                } catch (failure: Exception) {
+                    AppLogger.e(TAG, "Raw snapshot replace failed; rolling back ${rollbackRecords.size} entries", failure)
+                    rollbackRecordedChanges(rollbackRecords, failure)
+                    throw failure
+                } finally {
+                    runCatching { rollbackDir.deleteRecursively() }
+                }
 
                 withContext(Dispatchers.Main) { onProgress?.invoke(RestoreProgress.FINALIZING) }
                 AppLogger.i(TAG, "restore done: ${manifest.packageName}")
@@ -596,34 +644,55 @@ object RawSnapshotBackupManager {
         return total
     }
 
-    private fun replaceDirContents(
+    /**
+     * If a snapshot restores a SQLite database file without matching -wal/-shm sidecars,
+     * back up and remove stale live -wal/-shm files so SQLite cannot replay pre-restore WAL frames
+     * onto the newly restored database.
+     */
+    private fun cleanupStaleDatabaseSidecarsWithRollback(
+        payloadDatabasesDir: File,
+        liveDatabasesDir: File,
+        rollbackDir: File,
+        rollbackRecords: MutableList<Pair<File, File?>>
+    ) {
+        if (!payloadDatabasesDir.isDirectory || !liveDatabasesDir.isDirectory) return
+        val payloadFiles = payloadDatabasesDir.listFiles()?.filter { it.isFile }.orEmpty()
+        val payloadNames = payloadFiles.map { it.name }.toSet()
+        for (payloadFile in payloadFiles) {
+            val name = payloadFile.name
+            if (name.endsWith("-wal") || name.endsWith("-shm") || name.endsWith("-journal")) continue
+            for (suffix in listOf("-wal", "-shm", "-journal")) {
+                val sidecarName = "$name$suffix"
+                if (sidecarName !in payloadNames) {
+                    val liveSidecar = File(liveDatabasesDir, sidecarName)
+                    if (liveSidecar.isFile) {
+                        val backupCopy = File(rollbackDir, "rb_${rollbackRecords.size}_${liveSidecar.name}")
+                        liveSidecar.copyTo(backupCopy, overwrite = true)
+                        rollbackRecords.add(liveSidecar to backupCopy)
+                        liveSidecar.delete()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun replaceDirContentsWithRollback(
         fromDir: File,
         toDir: File,
+        rollbackDir: File,
+        rollbackRecords: MutableList<Pair<File, File?>>,
         preservedTopLevelDirNames: Set<String> = emptySet()
     ) {
         if (!toDir.exists()) {
             toDir.mkdirs()
         }
-
         if (!fromDir.exists() || !fromDir.isDirectory) return
-
-        // Non-destructive restore: only overwrite files present in the backup.
-        // Files not present in the backup are preserved.
-        copyDir(fromDir, toDir, preservedTopLevelDirNames)
-    }
-
-    private fun copyDir(
-        fromDir: File,
-        toDir: File,
-        preservedTopLevelDirNames: Set<String>
-    ) {
         val baseCanonical = fromDir.canonicalFile
         fromDir.walkTopDown().forEach { f ->
             val canonical = f.canonicalFile
             if (!canonical.path.startsWith(baseCanonical.path + File.separator) && canonical != baseCanonical) {
                 return@forEach
             }
-
             if (canonical == baseCanonical) return@forEach
 
             val rel = canonical.path.substring(baseCanonical.path.length + 1)
@@ -640,11 +709,38 @@ object RawSnapshotBackupManager {
                 target.mkdirs()
             } else if (canonical.isFile) {
                 target.parentFile?.mkdirs()
+                val backupCopy = if (target.isFile) {
+                    File(rollbackDir, "rb_${rollbackRecords.size}_${target.name}").also { dst ->
+                        target.copyTo(dst, overwrite = true)
+                    }
+                } else {
+                    null
+                }
+                rollbackRecords.add(target to backupCopy)
                 canonical.inputStream().use { input ->
                     target.outputStream().use { output ->
                         input.copyTo(output)
+                        output.fd.sync()
                     }
                 }
+            }
+        }
+    }
+
+    private fun rollbackRecordedChanges(
+        rollbackRecords: List<Pair<File, File?>>,
+        cause: Exception
+    ) {
+        for ((target, backupCopy) in rollbackRecords.asReversed()) {
+            runCatching {
+                if (backupCopy != null && backupCopy.isFile) {
+                    target.parentFile?.mkdirs()
+                    backupCopy.copyTo(target, overwrite = true)
+                } else if (target.isFile) {
+                    target.delete()
+                }
+            }.onFailure { restoreErr ->
+                cause.addSuppressed(restoreErr)
             }
         }
     }

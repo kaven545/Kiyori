@@ -98,6 +98,8 @@ fun ExternalHttpChatSettingsScreen(onBackPressed: () -> Unit) {
 
     val enabled by preferences.enabledFlow.collectAsState(initial = false)
     val savedPort by preferences.portFlow.collectAsState(initial = ExternalHttpApiPreferences.DEFAULT_PORT)
+    val allowLanAccess by preferences.allowLanAccessFlow.collectAsState(initial = false)
+    val intentIntegrationEnabled by preferences.intentIntegrationEnabledFlow.collectAsState(initial = false)
     val bearerToken by preferences.bearerTokenFlow.collectAsState(initial = "")
     val serviceState by AIForegroundService.externalHttpState.collectAsState()
 
@@ -153,10 +155,11 @@ curl -X POST "$sampleBaseUrl/api/external-chat" \
             EXTERNAL_CHAT_RESULT_ACTION
         )
     }
-    val intentAdbExample = remember {
+    val intentAdbExample = remember(curlToken) {
         """
 adb shell am broadcast \
   -a $EXTERNAL_CHAT_INTENT_ACTION \
+  --es auth_token "$curlToken" \
   --es request_id "req-001" \
   --es message "你好" \
   --ez show_floating true \
@@ -274,7 +277,11 @@ adb shell am broadcast \
                             color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
-                            text = accessUrls.firstOrNull() ?: sampleBaseUrl,
+                            text = if (allowLanAccess) {
+                                accessUrls.firstOrNull() ?: sampleBaseUrl
+                            } else {
+                                "$sampleBaseUrl（仅本机回环）"
+                            },
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -283,8 +290,8 @@ adb shell am broadcast \
                         IconButton(
                             onClick = {
                                 copyText(
-                                    text = accessUrls.firstOrNull() ?: sampleBaseUrl,
-                                    label = "Kiyori LAN URL",
+                                    text = if (allowLanAccess) accessUrls.firstOrNull() ?: sampleBaseUrl else sampleBaseUrl,
+                                    label = "Kiyori HTTP URL",
                                     successMessage = localizedResources.getString(R.string.external_http_chat_web_url_copied)
                                 )
                             }
@@ -340,6 +347,98 @@ adb shell am broadcast \
                                         localizedResources.getString(R.string.external_http_chat_service_disabled)
                                     )
                                 }
+                            }
+                        }
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    color = cardBorderColor
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "允许局域网访问（明文 HTTP）",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = if (allowLanAccess) {
+                                "当前监听 0.0.0.0：局域网内设备可通过明文 HTTP 访问，仅建议在受信任私有网络开启。"
+                            } else {
+                                "默认仅监听 127.0.0.1（本机回环），关闭局域网暴露面以保护令牌与对话。"
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (allowLanAccess) {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    Switch(
+                        enabled = !saving && !resettingToken,
+                        checked = allowLanAccess,
+                        onCheckedChange = { allow ->
+                            runSettingAction {
+                                preferences.setAllowLanAccess(allow)
+                                if (enabled) {
+                                    AIForegroundService.ensureRunningForExternalHttp(context)
+                                }
+                                snackbarHostState.showSnackbar(
+                                    if (allow) "已开启局域网监听（0.0.0.0）" else "已切换为仅本机回环监听（127.0.0.1）"
+                                )
+                            }
+                        }
+                    )
+                }
+
+                HorizontalDivider(
+                    modifier = Modifier.padding(vertical = 10.dp),
+                    color = cardBorderColor
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(end = 12.dp)
+                    ) {
+                        Text(
+                            text = "允许外部广播与 Tasker 触发",
+                            style = MaterialTheme.typography.bodyLarge
+                        )
+                        Text(
+                            text = "默认关闭。开启后，外部应用需携带上方访问令牌（auth_token）并指定显式回调目标才可调用聊天或工作流。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        enabled = !saving && !resettingToken,
+                        checked = intentIntegrationEnabled,
+                        onCheckedChange = { allowIntent ->
+                            runSettingAction {
+                                if (allowIntent) {
+                                    preferences.ensureBearerToken()
+                                }
+                                preferences.setIntentIntegrationEnabled(allowIntent)
+                                snackbarHostState.showSnackbar(
+                                    if (allowIntent) "已启用外部广播与 Tasker 授权接入" else "已关闭外部广播与 Tasker 接入"
+                                )
                             }
                         }
                     )

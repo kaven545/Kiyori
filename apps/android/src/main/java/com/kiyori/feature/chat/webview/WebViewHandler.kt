@@ -348,9 +348,9 @@ class WebViewHandler(
                 }
             }
 
-            // 处理权限请求
+            // 处理权限请求：工作区预览页不应静默获得摄像头/麦克风等敏感设备权限
             override fun onPermissionRequest(request: android.webkit.PermissionRequest?) {
-                request?.grant(request.resources)
+                request?.deny()
             }
         }
     }
@@ -482,8 +482,15 @@ class WebViewHandler(
             """
         (function() {
             if (window.__operitCorsProxyInjected) { return; }
+            var loc = window.location;
+            if (!loc || loc.protocol !== 'http:' || loc.port !== '${LocalWebServer.WORKSPACE_PORT}') {
+                return;
+            }
+            if (loc.hostname !== '127.0.0.1' && loc.hostname !== 'localhost') {
+                return;
+            }
             window.__operitCorsProxyInjected = true;
-            const proxyBase = 'http://localhost:${LocalWebServer.WORKSPACE_PORT}/api/proxy?url=';
+            const proxyBase = loc.origin + '/api/proxy?url=';
             function shouldProxy(url) {
                 try {
                     const resolved = new URL(url, window.location.href);

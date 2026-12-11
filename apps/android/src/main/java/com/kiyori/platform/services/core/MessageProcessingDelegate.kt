@@ -810,8 +810,20 @@ class MessageProcessingDelegate(
         }
     }
 
+    fun getActiveTurnId(chatId: String): Long = runtimeFor(chatId).activeTurnId
+
     fun cancelMessage(chatId: String) {
         val expectedTurnId = runtimeFor(chatId).activeTurnId
+        cancelMessage(chatId, expectedTurnId)
+    }
+
+    /**
+     * 仅取消匹配冻结 turnId 的活跃回合；延迟到达的旧连接关闭回调绝不会误杀同聊天的新回合。
+     */
+    fun cancelMessage(chatId: String, expectedTurnId: Long) {
+        if (expectedTurnId <= 0L) return
+        val runtime = runtimeFor(chatId)
+        if (runtime.activeTurnId != expectedTurnId) return
         coroutineScope.launch(Dispatchers.IO) {
             cancelMessageInternal(
                 chatId = chatId,

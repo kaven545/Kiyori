@@ -6,13 +6,17 @@ import android.system.Os
 import android.system.OsConstants
 import android.system.StructPollfd
 import android.util.Base64
-import android.webkit.CookieManager
 import com.ai.assistance.operit.core.tools.BinaryFileContentData
 import com.ai.assistance.operit.core.tools.DirectoryListingData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.kiyori.feature.chat.webview.isFileWithinWorkspace
+import com.kiyori.feature.chat.webview.workspace.BoundedFileInputStream
+import com.kiyori.feature.chat.webview.workspace.WorkspaceServerSecurity
 import com.kiyori.feature.chat.webview.workspace.workspaceMimeTypeForPath
+import com.kiyori.integration.http.ExternalChatRequestBodyReader
+import com.kiyori.integration.http.InvalidContentLengthException
+import com.kiyori.integration.http.PayloadTooLargeException
 import com.kiyori.platform.network.KiyoriNetworkModule
 import com.kiyori.platform.network.applyKiyoriNetworkProxy
 import com.kiyori.platform.util.AppLogger
@@ -20,6 +24,7 @@ import com.kiyori.platform.util.OperitPaths
 import com.kiyori.runtime.tools.AIToolHandler
 import fi.iki.elonen.NanoHTTPD
 import java.io.ByteArrayInputStream
+import java.io.EOFException
 import java.io.File
 import java.io.FileDescriptor
 import java.io.FilterInputStream
@@ -36,6 +41,7 @@ import java.net.SocketAddress
 import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -54,16 +60,27 @@ private constructor(
     private val port: Int,
     initialRootPath: String,
     private val type: ServerType
-) : NanoHTTPD(port) {
+) : NanoHTTPD(LOOPBACK_HOST, port) {
 
-    private data class WorkspaceLocation(val path: String, val environment: String?)
-    // 路径与环境必须一同发布；每次请求只消费一份快照，避免跨聊天混用两个值。
+    private data class WorkspaceLocation(
+        val path: String,
+        val environment: String?,
+        val sessionToken: String
+    )
+    // 路径、环境与预览会话租约必须一同发布；每次请求只消费一份快照，避免跨聊天混用。
     @Volatile
-    private var workspaceLocation = WorkspaceLocation(initialRootPath, null)
+    private var workspaceLocation = WorkspaceLocation(
+        path = initialRootPath,
+        environment = null,
+        sessionToken = WorkspaceServerSecurity.generateSessionToken()
+    )
     private val proxyClient = OkHttpClient.Builder()
         .applyKiyoriNetworkProxy(KiyoriNetworkModule.BROWSER)
-        .followRedirects(true)
-        .followSslRedirects(true)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .build()
     private val serverLock = Any()
 
@@ -74,9 +91,15 @@ private constructor(
     companion object {
         private const val TAG = "LocalWebServer"
         private const val SOCK_CLOEXEC = 0x80000
+        const val LOOPBACK_HOST = "127.0.0.1"
+        const val HEADER_WORKSPACE_TOKEN = WorkspaceServerSecurity.HEADER_WORKSPACE_TOKEN
 
         // Port constants
         const val WORKSPACE_PORT = 18093
+
+        fun isWorkspaceServerUrl(url: String?, port: Int = WORKSPACE_PORT): Boolean {
+            return WorkspaceServerSecurity.isWorkspaceServerUrl(url, port)
+        }
 
         @Volatile
         private var instances = mutableMapOf<ServerType, LocalWebServer>()
@@ -157,12 +180,15 @@ private constructor(
     override fun start() {
         synchronized(serverLock) {
             if (isServerRunning) {
-                AppLogger.d(TAG, "服务器已在端口 $port 上运行，跳过启动")
+                AppLogger.d(TAG, "服务器已在 $LOOPBACK_HOST:$port 上运行，跳过启动")
                 return
             }
+            workspaceLocation = workspaceLocation.copy(
+                sessionToken = WorkspaceServerSecurity.generateSessionToken()
+            )
             super.start(SOCKET_READ_TIMEOUT, false)
             isServerRunning = true
-            AppLogger.d(TAG, "本地Web服务器已在端口 $port 上启动")
+            AppLogger.d(TAG, "本地Web服务器已在 $LOOPBACK_HOST:$port 上启动")
         }
     }
 
@@ -170,7 +196,10 @@ private constructor(
         synchronized(serverLock) {
             super.stop()
             isServerRunning = false
-            AppLogger.d(TAG, "Local server stopped at port: $port")
+            workspaceLocation = workspaceLocation.copy(
+                sessionToken = WorkspaceServerSecurity.generateSessionToken()
+            )
+            AppLogger.d(TAG, "Local server stopped at $LOOPBACK_HOST:$port")
         }
     }
 
@@ -179,8 +208,22 @@ private constructor(
             if (newWorkspaceEnv.isNullOrBlank()) {
                 check(File(newWorkspacePath).isDirectory) { "Workspace directory is unavailable" }
             }
-            workspaceLocation = WorkspaceLocation(newWorkspacePath, newWorkspaceEnv)
+            val current = workspaceLocation
+            val token = if (current.path == newWorkspacePath && current.environment == newWorkspaceEnv) {
+                current.sessionToken
+            } else {
+                // 切换工作区时必须轮换预览会话租约，使旧页面与旧预览句柄立即失效。
+                WorkspaceServerSecurity.generateSessionToken()
+            }
+            workspaceLocation = WorkspaceLocation(newWorkspacePath, newWorkspaceEnv, token)
         }
+    }
+
+    fun currentSessionToken(): String = workspaceLocation.sessionToken
+
+    fun buildAuthHeadersForUrl(url: String?): Map<String, String> {
+        if (!isWorkspaceServerUrl(url, port)) return emptyMap()
+        return mapOf(HEADER_WORKSPACE_TOKEN to workspaceLocation.sessionToken)
     }
 
     fun isRunning(): Boolean = synchronized(serverLock) { isServerRunning }
@@ -206,12 +249,18 @@ private constructor(
         override fun bind(endpoint: SocketAddress?, backlog: Int) {
             if (closed) throw SocketException("Socket is closed")
             if (bound) throw SocketException("Already bound")
-            val socketAddress = when (endpoint) {
-                null -> InetSocketAddress(0)
+            val requested = when (endpoint) {
+                null -> InetSocketAddress(InetAddress.getByName(LOOPBACK_HOST), 0)
                 is InetSocketAddress -> endpoint
                 else -> throw IllegalArgumentException("Unsupported address type")
             }
-            if (socketAddress.isUnresolved) throw SocketException("Unresolved address")
+            if (requested.isUnresolved) throw SocketException("Unresolved address")
+            // 强制收敛到 loopback，禁止工作区内部预览服务以通配地址暴露到局域网。
+            val socketAddress = if (requested.address.isAnyLocalAddress) {
+                InetSocketAddress(InetAddress.getByName(LOOPBACK_HOST), requested.port)
+            } else {
+                requested
+            }
             val descriptor = createSocket(socketAddress.address)
             try {
                 setSocketIntOption(descriptor, OsConstants.SOL_SOCKET, OsConstants.SO_REUSEADDR, if (reuseAddress) 1 else 0)
@@ -403,22 +452,51 @@ private constructor(
 
     override fun serve(session: IHTTPSession): Response {
         val location = workspaceLocation
-        AppLogger.d(TAG, "Request received: ${session.uri} at port $port")
+        val origin = session.headers["origin"]
+        AppLogger.d(TAG, "Request received: ${session.method} ${session.uri} at $LOOPBACK_HOST:$port")
 
-        // API route for file listing
-        if (session.uri.startsWith("/api/")) {
-            return handleApiRequest(session, location)
+        if (!origin.isNullOrBlank() && !WorkspaceServerSecurity.isTrustedWorkspaceOrigin(origin, port)) {
+            return newFixedLengthResponse(
+                Response.Status.FORBIDDEN,
+                MIME_PLAINTEXT,
+                "Forbidden origin"
+            ).applyNoStore()
         }
 
-        // Serve static files
-        val uri = if (session.uri == "/") "/index.html" else session.uri
-        val mimeType = getCustomMimeType(uri)
+        val headerToken = session.headers[HEADER_WORKSPACE_TOKEN.lowercase(Locale.ROOT)]
+        val cookieToken = WorkspaceServerSecurity.extractCookieValue(
+            session.headers["cookie"],
+            WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE
+        )
+        val authenticatedByHeader = WorkspaceServerSecurity.constantTimeEquals(location.sessionToken, headerToken)
+        val authenticatedByCookie = WorkspaceServerSecurity.constantTimeEquals(location.sessionToken, cookieToken)
+        if (!authenticatedByHeader && !authenticatedByCookie) {
+            return newFixedLengthResponse(
+                Response.Status.UNAUTHORIZED,
+                MIME_PLAINTEXT,
+                "Unauthorized workspace preview session"
+            ).applyNoStore()
+        }
 
-        return if (type == ServerType.WORKSPACE && !location.environment.isNullOrBlank()) {
-            serveWorkspaceFileViaTool(uri, mimeType, location)
+        val response = if (session.uri.startsWith("/api/")) {
+            handleApiRequest(session, location, origin)
         } else {
-            serveFileFromDisk(uri, mimeType, location)
+            val uri = if (session.uri == "/") "/index.html" else session.uri
+            val mimeType = getCustomMimeType(uri)
+            if (type == ServerType.WORKSPACE && !location.environment.isNullOrBlank()) {
+                serveWorkspaceFileViaTool(session, uri, mimeType, location, origin)
+            } else {
+                serveFileFromDisk(session, uri, mimeType, location, origin)
+            }
         }
+
+        if (authenticatedByHeader) {
+            response.addHeader(
+                "Set-Cookie",
+                "${WorkspaceServerSecurity.COOKIE_WORKSPACE_LEASE}=${location.sessionToken}; HttpOnly; SameSite=Strict; Path=/"
+            )
+        }
+        return response
     }
 
     private fun normalizeWebPath(path: String): String {
@@ -440,10 +518,16 @@ private constructor(
         return if (base == "/") rel else normalizeWebPath(base.trimEnd('/') + rel)
     }
 
-    private fun serveWorkspaceFileViaTool(uri: String, mimeType: String, location: WorkspaceLocation): Response {
-        val (rootPath, workspaceEnv) = location
+    private fun serveWorkspaceFileViaTool(
+        session: IHTTPSession,
+        uri: String,
+        mimeType: String,
+        location: WorkspaceLocation,
+        origin: String?
+    ): Response {
+        val (rootPath, workspaceEnv, _) = location
         if (!isSafeRelativeWebPath(uri)) {
-            return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Access denied").addCorsHeaders()
+            return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Access denied").addCorsHeaders(origin)
         }
 
         return try {
@@ -466,30 +550,51 @@ private constructor(
                     Response.Status.NOT_FOUND,
                     MIME_PLAINTEXT,
                     result.error ?: "File not found"
-                ).addCorsHeaders()
+                ).addCorsHeaders(origin)
             }
 
             val data = result.result
             val base64Content = data.contentBase64
             val bytes = Base64.decode(base64Content, Base64.DEFAULT)
 
-            if (mimeType == "text/html") {
+            if (session.method == Method.HEAD) {
+                val headResponse = newFixedLengthResponse(
+                    Response.Status.OK,
+                    mimeType,
+                    ByteArrayInputStream(ByteArray(0)),
+                    0L
+                )
+                headResponse.setGzipEncoding(false)
+                headResponse.addHeader("Content-Length", bytes.size.toString())
+                return headResponse.addCorsHeaders(origin)
+            }
+
+            if (mimeType == "text/html" && bytes.size.toLong() <= WorkspaceServerSecurity.MAX_HTML_INJECT_BYTES) {
                 val htmlContent = String(bytes, Charsets.UTF_8)
-                val injectedHtml = injectErudaIntoHtml(htmlContent)
-                return newFixedLengthResponse(Response.Status.OK, mimeType, injectedHtml).addCorsHeaders()
+                val injectedHtml = injectConsoleBootstrapIntoHtml(htmlContent)
+                return newFixedLengthResponse(Response.Status.OK, mimeType, injectedHtml)
+                    .apply { setGzipEncoding(false) }
+                    .addCorsHeaders(origin)
             }
 
             val inputStream = ByteArrayInputStream(bytes)
             val response = newFixedLengthResponse(Response.Status.OK, mimeType, inputStream, bytes.size.toLong())
-            response.addCorsHeaders()
+            response.setGzipEncoding(false)
+            response.addCorsHeaders(origin)
             response
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error serving workspace file via tool", e)
-            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Could not read file.").addCorsHeaders()
+            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Could not read file.").addCorsHeaders(origin)
         }
     }
 
-    private fun serveFileFromDisk(uri: String, mimeType: String, location: WorkspaceLocation): Response {
+    private fun serveFileFromDisk(
+        session: IHTTPSession,
+        uri: String,
+        mimeType: String,
+        location: WorkspaceLocation,
+        origin: String?
+    ): Response {
         val file = File(location.path, uri)
 
         if (!file.isFile || !isInRoot(file, location.path)) {
@@ -498,35 +603,82 @@ private constructor(
                 Response.Status.NOT_FOUND,
                 MIME_PLAINTEXT,
                 "File not found"
-            ).addCorsHeaders()
+            ).addCorsHeaders(origin)
         }
 
         return try {
-            // Read the file into a byte array to serve it directly.
-            // This avoids the GZIP streaming issue with WebView that causes "Broken pipe".
-            val bytes = file.readBytes()
-
-            if (mimeType == "text/html") {
-                val htmlContent = String(bytes, Charsets.UTF_8)
-                val injectedHtml = injectErudaIntoHtml(htmlContent)
-                return newFixedLengthResponse(Response.Status.OK, mimeType, injectedHtml).addCorsHeaders()
+            val fileLength = file.length()
+            if (session.method == Method.HEAD) {
+                val headResponse = newFixedLengthResponse(
+                    Response.Status.OK,
+                    mimeType,
+                    ByteArrayInputStream(ByteArray(0)),
+                    0L
+                )
+                headResponse.setGzipEncoding(false)
+                headResponse.addHeader("Content-Length", fileLength.toString())
+                headResponse.addHeader("Accept-Ranges", "bytes")
+                return headResponse.addCorsHeaders(origin)
             }
 
-            // Serve the file from a byte array input stream. This is the robust way to avoid GZIP issues.
-            val inputStream = ByteArrayInputStream(bytes)
-            val response = newFixedLengthResponse(Response.Status.OK, mimeType, inputStream, bytes.size.toLong())
-            response.addCorsHeaders()
-            response
+            if (mimeType == "text/html" && fileLength <= WorkspaceServerSecurity.MAX_HTML_INJECT_BYTES) {
+                val htmlContent = file.readText(Charsets.UTF_8)
+                val injectedHtml = injectConsoleBootstrapIntoHtml(htmlContent)
+                val htmlBytes = injectedHtml.toByteArray(Charsets.UTF_8)
+                val response = newFixedLengthResponse(
+                    Response.Status.OK,
+                    mimeType,
+                    ByteArrayInputStream(htmlBytes),
+                    htmlBytes.size.toLong()
+                )
+                response.setGzipEncoding(false)
+                return response.addCorsHeaders(origin)
+            }
+
+            when (val range = WorkspaceServerSecurity.parseByteRange(session.headers["range"], fileLength)) {
+                WorkspaceServerSecurity.ByteRangeResult.Unsatisfiable -> {
+                    val response = newFixedLengthResponse(
+                        Response.Status.RANGE_NOT_SATISFIABLE,
+                        MIME_PLAINTEXT,
+                        "Requested range not satisfiable"
+                    )
+                    response.addHeader("Content-Range", "bytes */$fileLength")
+                    response.addHeader("Accept-Ranges", "bytes")
+                    response.addCorsHeaders(origin)
+                }
+                is WorkspaceServerSecurity.ByteRangeResult.Partial -> {
+                    val stream = BoundedFileInputStream(file, range.start, range.length)
+                    val response = newFixedLengthResponse(
+                        Response.Status.PARTIAL_CONTENT,
+                        mimeType,
+                        stream,
+                        range.length
+                    )
+                    response.setGzipEncoding(false)
+                    response.addHeader("Content-Range", "bytes ${range.start}-${range.endInclusive}/$fileLength")
+                    response.addHeader("Accept-Ranges", "bytes")
+                    response.addCorsHeaders(origin)
+                }
+                WorkspaceServerSecurity.ByteRangeResult.Full -> {
+                    // 使用有界文件流并显式关闭 NanoHTTPD 自动 GZIP，既避免大文件整份进堆，也规避 WebView GZIP Broken pipe。
+                    val stream = BoundedFileInputStream(file, 0L, fileLength)
+                    val response = newFixedLengthResponse(Response.Status.OK, mimeType, stream, fileLength)
+                    response.setGzipEncoding(false)
+                    response.addHeader("Accept-Ranges", "bytes")
+                    response.addCorsHeaders(origin)
+                }
+            }
         } catch (ioe: IOException) {
+            AppLogger.e(TAG, "Error streaming workspace file from disk", ioe)
             newFixedLengthResponse(
                 Response.Status.INTERNAL_ERROR,
                 MIME_PLAINTEXT,
                 "Could not read file."
-            ).addCorsHeaders()
+            ).addCorsHeaders(origin)
         }
     }
 
-    private fun injectErudaIntoHtml(htmlContent: String): String {
+    private fun injectConsoleBootstrapIntoHtml(htmlContent: String): String {
         val consoleBootstrapScript =
             """
             <script>
@@ -594,56 +746,8 @@ private constructor(
             </script>
             """.trimIndent()
 
-        val erudaLoaderScript =
-            """
-            <script>
-            (function() {
-                if (window.erudaInjected) { return; }
-                window.erudaInjected = true;
-                localStorage.removeItem('eruda-entry-btn');
-                var script = document.createElement('script');
-                script.src = 'https://cdn.jsdelivr.net/npm/eruda';
-                script.onload = function() {
-                    if (!window.eruda) return;
-                    eruda.init();
-                    var entryBtn = eruda.get('entry');
-                    if (entryBtn) {
-                        entryBtn.position({
-                            x: 10,
-                            y: window.innerHeight - 70
-                        });
-                    }
-                    var buffer = window.__operitEarlyConsoleBuffer || [];
-                    if (buffer.length > 0) {
-                        var replayConsole = window.console || {};
-                        window.__operitConsoleReplayInProgress = true;
-                        try {
-                            buffer.forEach(function(entry) {
-                                var level = entry && entry.level ? entry.level : 'log';
-                                var logger = typeof replayConsole[level] === 'function'
-                                    ? replayConsole[level]
-                                    : replayConsole.log;
-                                if (typeof logger === 'function') {
-                                    logger.apply(replayConsole, entry.args || []);
-                                }
-                            });
-                        } finally {
-                            window.__operitEarlyConsoleBuffer = [];
-                            window.__operitConsoleReplayInProgress = false;
-                        }
-                    }
-                };
-                var parent = document.head || document.body || document.documentElement;
-                if (!parent) {
-                    return;
-                }
-                parent.appendChild(script);
-            })();
-            </script>
-            """.trimIndent()
-
-        val withBootstrap = injectHtmlAtHeadStart(htmlContent, consoleBootstrapScript)
-        return injectHtmlBeforeBodyEnd(withBootstrap, erudaLoaderScript)
+        // 不自动注入未固定版本的外部 CDN 调试脚本，仅保留无外联依赖的本地控制台采集引导。
+        return injectHtmlAtHeadStart(htmlContent, consoleBootstrapScript)
     }
 
     private fun injectHtmlAtHeadStart(
@@ -691,114 +795,199 @@ private constructor(
         }
     }
 
-    private fun handleApiRequest(session: IHTTPSession, location: WorkspaceLocation): Response {
+    private fun handleApiRequest(
+        session: IHTTPSession,
+        location: WorkspaceLocation,
+        origin: String?
+    ): Response {
         val uri = session.uri
         return when {
             uri.startsWith("/api/proxy") -> {
-                handleProxyRequest(session)
+                handleProxyRequest(session, origin)
             }
             uri.startsWith("/api/files") -> {
                 val path = session.parameters["path"]?.firstOrNull() ?: ""
-                listDirectory(path, location)
+                listDirectory(path, location, origin)
             }
             else -> {
-                newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "API endpoint not found").addCorsHeaders()
+                newFixedLengthResponse(Response.Status.NOT_FOUND, MIME_PLAINTEXT, "API endpoint not found").addCorsHeaders(origin)
             }
         }
     }
 
-    private fun handleProxyRequest(session: IHTTPSession): Response {
-        val targetUrl = session.parameters["url"]?.firstOrNull()?.trim().orEmpty()
-        if (targetUrl.isBlank()) {
-            return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Missing url").addCorsHeaders(session.headers["origin"])
-        }
-        val uri = kotlin.runCatching { java.net.URI(targetUrl) }.getOrNull()
-        if (uri == null || (uri.scheme != "http" && uri.scheme != "https")) {
-            return newFixedLengthResponse(Response.Status.BAD_REQUEST, MIME_PLAINTEXT, "Unsupported url").addCorsHeaders(session.headers["origin"])
-        }
-
+    private fun handleProxyRequest(session: IHTTPSession, origin: String?): Response {
         if (session.method == Method.OPTIONS) {
-            return newFixedLengthResponse(Response.Status.OK, MIME_PLAINTEXT, "").addCorsHeaders(session.headers["origin"])
+            return newFixedLengthResponse(Response.Status.NO_CONTENT, MIME_PLAINTEXT, "").addCorsHeaders(origin)
+        }
+        if (session.method.name !in WorkspaceServerSecurity.ALLOWED_PROXY_METHODS) {
+            return newFixedLengthResponse(
+                Response.Status.METHOD_NOT_ALLOWED,
+                MIME_PLAINTEXT,
+                "Method not allowed"
+            ).addCorsHeaders(origin)
         }
 
-        val bodyBytes = readRequestBody(session)
+        val targetUrl = session.parameters["url"]?.firstOrNull()?.trim().orEmpty()
+        val initialValidation = WorkspaceServerSecurity.validateProxyTargetUrl(targetUrl)
+        if (initialValidation is WorkspaceServerSecurity.ProxyTargetValidation.Rejected) {
+            val status = Response.Status.lookup(initialValidation.statusCode) ?: Response.Status.BAD_REQUEST
+            return newFixedLengthResponse(status, MIME_PLAINTEXT, initialValidation.reason).addCorsHeaders(origin)
+        }
+
         val contentType = session.headers["content-type"]
-        val requestBody = if (session.method == Method.GET || session.method == Method.HEAD) {
-            null
+        val hasBodyMethod = session.method != Method.GET && session.method != Method.HEAD
+        val bodyBytes = if (hasBodyMethod) {
+            when (val readResult = readProxyRequestBody(session)) {
+                is ProxyBodyReadResult.Success -> readResult.bytes
+                is ProxyBodyReadResult.Failure -> {
+                    return newFixedLengthResponse(
+                        readResult.status,
+                        MIME_PLAINTEXT,
+                        readResult.message
+                    ).addCorsHeaders(origin)
+                }
+            }
         } else {
-            bodyBytes.toRequestBody(contentType?.toMediaTypeOrNull())
-        }
-
-        val requestBuilder = Request.Builder().url(targetUrl).method(session.method.name, requestBody)
-        session.headers.forEach { (name, value) ->
-            val lower = name.lowercase(Locale.US)
-            if (lower in setOf("host", "connection", "content-length", "accept-encoding")) return@forEach
-            requestBuilder.addHeader(name, value)
-        }
-
-        val cookie = CookieManager.getInstance().getCookie(targetUrl)
-        if (!cookie.isNullOrBlank()) {
-            requestBuilder.addHeader("Cookie", cookie)
-        }
-
-        return try {
-            val response = proxyClient.newCall(requestBuilder.build()).execute()
-            val status = Response.Status.lookup(response.code) ?: Response.Status.OK
-            val body = response.body
-            val mimeType = body.contentType()?.toString() ?: "application/octet-stream"
-            val responseStream = body.byteStream().let { stream ->
-                ResponseBodyInputStream(response, stream)
-            }
-            val contentLength = body.contentLength()
-            val nanoResponse = if (contentLength >= 0) {
-                newFixedLengthResponse(status, mimeType, responseStream, contentLength)
-            } else {
-                newChunkedResponse(status, mimeType, responseStream)
-            }
-
-            response.headers.forEach { (name, value) ->
-                val lower = name.lowercase(Locale.US)
-                if (lower in setOf("content-length", "content-encoding", "transfer-encoding", "connection")) return@forEach
-                nanoResponse.addHeader(name, value)
-            }
-            nanoResponse.addCorsHeaders(session.headers["origin"])
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Proxy request failed: $targetUrl", e)
-            newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Proxy error: ${e.message}").addCorsHeaders(session.headers["origin"])
-        }
-    }
-
-    private fun readRequestBody(session: IHTTPSession): ByteArray {
-        return try {
-            val tempFiles = HashMap<String, String>()
-            session.parseBody(tempFiles)
-            val postDataPath = tempFiles["postData"]
-            if (postDataPath != null) {
-                File(postDataPath).readBytes()
-            } else {
-                ByteArray(0)
-            }
-        } catch (e: Exception) {
-            AppLogger.e(TAG, "Failed to read proxy request body", e)
             ByteArray(0)
         }
+
+        var currentUri = (initialValidation as WorkspaceServerSecurity.ProxyTargetValidation.Allowed).uri
+        var currentMethod = session.method.name
+        var currentBodyBytes: ByteArray? = if (hasBodyMethod) bodyBytes else null
+
+        try {
+            var hop = 0
+            while (true) {
+                val requestBody = if (currentMethod == "GET" || currentMethod == "HEAD") {
+                    null
+                } else {
+                    (currentBodyBytes ?: ByteArray(0)).toRequestBody(contentType?.toMediaTypeOrNull())
+                }
+                val requestBuilder = Request.Builder()
+                    .url(currentUri.toString())
+                    .method(currentMethod, requestBody)
+                session.headers.forEach { (name, value) ->
+                    val lower = name.lowercase(Locale.US)
+                    if (lower in WorkspaceServerSecurity.BLOCKED_PROXY_REQUEST_HEADERS) return@forEach
+                    requestBuilder.addHeader(name, value)
+                }
+
+                // 严格禁止无条件读取并附加普通 WebView CookieManager 中的用户站点登录态。
+                val response = proxyClient.newCall(requestBuilder.build()).execute()
+                val code = response.code
+                val locationHeader = response.header("Location")
+                if (code in setOf(301, 302, 303, 307, 308) && !locationHeader.isNullOrBlank()) {
+                    response.close()
+                    if (hop >= WorkspaceServerSecurity.MAX_PROXY_REDIRECTS) {
+                        return newFixedLengthResponse(
+                            Response.Status.BAD_REQUEST,
+                            MIME_PLAINTEXT,
+                            "Too many redirects"
+                        ).addCorsHeaders(origin)
+                    }
+                    val nextUri = runCatching { currentUri.resolve(locationHeader.trim()) }.getOrNull()
+                        ?: return newFixedLengthResponse(
+                            Response.Status.BAD_REQUEST,
+                            MIME_PLAINTEXT,
+                            "Invalid redirect location"
+                        ).addCorsHeaders(origin)
+                    val hopValidation = WorkspaceServerSecurity.validateProxyTargetUrl(nextUri.toString())
+                    if (hopValidation is WorkspaceServerSecurity.ProxyTargetValidation.Rejected) {
+                        val status = Response.Status.lookup(hopValidation.statusCode) ?: Response.Status.FORBIDDEN
+                        return newFixedLengthResponse(status, MIME_PLAINTEXT, hopValidation.reason).addCorsHeaders(origin)
+                    }
+                    currentUri = (hopValidation as WorkspaceServerSecurity.ProxyTargetValidation.Allowed).uri
+                    if (code == 303 || ((code == 301 || code == 302) && currentMethod == "POST")) {
+                        currentMethod = "GET"
+                        currentBodyBytes = null
+                    }
+                    hop++
+                    continue
+                }
+
+                val status = Response.Status.lookup(code) ?: Response.Status.OK
+                val body = response.body
+                val mimeType = body.contentType()?.toString() ?: "application/octet-stream"
+                val responseStream = body.byteStream().let { stream ->
+                    ResponseBodyInputStream(response, stream)
+                }
+                val contentLength = body.contentLength()
+                val nanoResponse = if (contentLength >= 0) {
+                    newFixedLengthResponse(status, mimeType, responseStream, contentLength)
+                } else {
+                    newChunkedResponse(status, mimeType, responseStream)
+                }
+                nanoResponse.setGzipEncoding(false)
+
+                response.headers.forEach { (name, value) ->
+                    val lower = name.lowercase(Locale.US)
+                    if (lower in WorkspaceServerSecurity.BLOCKED_PROXY_RESPONSE_HEADERS) return@forEach
+                    nanoResponse.addHeader(name, value)
+                }
+                return nanoResponse.addCorsHeaders(origin)
+            }
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Proxy request failed", e)
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Proxy request failed").addCorsHeaders(origin)
+        }
     }
 
-    private fun listDirectory(relativePath: String, location: WorkspaceLocation): Response {
-        val (rootPath, workspaceEnv) = location
+    private sealed class ProxyBodyReadResult {
+        data class Success(val bytes: ByteArray) : ProxyBodyReadResult()
+        data class Failure(val status: Response.Status, val message: String) : ProxyBodyReadResult()
+    }
+
+    private fun readProxyRequestBody(session: IHTTPSession): ProxyBodyReadResult {
+        return try {
+            val contentLength = ExternalChatRequestBodyReader.parseContentLengthHeader(session.headers["content-length"])
+            if (contentLength == null) {
+                val transferEncoding = session.headers["transfer-encoding"]
+                if (!transferEncoding.isNullOrBlank()) {
+                    return ProxyBodyReadResult.Failure(
+                        Response.Status.LENGTH_REQUIRED,
+                        "Content-Length header is required"
+                    )
+                }
+                return ProxyBodyReadResult.Success(ByteArray(0))
+            }
+            // 直接按真实字节流读取，严禁将 NanoHTTPD 的 postData 原始正文当作本机文件路径读取，且失败时不吞错发送空正文。
+            val bytes = ExternalChatRequestBodyReader.readBytes(
+                inputStream = session.inputStream,
+                contentLength = contentLength,
+                maxBytes = ExternalChatRequestBodyReader.DEFAULT_MAX_PROXY_BODY_BYTES
+            )
+            ProxyBodyReadResult.Success(bytes)
+        } catch (e: PayloadTooLargeException) {
+            ProxyBodyReadResult.Failure(Response.Status.PAYLOAD_TOO_LARGE, e.message ?: "Payload too large")
+        } catch (e: InvalidContentLengthException) {
+            ProxyBodyReadResult.Failure(Response.Status.BAD_REQUEST, e.message ?: "Invalid Content-Length")
+        } catch (e: EOFException) {
+            ProxyBodyReadResult.Failure(Response.Status.BAD_REQUEST, "Incomplete request body")
+        } catch (e: IOException) {
+            AppLogger.e(TAG, "Failed to read proxy request body", e)
+            ProxyBodyReadResult.Failure(Response.Status.BAD_REQUEST, "Failed to read request body")
+        }
+    }
+
+    private fun listDirectory(
+        relativePath: String,
+        location: WorkspaceLocation,
+        origin: String?
+    ): Response {
+        val (rootPath, workspaceEnv, _) = location
         try {
             val toolHandler = AIToolHandler.getInstance(context)
 
             val requestedPath = if (type == ServerType.WORKSPACE && !workspaceEnv.isNullOrBlank()) {
                 if (!isSafeRelativeWebPath(relativePath)) {
-                    return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Access denied").addCorsHeaders()
+                    return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Access denied").addCorsHeaders(origin)
                 }
                 joinVirtualRoot(rootPath, relativePath)
             } else {
                 // Security check: ensure the path is within our root directory
                 val requestedDir = File(rootPath, relativePath).canonicalFile
                 if (!isFileWithinWorkspace(File(rootPath), requestedDir)) {
-                    return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Access denied").addCorsHeaders()
+                    return newFixedLengthResponse(Response.Status.FORBIDDEN, MIME_PLAINTEXT, "Access denied").addCorsHeaders(origin)
                 }
                 requestedDir.absolutePath
             }
@@ -816,28 +1005,38 @@ private constructor(
             val result = toolHandler.executeTool(tool)
 
             if (result.success && result.result is DirectoryListingData) {
-                // The result from list_files is already a JSON string of a list of file info.
                 val directoryListing = result.result
                 val apiEntries = directoryListing.entries.map { FileApiEntry(it.name, it.isDirectory) }
                 val jsonResult = Json.encodeToString(apiEntries)
-                return newFixedLengthResponse(Response.Status.OK, "application/json", jsonResult).addCorsHeaders()
+                return newFixedLengthResponse(Response.Status.OK, "application/json", jsonResult)
+                    .apply { setGzipEncoding(false) }
+                    .addCorsHeaders(origin)
             } else {
-                return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, result.error ?: "Failed to list files").addCorsHeaders()
+                return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, result.error ?: "Failed to list files").addCorsHeaders(origin)
             }
         } catch (e: Exception) {
             AppLogger.e(TAG, "Error listing directory", e)
-            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Error: ${e.message}").addCorsHeaders()
+            return newFixedLengthResponse(Response.Status.INTERNAL_ERROR, MIME_PLAINTEXT, "Error: ${e.message}").addCorsHeaders(origin)
         }
     }
 
+    private fun Response.applyNoStore(): Response {
+        this.addHeader("Cache-Control", "no-store")
+        this.addHeader("X-Content-Type-Options", "nosniff")
+        return this
+    }
+
     private fun Response.addCorsHeaders(origin: String? = null): Response {
-        val allowOrigin = origin ?: "*"
-        this.addHeader("Access-Control-Allow-Origin", allowOrigin)
-        this.addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, DELETE, OPTIONS, HEAD")
-        this.addHeader("Access-Control-Allow-Headers", "X-Requested-With, Content-Type, Authorization, Origin, Accept")
-        this.addHeader("Access-Control-Max-Age", "3600")
-        this.addHeader("Access-Control-Allow-Credentials", "true")
-        if (origin != null) {
+        this.addHeader("X-Content-Type-Options", "nosniff")
+        if (!origin.isNullOrBlank() && WorkspaceServerSecurity.isTrustedWorkspaceOrigin(origin, port)) {
+            this.addHeader("Access-Control-Allow-Origin", origin)
+            this.addHeader("Access-Control-Allow-Methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS, HEAD")
+            this.addHeader(
+                "Access-Control-Allow-Headers",
+                "X-Requested-With, Content-Type, Authorization, Origin, Accept, $HEADER_WORKSPACE_TOKEN"
+            )
+            this.addHeader("Access-Control-Max-Age", "3600")
+            this.addHeader("Access-Control-Allow-Credentials", "true")
             this.addHeader("Vary", "Origin")
         }
         return this

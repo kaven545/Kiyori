@@ -8,6 +8,7 @@
 | --- | --- |
 | [2026-12-10-ai-chat-extensions-market-redesign.md](../.agents/project-memory/2026-12-10-ai-chat-extensions-market-redesign.md) | AI 对话、扩展中心、Operit Market v2 / API 2.0 兼容与设置重构记录 |
 | [2026-12-10-tool-reliability-and-search-fixes.md](../.agents/project-memory/2026-12-10-tool-reliability-and-search-fixes.md) | QuickJS 扩展运行时与文件/搜索工具约束 |
+| [2026-12-11-enterprise-audit-hardening.md](../.agents/project-memory/2026-12-11-enterprise-audit-hardening.md) | 企业级全领域安全、数据一致性与并发架构加固（2026-12-11） |
 | [2026-12-11-performance-lifecycle-size-optimization.md](../.agents/project-memory/2026-12-11-performance-lifecycle-size-optimization.md) | 性能优化、模块生命周期加固与首包瘦身规范（2026-12-11） |
 | [2026-12-11-performance-monitor-workbench.md](../.agents/project-memory/2026-12-11-performance-monitor-workbench.md) | 性能监控内置工作台架构与规范（2026-12-11） |
 | [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | 应用工坊（WebToApp）重构、IPC 契约、动效与激活码策略（2026-12-11） |
@@ -331,6 +332,13 @@
 | [02_lint_baseline_history.md](TODO/documentation_system_refinement/02_lint_baseline_history.md) | Android Lint 基线历史 |
 | [03_readme_bilingual_sync.md](TODO/documentation_system_refinement/03_readme_bilingual_sync.md) | 3. README 双语漂移核对与同步 |
 | [index.md](TODO/documentation_system_refinement/index.md) | 文档体系整理与开发入口优化 |
+
+## docs/TODO/enterprise_product_audit
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [01_audit_report.md](TODO/enterprise_product_audit/01_audit_report.md) | Kiyori 企业级产品全面审计报告 |
+| [index.md](TODO/enterprise_product_audit/index.md) | 企业级产品全面审计 |
 
 ## docs/TODO/ffmpeg_runtime_completion
 

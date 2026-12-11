@@ -32,6 +32,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.encodeToString
@@ -40,18 +41,26 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.util.concurrent.TimeUnit
 
 class ExternalChatHttpServer(
     context: Context,
     private val preferences: ExternalHttpApiPreferences,
-    private val serviceScope: CoroutineScope
-) : NanoHTTPD(LISTEN_HOST, preferences.getPort()) {
+    private val serviceScope: CoroutineScope,
+    private val allowLanAccess: Boolean = preferences.getAllowLanAccess()
+) : NanoHTTPD(if (allowLanAccess) LAN_LISTEN_HOST else LOOPBACK_LISTEN_HOST, preferences.getPort()) {
 
     private val appContext = context.applicationContext
     private val executor = ExternalChatRequestExecutor(appContext)
     private val webChatBridge = WebChatHttpBridge(appContext, preferences, serviceScope)
+    private val asyncJobStore = ExternalChatAsyncJobStore(appContext)
     private val callbackClient = OkHttpClient.Builder()
         .applyKiyoriNetworkProxy(KiyoriNetworkModule.AI_SERVICES)
+        .connectTimeout(15, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
         .retryOnConnectionFailure(false)
         .build()
     private val running = AtomicBoolean(false)
@@ -62,7 +71,15 @@ class ExternalChatHttpServer(
         }
         start(SOCKET_READ_TIMEOUT, false)
         running.set(true)
-        AppLogger.i(TAG, "External HTTP chat server started on port $listeningPort")
+        val bindHost = if (allowLanAccess) LAN_LISTEN_HOST else LOOPBACK_LISTEN_HOST
+        AppLogger.i(TAG, "External HTTP chat server started on $bindHost:$listeningPort")
+        // 进程重启后若有已完成但待投递回调的任务，仅重投已保存结果，绝不重新生成。
+        serviceScope.launch(Dispatchers.IO) {
+            asyncJobStore.pendingRedeliveryJobs().forEach { record ->
+                val result = record.result ?: return@forEach
+                deliverCallbackWithRetry(record.requestId, record.callbackUrl, result)
+            }
+        }
     }
 
     fun stopServer() {
@@ -79,6 +96,8 @@ class ExternalChatHttpServer(
             session.method == Method.OPTIONS -> handleOptions(session)
             session.uri == HEALTH_PATH && session.method == Method.GET -> handleHealth(session)
             session.uri == CHAT_PATH && session.method == Method.POST -> handleChat(session)
+            session.uri.startsWith("$ASYNC_JOB_STATUS_PREFIX/") && session.method == Method.GET ->
+                handleAsyncJobStatus(session)
             session.uri.startsWith(WEB_API_PREFIX) -> webChatBridge.handleApi(session)
             !session.uri.startsWith(API_PREFIX) -> webChatBridge.serveStatic(session)
             else -> jsonResponse(
@@ -130,7 +149,7 @@ class ExternalChatHttpServer(
         val requestBodyResult = readRequestBody(session)
         if (requestBodyResult.error != null) {
             return jsonResponse(
-                Response.Status.BAD_REQUEST,
+                requestBodyResult.status ?: Response.Status.BAD_REQUEST,
                 ExternalChatResult(
                     success = false,
                     error = requestBodyResult.error
@@ -222,22 +241,73 @@ class ExternalChatHttpServer(
                 ).withCors()
             }
 
-            val executionRequest = request.toExecutionRequest(resolvedRequestId)
-            serviceScope.launch {
-                val result = executor.execute(executionRequest)
-                postCallback(callbackUrl, result)
+            when (val accepted = asyncJobStore.tryAccept(resolvedRequestId, callbackUrl)) {
+                is AsyncJobAcceptResult.Duplicate -> {
+                    val existing = accepted.existing
+                    if (existing.result != null && existing.callbackStatus != ExternalChatAsyncJobRecord.CALLBACK_DELIVERED) {
+                        serviceScope.launch(Dispatchers.IO) {
+                            deliverCallbackWithRetry(existing.requestId, existing.callbackUrl, existing.result)
+                        }
+                    }
+                    return jsonResponse(
+                        Response.Status.ACCEPTED,
+                        ExternalChatAcceptedResponse(requestId = resolvedRequestId)
+                    ).withCors()
+                }
+                is AsyncJobAcceptResult.NewlyAccepted -> {
+                    val executionRequest = request.toExecutionRequest(resolvedRequestId)
+                    serviceScope.launch(Dispatchers.IO) {
+                        asyncJobStore.markRunning(resolvedRequestId)
+                        val result = try {
+                            executor.execute(executionRequest)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (e: Exception) {
+                            ExternalChatResult(
+                                requestId = resolvedRequestId,
+                                success = false,
+                                error = e.message ?: "Unknown error"
+                            )
+                        }
+                        asyncJobStore.recordResult(resolvedRequestId, result)
+                        deliverCallbackWithRetry(resolvedRequestId, callbackUrl, result)
+                    }
+                    return jsonResponse(
+                        Response.Status.ACCEPTED,
+                        ExternalChatAcceptedResponse(requestId = resolvedRequestId)
+                    ).withCors()
+                }
             }
-
-            return jsonResponse(
-                Response.Status.ACCEPTED,
-                ExternalChatAcceptedResponse(requestId = resolvedRequestId)
-            ).withCors()
         }
 
         val result = runBlocking {
             executor.execute(request.toExecutionRequest(resolvedRequestId))
         }
         return jsonResponse(Response.Status.OK, result).withCors()
+    }
+
+    private fun handleAsyncJobStatus(session: IHTTPSession): Response {
+        val unauthorized = requireBearerToken(session)
+        if (unauthorized != null) {
+            return unauthorized
+        }
+        val requestId = session.uri.removePrefix("$ASYNC_JOB_STATUS_PREFIX/").trim()
+        if (requestId.isEmpty() || requestId.contains('/')) {
+            return jsonResponse(
+                Response.Status.BAD_REQUEST,
+                ExternalChatResult(success = false, error = "Invalid request_id")
+            ).withCors()
+        }
+        val record = asyncJobStore.getJob(requestId)
+            ?: return jsonResponse(
+                Response.Status.NOT_FOUND,
+                ExternalChatResult(requestId = requestId, success = false, error = "Job not found")
+            ).withCors()
+        return newFixedLengthResponse(
+            Response.Status.OK,
+            JSON_MIME_TYPE,
+            json.encodeToString(record)
+        ).withCors()
     }
 
     private fun sseResponse(request: ExternalChatHttpRequest, resolvedRequestId: String): Response {
@@ -247,6 +317,7 @@ class ExternalChatHttpServer(
             AtomicReference<com.kiyori.integration.externalchat.ExternalChatStreamingSession?>(
                 null
             )
+        val terminalDelivered = AtomicBoolean(false)
 
         val streamJob: Job =
             serviceScope.launch(Dispatchers.IO) {
@@ -324,6 +395,7 @@ class ExternalChatHttpServer(
                                         error = finalState.message
                                     )
                                 )
+                                terminalDelivered.set(true)
                             } else {
                                 writeSseEvent(
                                     writer,
@@ -335,6 +407,7 @@ class ExternalChatHttpServer(
                                         success = true
                                     )
                                 )
+                                terminalDelivered.set(true)
                             }
                         }
                     }
@@ -373,7 +446,9 @@ class ExternalChatHttpServer(
                         super.close()
                     } finally {
                         streamJob.cancel()
-                        streamingSessionRef.get()?.responseStreamSession?.cancel()
+                        if (!terminalDelivered.get()) {
+                            streamingSessionRef.get()?.responseStreamSession?.cancel()
+                        }
                         streamingSessionRef.get()?.cleanup()
                     }
                 }
@@ -408,7 +483,7 @@ class ExternalChatHttpServer(
             ""
         }
 
-        return if (actualToken == expectedToken) {
+        return if (ExternalIntegrationSecurity.constantTimeEquals(expectedToken, actualToken)) {
             null
         } else {
             jsonResponse(
@@ -421,8 +496,49 @@ class ExternalChatHttpServer(
         }
     }
 
-    private fun postCallback(callbackUrl: String, result: ExternalChatResult) {
-        try {
+    private suspend fun deliverCallbackWithRetry(
+        requestId: String,
+        callbackUrl: String,
+        result: ExternalChatResult
+    ) {
+        val backoffMs = longArrayOf(0L, 1_000L, 4_000L)
+        var lastError: String? = null
+        for ((index, delayMs) in backoffMs.withIndex()) {
+            if (delayMs > 0L) {
+                delay(delayMs)
+            }
+            val attempt = index + 1
+            val outcome = postCallbackOnce(callbackUrl, result)
+            if (outcome == null) {
+                asyncJobStore.recordCallbackOutcome(
+                    requestId = requestId,
+                    delivered = true,
+                    attempts = attempt
+                )
+                return
+            }
+            lastError = outcome
+            // 仅对网络错误或 5xx 重试；4xx 客户端错误无需重试。
+            if (outcome.startsWith("HTTP 4")) {
+                asyncJobStore.recordCallbackOutcome(
+                    requestId = requestId,
+                    delivered = false,
+                    attempts = attempt,
+                    error = lastError
+                )
+                return
+            }
+        }
+        asyncJobStore.recordCallbackOutcome(
+            requestId = requestId,
+            delivered = false,
+            attempts = backoffMs.size,
+            error = lastError
+        )
+    }
+
+    private fun postCallbackOnce(callbackUrl: String, result: ExternalChatResult): String? {
+        return try {
             val requestBody = json.encodeToString(result).toRequestBody(JSON_MEDIA_TYPE)
             val request = Request.Builder()
                 .url(callbackUrl)
@@ -430,27 +546,29 @@ class ExternalChatHttpServer(
                 .build()
 
             callbackClient.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) {
-                    AppLogger.w(
-                        TAG,
-                        "Async callback failed: url=$callbackUrl code=${response.code}"
-                    )
+                if (response.isSuccessful) {
+                    null
+                } else {
+                    AppLogger.w(TAG, "Async callback failed: code=${response.code}")
+                    "HTTP ${response.code}"
                 }
             }
         } catch (e: Exception) {
-            AppLogger.e(TAG, "Async callback failed: url=$callbackUrl", e)
+            AppLogger.e(TAG, "Async callback failed: ${e.javaClass.simpleName}", e)
+            e.message ?: e.javaClass.simpleName
         }
     }
 
     private fun readRequestBody(session: IHTTPSession): RequestBodyResult {
         return try {
-            val contentLength = session.headers.entries.firstOrNull {
+            val rawHeader = session.headers.entries.firstOrNull {
                 it.key.equals("content-length", ignoreCase = true)
-            }?.value?.trim()?.toLongOrNull()
-                ?: return RequestBodyResult(error = "Missing or invalid Content-Length")
-            if (contentLength < 0L || contentLength > Int.MAX_VALUE.toLong()) {
-                return RequestBodyResult(error = "Unsupported Content-Length: $contentLength")
-            }
+            }?.value
+            val contentLength = ExternalChatRequestBodyReader.parseContentLengthHeader(rawHeader)
+                ?: return RequestBodyResult(
+                    error = "Missing or invalid Content-Length",
+                    status = Response.Status.LENGTH_REQUIRED
+                )
             if (contentLength == 0L) {
                 AppLogger.d(TAG, "readRequestBody empty body")
                 return RequestBodyResult(body = "")
@@ -461,15 +579,33 @@ class ExternalChatHttpServer(
                     it.key.equals("content-type", ignoreCase = true)
                 }?.value
             )
-            val body = ExternalChatRequestBodyReader.read(session.inputStream, contentLength, charset)
+            val body = ExternalChatRequestBodyReader.read(
+                inputStream = session.inputStream,
+                contentLength = contentLength,
+                charset = charset,
+                maxBytes = ExternalChatRequestBodyReader.DEFAULT_MAX_JSON_BODY_BYTES
+            )
             AppLogger.d(
                 TAG,
                 "readRequestBody declaredBytes=$contentLength charset=${charset.name()} ${ChatTrace.describe(body, byteLength = body.toByteArray(charset).size)}"
             )
             RequestBodyResult(body = body)
+        } catch (e: PayloadTooLargeException) {
+            RequestBodyResult(
+                error = e.message ?: "Request payload too large",
+                status = Response.Status.PAYLOAD_TOO_LARGE
+            )
+        } catch (e: InvalidContentLengthException) {
+            RequestBodyResult(
+                error = e.message ?: "Invalid Content-Length",
+                status = Response.Status.BAD_REQUEST
+            )
         } catch (e: Exception) {
             AppLogger.e(TAG, "Failed to read HTTP request body", e)
-            RequestBodyResult(error = "Failed to read request body: ${e.message ?: "Unknown error"}")
+            RequestBodyResult(
+                error = "Failed to read request body: ${e.message ?: "Unknown error"}",
+                status = Response.Status.BAD_REQUEST
+            )
         }
     }
 
@@ -550,9 +686,11 @@ class ExternalChatHttpServer(
 
     companion object {
         private const val TAG = "ExternalChatHttpServer"
-        private const val LISTEN_HOST = "0.0.0.0"
+        private const val LOOPBACK_LISTEN_HOST = "127.0.0.1"
+        private const val LAN_LISTEN_HOST = "0.0.0.0"
         private const val API_PREFIX = "/api"
         private const val CHAT_PATH = "/api/external-chat"
+        private const val ASYNC_JOB_STATUS_PREFIX = "/api/external-chat/jobs"
         private const val HEALTH_PATH = "/api/health"
         private const val WEB_API_PREFIX = "/api/web/"
         private const val JSON_MIME_TYPE = "application/json; charset=utf-8"
@@ -571,5 +709,6 @@ class ExternalChatHttpServer(
 
 private data class RequestBodyResult(
     val body: String? = null,
-    val error: String? = null
+    val error: String? = null,
+    val status: NanoHTTPD.Response.Status? = null
 )

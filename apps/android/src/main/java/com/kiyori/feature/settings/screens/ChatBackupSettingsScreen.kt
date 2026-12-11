@@ -1231,8 +1231,13 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
     }
 
     if (showRoomDbRestoreRestartDialog) {
+        // 恢复完成后旧 DAO/内存缓存已与磁盘代际不一致，必须立即重启进程以防继续写入破坏恢复结果。
         KiyoriAlertDialog(
-            onDismissRequest = { showRoomDbRestoreRestartDialog = false },
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
             title = { Text(stringResource(R.string.backup_room_db_restart_title)) },
             text = { Text(stringResource(R.string.backup_room_db_restart_message)) },
             confirmButton = {
@@ -1250,17 +1255,16 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                     Text(stringResource(R.string.backup_room_db_restart_now))
                 }
             },
-            dismissButton = {
-                TextButton(onClick = { showRoomDbRestoreRestartDialog = false }) {
-                    Text(stringResource(R.string.backup_room_db_restart_later))
-                }
-            },
         )
     }
 
     if (showRawSnapshotRestoreRestartDialog) {
         KiyoriAlertDialog(
-            onDismissRequest = { showRawSnapshotRestoreRestartDialog = false },
+            onDismissRequest = {},
+            properties = androidx.compose.ui.window.DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false,
+            ),
             title = { Text(stringResource(R.string.backup_raw_snapshot_restart_title)) },
             text = { Text(stringResource(R.string.backup_raw_snapshot_restart_message)) },
             confirmButton = {
@@ -1276,11 +1280,6 @@ fun ChatBackupSettingsScreen(onBackPressed: () -> Unit) {
                     },
                 ) {
                     Text(stringResource(R.string.backup_raw_snapshot_restart_now))
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRawSnapshotRestoreRestartDialog = false }) {
-                    Text(stringResource(R.string.backup_raw_snapshot_restart_later))
                 }
             },
         )

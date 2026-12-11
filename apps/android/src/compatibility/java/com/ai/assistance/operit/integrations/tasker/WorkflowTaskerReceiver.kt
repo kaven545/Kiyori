@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import com.kiyori.data.repository.WorkflowRepository
+import com.kiyori.integration.http.ExternalIntegrationSecurity
 import com.kiyori.platform.util.AppLogger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -23,12 +24,17 @@ class WorkflowTaskerReceiver : BroadcastReceiver() {
         
         /**
          * Creates an intent to trigger workflows based on intent data.
-         * This can be used by other parts of the app or external apps to trigger a check.
+         * In-process callers receive an ephemeral per-process nonce automatically;
+         * external callers (such as Tasker) must enable Intent integration and supply auth_token.
          */
         fun createTriggerIntent(context: Context, extras: Bundle? = null): Intent {
             return Intent(ACTION_TRIGGER_WORKFLOW).apply {
                 setPackage(context.packageName)
                 extras?.let { putExtras(it) }
+                putExtra(
+                    ExternalIntegrationSecurity.EXTRA_INTERNAL_NONCE,
+                    ExternalIntegrationSecurity.processInternalNonce
+                )
             }
         }
     }
