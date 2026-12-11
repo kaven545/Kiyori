@@ -1256,6 +1256,16 @@ class McpBridge {
         }
     }
 
+    private hasPendingCommand(socket: net.Socket): boolean {
+        for (const request of this.pendingRequests.values()) {
+            if (request.socket === socket) return true;
+        }
+        for (const request of this.pendingSpawnRequests.values()) {
+            if (request.socket === socket) return true;
+        }
+        return false;
+    }
+
     /**
      * 启动TCP服务器
      */
@@ -1268,10 +1278,10 @@ class McpBridge {
                 this.activeConnections.add(socket);
                 this.socketBuffers.set(socket, '');
 
-                // 添加socket超时以防止客户端挂起
-                // 设置为请求超时的 2 倍，确保有足够时间完成工具调用
-                socket.setTimeout(120000); // 120秒超时 (REQUEST_TIMEOUT * 2)
+                // 无收发不等于没有工作。请求由各自的 deadline 收口，回包写入后重新计时。
+                socket.setTimeout(120000);
                 socket.on('timeout', () => {
+                    if (this.hasPendingCommand(socket)) return;
                     console.log(`Socket timeout: ${socket.remoteAddress}:${socket.remotePort}`);
                     socket.end();
                     this.activeConnections.delete(socket);

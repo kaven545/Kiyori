@@ -48,6 +48,26 @@ async function childMode() {
     const Bridge = require(path.join(root, 'apps/android/src/main/assets/bridge/index.js')).default;
     const bridge = new Bridge({ port: 0, host: '127.0.0.1', registryPath: path.join(process.cwd(), 'registry.json') });
     bridge.start();
+    // 在真实 bundle 已派发命令、子进程还不能回包的同一个 data 回调周期注入空闲事件。
+    // 下一条同步 list 命令结束后再注入一次，验证空闲回收仍然有效。
+    bridge.server.on('connection', socket => {
+      let injected = false;
+      socket.on('data', () => {
+        if (injected) {
+          socket.emit('timeout');
+          return;
+        }
+        for (const pending of [bridge.pendingRequests, bridge.pendingSpawnRequests]) {
+          for (const request of pending.values()) {
+            if (request.socket === socket && request.id === 'idle-probe') {
+              injected = true;
+              socket.emit('timeout');
+              return;
+            }
+          }
+        }
+      });
+    });
     bridge.server.once('listening', () => console.log('SMOKE_READY ' + bridge.server.address().port));
     return true;
   }
@@ -215,6 +235,30 @@ async function verifyBridge(t) {
       }
     });
     const local = { name: 'lifecycle', type: 'local', command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
+    for (const operation of ['spawn', 'toolcall']) {
+      await t.test('idle timeout protects an outstanding ' + operation + ' and then recycles the socket', async () => {
+        const name = 'idle-' + operation;
+        activeServices.add(name);
+        const params = operation === 'spawn' ? { ...local, name, timeoutMs: 180000 } :
+          { name, method: 'echo', params: { value: 'long-task' } };
+        if (operation === 'toolcall') assert.equal((await command('spawn', { ...local, name })).success, true);
+        await withPeer(port, async (peer, read) => {
+          const ended = once(peer, 'end', { signal: AbortSignal.timeout(5000) });
+          peer.write(JSON.stringify({ command: operation, id: 'idle-probe', params }) + '\n');
+          const result = await Promise.race([read(), ended.then(() => null)]);
+          assert.ok(result, 'idle timer closed an active ' + operation);
+          assert.equal(result.id, 'idle-probe');
+          assert.equal(result.success, true);
+          if (operation === 'spawn') assert.equal(result.result.ready, true);
+          else assert.equal(result.result.content[0].text, 'long-task');
+          peer.write(JSON.stringify({ command: 'list', id: 'done', params: { name } }) + '\n');
+          assert.equal((await read()).id, 'done');
+          await ended;
+        });
+        assert.equal((await command('shutdown', { name })).success, true);
+        activeServices.delete(name);
+      });
+    }
     await t.test('unspawn preserves registration and permits immediate restart', async () => {
       const { name } = local;
       activeServices.add(name);
