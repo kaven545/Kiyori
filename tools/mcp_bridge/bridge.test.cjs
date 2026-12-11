@@ -219,6 +219,52 @@ async function verifyBridge(t) {
     }
     assert.equal(checks.length, 3);
     t.diagnostic('Bundled bridge verified on stdio, Streamable HTTP and SSE.');
+    await t.test('a connected helper cannot run tools before discovery has completed', async () => {
+      const name = 'discovering';
+      const entered = Promise.withResolvers();
+      const release = Promise.withResolvers();
+      const calls = [];
+      const instance = server();
+      instance.setRequestHandler(ListToolsRequestSchema, async () => {
+        entered.resolve();
+        await release.promise;
+        return { tools: [{ name: 'echo', inputSchema: { type: 'object' } }] };
+      });
+      instance.setRequestHandler(CallToolRequestSchema, async request => {
+        const text = request.params.arguments.value;
+        calls.push(text);
+        return { content: [{ type: 'text', text }] };
+      });
+      const { StreamableHTTPServerTransport } = mcpRequire('@modelcontextprotocol/sdk/server/streamableHttp.js');
+      const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: randomUUID, enableJsonResponse: true });
+      transports.push(transport);
+      await instance.connect(transport);
+      const endpoint = http.createServer((request, response) => transport.handleRequest(request, response));
+      servers.push(endpoint);
+      await new Promise(resolve => endpoint.listen(0, '127.0.0.1', resolve));
+      const registration = { name, type: 'remote', connectionType: 'httpStream',
+        endpoint: 'http://127.0.0.1:' + endpoint.address().port + '/mcp' };
+      activeServices.add(name);
+      assert.equal((await command('register', registration)).success, true);
+      const starting = command('spawn', { name });
+      let denied;
+      try {
+        await Promise.race([entered.promise, starting.then(() => assert.fail('spawn returned before discovery'))]);
+        assert.equal((await command('list', { name })).result.ready, false);
+        denied = await command('toolcall', { name, method: 'echo', params: { value: 'before' } });
+      } finally {
+        release.resolve();
+        assert.equal((await starting).success, true);
+      }
+      assert.deepEqual(calls, []);
+      assert.equal(denied.success, false);
+      assert.match(denied.error.message, /not ready/i);
+      const accepted = await command('toolcall', { name, method: 'echo', params: { value: 'after' } });
+      assert.equal(accepted.result.content[0].text, 'after');
+      assert.deepEqual(calls, ['after']);
+      assert.equal((await command('shutdown', { name })).success, true);
+      activeServices.delete(name);
+    });
     await t.test('service discovery omits private connection settings', async () => {
       const marker = 'private-fixture-only';
       await withPeer(port, async (peer, read) => {

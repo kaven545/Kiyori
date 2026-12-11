@@ -546,7 +546,11 @@ class McpBridge {
      */
     private handleHelperMessage(helper: ChildProcess, serviceInfo: McpServiceInfo, message: any): void {
         const { event, id, params, result } = message;
-        const serviceName = params?.serviceName;
+        const serviceName = serviceInfo.name;
+        if (event !== 'tool_result' && params?.serviceName !== serviceName) {
+            console.error('MCP helper returned a different service identity');
+            return;
+        }
 
         switch (event) {
             case 'ready':
@@ -578,6 +582,7 @@ class McpBridge {
                 break;
 
             case 'closed':
+                this.serviceReadyMap.set(serviceName, false);
                 console.log(`Service ${params.serviceName} connection closed by helper.`);
                 if (params.error) {
                     this.mcpErrors.set(params.serviceName, params.error);
@@ -599,17 +604,6 @@ class McpBridge {
                 console.error(`Received error from ${params.serviceName} helper: ${params.error}`);
                 this.mcpErrors.set(params.serviceName, params.error);
                 break;
-        }
-    }
-
-    /**
-     * 获取特定服务的MCP工具列表 (统一处理本地和远程服务)
-     */
-    private async fetchMcpTools(serviceName: string): Promise<void> {
-        // This is now handled by the helper process via IPC ('ready' event)
-        console.log(`[${serviceName}] Tool fetch is now managed by the helper process.`);
-        if (!this.isServiceActive(serviceName)) {
-            this.serviceReadyMap.set(serviceName, true); // Mark as ready to avoid deadlocks
         }
     }
 
@@ -1182,29 +1176,24 @@ class McpBridge {
             return;
         }
 
-        // 更新服务最后使用时间
-        const serviceInfo = this.serviceRegistry.get(serviceName);
-        if (serviceInfo) {
-            serviceInfo.lastUsed = Date.now();
-        }
-
-        if (!this.isServiceActive(serviceName)) {
+        // 连接建立与工具发现是不同阶段。禁止在当前 helper 确认 ready 之前派发或排队重试。
+        const helper = this.serviceHelpers.get(serviceName);
+        if (!helper || !helper.connected || !this.serviceReadyMap.get(serviceName)) {
             const response: McpResponse = {
                 id,
                 success: false,
-                error: { code: -32603, message: `Service '${serviceName}' is not active` }
+                error: { code: -32603, message: `Service '${serviceName}' is not ${helper ? 'ready' : 'active'}` }
             };
             socket.write(JSON.stringify(response) + '\n');
             return;
         }
 
+        const serviceInfo = this.serviceRegistry.get(serviceName);
+        if (serviceInfo) serviceInfo.lastUsed = Date.now();
+
         // 客户端 id 仅在原连接中有意义。独立 IPC id 防止并发连接覆盖、超时后的迟到回执串线。
         const requestId = randomUUID();
         try {
-            const helper = this.serviceHelpers.get(serviceName);
-            if (!helper) {
-                throw new Error(`Helper for service ${serviceName} not found`);
-            }
             this.pendingRequests.set(requestId, { id, socket, helper, timestamp: Date.now() });
             helper.send({
                 command: 'toolcall',
