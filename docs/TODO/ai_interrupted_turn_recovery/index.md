@@ -2,7 +2,7 @@
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
 status: verification_pending
-observed_at: 2026-09-03 Asia/Shanghai
+observed_at: 2026-12-12 Asia/Shanghai
 ---
 
 # AI 中断后会话损坏：根因、回合收口与恢复方案
@@ -342,6 +342,17 @@ MCPBridgeClient 与 MCPBridgeClientTest 通过 Kotlin PSI 语法检查，未编�
 本地运行两组连接测试及客户端测试，特别验证首次结果不变、显式第二次调用重新检查身份、
 普通工具失败不被错认成生命周期错误。
 
+### A 至 Z 阶段核对与后续优先级
+
+Z 已推送为 `18a1eb781d239c7a38daa181eb39a040f2ed28ae`。2026-12-12 读回分支与基线比较，
+27 个单父提交连续，45 个差异文件逐项核对 Git blob 一致，main 仍是本节记录的基线。
+按下方入口组合复验 Rust 151 项、Clippy、四个主机 Java JNI 程序、Kotlin/JVM 46 项、
+Python 五组 57 项、打包 MCP 15 项全部通过。Kotlin 数量包含响应提交、重放、delta、SSE、
+工具生命周期、连接、错误分类和 Nightly 策略，不包含完整应用及 Mockito 测试。
+18 份 Kotlin 与 Gradle Kotlin 源做了 PSI 语法检查；此结果不能替代类型检查或 AGP 配置。
+已改 Rust 文件定向格式检查通过，全仓格式检查仍有 A 记录的两处基线差异。
+下一步优先核对工具授权回调与账本中实际调用的一致性、时钟变化及多服务调用路由。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
@@ -355,7 +366,7 @@ I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的�
    F、G 独立检查断流原始字节、写入回执、末次快照、进程恢复及 JNI 制品版本一致性。
    H 对比实际模型编译夹具和 v2 摘要，I 核对上层不重复加行号。
 3. 云端仅按固定提交取得相关源文件及完整 Rust 工作区，按 Git blob 校验。GitHub 接口能够读取
-   固定终端提交，未完整克隆。后续仅为 P 取得固定 SDK 的平台和两组工具。
+   固定终端提交，未完整克隆。P 取得固定 SDK 的平台和两组工具，后续宿主编译也使用该平台类路径。
    无完整开发配置、NDK、Gradle 缓存及固定预编译输入，
    `apps/android/libs` 在 Git 树中仅有占位文件。按[构建指南](../../doc-src/dev-core/BUILDING.md)
    准备 libs、models、subpack、jniLibs 四份归档、M9 播放器、办公引擎和 Nightmare 固定来源，
@@ -382,7 +393,9 @@ git submodule status -- libraries/terminal
 未运行全仓门禁、完整 Python、文档目录、WebChat 及 fresh clone。2026-12-12 项目虚拟环境
 Python 3.12 补充运行 `ci.test.test_android_audit`、`test_android_build_mode`、`test_android_export`
 和 `test_documentation` 四组共 52 项通过。P 增加 `test_android_r8` 后五组共 57 项通过，
-五份变更文档的 `style_issues` 通过。
+截至 Z 的六份变更文档通过 `style_issues`。全仓格式检查若仅报告
+`crates/kiyori_core/src/assistant/responses_request.rs` 与 `crates/kiyori_search/src/tests.rs`，
+先对比基线与工具链，不自动修改其他文件。
 
 ```powershell
 . .\tools\android\activate.ps1 -HostTests
@@ -417,7 +430,8 @@ npm run build:webchat
 ```powershell
 . .\tools\android\activate.ps1
 & $py -B tools/android/check_environment.py
-.\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --no-daemon --console=plain
+.\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --tests "*ToolInvocation*" --no-daemon --console=plain
+.\gradlew.bat :app:testDebugUnitTest --tests "*OpenAIProvider*" --tests "*OpenAIUsageObservationTest" --tests "*ServerSentEventReaderTest" --tests "*MCPManagerTest" --no-daemon --console=plain
 .\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
 .\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
 $optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
