@@ -24,6 +24,36 @@ class KiyoriToolInvocationCoordinatorTest {
 
     private fun pending() = coordinator.register(request(), null).invocation
 
+    @Test fun clockRollbackCannotPutCompletionBeforeExecutionOrExecutionBeforeApproval() {
+        val row = pending()
+        val approved = coordinator.transition(row, row, Action.APPROVE, 210L).invocation
+        val running = coordinator.transition(approved, approved, Action.CLAIM, 180L).invocation
+        val completed = coordinator.transition(running, running, Action.COMPLETE, 120L, "42").invocation
+        assertEquals(approved.updatedAt, running.startedAt)
+        assertEquals(running.startedAt, completed.completedAt)
+        assertEquals(completed.updatedAt, completed.completedAt)
+        assertEquals(completed, coordinator.transition(completed, running, Action.COMPLETE, 500L, "42").invocation)
+        val cancelling = coordinator.transition(running, running, Action.REQUEST_CANCEL, 250L).invocation
+        val cancelled = coordinator.transition(cancelling, running, Action.CONFIRM_CANCELLED, 90L).invocation
+        assertEquals(250L, cancelled.completedAt)
+        assertEquals(210L, cancelled.startedAt)
+        assertEquals(250L, cancelled.updatedAt)
+        assertEquals(210L, coordinator.transition(approved, approved, Action.DENY, 1L).invocation.completedAt)
+    }
+
+    @Test fun inspectionOfAnOlderNoncanonicalRowPreservesItsCompletionTime() {
+        val row = pending()
+        val approved = coordinator.transition(row, row, Action.APPROVE, 110L).invocation
+        val running = coordinator.transition(approved, approved, Action.CLAIM, 120L).invocation
+        val done = coordinator.transition(running, running, Action.COMPLETE, 130L, "42").invocation
+        val incoming = request()
+        val old = done.copy(argumentsJson = incoming.argumentsJson, argumentsSha256 = incoming.argumentsSha256)
+        val inspected = coordinator.transition(old, old, Action.INSPECT, 300L).invocation
+        assertEquals(done.argumentsJson, inspected.argumentsJson)
+        assertEquals(130L, inspected.completedAt)
+        assertEquals(120L, inspected.startedAt)
+    }
+
     @Test fun callbackCannotSubstituteExecutionToolOrArgumentsUnderTheSameOperation() {
         val current = pending()
         val other = coordinator.register(request("""{"a":9007199254740992,"b":2}"""), null).invocation
