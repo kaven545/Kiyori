@@ -123,8 +123,8 @@ impl ResponsesToolStream {
         }
         self.next_sequence = Some(sequence + 1);
         let response_id = response_identity(event)?;
-        if !response_id.is_empty() {
-            if !self.response_id.is_empty() && self.response_id != response_id {
+        if !response_id.is_empty() && self.response_id != response_id {
+            if !self.response_id.is_empty() {
                 return Err(ToolProtocolError::IdentityConflict);
             }
             self.response_id = response_id.to_owned();
@@ -162,10 +162,9 @@ impl ResponsesToolStream {
                 if identity.trim().is_empty() || identity.len() > MAX_ID_BYTES {
                     return Err(ToolProtocolError::InvalidField);
                 }
-                if !self.response_id.is_empty() && self.response_id != identity {
+                if self.response_id != identity {
                     return Err(ToolProtocolError::IdentityConflict);
                 }
-                self.response_id = identity.to_owned();
                 if kind == "response.completed" {
                     if field(response, "status")? != "completed" {
                         return Err(ToolProtocolError::GenerationFailed);
@@ -237,6 +236,16 @@ struct Call {
     snapshot: String,
 }
 
+impl Call {
+    fn bytes(&self) -> usize {
+        self.item_id.len()
+            + self.call_id.len()
+            + self.name.len()
+            + self.deltas.len()
+            + self.snapshot.len()
+    }
+}
+
 enum Observation {
     Preview,
     Item,
@@ -247,6 +256,7 @@ enum Observation {
 #[derive(Default)]
 pub struct ResponsesToolGroup {
     calls: BTreeMap<u32, Call>,
+    bytes: usize,
     by_item: BTreeMap<String, u32>,
     by_call: BTreeMap<String, u32>,
     closed: bool,
@@ -317,10 +327,11 @@ impl ResponsesToolGroup {
             }
         }
         let call = self.calls.entry(index).or_default();
+        let previous_bytes = call.bytes();
         bind(&mut call.item_id, item_id, index, &mut self.by_item)?;
         bind(&mut call.call_id, call_id, index, &mut self.by_call)?;
-        if !name.is_empty() {
-            if !call.name.is_empty() && call.name != name {
+        if !name.is_empty() && call.name != name {
+            if !call.name.is_empty() {
                 return Err(ToolProtocolError::IdentityConflict);
             }
             call.name = name.to_owned();
@@ -339,18 +350,10 @@ impl ResponsesToolGroup {
             }
             call.deltas.push_str(text);
         }
-        let size: usize = self
-            .calls
-            .values()
-            .map(|call| {
-                call.item_id.len()
-                    + call.call_id.len()
-                    + call.name.len()
-                    + call.deltas.len()
-                    + call.snapshot.len()
-            })
-            .sum();
-        if size > MAX_GROUP_BYTES {
+        // 只有当前调用可变。分片与快照各自占用预算，不能只计最终参数，
+        // 也不必为单条 delta 重扫整组。任何失败均关闭组，不允许复用半更新状态。
+        self.bytes = self.bytes - previous_bytes + call.bytes();
+        if self.bytes > MAX_GROUP_BYTES {
             return Err(ToolProtocolError::Limit);
         }
         Ok(())
@@ -441,6 +444,7 @@ impl ResponsesToolGroup {
     pub fn discard(&mut self) {
         self.closed = true;
         self.calls.clear();
+        self.bytes = 0;
         self.by_item.clear();
         self.by_call.clear();
     }
@@ -461,12 +465,10 @@ fn bind(
     index: u32,
     owners: &mut BTreeMap<String, u32>,
 ) -> Result<(), ToolProtocolError> {
-    if new.is_empty() {
+    if new.is_empty() || current == new {
         return Ok(());
     }
-    if (!current.is_empty() && current != new)
-        || owners.get(new).is_some_and(|owner| *owner != index)
-    {
+    if !current.is_empty() || owners.contains_key(new) {
         return Err(ToolProtocolError::IdentityConflict);
     }
     *current = new.to_owned();

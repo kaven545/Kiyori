@@ -239,6 +239,85 @@ fn failed_or_cancelled_groups_discard_without_executable_calls() {
 }
 
 #[test]
+fn incremental_budget_matches_full_sum_under_interleaved_identity_repeats() {
+    let mut group = ResponsesToolGroup::default();
+    let events: Vec<_> = (0..MAX_TOOLS).map(|i| json!({"item_id":format!("i{i}"),"call_id":format!("c{i}"),"name":"echo","delta":"中"})).collect();
+    for (i, event) in events.iter().enumerate() {
+        group
+            .item(
+                i as u32,
+                &item(
+                    event["item_id"].as_str().unwrap(),
+                    event["call_id"].as_str().unwrap(),
+                    "echo",
+                    "",
+                ),
+            )
+            .unwrap();
+        group
+            .arguments(i as u32, &json!({"delta":"{\"text\":\""}), false)
+            .unwrap();
+    }
+    for i in 0..16384 {
+        let index = i % MAX_TOOLS;
+        group
+            .arguments(index as u32, &events[index], false)
+            .unwrap();
+        if i % 127 == 0 {
+            assert_eq!(
+                group.bytes,
+                group.calls.values().map(Call::bytes).sum::<usize>()
+            );
+        }
+    }
+    let value = "中".repeat(16384 / MAX_TOOLS);
+    for index in 0..MAX_TOOLS as u32 {
+        group
+            .arguments(index, &json!({"delta":"\"}"}), false)
+            .unwrap();
+        let done = json!({"arguments": json!({"text":value}).to_string()});
+        group.arguments(index, &done, true).unwrap();
+        let before = group.bytes;
+        group.arguments(index, &done, true).unwrap();
+        assert_eq!(group.bytes, before);
+    }
+    assert_eq!(
+        group.bytes,
+        group.calls.values().map(Call::bytes).sum::<usize>()
+    );
+    let calls = group.complete(None).unwrap();
+    assert_eq!(calls.len(), MAX_TOOLS);
+    for call in calls {
+        assert_eq!(
+            serde_json::from_str::<Value>(&call.arguments).unwrap()["text"],
+            value
+        );
+    }
+    group.discard();
+    assert_eq!(group.bytes, 0);
+}
+
+#[test]
+fn group_budget_includes_utf8_names_and_replaced_snapshots_at_exact_limit() {
+    let mut group = ResponsesToolGroup::default();
+    for i in 0..4 {
+        let id = format!("项{i}");
+        let call = format!("c{i}");
+        let name = "工具";
+        let size = MAX_GROUP_BYTES / 4 - id.len() - call.len() - name.len();
+        let arguments = format!("{{\"x\":\"{}\"}}", "x".repeat(size - 8));
+        group.item(i, &item(&id, &call, name, "{")).unwrap();
+        group.item(i, &item(&id, &call, name, &arguments)).unwrap();
+    }
+    assert_eq!(group.bytes, MAX_GROUP_BYTES);
+    assert_eq!(
+        group.arguments(3, &json!({"delta":"{"}), false),
+        Err(ToolProtocolError::Limit)
+    );
+    assert_eq!(group.complete(None), Err(ToolProtocolError::Closed));
+}
+
+#[test]
 fn bounded_group_and_arguments_do_not_accept_more_input_after_limit() {
     let mut group = ResponsesToolGroup::default();
     for index in 0..MAX_TOOLS as u32 {
