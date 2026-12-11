@@ -3,7 +3,7 @@ use super::execution_projection::serialized_json_len;
 use super::responses_tools::{ResponsesToolStream, ToolCall, ToolProtocolError};
 use super::usage::{UsageCounts, merge_response_usage, parse_usage};
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -183,6 +183,28 @@ impl TextProjection {
         let mut update = ResponseUpdate::default();
         let kind = string(event, "type")?;
         match kind {
+            "response.function_call_arguments.delta" | "response.function_call_arguments.done" => {
+                // 中转可能省略 output_item.added，参数事件也必须参与跨类型身份校验。
+                if let Some(id) = event
+                    .get("item_id")
+                    .and_then(Value::as_str)
+                    .filter(|id| !id.is_empty())
+                {
+                    self.bind(index(event, "output_index")?, id, "function_call")?;
+                }
+            }
+            "response.created" | "response.in_progress" | "response.queued" => {
+                // 只登记已知身份，不从非终态快照提前发布正文或工具。
+                if let Some(output) = event["response"]["output"].as_array() {
+                    let indices = snapshot_indices(output, |id| self.by_id.get(id).copied())?;
+                    for (position, item) in indices.into_iter().zip(output) {
+                        if let (Some(id), Some(kind)) = (item["id"].as_str(), item["type"].as_str())
+                        {
+                            self.bind(position, id, kind)?;
+                        }
+                    }
+                }
+            }
             "response.output_text.delta"
             | "response.output_text.done"
             | "response.refusal.delta"
@@ -290,9 +312,7 @@ impl TextProjection {
                     let output = output
                         .as_array()
                         .ok_or(ResponseProtocolError::InvalidField)?;
-                    if output.len() > MAX_PARTS {
-                        return Err(ResponseProtocolError::Limit);
-                    }
+                    let indices = snapshot_indices(output, |id| self.by_id.get(id).copied())?;
                     let (text, reasoning) = terminal_text(output)?;
                     // part 验证还不足以确认整条文本：终态分段重排或在中间插入
                     // 内容时，不能把新增尾部拼到另一段后面。
@@ -302,11 +322,7 @@ impl TextProjection {
                     if !reasoning.is_empty() {
                         missing_suffix(&self.reasoning, &reasoning)?;
                     }
-                    for (index, item) in output.iter().enumerate() {
-                        // 与原终态投影一致：精确 item 身份优先于快照列表位置，
-                        // 不能把代理返回的已过滤 output 重新绑定到另一个在途 item。
-                        let id = string(item, "id")?;
-                        let output_index = self.by_id.get(id).copied().unwrap_or(index as u32);
+                    for (output_index, item) in indices.into_iter().zip(output) {
                         self.item(output_index, item, &mut update)?;
                     }
                 }
@@ -322,21 +338,21 @@ impl TextProjection {
         if id.len() > MAX_ID_BYTES || kind.len() > MAX_ID_BYTES {
             return Err(ResponseProtocolError::Limit);
         }
-        if self.items.len() >= MAX_PARTS && !self.items.contains_key(&output) {
+        if let Some((old_id, old_kind)) = self.items.get(&output) {
+            return if old_id == id && old_kind == kind {
+                Ok(())
+            } else {
+                Err(ResponseProtocolError::IdentityConflict)
+            };
+        }
+        if self.items.len() >= MAX_PARTS {
             return Err(ResponseProtocolError::Limit);
         }
-        if self
-            .items
-            .get(&output)
-            .is_some_and(|(old_id, old_kind)| old_id != id || old_kind != kind)
-            || self.by_id.get(id).is_some_and(|old| *old != output)
-        {
+        if self.by_id.contains_key(id) {
             return Err(ResponseProtocolError::IdentityConflict);
         }
-        self.items
-            .entry(output)
-            .or_insert_with(|| (id.to_owned(), kind.to_owned()));
-        self.by_id.entry(id.to_owned()).or_insert(output);
+        self.items.insert(output, (id.to_owned(), kind.to_owned()));
+        self.by_id.insert(id.to_owned(), output);
         Ok(())
     }
     fn part(
@@ -353,13 +369,13 @@ impl TextProjection {
         if matches!(key.1, 0 | 3) && self.parts.contains_key(&(key.0, 3 - key.1, key.2)) {
             return Err(ResponseProtocolError::IdentityConflict);
         }
-        if text.is_empty() {
-            return Ok(());
-        }
         if self.parts.len() >= MAX_PARTS && !self.parts.contains_key(&key) {
             return Err(ResponseProtocolError::Limit);
         }
         let previous = self.parts.entry(key).or_default();
+        if text.is_empty() {
+            return Ok(());
+        }
         let suffix = if snapshot {
             missing_suffix(previous, text)?
         } else {
@@ -471,6 +487,29 @@ fn string<'a>(value: &'a Value, key: &str) -> Result<&'a str, ResponseProtocolEr
         .and_then(Value::as_str)
         .ok_or(ResponseProtocolError::InvalidField)
 }
+/// 先对整份快照定位，再更新投影。过滤后的列表位置不能覆盖稀疏下标，
+/// 同一 ID 或同一目标位置在一份快照中也不能被消费两次。
+pub(super) fn snapshot_indices(
+    output: &[Value],
+    lookup: impl Fn(&str) -> Option<u32>,
+) -> Result<Vec<u32>, ResponseProtocolError> {
+    if output.len() > MAX_PARTS {
+        return Err(ResponseProtocolError::Limit);
+    }
+    let mut ids = BTreeSet::new();
+    let mut positions = BTreeSet::new();
+    let mut indices = Vec::with_capacity(output.len());
+    for (ordinal, item) in output.iter().enumerate() {
+        let id = item.get("id").and_then(Value::as_str);
+        let position = id.and_then(&lookup).unwrap_or(ordinal as u32);
+        if id.is_some_and(|id| !ids.insert(id)) || !positions.insert(position) {
+            return Err(ResponseProtocolError::IdentityConflict);
+        }
+        indices.push(position);
+    }
+    Ok(indices)
+}
+
 fn terminal_text(items: &[Value]) -> Result<(String, String), ResponseProtocolError> {
     let mut text = String::new();
     let mut reasoning = String::new();

@@ -405,6 +405,47 @@ fn stream_and_terminal_tools_share_the_same_sequence_and_text_owner() {
 }
 
 #[test]
+fn duplicate_terminal_ids_cannot_collapse_two_items_into_one_visible_delta() {
+    let message = json!({"type":"message","id":"m","content":[{"type":"output_text","text":"x"}]});
+    let mut stream = start();
+    let terminal = completed(2, json!([message, message]));
+    assert_eq!(
+        stream.observe(&terminal.to_string()).unwrap_err(),
+        ResponseProtocolError::IdentityConflict
+    );
+    assert_eq!(stream.finish(), Err(ResponseProtocolError::Closed));
+}
+
+#[test]
+fn empty_part_still_binds_refusal_or_message_identity() {
+    for (first, next) in [("refusal", "output_text"), ("output_text", "refusal")] {
+        let mut stream = start();
+        let empty = text(2, &format!("response.{first}.delta"), "");
+        stream.observe(&empty.to_string()).unwrap();
+        let changed = text(3, &format!("response.{next}.delta"), "x");
+        assert_eq!(
+            stream.observe(&changed.to_string()).unwrap_err(),
+            ResponseProtocolError::IdentityConflict
+        );
+    }
+}
+
+#[test]
+fn in_progress_snapshot_reserves_identity_without_early_emission() {
+    let mut stream = start();
+    let partial = json!({"type":"response.in_progress","sequence_number":2,"response":{"id":"r","output":[{"id":"m","type":"message","content":[{"type":"output_text","text":"wait"}]}]}});
+    let update = stream.observe(&partial.to_string()).unwrap().unwrap();
+    assert!(update.text_delta.is_empty());
+    assert!(update.completed_tools.is_none());
+    let mut wrong = text(3, "response.output_text.delta", "wait");
+    wrong["output_index"] = json!(1);
+    assert_eq!(
+        stream.observe(&wrong.to_string()).unwrap_err(),
+        ResponseProtocolError::IdentityConflict
+    );
+}
+
+#[test]
 fn terminal_list_position_does_not_rebind_an_observed_item_identity() {
     let mut stream = start();
     let tool =

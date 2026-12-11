@@ -1,5 +1,5 @@
 //! 唯一 writer 的可重建消息快照。规则属于共享核心，快照本身不证明事务或授予工具执行权。
-use super::responses::{ResponseProtocolError as Error, missing_suffix};
+use super::responses::{ResponseProtocolError as Error, missing_suffix, snapshot_indices};
 use super::responses_tools::arguments_update;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -83,22 +83,18 @@ impl ExecutionProjection {
             }
             if let Some(output) = response.get("output").filter(|value| !value.is_null()) {
                 let output = output.as_array().ok_or(Error::InvalidField)?;
-                if output.len() > MAX_ITEMS {
-                    return Err(Error::Limit);
+                // 只索引上一份不可变投影，避免对快照的每一项线性扫描整段历史。
+                let mut known = BTreeMap::new();
+                for (&index, item) in &self.items {
+                    if let Some(id) = item.value.get("id").and_then(Value::as_str)
+                        && known.insert(id, index).is_some()
+                    {
+                        return Err(Error::IdentityConflict);
+                    }
                 }
-                for (index, item) in output.iter().enumerate() {
-                    // 中转可过滤终态 output；已建立的 item 身份优先于快照数组位置。
-                    let output = item
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .and_then(|id| {
-                            next.items.iter().find_map(|(index, item)| {
-                                (item.value.get("id").and_then(Value::as_str) == Some(id))
-                                    .then_some(*index)
-                            })
-                        })
-                        .unwrap_or(index as u32);
-                    next.merge_item(output, item)?;
+                let indices = snapshot_indices(output, |id| known.get(id).copied())?;
+                for (index, item) in indices.into_iter().zip(output) {
+                    next.merge_item(index, item)?;
                 }
             }
         }
@@ -660,6 +656,78 @@ mod tests {
             state.snapshot()["outputItems"][0]["content"][0]["text"],
             "abc"
         );
+    }
+
+    #[test]
+    fn duplicate_message_in_one_snapshot_cannot_enter_the_writer_or_release_tools() {
+        let message =
+            json!({"type":"message","id":"m","content":[{"type":"output_text","text":"one"}]});
+        let tool =
+            json!({"type":"function_call","id":"f","call_id":"c","name":"echo","arguments":"{}"});
+        for (kind, status) in [
+            ("response.completed", "completed"),
+            ("response.in_progress", "in_progress"),
+            ("response.failed", "failed"),
+        ] {
+            let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+            commit(&mut stream, &created());
+            let raw = event(
+                1,
+                kind,
+                json!({"response":{"id":"r","status":status,"output":[message,tool,message]}}),
+            );
+            assert_eq!(
+                stream.prepare(&raw),
+                Err(CommitError::Protocol(Error::IdentityConflict))
+            );
+            assert!(stream.pending_projection().is_err());
+            assert_eq!(
+                stream.committed_projection().snapshot()["lastAppliedSequence"],
+                0
+            );
+            assert_eq!(stream.prepare(&raw), Err(CommitError::Closed));
+        }
+    }
+
+    #[test]
+    fn argument_only_tool_cannot_borrow_a_message_item_id_at_another_index() {
+        let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+        commit(&mut stream, &created());
+        commit(&mut stream, &delta(1, "safe"));
+        let raw = event(
+            2,
+            "response.function_call_arguments.done",
+            json!({"output_index":3,"item_id":"m","call_id":"c","name":"echo","arguments":"{}"}),
+        );
+        assert_eq!(
+            stream.prepare(&raw),
+            Err(CommitError::Protocol(Error::IdentityConflict))
+        );
+        assert!(stream.pending_projection().is_err());
+        assert_eq!(
+            stream.committed_projection().snapshot()["lastAppliedSequence"],
+            1
+        );
+    }
+
+    #[test]
+    fn full_snapshot_reordering_preserves_slots_and_rejects_target_collisions() {
+        let output: Vec<_> = (0..MAX_ITEMS)
+            .map(|id| json!({"id":format!("m{id}"),"type":"message","content":[]}))
+            .collect();
+        let start = json!({"type":"response.in_progress","response":{"output":output}});
+        let state = ExecutionProjection::default()
+            .advance(&start, "r", 0, None)
+            .unwrap();
+        let reversed: Vec<_> = output.iter().rev().collect();
+        let terminal = json!({"type":"response.completed","response":{"output":reversed}});
+        let end = state.advance(&terminal, "r", 1, None).unwrap();
+        assert_eq!(end.snapshot()["outputItems"], json!(output));
+        let conflict = json!({"type":"response.completed","response":{"output":[output[1],{"type":"message","id":"new","content":[]}]}});
+        assert!(matches!(
+            state.advance(&conflict, "r", 1, None),
+            Err(Error::IdentityConflict)
+        ));
     }
 
     #[test]
