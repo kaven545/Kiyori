@@ -1,5 +1,6 @@
 import com.android.build.api.artifact.SingleArtifact
 import com.kiyori.buildlogic.GitHubOAuthBuildConfiguration
+import com.kiyori.buildlogic.NightlyOptimization
 import com.kiyori.buildlogic.tasks.BuildRustJniTask
 import com.kiyori.buildlogic.tasks.BuildShellIdentityLauncherTask
 import com.kiyori.buildlogic.tasks.GenerateBundledToolPkgAssetsTask
@@ -451,6 +452,9 @@ val officeRuntimeInput = providers.gradleProperty("kiyori.office.runtimeDirector
     .orElse(providers.provider { localProperties.getProperty("kiyori.office.runtimeDirectory") })
     .orElse("apps/android/libs/office-runtime-arm64")
 
+val nightlyOptimization =
+    NightlyOptimization.resolve(providers.gradleProperty(NightlyOptimization.PROPERTY).orNull)
+
 android {
     namespace = "com.ai.assistance.operit"
     compileSdk = 37
@@ -567,7 +571,7 @@ android {
             resValue("string", "app_name", "Kiyori Clone")
         }
         create("nightly") {
-            isMinifyEnabled = false
+            isMinifyEnabled = nightlyOptimization.minifyEnabled
             isShrinkResources = false
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
@@ -1336,7 +1340,7 @@ androidComponents {
         jniLibs.addGeneratedSourceDirectory(prepareRealSrRuntime) { it.librariesDirectory }
         val outputFileName =
             when (variant.buildType) {
-                "nightly" -> "app-nightly.apk"
+                "nightly" -> nightlyOptimization.apkName
                 "clone" -> "app-clone.apk"
                 else -> null
             }

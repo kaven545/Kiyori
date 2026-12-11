@@ -212,6 +212,20 @@ Observer 被重命名，入口按预期拒绝 generate 签名漂移；混用两�
 未删除生产依赖或规则。Python 的 R8 和 Android 审计两组共 21 项通过。
 本地必须用完整 APK 复验，独立归档不包含实际应用、签名或原生库。
 
+### Q · 仅限 Nightly 的优化构建入口
+
+P 已推送为 `b4f73c55c7cf5ca27e780b5fdd3ec15842d096f6`。
+`buildSrc` 的 `NightlyOptimization` 将显式开关和独立文件名绑定；`apps/android/build.gradle.kts`
+只接入 Nightly，保持默认优化、资源、签名、版本及其余变体。QuickJS 的
+`KiyoriQuickJsEngine.resolveMethod` 按公开名称和参数个数反射，app 的显式 keep 却仍指向旧包。
+校正 `proguard-rules.pro` 到实际 `JsEngine$JsToolCallInterface`，保留现有 @Keep。
+未发现已发布包失败证据。未新增忽略告警，也未改工作流。
+
+2026-12-12 以 Kotlin 2.4.21、JVM 17 目标单独编译策略及 JUnit 用例，3 项通过。
+新规则下重跑 P 的独立 R8 归档通过，未包含 QuickJS 类。P 的 Python 测试由既有
+`ci/test` 发现，策略测试由原 `:buildSrc:test` 发现，未执行 Actions。固定 Gradle、
+AGP、完整运行时依赖图、设备及实包均待本地验证，出现问题先移除开关并复建普通 Nightly。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
@@ -225,7 +239,8 @@ I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的�
    F、G 独立检查断流原始字节、写入回执、末次快照、进程恢复及 JNI 制品版本一致性。
    H 对比实际模型编译夹具和 v2 摘要，I 核对上层不重复加行号。
 3. 云端仅按固定提交取得相关源文件及完整 Rust 工作区，按 Git blob 校验。GitHub 接口能够读取
-   固定终端提交，未完整克隆。无已配置 Android SDK、NDK、Gradle 缓存及固定预编译输入，
+   固定终端提交，未完整克隆。后续仅为 P 取得固定 SDK 的平台和两组工具。
+   无完整开发配置、NDK、Gradle 缓存及固定预编译输入，
    `apps/android/libs` 在 Git 树中仅有占位文件。按[构建指南](../../doc-src/dev-core/BUILDING.md)
    准备 libs、models、subpack、jniLibs 四份归档、M9 播放器、办公引擎和 Nightmare 固定来源，
    核对工具链和摘要。不要使用宿主 .so 替代 Android 库，不清理本地私有输入。
@@ -250,7 +265,8 @@ git submodule status -- libraries/terminal
 本分支不使用 `--require-main`，该参数留给以后实际 main 的正式检查。云端缺完整候选树，
 未运行全仓门禁、完整 Python、文档目录、WebChat 及 fresh clone。2026-12-12 项目虚拟环境
 Python 3.12 补充运行 `ci.test.test_android_audit`、`test_android_build_mode`、`test_android_export`
-和 `test_documentation` 四组共 52 项通过，三份变更文档的 `style_issues` 通过。
+和 `test_documentation` 四组共 52 项通过。P 增加 `test_android_r8` 后五组共 57 项通过，
+五份变更文档的 `style_issues` 通过。
 
 ```powershell
 . .\tools\android\activate.ps1 -HostTests
@@ -287,6 +303,11 @@ npm run build:webchat
 & $py -B tools/android/check_environment.py
 .\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --no-daemon --console=plain
 .\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
+.\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
+$optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
+$mapping = 'build/android/app/outputs/mapping/nightly/mapping.txt'
+& $py -B ci/script/check_android_r8.py --apk $optimizedApk --mapping $mapping --apkanalyzer (Get-Command apkanalyzer.bat).Source
+.\gradlew.bat :app:assembleNightly --no-daemon --console=plain
 .\gradlew.bat :app:assembleRelease --no-daemon --console=plain
 .\gradlew.bat :app:assembleDebug --no-daemon --console=plain
 $apk = 'build/android/app/outputs/apk/debug/app-debug.apk'

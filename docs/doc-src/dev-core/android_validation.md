@@ -50,9 +50,17 @@ Release 的非 debuggable 与签名条件独立审查，不能直接套用 Debug
 
 ## R8 与 JNI 的独立检查
 
-对同一次优化构建的 APK 和原始 mapping 执行以下检查，使用受管命令行工具：
+仅 `kiyori.nightly.r8=true` 开启 Nightly 代码压缩与优化。缺省或 `false` 保留
+`app-nightly.apk`，其他值拒绝配置。两种 Nightly 均沿用 debug 签名与现有应用 ID，
+关闭资源裁剪。Release、Debug 和 Clone 不读取此值决定优化或产物名称。
+在独立检出目录使用命令行参数，避免持久化开关。每步检查退出码，不得使用旧产物补齐失败的构建。
 
 ```powershell
+. .\tools\android\activate.ps1
+.\gradlew.bat :buildSrc:test --tests "*NightlyOptimizationTest" --no-daemon --console=plain
+.\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
+$optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
+$mapping = 'build/android/app/outputs/mapping/nightly/mapping.txt'
 .\.venv\Scripts\python.exe -B ci/script/check_android_r8.py --apk $optimizedApk --mapping $mapping --apkanalyzer (Get-Command apkanalyzer.bat).Source
 ```
 
@@ -61,6 +69,11 @@ Release 的非 debuggable 与签名条件独立审查，不能直接套用 Debug
 Observer 回调的真实描述符。缺失、重命名、重载歧义和签名改变均失败。输出归档摘要和 ID，
 不输出 mapping 正文。若工具链更换映射格式，先复核实际产物，不能跳过配对检查。
 这项检查不验证签名、ELF、反射全覆盖或设备行为，仍须分别取证。
+
+核对 R8 诊断、缺失类、QuickJS 公开方法名与参数个数、序列化、动态资源、启动和中断恢复。
+确认以上结果和映射 ID 后，去掉参数重新执行 `.\gradlew.bat :app:assembleNightly --no-daemon --console=plain`，
+核验普通文件名及非优化任务图。两种构建共享变体目录，记录每次实际哈希，禁止按时间挑选 APK。
+Nightly 不能直接覆盖不同证书签名的现有安装，设备测试遵循安装合同。
 
 ## 设备与回滚
 

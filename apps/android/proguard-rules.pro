@@ -43,8 +43,8 @@
     public static final ** CREATOR;
 }
 
-# 保留 QuickJS 反射绑定对象
--keep class com.ai.assistance.operit.core.tools.javascript.JsEngine$JsToolCallInterface { *; }
+# KiyoriQuickJsEngine.resolveMethod 按公开方法名及参数个数查找宿主接口。
+-keep class com.kiyori.runtime.tools.javascript.JsEngine$JsToolCallInterface { *; }
 
 # Rules to suppress R8 warnings about missing classes
 # SVG Support
