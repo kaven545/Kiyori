@@ -226,6 +226,22 @@ P 已推送为 `b4f73c55c7cf5ca27e780b5fdd3ec15842d096f6`。
 `ci/test` 发现，策略测试由原 `:buildSrc:test` 发现，未执行 Actions。固定 Gradle、
 AGP、完整运行时依赖图、设备及实包均待本地验证，出现问题先移除开关并复建普通 Nightly。
 
+### R · 记忆文档切片的工作内存
+
+Q 已推送为 `9892df601b586fd272405f52c5c61b74cb474bee`。回读确认截至 Q 的 18 个远端提交
+父链连续，34 个差异文件的 blob 与审查副本相同，main 仍为起点。另独立实编
+`ToolExecutionLifecycleTest` 通过既有 5 项，未据此推断完整执行账本已验收。
+
+原 `memory.rs` 复制整篇 UTF-16 再切片，JSON 输出再次构造 Value 树。现改为滚动窗口和
+直接序列化区间，输出仍按原 Kotlin UTF-16 偏移。新增 140 组边界与全量参考比对、
+重叠上限及 `KiyoriMemoryCore.java` 跨 JNI 代理对、标点和超限校验。
+
+2026-12-12 使用 A 的入口通过 151 项、Clippy、定向 rustfmt、Responses 和记忆 Java JNI。
+预建 200 万个 ASCII 字符，宿主 debug 单次 plan_document_json 的 alloc/realloc
+从 3688 次降至 20 次，累计申请从 9616717 降至 134480 字节，1220 个区间的结果摘要一致。
+中文、emoji、混合标点另作对照。未计 JNI 转码、Kotlin 切片或设备峰值。
+本地检查知识导入时的正文拼接、引用位置、空白片段以及超限错误，禁止用真实私有文档做夹具。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。

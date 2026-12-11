@@ -8,6 +8,18 @@ public final class KiyoriMemoryCore {
     public static void main(String[] args) {
         System.load(java.nio.file.Path.of(args[0]).toAbsolutePath().toString());
         if (!planDocument("中文😀").equals("[[0,4]]")) throw new AssertionError("UTF-16 span");
+        if (!planDocument("中".repeat(1799) + "😀x").equals("[[0,1799],[1639,1802]]"))
+            throw new AssertionError("chunk end split a surrogate pair");
+        if (!planDocument("a".repeat(1639) + "😀" + "x".repeat(161)).equals("[[0,1800],[1641,1802]]"))
+            throw new AssertionError("overlap start split a surrogate pair");
+        if (!planDocument("x".repeat(900) + "。" + "z".repeat(900)).equals("[[0,901],[741,1801]]"))
+            throw new AssertionError("punctuation boundary");
+        if (!planDocument("中".repeat(2_000_000)).endsWith(",2000000]]"))
+            throw new AssertionError("exact document limit");
+        try { planDocument("中".repeat(2_000_001)); throw new AssertionError("oversized document accepted"); }
+        catch (IllegalStateException expected) {
+            if (!"MEMORY_DOCUMENT_LIMIT".equals(expected.getMessage())) throw expected;
+        }
         String request = "{\"version\":1,\"scope\":[9007199254740993,2],"
             + "\"scores\":[{\"id\":9007199254740993,\"score\":1}],"
             + "\"edges\":[{\"source\":9007199254740993,\"target\":2,\"weight\":1}],\"edgeWeight\":1}";

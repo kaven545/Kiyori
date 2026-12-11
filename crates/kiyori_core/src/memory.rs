@@ -17,17 +17,22 @@ pub fn plan_document(text: &str) -> Result<Vec<ChunkSpan>, &'static str> {
     if text.trim().is_empty() {
         return Err("MEMORY_DOCUMENT_EMPTY");
     }
-    // 拒绝超限时也限制临时分配；FFI 调用方不能凭一个超大字符串迫使核心复制全部输入。
-    let units: Vec<u16> = text.encode_utf16().take(MAX_DOCUMENT_UNITS + 1).collect();
-    if units.len() > MAX_DOCUMENT_UNITS {
-        return Err("MEMORY_DOCUMENT_LIMIT");
-    }
+    // 保留一个窗口及其未消费的尾部。start 是已消耗单元数，重叠部分不能重复计入总量。
+    let mut input = text.encode_utf16().peekable();
+    let mut units = Vec::with_capacity(CHUNK_UNITS.min(text.len()));
     let mut spans = Vec::new();
     let mut start = 0;
-    while start < units.len() {
-        let mut end = (start + CHUNK_UNITS).min(units.len());
-        if end < units.len() {
-            if let Some(boundary) = (start + CHUNK_UNITS / 2..end)
+    loop {
+        units.extend(input.by_ref().take(CHUNK_UNITS - units.len()));
+        let more = input.peek().is_some();
+        if start + units.len() > MAX_DOCUMENT_UNITS
+            || (more && start + units.len() == MAX_DOCUMENT_UNITS)
+        {
+            return Err("MEMORY_DOCUMENT_LIMIT");
+        }
+        let mut end = units.len();
+        if more {
+            if let Some(boundary) = (CHUNK_UNITS / 2..end)
                 .rev()
                 .find(|&index| matches!(units[index], 10 | 0x3002 | 0xff01 | 0xff1f | 46 | 33 | 63))
             {
@@ -39,34 +44,39 @@ pub fn plan_document(text: &str) -> Result<Vec<ChunkSpan>, &'static str> {
         }
         // 零分配校验 UTF-16 合法性并检测非空白字符，替代逐块 String::from_utf16 临时分配。
         let mut has_non_whitespace = false;
-        for decoded in char::decode_utf16(units[start..end].iter().copied()) {
+        for decoded in char::decode_utf16(units[..end].iter().copied()) {
             let ch = decoded.map_err(|_| "MEMORY_INVALID_UTF16")?;
             if !ch.is_whitespace() {
                 has_non_whitespace = true;
             }
         }
         if has_non_whitespace {
-            spans.push(ChunkSpan { start, end });
+            spans.push(ChunkSpan {
+                start,
+                end: start + end,
+            });
         }
-        if end == units.len() {
+        if !more {
             break;
         }
-        start = (start + 1).max(end - CHUNK_OVERLAP);
-        if (0xdc00..=0xdfff).contains(&units[start]) {
-            start += 1;
+        let mut advance = end - CHUNK_OVERLAP;
+        if (0xdc00..=0xdfff).contains(&units[advance]) {
+            advance += 1;
         }
+        start += advance;
+        units.drain(..advance);
     }
     Ok(spans)
 }
 
 pub fn plan_document_json(text: &str) -> Result<String, &'static str> {
-    Ok(json!(
-        plan_document(text)?
-            .iter()
+    serde_json::to_string(
+        &plan_document(text)?
+            .into_iter()
             .map(|span| [span.start, span.end])
-            .collect::<Vec<_>>()
+            .collect::<Vec<_>>(),
     )
-    .to_string())
+    .map_err(|_| "MEMORY_DOCUMENT_SERIALIZATION")
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -217,6 +227,88 @@ pub fn graph_projection_json(source: &str) -> Result<String, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // 独立的整篇 UTF-16 参考实现，用于锁定窗口移动、标点回看和重叠起点。
+    fn reference_spans(text: &str) -> Vec<ChunkSpan> {
+        let units: Vec<_> = text.encode_utf16().collect();
+        let mut spans = Vec::new();
+        let mut start = 0;
+        while start < units.len() {
+            let mut end = (start + CHUNK_UNITS).min(units.len());
+            if end < units.len() {
+                let punctuation = "\n。！？.!?".encode_utf16().collect::<Vec<_>>();
+                if let Some(pos) = (start + CHUNK_UNITS / 2..end)
+                    .rev()
+                    .find(|&i| punctuation.contains(&units[i]))
+                {
+                    end = pos + 1;
+                }
+                if (0xd800..=0xdbff).contains(&units[end - 1]) {
+                    end -= 1;
+                }
+            }
+            if !String::from_utf16(&units[start..end])
+                .unwrap()
+                .trim()
+                .is_empty()
+            {
+                spans.push(ChunkSpan { start, end });
+            }
+            if end == units.len() {
+                break;
+            }
+            start = end - CHUNK_OVERLAP;
+            if (0xdc00..=0xdfff).contains(&units[start]) {
+                start += 1;
+            }
+        }
+        spans
+    }
+
+    #[test]
+    fn windowed_chunks_match_whole_document_at_every_kind_of_cut() {
+        for pivot in [
+            CHUNK_UNITS / 2,
+            CHUNK_UNITS - CHUNK_OVERLAP,
+            CHUNK_UNITS,
+            CHUNK_UNITS * 2,
+        ] {
+            for offset in pivot - 2..=pivot + 2 {
+                for token in ["😀", "。", "!", "？", "\n", "\r\n", "\u{3000}"] {
+                    let text = format!(
+                        "{}{token}{}{}{}",
+                        "中".repeat(offset),
+                        " ".repeat(2000),
+                        "x😀。".repeat(717),
+                        "z".repeat(2000)
+                    );
+                    let expected = reference_spans(&text);
+                    assert_eq!(plan_document(&text).unwrap(), expected);
+                    let wire: Vec<[usize; 2]> =
+                        serde_json::from_str(&plan_document_json(&text).unwrap()).unwrap();
+                    assert_eq!(
+                        wire,
+                        expected
+                            .iter()
+                            .map(|s| [s.start, s.end])
+                            .collect::<Vec<_>>()
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn exact_document_limit_counts_overlaps_once_and_rejects_one_extra_unit() {
+        let mut text = "😀。".repeat(MAX_DOCUMENT_UNITS / 3);
+        text.push_str(&"z".repeat(MAX_DOCUMENT_UNITS % 3));
+        assert_eq!(
+            plan_document(&text).unwrap().last().unwrap().end,
+            MAX_DOCUMENT_UNITS
+        );
+        text.push('x');
+        assert_eq!(plan_document(&text), Err("MEMORY_DOCUMENT_LIMIT"));
+    }
 
     #[test]
     fn document_roundtrip_is_bounded_and_deterministic() {
