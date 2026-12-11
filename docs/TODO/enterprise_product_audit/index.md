@@ -25,8 +25,16 @@ observed_on: 2026-12-11
   `com.kiyori / 0.1.0 / 1`；SHA-256：`47baa14d4935c263bc0c8cab1359523099b0c900759d82a3ee2be8c0983273e8`。
 - formal readiness、640 文件文档结构/链接及 `git diff --check` 通过。交付清单共 55 个相关文件，
   不含凭据文件、构建产物、私有配置和 ignored 审计材料；终端子模块未变且干净。
-- 候选提交的链接、新鲜克隆及推送后本地/跟踪/远端 ref 在形成实际提交后单独核对，
-  以该提交和 Git 引用为证据，不把未提交工作区的通过记录代替候选树验证。
+- 代码交付提交：`9b05cb36613f5a1ec13a1eb89bf6cfd7023b53df`，已推送 `origin/main`。
+  对实际提交运行候选链接检查，0 新增错误/警告（基线已有 6 条断链被单独识别）；新鲜克隆及固定
+  终端子模块初始化通过。一次 Git 远端查询遇到 TLS 握手失败，随后 GitHub Git Ref API 确认远端
+  `main` 与该代码提交一致；工作区和终端子模块干净。后续仅文档记录提交不改变上述产品验证基线。
+- 远端依赖告警（2026-12-11 GitHub API 实际读取）：270 条未关闭，其中 critical 18、high 60、
+  medium 162、low 30；生态分布 composer 78、Go 63、npm 27、pip 102。全部 18 条 critical 的
+  manifest 位于 `libraries/webtoapp/upstream/app/src/main/assets/sample_projects/`，涉及 Django、
+  Fiber 和 Echo 多语言模板。该结果不证明 Android APK 存在相同数量的可利用漏洞，也不能作为
+  忽略模板风险的理由；模板生成项目和其余告警的实际使用/暴露需独立分拣、升级与验证。
+  本轮未更改这些依赖、上游来源锁或远端告警状态，不能把三轮业务整改当作完整供应链安全验收。
 - 回滚边界：以新的修复/revert 提交回退，不重写历史、不覆盖已有用户工作；代码回退不能代替
   用户数据恢复。真机、断电/多进程、实网代理、系统云备份、Release/R8 仍为 `verification_pending`。
 
