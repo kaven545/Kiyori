@@ -4,6 +4,7 @@ import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
+import com.kiyori.runtime.chat.AgentTaskRun
 import com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus
 import com.ai.assistance.operit.data.model.ToolInvocation
 import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
@@ -825,6 +826,7 @@ object ToolExecutionManager {
         callerCardId: String? = null,
         mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
         subtaskExecution: SubtaskExecutionState? = null,
+        taskRun: AgentTaskRun? = null,
     ): List<ToolResult> = coroutineScope {
         val normalizedInvocations = normalizeProviderInvocations(invocations)
         val auditedChatId = callerChatId?.takeIf { chatId -> chatId.isNotBlank() }
@@ -912,6 +914,7 @@ object ToolExecutionManager {
             }
         }
         suspend fun recordAuthorization(index: Int, granted: Boolean) {
+            if (!granted) taskRun?.stop(AgentTaskRun.Stop.PERMISSION)
             val receipt = authorizationReceipts[index] ?: return
             authorizationReceipts[index] = requireNotNull(providerExecutionRepository).coordinateToolInvocation(
                 receipt, if (granted) Action.APPROVE else Action.DENY,
@@ -999,12 +1002,22 @@ object ToolExecutionManager {
         // 3. Hook 拦截与权限检查
         val permittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
         for ((index, invocation) in roleCardPermittedInvocations) {
+            if (taskRun?.progress?.value?.stop != null) {
+                recordAuthorization(index, false)
+                val stopped = ToolResult(invocation.tool.name, false, StringResultData(""), "Task stopped before authorization")
+                publication.complete(index, providerResultForInvocation(stopped, invocation))
+                continue
+            }
             toolHandler.notifyToolCallRequested(invocation.tool)
             val interceptionTool = resolveToolTarget(invocation.tool).tool
             when (val interception = toolHandler.checkToolInterception(interceptionTool)) {
                 AIToolHookDecision.Allow -> {
-                    val (hasPermission, errorResult) =
+                    taskRun?.checkingPermission(true)
+                    val (hasPermission, errorResult) = try {
                         checkToolPermission(toolHandler, invocation, toolExposureMode)
+                    } finally {
+                        taskRun?.checkingPermission(false)
+                    }
                     recordAuthorization(index, hasPermission)
                     if (hasPermission) {
                         permittedInvocations.add(IndexedValue(index, invocation))
@@ -1069,7 +1082,9 @@ object ToolExecutionManager {
             suspend fun execute() = executeTool(invocation, toolHandler, packageManager, collector, toolRuntimeContext,
                 providerExecutionRepository, authorizationReceipts[index], conversationAuditRepository, callerChatId,
                 admitExecution = {
-                    if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
+                    if (taskRun != null && !taskRun.admitTool()) {
+                        ToolResult(invocation.tool.name, false, StringResultData(""), "Task stopped before execution")
+                    } else if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
                         ToolResult(invocation.tool.name, false, StringResultData(""), subtaskExecution.stopMessage())
                     } else { executed = true; null }
                 })
@@ -1114,7 +1129,9 @@ object ToolExecutionManager {
         // 等待所有并行任务完成
         parallelJobs.awaitAll()
 
-        publication.results()
+        publication.results().also { results ->
+            if (results.any { !it.success }) taskRun?.stop(AgentTaskRun.Stop.TOOL_ERROR)
+        }
     }
 
     /**

@@ -32,6 +32,7 @@ apps/android/src/main/java/com/kiyori/integration/http/SseWriter.kt
 apps/android/src/main/java/com/kiyori/platform/accessibility/KiyoriAccessibilityService.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriMihomoRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt
+apps/android/src/main/java/com/kiyori/platform/services/core/AgentTaskController.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowHost.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowSession.kt

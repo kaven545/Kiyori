@@ -5,6 +5,7 @@
 | 专项 | 目录 |
 | --- | --- |
 | [Academic 学术脚本分组与五源 API](academic_script_catalog/index.md) | `academic_script_catalog` |
+| [自主 Agent 任务、项目协作与上下文](agent_task_and_project_workspace/index.md) | `agent_task_and_project_workspace` |
 | [已发布用户协议版本确认（历史记录）](agreement_version_confirmation/index.md) | `agreement_version_confirmation` |
 | [AI 对话全界面与交互优化](ai_chat_experience_refinement/index.md) | `ai_chat_experience_refinement` |
 | [AI 对话渲染可靠性与工具内容边界](ai_chat_rendering_reliability/index.md) | `ai_chat_rendering_reliability` |

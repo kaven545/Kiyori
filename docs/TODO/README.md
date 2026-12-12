@@ -88,6 +88,7 @@
 | 窗口与设置返回 | [导航及会话恢复](kiyori_browser_navigation_and_session_restoration/index.md) | 历史、来源、Back 与恢复 |
 | 网络 | [应用代理](application_network_proxy/index.md) | 路由、就绪、故障及真实网络 |
 | AI 运行 | [中断恢复](ai_interrupted_turn_recovery/index.md) · [模型能力](unified_model_capability_and_resumable_execution/index.md) | 提交、取消、重放和工具闭合 |
+| AI 协作 | [自主任务与项目](agent_task_and_project_workspace/index.md) | 任务计划、执行证据、项目关联和上下文 |
 | AI 渲染 | [渲染可靠性](ai_chat_rendering_reliability/index.md) | Markdown、公式和工具内容边界 |
 | AI 体验 | [对话全界面与交互优化](ai_chat_experience_refinement/index.md) | 输入、消息、历史、小窗、语音与可达子页 |
 | 记忆与知识 | [记忆与知识库重构](memory_knowledge_refinement/index.md) | 分层阅读、整理、来源、检索与索引生命周期 |

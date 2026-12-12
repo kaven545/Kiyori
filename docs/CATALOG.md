@@ -174,6 +174,12 @@
 | --- | --- |
 | [index.md](TODO/academic_script_catalog/index.md) | Academic 学术脚本分组与五源 API |
 
+## docs/TODO/agent_task_and_project_workspace
+
+| 文档 | 用途或标题 |
+| --- | --- |
+| [index.md](TODO/agent_task_and_project_workspace/index.md) | 自主 Agent 任务、项目协作与上下文 |
+
 ## docs/TODO/agreement_version_confirmation
 
 | 文档 | 用途或标题 |

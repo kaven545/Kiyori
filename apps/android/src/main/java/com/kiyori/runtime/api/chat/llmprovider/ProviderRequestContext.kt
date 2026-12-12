@@ -13,6 +13,7 @@ data class ProviderRequestContext(
     val messageTimestamp: Long,
     val variantIndex: Int,
     val hopOrdinal: Int,
+    val taskRun: com.kiyori.runtime.chat.AgentTaskRun? = null,
 ) {
     init {
         require(localExecutionId.isNotBlank()) { "localExecutionId must not be blank" }

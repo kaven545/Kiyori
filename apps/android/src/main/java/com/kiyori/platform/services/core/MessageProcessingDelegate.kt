@@ -327,7 +327,6 @@ class MessageProcessingDelegate(
         var requestSentAt: Long = 0L,
         var requestStartElapsed: Long = 0L,
         var firstResponseElapsed: Long? = null,
-        val turnSequence: AtomicLong = AtomicLong(0L),
         @Volatile var activeTurnId: Long = 0L,
         @Volatile var activeReceipt: ChatTurnSubmissionReceipt? = null,
         val cancellationMutex: Mutex = Mutex(),
@@ -1354,7 +1353,11 @@ class MessageProcessingDelegate(
                 }
 
                 val cleanupRuntimeStartTime = messageTimingNow()
-                cleanupRuntimeAfterSend(state.chatId, state.chatRuntime, state.turnId)
+                // UI 投影可能仍是 Receiving，或已被服务重置为 Idle。回执只能消费本轮终态。
+                cleanupRuntimeAfterSend(
+                    state.chatId, state.chatRuntime, state.turnId,
+                    state.finalInputStateAfterSend ?: EnhancedInputProcessingState.Idle,
+                )
                 logMessageTiming(
                     stage = "delegate.cleanupRuntime",
                     startTimeMs = cleanupRuntimeStartTime,
@@ -1732,7 +1735,10 @@ class MessageProcessingDelegate(
         state.effectiveOnTokenLimitExceeded =
             if (effectiveEnableSummary) {
                 suspend {
-                    onTokenLimitExceeded(
+                    // 任务暂停在当前检查点，避免自动续写另起一个脱离任务预算与取消身份的回合。
+                    if (state.turnOptions.taskRun != null) {
+                        state.turnOptions.taskRun.stop(com.kiyori.runtime.chat.AgentTaskRun.Stop.CONTEXT)
+                    } else onTokenLimitExceeded(
                         state.activeChatId,
                         state.roleCardId,
                         state.isGroupOrchestrationTurn,
@@ -1869,13 +1875,19 @@ class MessageProcessingDelegate(
     ) {
         val prepareResponseStreamStartTime = messageTimingNow()
         val aiMessageTimestamp = ChatMessageTimestampAllocator.next()
+        state.turnOptions.taskRun?.let { run ->
+            check(state.effectivePersistTurn && !state.isWaifuModeEnabled)
+            val receipt = checkNotNull(state.chatRuntime.activeReceipt)
+            check(receipt.turnId == state.turnId && receipt.chatId == state.activeChatId)
+            run.beforeProvider(receipt, aiMessageTimestamp)
+        }
         val providerRequestContext =
             if (state.effectivePersistTurn) {
                 ProviderRequestContext.create(
                     chatId = state.activeChatId,
                     messageTimestamp = aiMessageTimestamp,
                     variantIndex = 0,
-                )
+                ).copy(taskRun = state.turnOptions.taskRun)
             } else {
                 null
             }
@@ -1888,6 +1900,7 @@ class MessageProcessingDelegate(
                 messageContent = state.requestMessageContent,
                 chatHistory = state.chatHistory,
                 workspacePath = state.workspacePath,
+                workspaceEnv = state.workspaceEnv,
                 promptFunctionType = state.promptFunctionType,
                 enableThinking = state.enableThinking,
                 enableMemoryAutoUpdate = state.enableMemoryAutoUpdate,
@@ -2720,7 +2733,8 @@ class MessageProcessingDelegate(
         if (chatRuntime.isLoading.value) {
             throw IllegalStateException(context.getString(R.string.chat_regenerate_busy))
         }
-        val turnId = chatRuntime.turnSequence.incrementAndGet()
+        // 再生成与普通发送必须共享递增身份，旧回合的取消回调不能匹配新的再生成。
+        val turnId = admissionCoordinator.nextTurnSequence(chatId)
         chatRuntime.activeTurnId = turnId
 
         val currentJob = coroutineContext[Job] ?: throw IllegalStateException("Missing coroutine job")
@@ -3101,6 +3115,7 @@ class MessageProcessingDelegate(
         chatId: String,
         chatRuntime: ChatRuntime,
         turnId: Long,
+        finalState: EnhancedInputProcessingState,
     ) {
         if (chatRuntime.activeTurnId != turnId) return
         chatRuntime.streamCollectionJob = null
@@ -3117,7 +3132,6 @@ class MessageProcessingDelegate(
             chatRuntime.activeReceipt = null
             chatRuntime.isLoading.value = false
             updateGlobalLoadingState()
-            val finalState = _inputProcessingStateByChatId.value[chatId] ?: EnhancedInputProcessingState.Idle
             admissionCoordinator.releaseIfMatches(chatId, turnId, finalState)
         }
         clearCurrentTurnToolInvocationCount(chatId)

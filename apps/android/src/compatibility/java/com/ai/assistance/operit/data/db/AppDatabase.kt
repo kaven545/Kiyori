@@ -28,6 +28,8 @@ import com.ai.assistance.operit.data.model.MessageVariantEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEventEntity
 import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
+import com.kiyori.data.agent.AgentTaskDao
+import com.kiyori.data.agent.AgentTaskRow
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -46,8 +48,9 @@ import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
         ConversationMessageRevisionEntity::class,
         ConversationMessageProjectionEntity::class,
         ConversationAuditSealEntity::class,
+        AgentTaskRow::class,
     ],
-    version = 26,
+    version = 27,
     exportSchema = false
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -69,6 +72,8 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun toolInvocationLedgerDao(): ToolInvocationLedgerDao
 
     abstract fun conversationAuditDao(): ConversationAuditDao
+
+    abstract fun agentTaskDao(): AgentTaskDao
 
     companion object {
         @Volatile
@@ -696,6 +701,19 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        internal val MIGRATION_26_27 = object : Migration(26, 27) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """CREATE TABLE agent_tasks (
+                        taskId TEXT NOT NULL PRIMARY KEY, chatId TEXT NOT NULL, revision INTEGER NOT NULL,
+                        phase TEXT NOT NULL, checkpoint TEXT NOT NULL, updatedAt INTEGER NOT NULL,
+                        FOREIGN KEY(chatId) REFERENCES chats(id) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL("CREATE INDEX index_agent_tasks_chatId_updatedAt ON agent_tasks(chatId,updatedAt)")
+            }
+        }
+
         // 定义从版本2到3的迁移
         private val MIGRATION_2_3 =
             object : Migration(2, 3) {
@@ -810,7 +828,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_22_23,
             MIGRATION_23_24,
             MIGRATION_24_25,
-            MIGRATION_25_26
+            MIGRATION_25_26,
+            MIGRATION_26_27
         )
 
         /**

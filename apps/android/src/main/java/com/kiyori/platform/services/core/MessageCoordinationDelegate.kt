@@ -773,6 +773,7 @@ class MessageCoordinationDelegate(
             uiStateDelegate.showErrorMessage(
                 e.message ?: context.getString(R.string.role_card_chat_model_binding_parse_failed)
             )
+            submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, "Role binding failed"))
             return
         }
         val resolvedChatModelConfigIdOverride = resolvedOverrides.first
@@ -807,7 +808,18 @@ class MessageCoordinationDelegate(
             false
         }
 
-        val dispatchMessage: () -> Unit = {
+        val dispatchMessage: () -> Unit = dispatch@{
+            if (turnOptions.taskRun != null) {
+                val latest = chatHistoryDelegate.chatHistories.value.find { it.id == chatId }
+                if (turnOptions.taskRun.progress.value.stop != null ||
+                    chatHistoryDelegate.currentChatId.value != chatId || latest == null ||
+                    latest.workspace != workspacePath || latest.workspaceEnv != workspaceEnv ||
+                    latest.characterCardName != currentChat?.characterCardName || latest.characterGroupId != null
+                ) {
+                    submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, "Task no longer current"))
+                    return@dispatch
+                }
+            }
             // 调用messageProcessingDelegate原子受理并获取本次提交专属回执，杜绝猜测全局流身份。
             val result = messageProcessingDelegate.submitUserMessage(
                 attachments = currentAttachments,

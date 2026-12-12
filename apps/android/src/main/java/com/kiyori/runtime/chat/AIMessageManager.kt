@@ -382,6 +382,7 @@ object AIMessageManager {
         disableWarning: Boolean = false,
         providerRequestContext: ProviderRequestContext? = null,
         operationId: Long? = null,
+        workspaceEnv: String? = null,
     ): SharedStream<String> {
         val totalStartTime = messageTimingNow()
         val chatKey = chatId ?: DEFAULT_CHAT_KEY
@@ -446,7 +447,8 @@ object AIMessageManager {
             )
 
             val matchPluginStartTime = messageTimingNow()
-            val pluginExecution = MessageProcessingPluginRegistry.createExecutionIfMatched(
+            // 消息接管插件没有逐次调用预算或任务回执接口。显式任务使用可核验的原生发送链。
+            val pluginExecution = if (providerRequestContext?.taskRun != null) null else MessageProcessingPluginRegistry.createExecutionIfMatched(
                 params = MessageProcessingHookParams(
                     context = context,
                     enhancedAIService = enhancedAiService,
@@ -504,6 +506,7 @@ object AIMessageManager {
                     chatId = chatId,
                     chatHistory = memoryForRequest,
                     workspacePath = workspacePath,
+                    workspaceEnv = workspaceEnv,
                     promptFunctionType = promptFunctionType,
                     enableThinking = enableThinking,
                     enableMemoryAutoUpdate = enableMemoryAutoUpdate,

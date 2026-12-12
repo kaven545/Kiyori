@@ -2747,16 +2747,23 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 throw IllegalArgumentException(context.getString(R.string.workspace_rename_name_exists))
             }
 
-            if (targetDir != sourceDir && !sourceDir.renameTo(targetDir)) {
-                throw IOException(context.getString(R.string.workspace_rename_failed))
+            // 与任务领取共用 Room 写事务，避免核对绑定后、发出请求前目录被重命名。
+            database.withTransaction {
+                val current = chatDao.getChatById(chatId)
+                val active = database.agentTaskDao().active(chatId)
+                check(current?.workspace == workspacePath && current.workspaceEnv == chat.workspaceEnv &&
+                    active?.phase !in setOf("RUNNING", "STOPPING")
+                ) { context.getString(R.string.workspace_binding_changed) }
+                if (targetDir != sourceDir && !sourceDir.renameTo(targetDir)) {
+                    throw IOException(context.getString(R.string.workspace_rename_failed))
+                }
+                chatDao.updateChatTitleAndWorkspace(
+                    chatId = chatId,
+                    title = trimmedName,
+                    workspace = targetDir.absolutePath,
+                    workspaceEnv = chat.workspaceEnv
+                )
             }
-
-            chatDao.updateChatTitleAndWorkspace(
-                chatId = chatId,
-                title = trimmedName,
-                workspace = targetDir.absolutePath,
-                workspaceEnv = chat.workspaceEnv
-            )
 
             return WorkspaceRenameResult(
                 workspacePath = targetDir.absolutePath,

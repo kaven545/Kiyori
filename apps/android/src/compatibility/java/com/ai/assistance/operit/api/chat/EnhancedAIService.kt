@@ -2400,9 +2400,12 @@ class EnhancedAIService private constructor(private val context: Context) {
                 callerChatId = chatId,
                 callerCardId = roleCardId,
                 subtaskExecution = context.subtaskExecution,
+                taskRun = context.providerRequestContext?.taskRun,
             )
 
-            if (context.subtaskExecution?.isStopped() == true) {
+            if (context.subtaskExecution?.isStopped() == true ||
+                context.providerRequestContext?.taskRun?.progress?.value?.stop != null
+            ) {
                 context.isConversationActive.set(false)
                 return@async
             }

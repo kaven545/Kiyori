@@ -6,5 +6,6 @@ data class ChatTurnOptions(
     val persistTurn: Boolean = true,
     val notifyReply: Boolean? = null,
     val hideUserMessage: Boolean = false,
-    val disableWarning: Boolean = false
+    val disableWarning: Boolean = false,
+    val taskRun: com.kiyori.runtime.chat.AgentTaskRun? = null,
 )

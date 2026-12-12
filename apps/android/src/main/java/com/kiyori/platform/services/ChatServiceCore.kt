@@ -58,6 +58,10 @@ class ChatServiceCore(
     // 初始化状态
     private var initialized = false
 
+    internal val agentTasks by lazy {
+        com.kiyori.platform.services.core.AgentTaskController.forMainChat(context, coroutineScope, this)
+    }
+
     // 回调：当 EnhancedAIService 初始化或更新时
     private var onEnhancedAiServiceReady: ((EnhancedAIService) -> Unit)? = null
     

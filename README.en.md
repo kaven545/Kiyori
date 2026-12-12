@@ -146,6 +146,7 @@ AI is the entry point for discussing and coordinating a task. Configure models, 
 - **Characters and context:** Character cards, user preferences, prompts, history management, context compaction, and workspace rules supply ongoing task context.
 - **Memory management:** Memory spaces, document import, search, and relationship graphs organize reusable information. Retrieval quality depends on the content and configuration.
 - **Execution records:** Conversation Details exposes locally recorded requests, tools, errors, revisions, and final states, with diagnostic export.
+- In a standard single-character chat, open **Conversation Details → Tasks** to [run a plan step by step](docs/user-guide/getting_started.md#分步执行对话任务). Review each step yourself and check existing results before resuming interrupted work.
 - **Usage statistics:** Inspect context usage, request speed, tokens, caching and data coverage, distinguishing local estimates from provider reports. See the [conversation statistics guide](docs/user-guide/getting_started.md#查看对话数据统计) for definitions and steps.
 - **Failure and recovery:** Request failures and unknown submission states remain visible. Protocols that support continuation follow their specific execution contracts; unconditional resumption is not promised for every service.
 

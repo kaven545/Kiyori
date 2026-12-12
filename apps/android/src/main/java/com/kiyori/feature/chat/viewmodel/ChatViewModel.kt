@@ -257,6 +257,7 @@ class ChatViewModel(
     private var inputProcessingStateListenerJob: Job? = null
 
     private lateinit var mainChatCore: ChatServiceCore
+    internal val agentTasks get() = mainChatCore.agentTasks
     private lateinit var attachmentDelegate: AttachmentDelegate
     lateinit var uiStateDelegate: UiStateDelegate
         private set

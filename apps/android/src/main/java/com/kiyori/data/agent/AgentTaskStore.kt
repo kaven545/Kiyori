@@ -1,0 +1,127 @@
+package com.kiyori.data.agent
+
+import androidx.room.Dao
+import androidx.room.Entity
+import androidx.room.ForeignKey
+import androidx.room.Index
+import androidx.room.Insert
+import androidx.room.PrimaryKey
+import androidx.room.Query
+import androidx.room.Update
+import com.ai.assistance.operit.data.model.ChatEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.Serializable
+
+/** 检查点只保存用户计划和可复核引用。消息、授权、工具结果保留在各自账本。 */
+@Entity(
+    tableName = "agent_tasks",
+    foreignKeys = [ForeignKey(
+        entity = ChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"],
+        onDelete = ForeignKey.CASCADE,
+    )],
+    indices = [Index("chatId", "updatedAt")],
+)
+data class AgentTaskRow(
+    @PrimaryKey val taskId: String,
+    val chatId: String,
+    val revision: Long,
+    val phase: String,
+    val checkpoint: String,
+    val updatedAt: Long,
+)
+
+@Dao
+interface AgentTaskDao {
+    @Insert suspend fun insert(row: AgentTaskRow)
+    @Update suspend fun update(row: AgentTaskRow): Int
+
+    @Query("SELECT * FROM agent_tasks WHERE taskId = :taskId")
+    suspend fun get(taskId: String): AgentTaskRow?
+
+    @Query("SELECT * FROM agent_tasks WHERE chatId = :chatId AND phase NOT IN ('COMPLETED','CANCELLED') LIMIT 1")
+    suspend fun active(chatId: String): AgentTaskRow?
+
+    @Query("""
+        SELECT * FROM agent_tasks WHERE chatId = :chatId
+        ORDER BY phase IN ('COMPLETED','CANCELLED'), updatedAt DESC, taskId LIMIT 20
+    """)
+    fun observe(chatId: String): Flow<List<AgentTaskRow>>
+
+    @Query("""
+        SELECT EXISTS(SELECT 1 FROM provider_executions e
+            LEFT JOIN tool_invocation_ledger t ON t.localExecutionId = e.localExecutionId
+            WHERE e.chatId = :chatId AND e.messageTimestamp = :timestamp AND e.variantIndex = 0
+            AND (e.status <> 'COMPLETED' OR (t.status IS NOT NULL AND t.status <> 'COMPLETED')))
+    """)
+    suspend fun hasUnsettledEvidence(chatId: String, timestamp: Long): Boolean
+}
+
+enum class TaskPhase { READY, RUNNING, STOPPING, PAUSED, BLOCKED, UNKNOWN, REVIEW, COMPLETED, CANCELLED }
+
+@Serializable
+data class TaskStep(val id: String, val text: String, val acceptedRun: String? = null)
+
+@Serializable
+data class TaskAttempt(
+    val id: String,
+    val stepId: String,
+    val planVersion: Int,
+    val startedAt: Long,
+    val submissionId: String? = null,
+    val timestamp: Long? = null,
+    val messageDigest: String? = null,
+    val calls: Int = 0,
+    val endedAt: Long? = null,
+    val outcome: String? = null,
+)
+
+@Serializable
+data class TaskCheckpoint(
+    val goal: String,
+    val criteria: String,
+    val workspace: String?,
+    val environment: String?,
+    val role: String?,
+    val artifact: String?,
+    val toolLimit: Int,
+    val steps: List<TaskStep>,
+    val planVersion: Int = 1,
+    val attempts: List<TaskAttempt> = emptyList(),
+    val cancelRequested: Boolean = false,
+    val artifactDigest: String? = null,
+) {
+    val next get() = steps.firstOrNull { it.acceptedRun == null }
+}
+
+data class AgentTask(
+    val id: String,
+    val chatId: String,
+    val revision: Long,
+    val phase: TaskPhase,
+    val plan: TaskCheckpoint,
+    val updatedAt: Long,
+) {
+    val needsReconciliation get() = plan.attempts.lastOrNull()?.let { previous ->
+        plan.steps.none { it.acceptedRun == previous.id }
+    } == true
+    val terminal get() = phase == TaskPhase.COMPLETED || phase == TaskPhase.CANCELLED
+    val running get() = phase == TaskPhase.RUNNING || phase == TaskPhase.STOPPING
+}
+
+data class TaskDraft(
+    val goal: String,
+    val criteria: String,
+    val pending: String,
+    val artifact: String = "",
+    val toolLimit: Int = 12,
+) {
+    val lines get() = pending.lineSequence().map(String::trim).filter(String::isNotBlank).toList()
+    val valid get() = goal.isNotBlank() && goal.length <= 1200 && criteria.isNotBlank() &&
+        criteria.length <= 800 && pending.length <= 2400 && lines.size in 1..12 &&
+        lines.all { it.length <= 400 } && lines.distinct().size == lines.size &&
+        toolLimit in 1..64 && artifact.length <= 240 &&
+        (artifact.isBlank() || artifact.trim().split('/').all { part ->
+            part.isNotBlank() && part != "." && part != ".." &&
+                part.none { it == '\\' || it == ':' || it.isISOControl() }
+        })
+}

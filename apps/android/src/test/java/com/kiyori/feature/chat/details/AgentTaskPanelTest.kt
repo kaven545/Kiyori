@@ -1,0 +1,99 @@
+package com.kiyori.feature.chat.details
+
+import android.app.Application
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.room.Room
+import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.ChatEntity
+import com.ai.assistance.operit.data.model.InputProcessingState
+import com.kiyori.data.agent.AgentTaskRepository
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.platform.services.core.AgentTaskController
+import com.kiyori.platform.services.core.ChatTurnAdmissionCoordinator
+import com.kiyori.platform.services.core.ChatTurnSubmissionResult
+import java.io.File
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w360dp-h680dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class AgentTaskPanelTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun waitFor(text: String) {
+        compose.waitUntil(timeoutMillis = 15000) {
+            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test fun createEditRunAndPauseAtLargeFontNeedsExplicitReconciliation() {
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val slots = ChatTurnAdmissionCoordinator()
+        val controller = AgentTaskController(AgentTaskRepository(db), scope, { task, run, _ ->
+            val accepted = slots.tryAdmit(task.chatId) as ChatTurnSubmissionResult.Accepted
+            run.beforeProvider(accepted.receipt, 61)
+            accepted
+        }, { chat, turn -> slots.releaseIfMatches(chat, turn, InputProcessingState.Idle) })
+        try {
+            runBlocking { db.chatDao().insertChat(ChatEntity(id = "a", title = "test")) }
+            val scale = mutableFloatStateOf(1f)
+            compose.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, scale.floatValue)) {
+                    KiyoriSettingsTheme {
+                        Surface(Modifier.fillMaxSize()) { AgentTaskPanel("a", controller, {}, true) }
+                    }
+                }
+            }
+            waitFor("创建任务")
+            compose.onNodeWithText("创建任务").performClick()
+            compose.onNodeWithText("保存").assertIsNotEnabled()
+            compose.onNodeWithText("目标").performTextInput("核对来源")
+            compose.onNodeWithText("验收条件").performTextInput("列出每条引用")
+            compose.onNodeWithText("保存").performScrollTo().performClick()
+            waitFor("等待执行")
+            compose.onNodeWithText("编辑").performScrollTo().performClick()
+            compose.onNodeWithText("待执行步骤，每行一步").performTextReplacement("核对数据\n检查引文")
+            compose.onNodeWithText("保存").performScrollTo().performClick()
+            waitFor("→  1. 核对数据")
+            compose.onNodeWithText("执行当前步骤").performScrollTo().performClick()
+            waitFor("执行中")
+            compose.onNodeWithText("暂停").performScrollTo().performClick()
+            waitFor("已暂停")
+            compose.runOnIdle { scale.floatValue = 1.5f }
+            compose.onNodeWithText("执行当前步骤").performScrollTo().assertIsNotEnabled()
+            compose.onNodeWithText("已核实结果与下一步").performTextInput("核对已保存的引用")
+            compose.onNodeWithText("执行当前步骤").performScrollTo().assertIsEnabled().assertIsDisplayed()
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            val output = File("build/outputs/agent-task-qa/pause-large-font.png")
+            output.parentFile!!.mkdirs()
+            output.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+}

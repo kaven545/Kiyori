@@ -10,6 +10,13 @@ import com.ai.assistance.operit.core.chat.hooks.PromptTurnKind
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.*
 import com.kiyori.data.audit.*
+import com.kiyori.data.agent.AgentTaskRepository
+import com.kiyori.data.agent.TaskDraft
+import com.kiyori.data.agent.TaskPhase
+import com.kiyori.platform.services.core.AgentTaskController
+import com.kiyori.platform.services.core.ChatTurnAdmissionCoordinator
+import com.kiyori.platform.services.core.ChatTurnSubmissionResult
+import com.kiyori.runtime.chat.AgentTaskRun
 import com.kiyori.data.repository.ProviderExecutionRepository
 import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Action
 import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Decision
@@ -31,6 +38,7 @@ import javax.crypto.spec.GCMParameterSpec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
@@ -60,6 +68,67 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class RustResponsesRoomToolIntegrationTest {
+    @Test
+    fun taskReceiptFollowsRealResponsesToolAndRoomEvidenceUntilHumanAcceptance() = withLedger { repository, db ->
+        val context: Application = RuntimeEnvironment.getApplication()
+        val tasks = AgentTaskRepository(db)
+        val task = tasks.create("chat", TaskDraft("compute", "42", "calculate 6*7", toolLimit = 1))
+        val slots = ChatTurnAdmissionCoordinator()
+        MockWebServer().use { server ->
+            server.start()
+            server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(events()))
+            val provider = LocalProvider(server.url("/v1/responses").toString(), RepositoryOpenAIResponsesExecutionPersistence(repository))
+            val permission = mock<ToolPermissionSystem>()
+            val handler = mock<AIToolHandler>()
+            val packages = mock<PackageManager>()
+            whenever(packages.getAvailablePackages()).thenReturn(emptyMap())
+            whenever(handler.getToolPermissionSystem()).thenReturn(permission)
+            whenever(handler.checkToolInterception(any())).thenReturn(AIToolHookDecision.Allow)
+            whenever(permission.checkToolPermission(any())).thenReturn(true)
+            val calls = AtomicInteger()
+            whenever(handler.getToolExecutorOrActivate("calculate")).thenReturn(object : ToolExecutor {
+                override fun invoke(tool: AITool): ToolResult {
+                    calls.incrementAndGet()
+                    val expression = tool.parameters.single { it.name == "expression" }.value
+                    return ToolResult(tool.name, true, StandardCalculator.calculateExpression(expression))
+                }
+            })
+            val controller = AgentTaskController(tasks, this, { claimed, run, _ ->
+                val accepted = slots.tryAdmit(claimed.chatId) as ChatTurnSubmissionResult.Accepted
+                run.beforeProvider(accepted.receipt, 40)
+                val request = ProviderRequestContext.create("chat", 40, 0).copy(taskRun = run)
+                assertSame(run, request.forHop(1).taskRun)
+                val output = StringBuilder()
+                provider.sendMessage(
+                    context = context,
+                    chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = claimed.plan.next!!.text)),
+                    modelParameters = emptyList(), enableThinking = true, stream = true,
+                    providerRequestContext = request,
+                    onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
+                ).collect { output.append(it) }
+                val invocations = ToolExecutionManager.extractToolInvocations(output.toString())
+                val collector = object : StreamCollector<String> { override suspend fun emit(value: String) {} }
+                val result = ToolExecutionManager.executeInvocations(
+                    invocations, context, handler, packages, collector, callerChatId = "chat", taskRun = request.taskRun,
+                ).single()
+                assertTrue(result.success)
+                val reply = ChatMessage("ai", result.result.toString(), timestamp = 40, completedAt = 41)
+                db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", reply, 1))
+                slots.releaseIfMatches("chat", accepted.receipt.turnId, InputProcessingState.Completed, reply)
+                accepted
+            }, { _, _ -> fail() })
+            controller.start(task)
+            val review = withTimeout(30_000) {
+                tasks.observe("chat").first { it.singleOrNull()?.phase == TaskPhase.REVIEW }.single()
+            }
+            assertEquals(1, server.requestCount)
+            assertEquals(1, calls.get())
+            assertEquals(1, review.plan.attempts.single().calls)
+            assertTrue(db.chatContentDao().getMessageByTimestamp("chat", 40)!!.content.contains("42"))
+            assertEquals(TaskPhase.COMPLETED, tasks.accept(review).phase)
+        }
+    }
+
     @Test
     fun refusalTextIsPublishedOnceAfterItsRoomCommitWithoutCreatingTools() = withLedger { repository, _ ->
         val refusal = "无法执行此请求。"
@@ -267,7 +336,10 @@ class RustResponsesRoomToolIntegrationTest {
                 assertEquals(1L, ledger.executionAttempt)
                 // 已提交结果的重放也不能绕过当前权限；拒绝时不泄露结果且不重做。
                 whenever(permission.checkToolPermission(any())).thenReturn(false)
-                val revoked = ToolExecutionManager.executeInvocations(invocations, context, handler, packages, collector, callerChatId = "chain-chat")
+                val revokedRun = AgentTaskRun("revoked", 1) { _, _ -> fail() }
+                val revoked = ToolExecutionManager.executeInvocations(invocations, context, handler, packages, collector, callerChatId = "chain-chat", taskRun = revokedRun)
+                assertEquals(AgentTaskRun.Stop.PERMISSION, revokedRun.progress.value.stop)
+                assertEquals(0, revokedRun.progress.value.calls)
                 assertFalse(revoked.single().success)
                 assertEquals(1, calls.get())
                 whenever(permission.checkToolPermission(any())).thenReturn(true)

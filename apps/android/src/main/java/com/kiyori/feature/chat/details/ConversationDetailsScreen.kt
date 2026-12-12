@@ -101,6 +101,7 @@ private enum class ConversationDetailsTab {
     TIMELINE,
     CONVERSATION,
     RAW,
+    TASKS,
 }
 
 private data class RawAuditEntry(
@@ -129,6 +130,8 @@ fun ConversationDetailsScreen(
     onRetryLoading: () -> Unit,
     modifier: Modifier = Modifier,
     systemBackEnabled: Boolean = true,
+    taskChatId: String? = null,
+    taskController: com.kiyori.platform.services.core.AgentTaskController? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showAnnotationDialog by rememberSaveable { mutableStateOf(false) }
@@ -178,6 +181,7 @@ fun ConversationDetailsScreen(
                     actionsEnabled = audit != null && !isLoading,
                 )
                 AuditTabRow(
+                    showTasks = taskController != null,
                     selectedTab = tabs[selectedTab],
                     onSelect = { selectedTab = tabs.indexOf(it) },
                 )
@@ -192,6 +196,9 @@ fun ConversationDetailsScreen(
                 }
                 tabState.SaveableStateProvider(tabs[selectedTab].name) {
                     when (tabs[selectedTab]) {
+                        ConversationDetailsTab.TASKS -> taskController?.let {
+                            AgentTaskPanel(taskChatId, it, onClose, systemBackEnabled)
+                        }
                         ConversationDetailsTab.TIMELINE ->
                             AuditTimeline(
                                 events = events,
@@ -446,6 +453,7 @@ private fun AuditHeader(
 
 @Composable
 private fun AuditTabRow(
+    showTasks: Boolean,
     selectedTab: ConversationDetailsTab,
     onSelect: (ConversationDetailsTab) -> Unit,
 ) {
@@ -455,6 +463,7 @@ private fun AuditTabRow(
         horizontalArrangement = Arrangement.spacedBy(0.dp),
     ) {
         ConversationDetailsTab.entries.forEach { tab ->
+            if (tab == ConversationDetailsTab.TASKS && !showTasks) return@forEach
             Column(
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).selectable(
                     selected = tab == selectedTab, role = Role.Tab, onClick = { onSelect(tab) },
@@ -1529,6 +1538,7 @@ private fun EmptyAuditState(text: String) {
 private fun tabLabel(tab: ConversationDetailsTab): String =
     when (tab) {
         ConversationDetailsTab.TIMELINE -> stringResource(R.string.conversation_audit_tab_timeline)
+        ConversationDetailsTab.TASKS -> stringResource(R.string.agent_task_tab)
         ConversationDetailsTab.CONVERSATION ->
             stringResource(R.string.conversation_audit_tab_conversation)
         ConversationDetailsTab.RAW -> stringResource(R.string.conversation_audit_tab_raw)

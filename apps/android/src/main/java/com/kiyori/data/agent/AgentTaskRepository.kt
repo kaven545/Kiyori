@@ -1,0 +1,213 @@
+package com.kiyori.data.agent
+
+import androidx.room.withTransaction
+import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.ChatEntity
+import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.runtime.chat.AgentTaskRun
+import java.io.File
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+
+internal class TaskConflict : IllegalStateException()
+internal class ArtifactUnavailable : IllegalStateException()
+
+internal class AgentTaskRepository(private val database: AppDatabase) {
+    private val dao get() = database.agentTaskDao()
+
+    private fun AgentTaskRow.decode() = AgentTask(
+        taskId, chatId, revision, TaskPhase.valueOf(phase), Json.decodeFromString<TaskCheckpoint>(checkpoint), updatedAt,
+    )
+
+    private fun AgentTask.encode() = AgentTaskRow(
+        id, chatId, revision, phase.name, Json.encodeToString(plan), updatedAt,
+    )
+
+    fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
+
+    private suspend fun requireCurrent(task: AgentTask) {
+        if (dao.get(task.id)?.decode() != task) throw TaskConflict()
+    }
+
+    private suspend fun requireBinding(task: AgentTask) {
+        val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
+        val plan = task.plan
+        if (chat.workspace != plan.workspace || chat.workspaceEnv != plan.environment ||
+            chat.characterCardName != plan.role || chat.characterGroupId != null
+        ) throw TaskConflict()
+    }
+
+    private suspend fun AgentTask.save(phase: TaskPhase, plan: TaskCheckpoint = this.plan): AgentTask {
+        val next = copy(phase = phase, plan = plan, revision = revision + 1, updatedAt = System.currentTimeMillis())
+        check(dao.update(next.encode()) == 1)
+        return next
+    }
+
+    suspend fun create(chatId: String, draft: TaskDraft) = database.withTransaction {
+        val chat = database.chatDao().getChatById(chatId) ?: throw TaskConflict()
+        if (chat.characterGroupId != null || dao.active(chatId) != null) throw TaskConflict()
+        val task = AgentTask(
+            UUID.randomUUID().toString(), chatId, 1, TaskPhase.READY,
+            draft.toPlan(chat, null), System.currentTimeMillis(),
+        )
+        dao.insert(task.encode())
+        task
+    }
+
+    private fun TaskDraft.toPlan(chat: ChatEntity, old: TaskCheckpoint?): TaskCheckpoint {
+        require(valid)
+        require(listOf(goal, criteria, pending, artifact).all {
+            com.kiyori.data.audit.ConversationAuditRedactor.redactText(it).replacementCount == 0
+        })
+        val path = artifact.trim().ifEmpty { null }
+        require(path == null || (chat.workspaceEnv.isNullOrBlank() && chat.workspace?.let { File(it).isAbsolute } == true))
+        val accepted = old?.steps.orEmpty().filter { it.acceptedRun != null }
+        val steps = accepted + lines.map { text ->
+            old?.steps?.firstOrNull { it.acceptedRun == null && it.text == text }
+                ?: TaskStep(UUID.randomUUID().toString(), text)
+        }
+        require(steps.size <= 12 && steps.distinctBy { it.text }.size == steps.size)
+        if (accepted.isNotEmpty()) {
+            require(old != null && goal.trim() == old.goal && criteria.trim() == old.criteria && path == old.artifact)
+        }
+        return TaskCheckpoint(
+            goal.trim(), criteria.trim(), chat.workspace, chat.workspaceEnv, chat.characterCardName,
+            path, toolLimit, steps, (old?.planVersion ?: 0) + 1, old?.attempts.orEmpty(),
+        )
+    }
+
+    suspend fun revise(task: AgentTask, draft: TaskDraft) = database.withTransaction {
+        requireCurrent(task)
+        requireBinding(task)
+        check(!task.running && !task.terminal)
+        val chat = checkNotNull(database.chatDao().getChatById(task.chatId))
+        task.save(TaskPhase.READY, draft.toPlan(chat, task.plan))
+    }
+
+    suspend fun claim(task: AgentTask, runId: String) = database.withTransaction {
+        requireCurrent(task)
+        requireBinding(task)
+        check(!task.running && !task.terminal && task.phase != TaskPhase.REVIEW)
+        val plan = task.plan
+        check(plan.attempts.size < 64 && plan.attempts.none { it.id == runId })
+        val attempt = TaskAttempt(runId, checkNotNull(plan.next).id, plan.planVersion, System.currentTimeMillis())
+        task.save(TaskPhase.RUNNING, plan.copy(attempts = plan.attempts + attempt))
+    }
+
+    private suspend fun running(taskId: String, runId: String): AgentTask {
+        val actual = dao.get(taskId)?.decode() ?: throw TaskConflict()
+        if (!actual.running || actual.plan.attempts.last().id != runId) throw TaskConflict()
+        return actual
+    }
+
+    private fun TaskCheckpoint.record(last: TaskAttempt) = copy(attempts = attempts.dropLast(1) + last)
+
+    suspend fun bind(taskId: String, runId: String, submissionId: String, timestamp: Long) = database.withTransaction {
+        val task = running(taskId, runId)
+        requireBinding(task)
+        val last = task.plan.attempts.last()
+        check(task.phase == TaskPhase.RUNNING && last.timestamp == null && timestamp > 0)
+        task.save(task.phase, task.plan.record(last.copy(submissionId = submissionId, timestamp = timestamp)))
+    }
+
+    suspend fun stop(task: AgentTask, cancel: Boolean) = database.withTransaction {
+        // 发出停止请求后回执仍归该运行持有，直到实际清理完毕才能继续。
+        if (task.running) {
+            val active = running(task.id, task.plan.attempts.last().id)
+            active.save(TaskPhase.STOPPING, active.plan.copy(cancelRequested = active.plan.cancelRequested || cancel))
+        } else {
+            requireCurrent(task)
+            check(!task.terminal && cancel)
+            task.save(TaskPhase.CANCELLED)
+        }
+    }
+
+    suspend fun finish(
+        taskId: String,
+        runId: String,
+        progress: AgentTaskRun.Progress,
+        message: ChatMessage?,
+        outcome: String,
+    ) = database.withTransaction {
+        val task = running(taskId, runId)
+        val plan = task.plan
+        val attempt = plan.attempts.last()
+        val valid = message != null && message.sender == "ai" && message.timestamp == attempt.timestamp &&
+            message.content.isNotBlank() && message.completedAt > 0 && message.selectedVariantIndex == 0 &&
+            !dao.hasUnsettledEvidence(task.chatId, message.timestamp)
+        val phase = when {
+            plan.cancelRequested -> TaskPhase.CANCELLED
+            outcome == "INTERRUPTED" -> TaskPhase.UNKNOWN
+            task.phase == TaskPhase.STOPPING || progress.stop == AgentTaskRun.Stop.USER -> TaskPhase.PAUSED
+            progress.stop != null -> TaskPhase.BLOCKED
+            outcome == "COMPLETED" && valid -> TaskPhase.REVIEW
+            outcome == "CANCELLED" -> TaskPhase.CANCELLED
+            attempt.timestamp != null -> TaskPhase.UNKNOWN
+            else -> TaskPhase.BLOCKED
+        }
+        val last = attempt.copy(
+            calls = progress.calls,
+            endedAt = System.currentTimeMillis(),
+            outcome = progress.stop?.name ?: outcome,
+            messageDigest = if (phase == TaskPhase.REVIEW) digest(checkNotNull(message).content) else null,
+        )
+        task.save(phase, plan.record(last))
+    }
+
+    /** 验收时重读确切变体。历史编辑、重放、删除和未决工具都不能由模型自述替代。 */
+    suspend fun accept(task: AgentTask) = withContext(Dispatchers.IO) {
+        check(task.phase == TaskPhase.REVIEW)
+        val plan = task.plan
+        val attempt = plan.attempts.last()
+        val timestamp = checkNotNull(attempt.timestamp)
+        val next = checkNotNull(plan.next)
+        check(next.id == attempt.stepId && plan.planVersion == attempt.planVersion)
+        val steps = plan.steps.map { if (it.id == next.id) it.copy(acceptedRun = attempt.id) else it }
+        val done = steps.all { it.acceptedRun != null }
+        val artifact = if (done && plan.artifact != null) verifyArtifact(plan) else null
+        database.withTransaction {
+            requireCurrent(task)
+            requireBinding(task)
+            val saved = database.chatContentDao().getMessageByTimestamp(task.chatId, timestamp) ?: throw TaskConflict()
+            if (saved.sender != "ai" || saved.selectedVariantIndex != 0 ||
+                digest(saved.content) != attempt.messageDigest || dao.hasUnsettledEvidence(task.chatId, timestamp)
+            ) throw TaskConflict()
+            task.save(
+                if (done) TaskPhase.COMPLETED else TaskPhase.READY,
+                plan.copy(steps = steps, artifactDigest = artifact),
+            )
+        }
+    }
+
+    private fun digest(text: String) = MessageDigest.getInstance("SHA-256")
+        .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    /** 只查看用户填写的本地相对路径的元数据，不经模型回复发现文件，不读取正文。 */
+    internal fun verifyArtifact(plan: TaskCheckpoint): String {
+        if (!plan.environment.isNullOrBlank()) throw ArtifactUnavailable()
+        try {
+            val root = File(checkNotNull(plan.workspace)).canonicalFile
+            val relative = checkNotNull(plan.artifact)
+            val file = File(root, relative)
+            if (!root.isDirectory || file.canonicalFile != file || !file.toPath().startsWith(root.toPath())) {
+                throw ArtifactUnavailable()
+            }
+            val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+            if (!attributes.isRegularFile || !file.canRead() || attributes.size() == 0L) throw ArtifactUnavailable()
+            return digest(listOf(file.path, attributes.size(), attributes.lastModifiedTime().toMillis()).joinToString("\u0000"))
+        } catch (_: java.io.IOException) {
+            throw ArtifactUnavailable()
+        } catch (_: SecurityException) {
+            throw ArtifactUnavailable()
+        }
+    }
+}

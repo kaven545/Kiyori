@@ -1556,6 +1556,8 @@ val actualViewModel: ChatViewModel =
             val hasCurrentAuditState = detailsChatId == conversationAuditStateChatId
             key(detailsChatId) {
                 ConversationDetailsScreen(
+                    taskChatId = detailsChatId,
+                    taskController = actualViewModel.agentTasks,
                     audit = conversationAudit?.takeIf { it.chatId == detailsChatId },
                     events = if (hasCurrentAuditState) conversationAuditEvents else emptyList(),
                     messages = if (hasCurrentAuditState) conversationAuditMessages else emptyList(),
