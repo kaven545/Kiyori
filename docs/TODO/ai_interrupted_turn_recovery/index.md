@@ -630,6 +630,23 @@ AV 已推送为 `2368d988c8dc0152b17c0e352c3bd732d7762b7d`。取消句柄已生�
 的回归，活跃句柄仍拒绝非法输入，随后正常搜索通过。Rust 工作区 161 项、Clippy、
 四个主机 JNI 程序、全工作区格式检查通过。待本地复核协程停止与批量搜索实际响应。
 
+### AX · Provider 事件写入与重复回执的消息归属
+
+AW 已推送为 `1db361a2411032b86ad725d3e46caaab9b5d3157`。创建执行时检查六项身份，追加事件却允许同一执行搭配错误的
+消息、供应商或模型，重复分支还会提前返回，外层审计请求随之使用错误归属。将已有六项
+约束收敛到 MessageProviderStateEntity.requireOwner，追加与重复回执均核对执行身份及远端 ID。
+旧序号可携带当前快照。未改表结构、索引或重放序号。
+
+2026-12-12 Kotlin 2.4.21 与 JUnitCore 主机探针调用真实 DAO 默认事务方法，代理 Room
+生成的 SQL 入口。修复前错误会话被接受，修复后首次与重放各七种错配均拒绝，合法首次
+与重放通过，连同 ProviderExecutionSequenceTest 共 3 项通过。探针仅在 work 下使用。
+四份 Kotlin 变更通过 PSI。提交的 ProviderExecutionDaoAndroidTest 使用真实内存 Room，
+仍待本地编译和运行，需检查异常回滚、消息、事件、游标及外层会话审计归属。
+
+下一包先用同一消息的两个 hop 验证旧执行迟到事件是否覆盖新执行的 latestExecutionId。
+本包只验证入参和执行行的对应关系。另查系统时钟回拨对时间字段、落库及重开的影响，
+先复现再修改。新云端环境从本专项分支尖端读取，不能依赖原 work 探针或部分检出。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
@@ -650,6 +667,8 @@ I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的�
    AK 至 AO 对照共享请求夹具、严格 schema、空值、加密推理、多模态和超限拒绝。
    AP 至 AS 同时审查 Android 严格 UTF-8、网络中断与 Rust 离线 EOF 不同交付语义。
    AT、AU 重点验证输入损坏、回包失败时的游标、并发 close 及跨会话回执拒绝。
+   AV、AW 用大文件和取消句柄复查读取、转换及错误分类。AX 复核多会话和多模型错配。
+   在获准的隔离设备执行下列 Room 专项，检查真实事务，不以语法通过代替。
 3. 云端仅按固定提交取得相关源文件及完整 Rust 工作区，按 Git blob 校验。GitHub 接口能够读取
    固定终端提交，未完整克隆。P 取得固定 SDK 的平台和两组工具，后续宿主编译也使用该平台类路径。
    无完整开发配置、NDK、Gradle 缓存及固定预编译输入，
@@ -718,6 +737,8 @@ npm run build:webchat
 .\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --tests "*ToolInvocation*" --no-daemon --console=plain
 .\gradlew.bat :app:testDebugUnitTest --tests "*OpenAIProvider*" --tests "*OpenAIUsageObservationTest" --tests "*ServerSentEventReaderTest" --tests "*MCPManagerTest" --tests "*LlmLogPrivacyTest" --tests "*ConversationAuditHasherTest" --no-daemon --console=plain
 .\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
+# 仅限用户已授权的隔离设备
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.kiyori.data.dao.ProviderExecutionDaoAndroidTest" --no-daemon --console=plain
 .\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
 $optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
 $mapping = 'build/android/app/outputs/mapping/nightly/mapping.txt'

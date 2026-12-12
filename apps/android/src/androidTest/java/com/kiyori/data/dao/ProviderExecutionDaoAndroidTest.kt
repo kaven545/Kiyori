@@ -131,6 +131,49 @@ class ProviderExecutionDaoAndroidTest {
         assertEquals(1, dao.getEvents("exec-1").size)
     }
 
+    @Test
+    fun appendAndReplayRejectForeignMessageIdentityWithoutChangingTheLedger() = runBlocking {
+        val created = event(0L, "response.created")
+        val next = state(0L, "resp-1", ProviderExecutionStatus.IN_PROGRESS)
+        val wrongOwners =
+            listOf(
+                next.copy(chatId = "other-chat"),
+                next.copy(messageTimestamp = 101L),
+                next.copy(variantIndex = 1),
+                next.copy(latestExecutionId = "other-exec"),
+                next.copy(provider = "other-provider"),
+                next.copy(modelName = "other-model"),
+                next.copy(remoteResponseId = "other-response"),
+            )
+        suspend fun append(candidate: MessageProviderStateEntity) =
+            dao.appendEventAndAdvance(created, candidate, null, null, null, null)
+
+        suspend fun rejectForeignOwners() {
+            val before = dao.getExecution("exec-1")
+            val message = dao.getMessageProviderStateForExecution("exec-1")
+            val events = dao.getEvents("exec-1")
+            for ((index, candidate) in wrongOwners.withIndex()) {
+                val failure = runCatching { append(candidate) }.exceptionOrNull()
+                assertTrue("owner #$index: $failure", failure is IllegalArgumentException)
+                assertEquals(before, dao.getExecution("exec-1"))
+                assertEquals(message, dao.getMessageProviderStateForExecution("exec-1"))
+                assertEquals(events, dao.getEvents("exec-1"))
+            }
+        }
+
+        rejectForeignOwners()
+        assertTrue(append(next) is ProviderEventAppendOutcome.Appended)
+        val current = next.copy(lastAppliedSequence = 1L)
+        dao.appendEventAndAdvance(
+            event(1L, "response.output_text.delta"), current, null, null, null, null,
+        )
+        rejectForeignOwners()
+        assertTrue(append(current) is ProviderEventAppendOutcome.Duplicate)
+        assertEquals(current, dao.getMessageProviderStateForExecution("exec-1"))
+        assertEquals(1L, dao.getExecution("exec-1")?.lastAppliedSequence)
+        assertEquals(2, dao.getEvents("exec-1").size)
+    }
+
     private fun state(
         sequenceNumber: Long,
         remoteResponseId: String?,

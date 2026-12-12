@@ -37,24 +37,7 @@ class ProviderExecutionRepository private constructor(
         execution: ProviderExecutionEntity,
         initialMessageState: MessageProviderStateEntity,
     ) {
-        require(initialMessageState.latestExecutionId == execution.localExecutionId) {
-            "Initial message state must reference ${execution.localExecutionId}"
-        }
-        require(initialMessageState.chatId == execution.chatId) {
-            "Initial message state chatId must match the execution"
-        }
-        require(initialMessageState.messageTimestamp == execution.messageTimestamp) {
-            "Initial message state messageTimestamp must match the execution"
-        }
-        require(initialMessageState.variantIndex == execution.variantIndex) {
-            "Initial message state variantIndex must match the execution"
-        }
-        require(initialMessageState.provider == execution.provider) {
-            "Initial message state provider must match the execution"
-        }
-        require(initialMessageState.modelName == execution.modelName) {
-            "Initial message state modelName must match the execution"
-        }
+        initialMessageState.requireOwner(execution)
         require(initialMessageState.remoteResponseId == null) {
             "A newly compiled execution cannot already own a remote response"
         }
