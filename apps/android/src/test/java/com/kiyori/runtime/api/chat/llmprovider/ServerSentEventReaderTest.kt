@@ -81,6 +81,28 @@ class ServerSentEventReaderTest {
         }
     }
 
+    @Test fun interruptedCodePointCannotTurnThePreviousByteIntoAnEventBoundary() {
+        val terminal = """{"type":"response.completed"}"""
+        val emoji = "🙂".toByteArray()
+        for (size in 0..emoji.size) {
+            val bytes = "data: prior\n\ndata: $terminal".toByteArray() + emoji.copyOf(size)
+            val failure = EOFException("transport failure")
+            val stream = object : ByteArrayInputStream(bytes) {
+                override fun read(b: ByteArray, off: Int, len: Int): Int =
+                    super.read(b, off, len).also { if (it < 0) throw failure }
+            }
+            ServerSentEventReader.strictUtf8(stream).use { reader ->
+                val events = ServerSentEventReader(reader)
+                assertEquals("prior", events.readData())
+                if (size == 0) assertEquals(terminal, events.readData())
+                if (size == emoji.size) assertEquals("$terminal🙂", events.readData())
+                assertSame("cut $size", failure, runCatching { events.readData() }.exceptionOrNull())
+                assertSame(failure, events.pendingReadFailure)
+                assertSame(failure, runCatching { events.readData() }.exceptionOrNull())
+            }
+        }
+    }
+
     @Test fun rejectsOversizedLineBeforeReadingItsTailOrAnotherEvent() {
         var reads = 0
         val input = object : BufferedReader(StringReader("data: abcdef\n\ndata: ok\n\n")) {

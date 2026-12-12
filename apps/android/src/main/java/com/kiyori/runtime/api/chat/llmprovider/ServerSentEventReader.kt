@@ -37,6 +37,10 @@ internal class ServerSentEventReader @JvmOverloads constructor(
         while (true) {
             val next = try {
                 reader.read()
+            } catch (cut: InterruptedUtf8Read) {
+                // 传输中断时已有未解码字节。不能把码点之前的 JSON 当成完整尾行。
+                pendingReadFailure = cut.original
+                throw cut.original
             } catch (failure: CharacterCodingException) {
                 // 不能把错误字节前碰巧完整的 JSON 当成可提交的尾帧。
                 pendingReadFailure = failure
@@ -114,6 +118,8 @@ internal class ServerSentEventReader @JvmOverloads constructor(
     }
 }
 
+private class InterruptedUtf8Read(val original: IOException) : IOException(original)
+
 /**
  * 只用于持久 Responses。对同一批字节先交付错误位置之前的字符，使已闭合事件不受
  * TCP 分片影响。普通 charStream 会替换非法字节，直接使用 REPORT 的 InputStreamReader
@@ -149,7 +155,13 @@ private class StrictSseUtf8Reader(private val input: InputStream) : Reader() {
             if (result.isError) result.throwException()
             if (atEnd) return -1
             bytes.compact()
-            val count = input.read(bytes.array(), bytes.position(), bytes.remaining())
+            val undecoded = bytes.position()
+            val count = try {
+                input.read(bytes.array(), undecoded, bytes.remaining())
+            } catch (failure: IOException) {
+                if (undecoded != 0) throw InterruptedUtf8Read(failure)
+                throw failure
+            }
             if (count < 0) atEnd = true else bytes.position(bytes.position() + count)
             bytes.flip()
         }
