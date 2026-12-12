@@ -80,6 +80,21 @@ internal fun AgentTaskPanel(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
     var confirm by remember(task?.id, task?.revision) { mutableStateOf<TaskPhase?>(null) }
+    var reopen by remember(task?.id, task?.revision) { mutableStateOf<String?>(null) }
+    var review by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.TaskReview?>(null) }
+    var proposed by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.PlanSuggestion?>(null) }
+    LaunchedEffect(task?.id, task?.revision) {
+        if (task?.phase == TaskPhase.REVIEW) {
+            try {
+                review = controller.repository.review(task)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                AgentTaskController.reportFailure("review", failure)
+                error = if (failure is TaskConflict) R.string.agent_task_conflict else R.string.agent_task_error
+            }
+        }
+    }
     var note by rememberSaveable(task?.id, task?.revision) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
     fun perform(block: suspend () -> Unit) {
@@ -103,6 +118,7 @@ internal fun AgentTaskPanel(
             } finally {
                 busy = false
                 confirm = null
+                reopen = null
             }
         }
     }
@@ -141,6 +157,9 @@ internal fun AgentTaskPanel(
             val progress = controller.progress(task)?.collectAsState()?.value
             Text(plan.goal, style = MaterialTheme.typography.titleLarge)
             Text(plan.criteria, style = MaterialTheme.typography.bodyMedium)
+            plan.attempts.lastOrNull { it.acceptedChangeReason != null }?.acceptedChangeReason?.let {
+                Text(stringResource(R.string.agent_task_revision_reason, it), style = MaterialTheme.typography.bodySmall)
+            }
             Text(stringResource(task.statusText()), color = MaterialTheme.colorScheme.primary)
             if (plan.workspace != null) Text(
                 listOfNotNull(plan.environment, plan.workspace, plan.artifact).joinToString(" · "),
@@ -161,6 +180,12 @@ internal fun AgentTaskPanel(
                 Text("$mark  ${index + 1}. ${step.text}", color = if (step == plan.next) {
                     MaterialTheme.colorScheme.primary
                 } else MaterialTheme.colorScheme.onSurface)
+                if (step.acceptedRun != null && !task.running && plan.attempts.size < 64) {
+                    val receipt = plan.attempts.firstOrNull { it.id == step.acceptedRun }
+                    TextButton(onClick = { reopen = step.id }, enabled = !busy) {
+                        Text(stringResource(R.string.agent_task_reopen, index + 1, receipt?.timestamp?.toString().orEmpty()))
+                    }
+                }
             }
             if (run != null) {
                 Text(
@@ -172,8 +197,30 @@ internal fun AgentTaskPanel(
             }
             if (!task.running) {
                 if (task.phase == TaskPhase.REVIEW) {
+                    review?.let { evidence ->
+                        Text(
+                            if (evidence.reportedInput == null || evidence.reportedOutput == null) {
+                                stringResource(R.string.agent_task_usage_missing)
+                            } else {
+                                stringResource(R.string.agent_task_reported, evidence.reportedInput, evidence.reportedOutput)
+                            },
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        evidence.suggestion?.let { suggestion ->
+                            OutlinedCard {
+                                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(stringResource(R.string.agent_task_replan), style = MaterialTheme.typography.titleMedium)
+                                    Text(suggestion.reason)
+                                    suggestion.pending.forEachIndexed { i, step -> Text("${i + 1}. $step") }
+                                    OutlinedButton(
+                                        onClick = { proposed = suggestion; confirm = TaskPhase.REVIEW }, enabled = !busy,
+                                    ) { Text(stringResource(R.string.agent_task_adopt)) }
+                                }
+                            }
+                        }
+                    }
                     Text(stringResource(R.string.agent_task_review_hint))
-                    Button(onClick = { confirm = TaskPhase.REVIEW }, enabled = !busy) {
+                    Button(onClick = { proposed = null; confirm = TaskPhase.REVIEW }, enabled = !busy) {
                         Text(stringResource(R.string.agent_task_accept))
                     }
                 } else if (plan.attempts.size >= 64) {
@@ -205,17 +252,37 @@ internal fun AgentTaskPanel(
                     Text(stringResource(R.string.agent_task_cancel))
                 }
             }
+            if (reopen != null && systemBackEnabled) {
+                val from = checkNotNull(reopen)
+                KiyoriConfirmDialog(
+                    title = stringResource(R.string.agent_task_restart_step),
+                    message = stringResource(R.string.agent_task_reopen_hint),
+                    destructive = false,
+                    busy = busy,
+                    onDismiss = { reopen = null },
+                    onConfirm = { perform { controller.repository.reopen(task, from) } },
+                )
+            }
             if (confirm != null && systemBackEnabled) {
                 val cancelTask = confirm == TaskPhase.CANCELLED
+                val change = proposed?.takeUnless { cancelTask }
                 KiyoriConfirmDialog(
-                    title = stringResource(if (cancelTask) R.string.agent_task_cancel else R.string.agent_task_accept),
-                    message = if (cancelTask) stringResource(R.string.agent_task_cancel_hint) else plan.criteria,
+                    title = stringResource(when {
+                        cancelTask -> R.string.agent_task_cancel
+                        change != null -> R.string.agent_task_adopt
+                        else -> R.string.agent_task_accept
+                    }),
+                    message = when {
+                        cancelTask -> stringResource(R.string.agent_task_cancel_hint)
+                        change != null -> plan.criteria + "\n\n" + stringResource(R.string.agent_task_adopt_hint)
+                        else -> plan.criteria
+                    },
                     destructive = cancelTask,
                     busy = busy,
                     onDismiss = { confirm = null },
                     onConfirm = {
                         perform {
-                            if (cancelTask) controller.stop(task, true) else controller.repository.accept(task)
+                            if (cancelTask) controller.stop(task, true) else controller.repository.accept(task, change)
                         }
                     },
                 )

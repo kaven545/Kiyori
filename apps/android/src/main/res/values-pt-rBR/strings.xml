@@ -6026,4 +6026,14 @@
     <string name="agent_project_same">Legível, tamanho e hora de alteração conferem</string>
     <string name="agent_project_changed">Metadados do arquivo alterados</string>
     <string name="agent_project_invalid">Confira o nome e as instruções e remova dados sigilosos</string>
+    <string name="agent_task_reopen">Refazer etapa %1$d · Resposta #%2$s</string>
+    <string name="agent_task_restart_step">Revisar a partir desta etapa</string>
+    <string name="agent_task_reopen_hint">Esta etapa e as seguintes precisarão de nova aprovação. Registros, arquivos e efeitos externos serão mantidos. Nada será executado automaticamente.</string>
+    <string name="agent_task_propose">Só se for necessário alterar as próximas etapas, termine com uma linha ```kiyori-plan, uma linha com o motivo e uma nova etapa por linha. Feche com uma linha ```. Omita a etapa atual.</string>
+    <string name="agent_task_replan">Próximas etapas sugeridas</string>
+    <string name="agent_task_adopt">Aprovar e aplicar alterações</string>
+    <string name="agent_task_adopt_hint">Aprove esta etapa e substitua todas as próximas pela proposta. Sem execução automática nem alterações de permissões ou limites.</string>
+    <string name="agent_task_revision_reason">Última alteração aceita · %1$s</string>
+    <string name="agent_task_reported">Uso do provedor · %1$d tokens de entrada e %2$d de saída</string>
+    <string name="agent_task_usage_missing">Uso desconhecido · relatório incompleto</string>
 </resources>

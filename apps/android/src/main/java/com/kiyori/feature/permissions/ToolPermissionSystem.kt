@@ -193,6 +193,15 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         return operationDescriptionRegistry[tool.name]?.invoke(tool) ?: context.getString(R.string.tool_permission_operation, tool.name)
     }
     
+    private fun effectivePermission(preferences: Preferences, toolName: String): PermissionLevel {
+        val value = preferences[toolPermissionKey(toolName)] ?: preferences[MASTER_SWITCH] ?: DEFAULT_MASTER_SWITCH
+        return PermissionLevel.fromString(value)
+    }
+
+    /** 提示构建也会在估算时触发，不能替用户应答 ASK，或把它变成后台权限弹窗。 */
+    internal suspend fun permitsAutomaticExecution(toolName: String): Boolean =
+        effectivePermission(context.toolPermissionsDataStore.data.first(), toolName) == PermissionLevel.ALLOW
+
     /**
      * Check if a tool is allowed to execute
      */
@@ -200,11 +209,7 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         AppLogger.d(TAG, "Starting permission check: ${tool.name}")
         
         val preferences = context.toolPermissionsDataStore.data.first()
-        val masterSwitch = PermissionLevel.fromString(preferences[MASTER_SWITCH] ?: DEFAULT_MASTER_SWITCH)
-        val key = toolPermissionKey(tool.name)
-        val overrideLevel = preferences[key]?.let { PermissionLevel.fromString(it) }
-        
-        val permissionLevel = overrideLevel ?: masterSwitch
+        val permissionLevel = effectivePermission(preferences, tool.name)
         
         return when (permissionLevel) {
             PermissionLevel.ALLOW -> true

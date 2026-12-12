@@ -6257,4 +6257,14 @@
     <string name="agent_project_same">Legible, tamaño y fecha coinciden</string>
     <string name="agent_project_changed">Metadatos modificados</string>
     <string name="agent_project_invalid">Revisa el nombre y las instrucciones y elimina datos sensibles</string>
+    <string name="agent_task_reopen">Repetir paso %1$d · Respuesta #%2$s</string>
+    <string name="agent_task_restart_step">Revisar desde este paso</string>
+    <string name="agent_task_reopen_hint">Este paso y los siguientes requerirán aprobación de nuevo. Se conservan los registros, archivos y efectos externos. No se ejecutará nada automáticamente.</string>
+    <string name="agent_task_propose">Solo si hay que cambiar pasos posteriores, termina con ```kiyori-plan en una línea, el motivo en otra y un paso nuevo por línea. Cierra con ``` en su propia línea. Omite el paso actual.</string>
+    <string name="agent_task_replan">Cambios propuestos</string>
+    <string name="agent_task_adopt">Aprobar y aplicar cambios</string>
+    <string name="agent_task_adopt_hint">Aprueba este paso y sustituye los siguientes por la propuesta. Sin ejecución automática ni cambios de permisos o límites.</string>
+    <string name="agent_task_revision_reason">Último cambio aceptado · %1$s</string>
+    <string name="agent_task_reported">Uso del proveedor · %1$d tokens de entrada y %2$d de salida</string>
+    <string name="agent_task_usage_missing">Uso desconocido · informe incompleto</string>
 </resources>

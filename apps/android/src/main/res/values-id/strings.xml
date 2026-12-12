@@ -6150,4 +6150,14 @@
     <string name="agent_project_same">Terbaca, ukuran dan waktu perubahan cocok</string>
     <string name="agent_project_changed">Metadata berkas berubah</string>
     <string name="agent_project_invalid">Periksa nama dan instruksi, hapus data sensitif</string>
+    <string name="agent_task_reopen">Ulangi langkah %1$d · Balasan #%2$s</string>
+    <string name="agent_task_restart_step">Tinjau lagi dari langkah ini</string>
+    <string name="agent_task_reopen_hint">Langkah ini dan berikutnya memerlukan persetujuan lagi. Riwayat, berkas, dan tindakan eksternal tetap ada. Tidak ada eksekusi otomatis.</string>
+    <string name="agent_task_propose">Hanya jika perlu mengubah langkah berikutnya, akhiri dengan baris ```kiyori-plan, satu baris alasan, lalu satu langkah pengganti tiap baris. Tutup dengan baris ```. Jangan sertakan langkah saat ini.</string>
+    <string name="agent_task_replan">Usulan langkah berikutnya</string>
+    <string name="agent_task_adopt">Setujui dan terapkan usulan</string>
+    <string name="agent_task_adopt_hint">Setujui langkah ini dan ganti semua langkah berikutnya dengan pratinjau. Tidak ada eksekusi otomatis atau perubahan izin dan batas.</string>
+    <string name="agent_task_revision_reason">Alasan terakhir diterima · %1$s</string>
+    <string name="agent_task_reported">Penggunaan penyedia · %1$d token masuk, %2$d keluar</string>
+    <string name="agent_task_usage_missing">Penggunaan tidak diketahui · laporan tidak lengkap</string>
 </resources>

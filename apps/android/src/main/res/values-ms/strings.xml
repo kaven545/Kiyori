@@ -6145,4 +6145,14 @@
     <string name="agent_project_same">Boleh dibaca, saiz dan masa ubah suai sepadan</string>
     <string name="agent_project_changed">Metadata fail berubah</string>
     <string name="agent_project_invalid">Semak nama dan arahan serta alih keluar data sensitif</string>
+    <string name="agent_task_reopen">Ulang langkah %1$d · Jawapan #%2$s</string>
+    <string name="agent_task_restart_step">Semak semula dari langkah ini</string>
+    <string name="agent_task_reopen_hint">Langkah ini dan seterusnya perlu diluluskan semula. Rekod, fail dan tindakan luaran dikekalkan. Tiada pelaksanaan automatik.</string>
+    <string name="agent_task_propose">Jika perlu mengubah langkah seterusnya sahaja, akhiri dengan baris ```kiyori-plan, satu baris sebab, kemudian satu langkah ganti setiap baris. Tutup dengan baris ```. Jangan sertakan langkah semasa.</string>
+    <string name="agent_task_replan">Cadangan langkah seterusnya</string>
+    <string name="agent_task_adopt">Luluskan dan terima cadangan</string>
+    <string name="agent_task_adopt_hint">Luluskan langkah ini dan gantikan semua langkah seterusnya dengan pratonton. Tiada pelaksanaan automatik atau perubahan kebenaran dan had.</string>
+    <string name="agent_task_revision_reason">Sebab terakhir diterima · %1$s</string>
+    <string name="agent_task_reported">Penggunaan penyedia · %1$d token masuk, %2$d keluar</string>
+    <string name="agent_task_usage_missing">Penggunaan tidak diketahui · laporan tidak lengkap</string>
 </resources>

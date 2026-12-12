@@ -6771,4 +6771,14 @@
     <string name="agent_project_same">文件可读，大小和修改时间一致</string>
     <string name="agent_project_changed">文件元数据已变化</string>
     <string name="agent_project_invalid">请检查项目名称和指令，移除敏感信息</string>
+    <string name="agent_task_reopen">重做第 %1$d 步 · 回复 #%2$s</string>
+    <string name="agent_task_restart_step">从此步重新核验</string>
+    <string name="agent_task_reopen_hint">此步和后续步骤将重新等待验收。保留全部运行记录，不撤销文件或外部操作，也不会自动执行。</string>
+    <string name="agent_task_propose">仅当实际结果要求调整后续计划时，在回复末尾另起一行写 ```kiyori-plan，下一行写理由，再每行写一个替换的后续步骤，以单独一行 ``` 结束。不要重复当前步骤。</string>
+    <string name="agent_task_replan">建议替换后续步骤</string>
+    <string name="agent_task_adopt">验收并采纳建议</string>
+    <string name="agent_task_adopt_hint">确认本步通过，并用预览中的建议替换全部后续步骤。不会自动执行，权限和预算保持不变。</string>
+    <string name="agent_task_revision_reason">最近采纳的理由 · %1$s</string>
+    <string name="agent_task_reported">本轮供应商用量 · 输入 %1$d，输出 %2$d Token</string>
+    <string name="agent_task_usage_missing">本轮用量未知，供应商未完整报告</string>
 </resources>

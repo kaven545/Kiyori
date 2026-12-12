@@ -253,7 +253,8 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - 绑定/解绑等待聊天仓储实际写入，SQL 比较打开时的原路径与环境，冲突或已删除聊天不报告成功。工作区页面只请求现有 ChatViewModel 协调预览；服务器更新串行并核对当前聊天和绑定，无工作区时停止旧预览。LocalWebServer 每次请求使用同一份路径/环境快照，磁盘文件边界包含 canonical 路径分隔符，拒绝同名前缀相邻目录；预览不隐式创建缺失工作区。
 - Android/Windows 导出先写独立临时产物，完成后发布唯一文件名且不替换已有文件；取消前未发布内容清理，已发布文件保留。表单校验来自当前值，Android versionCode 为正 Int，进度和完成回调在主线程发布；聊天所属导出随聊天切换或组件释放取消。HTML 打包器固定所选目录和入口，读取失败中止导出，复制期间支持取消并在清理完成前防止新任务重入。
 - `WorkspaceDownloadDispatcher` 接收 typed 网络或 inline 请求，Browser adapter 委托同一 BrowserDownloadManager，不增加格式或 transport 所有者。
-- `WorkspaceRuleFileReader` 使用既有 `read_file_full` 按约定查找根 AGENT.md/AGENTS.md；系统提示词通过核心能力消费。
+- `WorkspaceRuleFileReader` 经有字节上限的 `read_file_binary` 查找根 AGENT.md/AGENTS.md，
+  按环境核对来源。读取条件、上限和引用语义见[任务恢复与工作区引用](ai_execution.md#任务恢复与工作区引用)。
 - `WorkspaceChangeTracker`、`DepthLimitedFileObserver`、`GitIgnoreFilter`、`WorkspaceAttachmentProcessor` 持有观察、过滤和附件格式化，UI 只保留展示与备份编排。
 
 ## 内置脚本与市场

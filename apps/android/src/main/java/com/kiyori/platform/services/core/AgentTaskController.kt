@@ -185,13 +185,20 @@ class AgentTaskController internal constructor(
                     it == next -> "→"
                     else -> "○"
                 }
-                "$mark ${it.text}"
+                val step = it
+                val evidence = step.acceptedRun?.let { id ->
+                    plan.attempts.single { it.id == id && it.stepId == step.id }
+                }
+                val reference = evidence?.let { run -> " [v${run.planVersion} · #${run.timestamp}]" }.orEmpty()
+                "$mark ${step.text}$reference"
             }
             return context.getString(
                 R.string.agent_task_prompt, plan.goal, plan.criteria, plan.planVersion, outline,
                 plan.artifact.orEmpty(), plan.toolLimit,
                 note.trim(), plan.attempts.dropLast(1).lastOrNull()?.timestamp?.toString().orEmpty(),
-            )
+            ) + if (plan.steps.last() == next) "" else {
+                "\n" + context.getString(R.string.agent_task_propose)
+            }
         }
     }
 }

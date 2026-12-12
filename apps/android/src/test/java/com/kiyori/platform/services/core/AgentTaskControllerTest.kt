@@ -59,6 +59,54 @@ class AgentTaskControllerTest {
 
     private fun reply(time: Long) = ChatMessage("ai", "I finished", timestamp = time, completedAt = time + 1)
 
+    @Test fun proposalIsOnlyAppliedFromTheExactReviewedReplyAndNeverChangesAuthority() = fixture { db, repo ->
+        val initial = repo.create("chat", draft)
+        repo.claim(initial, "r")
+        repo.bind(initial.id, "r", "receipt", 7)
+        val text = "Checked sources.\n```kiyori-plan\nNeed two formats\nwrite\nverify PDF\n```"
+        val message = reply(7).copy(
+            content = text, providerRequestCount = 2, providerUsageRequestCount = 2,
+            providerTotalInputTokens = 130L, providerUncachedInputTokens = 130L, providerOutputTokens = 45L,
+        )
+        db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", message, 1))
+        val review = repo.finish(initial.id, "r", AgentTaskRun.Progress(), message, "COMPLETED")
+        val preview = repo.review(review)
+        assertEquals(130L, preview.reportedInput)
+        assertEquals(45L, preview.reportedOutput)
+        val suggestion = checkNotNull(preview.suggestion)
+        assertEquals(listOf("write", "verify PDF"), suggestion.pending)
+        assertEquals(initial.plan.steps, repo.awaitPhase(TaskPhase.REVIEW).plan.steps)
+        assertTrue(runCatching {
+            repo.accept(review, suggestion.copy(pending = listOf("replace workspace")))
+        }.exceptionOrNull() is TaskConflict)
+        val revised = repo.accept(review, suggestion)
+        assertEquals(TaskPhase.READY, revised.phase)
+        assertEquals(2, revised.plan.planVersion)
+        assertEquals(initial.plan.steps[1].id, revised.plan.next?.id)
+        assertEquals("r", revised.plan.steps.first().acceptedRun)
+        assertEquals("Need two formats", revised.plan.attempts.single().acceptedChangeReason)
+        assertEquals(initial.plan.toolLimit, revised.plan.toolLimit)
+        assertEquals(initial.plan.workspace, revised.plan.workspace)
+        assertEquals(initial.plan.artifact, revised.plan.artifact)
+        assertTrue(runCatching { repo.accept(review, suggestion) }.exceptionOrNull() is TaskConflict)
+    }
+
+    @Test fun malformedSuggestionsAndIncompleteAccountingNeverProduceAnActionOrInventUsage() = fixture { _, repo ->
+        val plan = repo.create("chat", draft).plan
+        val valid = com.kiyori.data.agent.PlanSuggestion.parse("result\n```kiyori-plan\nreason\nread\n```", plan)
+        assertEquals(listOf("read"), valid?.pending)
+        for (body in listOf("reason\n${plan.steps.first().text}", "reason\nwrite", "reason\nnew\nnew", "reason\n<tool>",
+            "reason\n" + "x".repeat(401), "reason\n```kiyori-plan\nmore", "reason", " \nstep")) {
+            val message = reply(7).copy(
+                content = "result\n```kiyori-plan\n$body\n```", providerRequestCount = 2, providerUsageRequestCount = 1,
+            )
+            val preview = com.kiyori.data.agent.TaskReview.from(MessageEntity.fromChatMessage("chat", message, 1), plan)
+            assertNull(preview.suggestion)
+            assertNull(preview.reportedInput)
+            assertNull(preview.reportedOutput)
+        }
+    }
+
     @Test fun admittedStepsRequirePersistedEvidenceRevisionAndRealArtifact() = fixture { db, repo ->
         val slots = ChatTurnAdmissionCoordinator()
         var time = 10L
@@ -148,6 +196,34 @@ class AgentTaskControllerTest {
         val blocked = repo.awaitPhase(TaskPhase.BLOCKED)
         assertEquals("BUSY", blocked.plan.attempts.last().outcome)
         assertEquals(1, count)
+    }
+
+    @Test fun historicalEvidenceIsRecheckedAndReopeningInvalidatesDependentSteps() = fixture { db, repo ->
+        val initial = repo.create("chat", draft.copy(artifact = "", pending = "read\nwrite\nverify"))
+        suspend fun review(task: AgentTask, timestamp: Long): AgentTask {
+            val id = "run-$timestamp"
+            repo.claim(task, id)
+            repo.bind(task.id, id, "submission-$timestamp", timestamp)
+            val message = reply(timestamp)
+            db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", message, timestamp.toInt()))
+            return repo.finish(task.id, id, AgentTaskRun.Progress(), message, "COMPLETED")
+        }
+        val first = repo.accept(review(initial, 11L))
+        val second = repo.accept(review(first, 21L))
+        val third = review(second, 31L)
+        db.messageDao().deleteMessageByTimestamp("chat", 11L)
+        assertTrue(runCatching { repo.accept(third) }.exceptionOrNull() is TaskConflict)
+        val reopened = repo.reopen(third, second.plan.steps[1].id)
+        assertTrue(runCatching { repo.claim(reopened, "blocked") }.exceptionOrNull() is TaskConflict)
+        val repaired = repo.reopen(reopened, first.plan.steps[0].id)
+        assertEquals(3, repaired.plan.planVersion)
+        assertEquals(3, repaired.plan.attempts.size)
+        assertTrue(repaired.needsReconciliation)
+        assertTrue(repaired.plan.steps.all { it.acceptedRun == null })
+        assertTrue(runCatching { repo.accept(third) }.exceptionOrNull() is TaskConflict)
+        val restored = repo.accept(review(repaired, 41L))
+        assertEquals("run-41", restored.plan.steps.first().acceptedRun)
+        assertEquals("write", restored.plan.next?.text)
     }
 
     @Test fun editedReplyOrDifferentWorkspaceCannotPassReview() = fixture { db, repo ->

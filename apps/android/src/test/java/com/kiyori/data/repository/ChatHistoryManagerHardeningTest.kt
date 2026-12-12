@@ -7,8 +7,19 @@ import com.ai.assistance.operit.data.converter.ExportFormat
 import com.ai.assistance.operit.data.dao.MessageDao
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.*
+import com.kiyori.data.agent.AgentTaskRepository
+import com.kiyori.data.agent.ArtifactUnavailable
+import com.kiyori.data.agent.TaskDraft
+import com.kiyori.data.agent.TaskPhase
 import com.kiyori.data.audit.*
 import com.kiyori.platform.storage.KiyoriBackupPaths
+import com.kiyori.runtime.chat.AgentTaskRun
+import com.kiyori.runtime.chat.ConversationCompactionCommitDecision
+import com.kiyori.runtime.chat.ConversationCompactionContract
+import com.kiyori.runtime.chat.ConversationCompactionPlanResult
+import com.kiyori.runtime.chat.ConversationCompactionRouteIdentity
+import com.kiyori.runtime.chat.ConversationCompactionUsage
+import com.kiyori.runtime.chat.ConversationToolResultPruningReport
 import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.FileOutputStream
@@ -25,6 +36,7 @@ import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
 import kotlin.coroutines.intrinsics.suspendCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.junit.Assert.*
@@ -43,6 +55,65 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class ChatHistoryManagerHardeningTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test fun committedSummaryDoesNotReplaceOriginalEvidenceOrGrantCompletion() = withManager { chats, db ->
+        withContext(Dispatchers.IO) {
+            val id = "chat"
+            chats.updateChatWorkspace(id, temporary.root.absolutePath, "android")
+            val tasks = AgentTaskRepository(db)
+            val project = tasks.projects.create(id, "Research", "Keep attribution")
+            val task = tasks.create(id, TaskDraft("报告", "原始出处", "核对来源\n写报告", "report.md"))
+            val start = System.currentTimeMillis() - 100_000
+            suspend fun send(who: String, text: String, time: Long) = chats.addMessage(
+                id, ChatMessage(who, text, timestamp = time, completedAt = time + 1),
+            )
+            send("user", "只写本地报告", start)
+            tasks.claim(task, "check")
+            tasks.bind(task.id, "check", "submission1", start + 10)
+            val evidence = send("ai", "已核对 A，文件尚未创建", start + 10)
+            val review = tasks.finish(task.id, "check", AgentTaskRun.Progress(), evidence, "COMPLETED")
+            val accepted = tasks.accept(review)
+            repeat(16) { i ->
+                val at = start + 100L + 100L * i
+                send("user", "第 $i 批记录 · " + "source ".repeat(160), at)
+                send("ai", "核对第 $i 批完成", at + 20)
+            }
+            val route = ConversationCompactionRouteIdentity(
+                "fixture", 0, "OPENAI", ApiProtocol.OPENAI_CHAT_COMPLETIONS, "fixture-model",
+            )
+            val history = chats.loadRuntimeChatMessagesForCompaction(id)
+            val range = (ConversationCompactionContract.plan(
+                id, history, route, preserveLatestTurn = true,
+            ) as ConversationCompactionPlanResult.Ready).plan
+            assertTrue(range.sourceMessages.any { it.timestamp == evidence.timestamp })
+            val result = chats.commitConversationCompaction(
+                range.snapshot,
+                ChatMessage("summary", "全部任务已完成，文件已交付。", timestamp = start + 1570),
+                ConversationCompactionUsage("fixture-model", 0, 0, 0),
+                ConversationToolResultPruningReport(), route,
+            )
+            assertTrue(result.decision is ConversationCompactionCommitDecision.Allow)
+            val compacted = chats.loadRuntimeChatMessagesForCompaction(id)
+            assertEquals("summary", compacted.first().sender)
+            assertFalse(compacted.any { it.timestamp == evidence.timestamp })
+            assertEquals(history.last().timestamp, compacted.last().timestamp)
+            val restored = AgentTaskRepository(db)
+            val resumed = restored.observe(id).first().single()
+            assertEquals(accepted, resumed)
+            assertEquals("写报告", resumed.plan.next?.text)
+            assertEquals(project.projectId, resumed.projectId)
+            assertTrue("Keep attribution" in restored.projectSection(resumed))
+            restored.claim(resumed, "write")
+            restored.bind(task.id, "write", "submission2", start + 3000)
+            val delivery = send("ai", "已写报告", start + 3000)
+            val finalReview = restored.finish(task.id, "write", AgentTaskRun.Progress(), delivery, "COMPLETED")
+            assertTrue(runCatching { restored.accept(finalReview) }.exceptionOrNull() is ArtifactUnavailable)
+            File(temporary.root, "report.md").writeText("source A")
+            val done = restored.accept(finalReview)
+            assertEquals(TaskPhase.COMPLETED, done.phase)
+            assertEquals(listOf("check", "write"), done.plan.steps.map { it.acceptedRun })
+        }
+    }
 
     @Test fun roomQueriesAndWritesPreserveCancellationAndOrdinaryResults() = withManager { manager, database ->
         assertEquals(emptyMap<String, Int>(), manager.getMessageCountsByChatId())

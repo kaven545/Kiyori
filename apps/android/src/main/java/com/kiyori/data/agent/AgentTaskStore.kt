@@ -71,6 +71,7 @@ data class TaskAttempt(
     val submissionId: String? = null,
     val timestamp: Long? = null,
     val messageDigest: String? = null,
+    val acceptedChangeReason: String? = null,
     val calls: Int = 0,
     val endedAt: Long? = null,
     val outcome: String? = null,

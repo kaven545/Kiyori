@@ -309,34 +309,20 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     } else {
         if (useEnglish) SYSTEM_PROMPT_TEMPLATE else SYSTEM_PROMPT_TEMPLATE_CN
     }
-    val workspaceRuleFile =
-        WorkspaceRuleFileReader.readWorkspaceRootRuleFile(
-            context = context,
-            workspacePath = workspacePath,
-            workspaceEnv = workspaceEnv
-        )
-
-    // Generate workspace guidelines
-    val workspaceGuidelines = getWorkspaceGuidelines(
-        context = context,
-        workspacePath = workspacePath,
-        workspaceEnv = workspaceEnv,
-        useEnglish = useEnglish,
-        workspaceRuleFileName = workspaceRuleFile?.name,
-        workspaceRuleFileContent = workspaceRuleFile?.content.orEmpty()
-    )
+    val workspaceSlot = "WORKSPACE_GUIDELINES_SECTION"
+    // 自定义模板未使用该段、关闭工具或隐藏读工具时，不触碰外部规则文件。
+    val showWorkspace = enableTools && workspaceSlot in templateToUse
+    val fileSection = if (showWorkspace && toolVisibility["read_file_full"] != false &&
+        toolVisibility["read_file_binary"] != false
+    ) {
+        WorkspaceRuleFileReader.inspect(context, workspacePath, workspaceEnv).section(useEnglish)
+    } else ""
+    val workspaceGuidelines = if (showWorkspace) {
+        getWorkspaceGuidelines(context, workspacePath, workspaceEnv, useEnglish, fileSection)
+    } else ""
     val artifactPolicy = KiyoriArtifactStoragePolicy.prompt(context, useEnglish)
-
-    // Build prompt with appropriate sections
     var prompt = templateToUse
         .replace("ACTIVE_PACKAGES_SECTION", if (enableTools) packagesSection.toString() else "")
-        .replace(
-            "WORKSPACE_GUIDELINES_SECTION",
-            listOf(workspaceGuidelines, artifactPolicy).filter { it.isNotBlank() }.joinToString("\n\n")
-        )
-    if (!prompt.contains(artifactPolicy)) {
-        prompt += "\n\n$artifactPolicy"
-    }
 
     // Determine the available tools string based on tool visibility and recognition capabilities.
     // 当使用Tool Call API时，不在系统提示词中包含工具描述（工具已通过API的tools字段发送）
@@ -415,9 +401,10 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
             .replace("TOOL_USAGE_GUIDELINES_SECTION", "")
             .replace("PACKAGE_SYSTEM_GUIDELINES_SECTION", "")
             .replace("AVAILABLE_TOOLS_SECTION", "")
-            .replace(workspaceGuidelines, "")
     }
 
+    // 最后一次替换只消费模板槽位。外部文件中的占位符不得展开，也不允许重复插入整份规则。
+    prompt = insertWorkspaceSection(prompt, workspaceGuidelines, artifactPolicy)
 
     // Clean up multiple consecutive blank lines (replace 3+ newlines with 2)
     prompt = prompt.replace(Regex("\n{3,}"), "\n\n")
@@ -425,39 +412,16 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     return prompt
   }
   
-  /**
-   * Generates workspace guidelines only when a workspace is actually bound.
-   *
-   * @param workspacePath The current path of the workspace. Null if not bound.
-   * @param useEnglish Whether to use the English or Chinese version of the guidelines.
-   * @return A string containing workspace guidelines, or an empty string when no workspace is bound.
-   */
-  private fun buildWorkspaceRuleFileSection(
-      workspaceRuleFileName: String?,
-      workspaceRuleFileContent: String,
-      useEnglish: Boolean
-  ): String {
-      if (workspaceRuleFileName.isNullOrBlank() || workspaceRuleFileContent.isBlank()) {
-          return ""
+  internal fun insertWorkspaceSection(prompt: String, guidelines: String, policy: String): String {
+      val section = listOf(guidelines, policy).filter { it.isNotBlank() }.joinToString("\n\n")
+      var inserted = false
+      val resolved = Regex("WORKSPACE_GUIDELINES_SECTION").replace(prompt) {
+          if (inserted) "" else {
+              inserted = true
+              section
+          }
       }
-
-      return if (useEnglish) {
-          """
-          WORKSPACE ROOT RULE FILE:
-          - The workspace root contains `${workspaceRuleFileName}`. Treat the following content as project-specific workspace instructions.
-          <workspace_rule_file name="${workspaceRuleFileName}">
-          $workspaceRuleFileContent
-          </workspace_rule_file>
-          """.trimIndent()
-      } else {
-          """
-          工作区根目录规则文件：
-          - 工作区根目录存在 `${workspaceRuleFileName}`，请将以下内容视为当前项目的工作区专属指令。
-          <workspace_rule_file name="${workspaceRuleFileName}">
-          $workspaceRuleFileContent
-          </workspace_rule_file>
-          """.trimIndent()
-      }
+      return if (inserted || resolved.contains(policy)) resolved else "$resolved\n\n$policy"
   }
 
   private fun getWorkspaceGuidelines(
@@ -465,8 +429,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
       workspacePath: String?,
       workspaceEnv: String?,
       useEnglish: Boolean,
-      workspaceRuleFileName: String? = null,
-      workspaceRuleFileContent: String = ""
+      workspaceRuleFileSection: String,
   ): String {
       val envLabel = workspaceEnv?.trim().orEmpty().ifBlank { "android" }
       val shouldShowEnv = envLabel.isNotBlank()
@@ -499,11 +462,6 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
               - **代码修改最佳实践**：修改任何文件之前，建议组合使用 `grep_code` 与 `grep_context` 定位并理解相关代码及其上下文，避免在未理解项目结构时盲改。
               """.trimIndent()
           }
-          val workspaceRuleFileSection = buildWorkspaceRuleFileSection(
-              workspaceRuleFileName = workspaceRuleFileName,
-              workspaceRuleFileContent = workspaceRuleFileContent,
-              useEnglish = useEnglish
-          )
           if (workspaceRuleFileSection.isBlank()) {
               baseGuidelines
           } else {

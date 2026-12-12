@@ -115,6 +115,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         requireCurrent(task)
         requireBinding(task)
         check(!task.running && !task.terminal && task.phase != TaskPhase.REVIEW)
+        requireAcceptedEvidence(task)
         val plan = task.plan
         check(plan.attempts.size < 64 && plan.attempts.none { it.id == runId })
         val attempt = TaskAttempt(runId, checkNotNull(plan.next).id, plan.planVersion, System.currentTimeMillis())
@@ -132,6 +133,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun bind(taskId: String, runId: String, submissionId: String, timestamp: Long) = database.withTransaction {
         val task = running(taskId, runId)
         requireBinding(task)
+        requireAcceptedEvidence(task)
         val last = task.plan.attempts.last()
         check(task.phase == TaskPhase.RUNNING && last.timestamp == null && timestamp > 0)
         task.save(task.phase, task.plan.record(last.copy(submissionId = submissionId, timestamp = timestamp)))
@@ -181,12 +183,48 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         task.save(phase, plan.record(last))
     }
 
+    private suspend fun requireEvidence(chatId: String, attempt: TaskAttempt): com.ai.assistance.operit.data.model.MessageEntity {
+        val timestamp = attempt.timestamp ?: throw TaskConflict()
+        val saved = database.chatContentDao().getMessageByTimestamp(chatId, timestamp) ?: throw TaskConflict()
+        if (saved.sender != "ai" || saved.selectedVariantIndex != 0 ||
+            digest(saved.content) != attempt.messageDigest || dao.hasUnsettledEvidence(chatId, timestamp)
+        ) throw TaskConflict()
+        return saved
+    }
+
+    suspend fun review(task: AgentTask) = database.withTransaction {
+        requireCurrent(task)
+        check(task.phase == TaskPhase.REVIEW)
+        val saved = requireEvidence(task.chatId, task.plan.attempts.last())
+        TaskReview.from(saved, task.plan)
+    }
+
+    private suspend fun requireAcceptedEvidence(task: AgentTask) {
+        // 每份计划最多 12 步。按时间戳逐项复核，不读取整个会话或把摘要当作原始凭证。
+        for (step in task.plan.steps) {
+            val id = step.acceptedRun ?: continue
+            val run = task.plan.attempts.singleOrNull { it.id == id && it.stepId == step.id } ?: throw TaskConflict()
+            requireEvidence(task.chatId, run)
+        }
+    }
+
+    suspend fun reopen(task: AgentTask, stepId: String) = database.withTransaction {
+        requireCurrent(task)
+        requireBinding(task)
+        check(!task.running && !task.terminal)
+        val plan = task.plan
+        val index = plan.steps.indexOfFirst { it.id == stepId && it.acceptedRun != null }
+        require(index >= 0)
+        // 串行依赖下，后续结论也已失效。保留旧运行，恢复仍须提交人工核对说明。
+        val steps = plan.steps.mapIndexed { i, step -> if (i < index) step else step.copy(acceptedRun = null) }
+        task.save(TaskPhase.READY, plan.copy(steps = steps, planVersion = plan.planVersion + 1))
+    }
+
     /** 验收时重读确切变体。历史编辑、重放、删除和未决工具都不能由模型自述替代。 */
-    suspend fun accept(task: AgentTask) = withContext(Dispatchers.IO) {
+    suspend fun accept(task: AgentTask, suggestion: PlanSuggestion? = null) = withContext(Dispatchers.IO) {
         check(task.phase == TaskPhase.REVIEW)
         val plan = task.plan
         val attempt = plan.attempts.last()
-        val timestamp = checkNotNull(attempt.timestamp)
         val next = checkNotNull(plan.next)
         check(next.id == attempt.stepId && plan.planVersion == attempt.planVersion)
         val steps = plan.steps.map { if (it.id == next.id) it.copy(acceptedRun = attempt.id) else it }
@@ -195,13 +233,21 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         database.withTransaction {
             requireCurrent(task)
             requireBinding(task)
-            val saved = database.chatContentDao().getMessageByTimestamp(task.chatId, timestamp) ?: throw TaskConflict()
-            if (saved.sender != "ai" || saved.selectedVariantIndex != 0 ||
-                digest(saved.content) != attempt.messageDigest || dao.hasUnsettledEvidence(task.chatId, timestamp)
-            ) throw TaskConflict()
+            requireAcceptedEvidence(task)
+            val saved = requireEvidence(task.chatId, attempt)
+            var accepted = plan.copy(steps = steps, artifactDigest = artifact)
+            if (suggestion != null) {
+                // 必须是同一条已持久化回复的原提案，禁止旧预览覆盖用户手动调整。
+                if (done || PlanSuggestion.parse(saved.content, plan) != suggestion) throw TaskConflict()
+                val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
+                accepted = TaskDraft(
+                    plan.goal, plan.criteria, suggestion.pending.joinToString("\n"),
+                    plan.artifact.orEmpty(), plan.toolLimit,
+                ).toPlan(chat, accepted.record(attempt.copy(acceptedChangeReason = suggestion.reason)))
+            }
             task.save(
                 if (done) TaskPhase.COMPLETED else TaskPhase.READY,
-                plan.copy(steps = steps, artifactDigest = artifact),
+                accepted,
             )
         }
     }

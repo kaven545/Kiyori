@@ -9,6 +9,41 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ConversationCompactionContractTest {
+    @Test fun longMixedLanguageTaskBlocksOpenToolsAndStaleCommits() {
+        val history = (1..120).flatMap { index ->
+            val time = index.toLong() * 10
+            listOf(
+                message("user", "任务 $index · 核对报价，保留原文件 · read only", time),
+                message("ai", "核验结果 $index · do not publish", time + 1),
+            )
+        }
+        val tail = listOf(
+            message("user", "只预览，不发送", 1300L),
+            message("ai", toolCall("pending", "read_file"), 1301L),
+        )
+        assertRejected(
+            ConversationCompactionRejection.TOOL_HISTORY_INVALID,
+            ConversationCompactionContract.plan("chat", history + tail, route, preserveLatestTurn = true),
+        )
+        val latest = listOf(tail.first(), message("ai", "仅预览，未发送", 1302L))
+        val plan = (ConversationCompactionContract.plan(
+            "chat", history + latest, route, preserveLatestTurn = true,
+        ) as ConversationCompactionPlanResult.Ready).plan
+        assertEquals(latest, plan.tailMessages)
+        assertTrue(plan.sourceMessages.isNotEmpty())
+        assertEquals(history + latest, plan.sourceMessages + plan.tailMessages)
+        val edited = plan.sourceMessages.toMutableList()
+        edited[80] = edited[80].copy(content = "用户修订了验收条件")
+        val decision = ConversationCompactionContract.validateCommit(
+            snapshot = plan.snapshot,
+            chatId = "chat",
+            currentRangeMessages = edited,
+            currentAfterAnchor = plan.tailMessages.first(),
+            currentRouteIdentity = route,
+        )
+        assertTrue(decision is ConversationCompactionCommitDecision.Reject)
+    }
+
     @Test fun automaticCompactionRetainsTheLatestCompletedTurnVerbatim() {
         val messages = listOf(message("user", "old task", 10), message("ai", "old result", 20),
             message("user", "latest exact constraint", 30), message("ai", "latest exact result", 40))

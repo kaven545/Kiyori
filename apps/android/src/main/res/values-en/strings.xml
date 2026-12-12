@@ -6790,4 +6790,14 @@
     <string name="agent_project_same">Readable, size and modification time match</string>
     <string name="agent_project_changed">File metadata changed</string>
     <string name="agent_project_invalid">Check the name and instructions and remove sensitive data</string>
+    <string name="agent_task_reopen">Redo step %1$d · Reply #%2$s</string>
+    <string name="agent_task_restart_step">Review again from this step</string>
+    <string name="agent_task_reopen_hint">This step and all later steps will need approval again. Run records stay intact. Files and external effects remain. Nothing runs automatically.</string>
+    <string name="agent_task_propose">Only if findings require changing later steps, end with a block starting with ```kiyori-plan on its own line, then one line of rationale, then one replacement step per line. Close with ``` on its own line. Omit the current step.</string>
+    <string name="agent_task_replan">Suggested next steps</string>
+    <string name="agent_task_adopt">Approve and adopt changes</string>
+    <string name="agent_task_adopt_hint">Approve this step and replace all later steps with the preview. Nothing runs automatically. Permissions and limits stay unchanged.</string>
+    <string name="agent_task_revision_reason">Last accepted change · %1$s</string>
+    <string name="agent_task_reported">Provider usage · %1$d input, %2$d output tokens</string>
+    <string name="agent_task_usage_missing">Usage unknown · incomplete provider report</string>
 </resources>
