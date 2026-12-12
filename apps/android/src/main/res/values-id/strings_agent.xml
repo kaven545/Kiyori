@@ -38,7 +38,6 @@
     <string name="agent_center_closed">Selesai atau dibatalkan</string>
     <string name="agent_center_review">Dalam tinjauan</string>
     <string name="agent_center_progress">%1$d dari %2$d langkah diterima</string>
-    <string name="agent_center_no_tasks">Tidak ada tugas. Buat tugas di detail percakapan.</string>
     <string name="agent_center_open_chat">Buka obrolan</string>
     <string name="agent_center_select">Buka obrolan terkait untuk menjalankan tugas dari detail percakapan.</string>
     <string name="agent_center_all">Semua</string>
@@ -120,7 +119,7 @@
     <string name="agent_pair_limit">Pilih rentang berisi teks hingga total 12.000 titik kode Unicode.</string>
     <string name="agent_first_line">Baris awal</string>
     <string name="agent_last_line">Baris akhir</string>
-    <string name="agent_line_count">%1$d baris</string>
+    <string name="agent_line_count">Baris %1$d</string>
     <string name="agent_pair_size">Setiap berkas harus 1 byte hingga 256 KiB</string>
     <string name="agent_evidence_a">Cari kutipan A</string>
     <string name="agent_evidence_b">Cari kutipan B</string>

@@ -38,7 +38,6 @@
     <string name="agent_center_closed">Concluídas ou canceladas</string>
     <string name="agent_center_review">Em revisão</string>
     <string name="agent_center_progress">Etapas aceitas %1$d / %2$d</string>
-    <string name="agent_center_no_tasks">Nenhuma tarefa encontrada. Crie uma nos detalhes da conversa.</string>
     <string name="agent_center_open_chat">Abrir conversa</string>
     <string name="agent_center_select">Abra a conversa associada para executar a tarefa nos detalhes.</string>
     <string name="agent_center_all">Todas</string>
@@ -120,7 +119,7 @@
     <string name="agent_pair_limit">Escolha trechos com texto e até 12.000 pontos de código Unicode no total.</string>
     <string name="agent_first_line">Primeira linha</string>
     <string name="agent_last_line">Última linha</string>
-    <string name="agent_line_count">%1$d linhas</string>
+    <string name="agent_line_count">Linhas %1$d</string>
     <string name="agent_pair_size">Cada arquivo deve ter de 1 byte a 256 KiB</string>
     <string name="agent_evidence_a">Localizar trechos em A</string>
     <string name="agent_evidence_b">Localizar trechos em B</string>

@@ -38,7 +38,6 @@
     <string name="agent_center_closed">Finalizadas o canceladas</string>
     <string name="agent_center_review">En revisión</string>
     <string name="agent_center_progress">Pasos aceptados %1$d / %2$d</string>
-    <string name="agent_center_no_tasks">Sin tareas. Crea una en los detalles de la conversación.</string>
     <string name="agent_center_open_chat">Abrir chat</string>
     <string name="agent_center_select">Abre el chat asociado para ejecutar esta tarea en los detalles.</string>
     <string name="agent_center_all">Todas</string>
@@ -120,7 +119,7 @@
     <string name="agent_pair_limit">Elige rangos no vacíos de hasta 12.000 puntos de código Unicode en total.</string>
     <string name="agent_first_line">Primera línea</string>
     <string name="agent_last_line">Última línea</string>
-    <string name="agent_line_count">%1$d líneas</string>
+    <string name="agent_line_count">Líneas %1$d</string>
     <string name="agent_pair_size">Cada archivo debe tener de 1 byte a 256 KiB</string>
     <string name="agent_evidence_a">Localizar pasajes en A</string>
     <string name="agent_evidence_b">Localizar pasajes en B</string>

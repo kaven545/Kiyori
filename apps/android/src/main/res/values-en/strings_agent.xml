@@ -38,7 +38,6 @@
     <string name="agent_center_closed">Completed or cancelled</string>
     <string name="agent_center_review">In review</string>
     <string name="agent_center_progress">Steps accepted %1$d / %2$d</string>
-    <string name="agent_center_no_tasks">No matching tasks. Create tasks in Conversation Details.</string>
     <string name="agent_center_open_chat">Open chat</string>
     <string name="agent_center_select">Open the linked chat to run this task from Conversation Details.</string>
     <string name="agent_center_all">All</string>
@@ -120,7 +119,7 @@
     <string name="agent_pair_limit">Select nonempty ranges totaling at most 12,000 Unicode code points.</string>
     <string name="agent_first_line">First line</string>
     <string name="agent_last_line">Last line</string>
-    <string name="agent_line_count">%1$d lines</string>
+    <string name="agent_line_count">Lines %1$d</string>
     <string name="agent_pair_size">Each file must be 1 byte to 256 KiB</string>
     <string name="agent_evidence_a">Locate passages in A</string>
     <string name="agent_evidence_b">Locate passages in B</string>

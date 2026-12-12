@@ -441,14 +441,17 @@ internal fun EmbeddedProjects(
     createChat: suspend (com.kiyori.data.agent.ProjectChatRequest) -> String,
     switchChat: suspend (String) -> Boolean, onConversation: () -> Unit, close: () -> Unit,
 ) {
-    var projectTask by rememberSaveable(chatId) { mutableStateOf<ArrayList<String>?>(null) }
+    var projectTask by rememberSaveable(
+        chatId,
+        stateSaver = androidx.compose.runtime.saveable.listSaver(save = { it.orEmpty() }, restore = { it.ifEmpty { null } }),
+    ) { mutableStateOf<List<String>?>(null) }
     val projectState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     val target = projectTask
     if (target == null) projectState.SaveableStateProvider("project") {
         AgentProjectPanel(
             chatId, controller.repository, systemBackEnabled,
             createChat, switchChat, onConversation, onBack = close, controller = controller,
-            openTask = { projectTask = arrayListOf(it.id, it.chatId, it.projectId.orEmpty()) },
+            openTask = { projectTask = listOf(it.id, it.chatId, it.projectId.orEmpty()) },
         )
     } else {
         BackHandler(enabled = systemBackEnabled) { projectTask = null }

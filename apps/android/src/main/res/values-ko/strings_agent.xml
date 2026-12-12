@@ -38,7 +38,6 @@
     <string name="agent_center_closed">완료 또는 취소</string>
     <string name="agent_center_review">검토 대기</string>
     <string name="agent_center_progress">%2$d단계 중 %1$d단계 승인</string>
-    <string name="agent_center_no_tasks">일치하는 작업이 없습니다. 대화 세부정보에서 작업을 만드세요.</string>
     <string name="agent_center_open_chat">대화 열기</string>
     <string name="agent_center_select">연결된 대화를 열고 대화 세부정보에서 작업을 실행하세요.</string>
     <string name="agent_center_all">전체</string>

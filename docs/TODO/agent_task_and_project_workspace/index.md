@@ -82,6 +82,21 @@ A/B/报告隔离、未选行和项目规则哨兵。复用正式协议校验，�
 `compare-consent`、`compare-citation`、`compare-export`、`compare-delivery` 四张 360 dp 宿主截图。
 真机权限窗口、真实文件系统与外部编辑器仍保留 `verification_pending`。
 
+### L5 综合验证、Lint 清理与实包审计
+
+2026-12-13，按 Room 29 → 30 的实际源码树核对并同步 `config/architecture/critical-file-hashes.txt`
+与 `config/architecture/stable-identifiers.txt`。在受管 HostTests 与 WSL `Ubuntu-26.04` 环境下串行完成全仓门禁：
+
+- `check_documentation.py --repository . --base 563f278741341112fa7999eb2cf62c8dab162cd0`：641 个文件，0 个问题。
+- `check_formal_readiness.py --repository .` 与 `check_architecture_boundaries.py --repository .`（`phase=m03`）：均通过。
+- `python -B -m unittest discover -s ci/test -p 'test_*.py'`：568 项中 566 通过、2 跳过、0 失败/错误（53.8s）。
+- 全量 Gradle 矩阵（`:buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain`）：24m 02s 通过（874 任务中 59 执行、815 UP-TO-DATE）。1,676 份测试 XML 共 10,913 项，10,891 通过、22 跳过、0 失败、0 错误（`app` 6,154 / 跳过 14、`buildSrc` 40、`nightmare` 1,734 / 跳过 7、`reader` 2,876 / 跳过 1、`terminal` 92、`webtoapp` 17）。AndroidTest Kotlin/Java 编译通过，未执行设备用例。
+- 核查全仓 15 份 Lint XML 与本轮变更文件交集，定位并修复 3 处新增 Warning：`AgentTaskPanel.kt` 的 `MutableCollectionMutableState`（改用不可变 `List<String>?` 与 `listSaver`）、`agent_line_count` 的 `PluralsCandidate`、以及 8 套资源中已无引用的 `agent_center_no_tasks`。未修改 Lint 基线。复跑受影响 8 类 95 项单测、AndroidTest 编译与 `:app:lintDebug`（23m 58s）全部通过，15 份 Lint XML 共 5,295 Warning、164 Hint、0 Error/0 Fatal，本轮变更文件新增告警为 0。
+- 串行构建 `:app:assembleDebug --no-daemon --console=plain`（2m 22s）通过，生成 `build/android/app/outputs/apk/debug/app-debug.apk`（2026-12-13 03:48:05 +08:00，565,381,522 字节，SHA-256 `01015104473da678fa94a55f9a147f3845849421920a820a86764851da9eae28`）。
+- 实包审计 `tools/android/audit_android.py`（独立证书锚点 `d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e`）通过：`com.kiyori`、`0.1.0 / 1`、`minSdk 26 / targetSdk 36`、唯一 Launcher `com.ai.assistance.operit.ui.main.MainActivity`、V2 签名、`arm64-v8a`、ZIP 与全部 88 个原生库 16 KiB 对齐、JNI 与无障碍/生图组件核验全部通过。
+- DEX 审计 `ci/script/check_message_processing_dex.py` 0 违规：`executeSendUserMessageTurn` 大小 29,411 / 100,000，三个续体寄存器 36/64、34/128、37/128；已核对 `ReportDelivery`、`EvidenceProtocol`、`AgentTaskRepository`、`ReportExportKt`、`ComparisonActionKt`、`ProjectCenterKt`、`AppDatabase_Impl` 均打入 DEX。
+- 本轮涉及 Room 29 → 30 升级：同签覆盖升级前请先通过「设置 → 更多功能 → 存储与路径 → 日志与自动备份 → 管理数据库备份」留存升级前兼容备份；需要回退旧包时须使用该备份恢复，不可用旧版直接打开 v30 数据库。真机安装与覆盖升级、真实模型与计费、真实用户库、系统权限弹窗、读屏/IME、OEM 后台限制及远端 CI 保持 `verification_pending`。
+
 ## Agent Workspace 2.0 云端候选
 
 起点 `563f278741341112fa7999eb2cf62c8dab162cd0`，仅写 `codex/agent-workspace-2.0-20261213`。
