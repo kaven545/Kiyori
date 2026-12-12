@@ -67,4 +67,9 @@
     <string name="agent_review_done">模型建议，仍需人工验收</string>
     <string name="agent_review_stop">停止审查</string>
     <string name="agent_auto_unavailable">算式需要 Responses 模型和原生工具调用。请检查工具开关、角色可见性和 calculate 权限。</string>
+    <string name="agent_search_source">搜索项目或对话名称</string>
+    <string name="agent_pick_chat">选择任务对话</string>
+    <string name="agent_pick_hint">仅列出无活动任务的单角色对话。保存后需手动执行。</string>
+    <string name="agent_none">暂无内容</string>
+    <string name="agent_discard_hint">未保存的修改将丢失。</string>
 </resources>

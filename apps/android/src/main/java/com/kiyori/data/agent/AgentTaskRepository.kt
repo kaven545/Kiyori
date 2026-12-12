@@ -39,9 +39,12 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
 
-    fun page(filter: TaskFilter, page: Int) =
-        dao.page(filter.phases.map { it.name }, CENTER_PAGE_SIZE + 1, pageOffset(page))
-            .map { rows -> rows.map { TaskItem(it.row.decode(), it.linkedId, it.projectTitle) } }.flowOn(Dispatchers.IO)
+    fun destinations(query: String, projectId: String?, page: Int) =
+        dao.destinations(query.trim(), projectId, CENTER_PAGE_SIZE + 1, pageOffset(page))
+
+    fun page(filter: TaskFilter, page: Int, query: String = "", projectId: String? = null) =
+        dao.page(filter.phases.map { it.name }, CENTER_PAGE_SIZE + 1, pageOffset(page), query.trim(), projectId)
+            .map { rows -> rows.map { TaskItem(it.row.decode(), it.linkedId, it.projectTitle, it.chatTitle) } }.flowOn(Dispatchers.IO)
 
     fun detail(id: String, chatId: String, projectId: String?) =
         dao.detail(id, chatId, projectId).map { it?.decode() }.flowOn(Dispatchers.IO)
@@ -83,11 +86,13 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         return next
     }
 
-    suspend fun create(chatId: String, draft: TaskDraft) = database.withTransaction {
+    suspend fun create(chatId: String, draft: TaskDraft, expected: TaskDestination? = null) = database.withTransaction {
         val chat = database.chatDao().getChatById(chatId) ?: throw TaskConflict()
         if (chat.characterGroupId != null || dao.active(chatId) != null) throw TaskConflict()
         val project = database.agentProjectDao().forChat(chatId)
         if (project?.archived == true) throw TaskConflict()
+        if (expected != null && expected != TaskDestination(chat.id, chat.title, project?.projectId, project?.title,
+                project?.revision, chat.workspace, chat.workspaceEnv, chat.characterCardName)) throw TaskConflict()
         val task = AgentTask(
             UUID.randomUUID().toString(), chatId, 1, TaskPhase.READY,
             draft.toPlan(chat, null).copy(projectRevision = project?.revision), System.currentTimeMillis(), project?.projectId,

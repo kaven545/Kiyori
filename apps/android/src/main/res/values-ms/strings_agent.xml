@@ -67,4 +67,9 @@
     <string name="agent_review_done">Nasihat model. Perlu penerimaan manual</string>
     <string name="agent_review_stop">Hentikan semakan</string>
     <string name="agent_auto_unavailable">Gunakan model Responses dengan panggilan alat asli. Periksa tetapan alat, keterlihatan peranan dan izin calculate.</string>
+    <string name="agent_search_source">Cari projek atau sembang</string>
+    <string name="agent_pick_chat">Pilih sembang tugas</string>
+    <string name="agent_pick_hint">Hanya sembang satu peranan tanpa tugas aktif. Jalankan selepas menyimpan.</string>
+    <string name="agent_none">Belum ada kandungan</string>
+    <string name="agent_discard_hint">Perubahan yang belum disimpan akan hilang.</string>
 </resources>

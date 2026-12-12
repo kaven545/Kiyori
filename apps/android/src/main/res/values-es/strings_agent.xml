@@ -67,4 +67,9 @@
     <string name="agent_review_done">Consejo del modelo. Requiere aceptación manual</string>
     <string name="agent_review_stop">Detener revisión</string>
     <string name="agent_auto_unavailable">Usa un modelo Responses con llamadas nativas. Revisa las herramientas, la visibilidad del rol y el permiso de calculate.</string>
+    <string name="agent_search_source">Buscar proyecto o chat</string>
+    <string name="agent_pick_chat">Elegir chat para la tarea</string>
+    <string name="agent_pick_hint">Solo chats de un rol sin tarea activa. Inicia tras guardar.</string>
+    <string name="agent_none">Sin contenido</string>
+    <string name="agent_discard_hint">Se perderán los cambios sin guardar.</string>
 </resources>

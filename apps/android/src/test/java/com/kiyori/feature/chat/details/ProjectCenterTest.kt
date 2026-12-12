@@ -88,6 +88,26 @@ class ProjectCenterTest {
         compose.waitUntil(timeoutMillis = 15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun choosingAndSavingATaskKeepsTheConversationIdle() = fixture { db, controller ->
+        runBlocking { db.chatDao().insertChat(ChatEntity("idle", "旅行记录")) }
+        var opened by mutableStateOf<TaskItem?>(null)
+        compose.setContent {
+            KiyoriSettingsTheme { ProjectCenter(controller.repository, { fail() }, { opened = it }) }
+        }
+        compose.onNodeWithText("任务").performClick()
+        compose.onNodeWithContentDescription("创建任务").performClick()
+        waitFor("旅行记录")
+        compose.onNodeWithText("旅行记录").performClick()
+        compose.onNodeWithText("目标").performTextInput("核对日期")
+        compose.onNodeWithText("验收条件").performTextInput("有来源")
+        assertNull(runBlocking { db.agentTaskDao().active("idle") })
+        compose.onNodeWithText("保存").performScrollTo().performClick()
+        compose.waitUntil(10_000) { opened != null }
+        assertEquals("idle", opened!!.task.chatId)
+        assertEquals(TaskPhase.READY, opened!!.task.phase)
+        assertTrue(opened!!.task.plan.attempts.isEmpty())
+    }
+
     @Test fun centerRegistryUsesDrawerRootAndRestoresDeepRouteIdentity() {
         val entry = ScreenRouteRegistry.mainSidebarEntries(RuntimeEnvironment.getApplication())
             .single { it.entryId == "main.projects" }
@@ -145,7 +165,7 @@ class ProjectCenterTest {
                 }
             }
         }
-        compose.onNodeWithText("新建空项目").performClick()
+        compose.onNodeWithContentDescription("新建空项目").performClick()
         waitFor("项目名称")
         compose.onNodeWithText("项目名称").performTextInput("周末读书")
         compose.onNodeWithText("保存").performScrollTo().performClick()

@@ -46,6 +46,26 @@ class AgentProjectTest {
         }
     }
 
+    @Test fun choosingAConversationIsReadOnlyAndStaleMembershipCannotCreate() = fixture { db, tasks ->
+        val red = tasks.projects.create("red", "Red %_", "")
+        val choice = tasks.destinations("%_", null, 0).first().single()
+        assertEquals(red.projectId, choice.projectId)
+        assertNull(db.agentTaskDao().active("red"))
+        tasks.projects.detach("red", red)
+        assertTrue(runCatching { tasks.create("red", draft, choice) }.exceptionOrNull() is TaskConflict)
+        tasks.projects.link("blue", red)
+        val blue = tasks.destinations("", red.projectId, 0).first().single()
+        val task = tasks.create("blue", draft, blue)
+        assertEquals(TaskPhase.READY, task.phase)
+        assertTrue(tasks.destinations("", red.projectId, 0).first().isEmpty())
+        assertEquals(task, tasks.page(TaskFilter.ALL, 0, "%_").first().single().task)
+        assertTrue(tasks.page(TaskFilter.ALL, 0, "missing").first().isEmpty())
+        tasks.stop(task, true)
+        tasks.projects.detach("blue", red)
+        assertTrue(tasks.page(TaskFilter.ALL, 0, "Red").first().isEmpty())
+        assertEquals("same title", tasks.page(TaskFilter.ALL, 0).first().single().chatTitle)
+    }
+
     @Test fun independentProjectsCanBeSearchedAndPagedWithoutCreatingChats() = fixture { db, tasks ->
         val projects = tasks.projects
         val before = db.chatDao().getTotalChatCount()

@@ -34,9 +34,16 @@ data class AgentTaskRow(
 
 data class TaskPageRow(
     @androidx.room.Embedded val row: AgentTaskRow, val linkedId: String?, val projectTitle: String?,
+    val chatTitle: String,
 )
 
-internal data class TaskItem(val task: AgentTask, val linkedId: String?, val projectTitle: String?)
+internal data class TaskItem(val task: AgentTask, val linkedId: String?, val projectTitle: String?, val chatTitle: String)
+
+/** 只投影候选会话，不读取消息或任务检查点。保存时在创建事务内比对。 */
+data class TaskDestination(
+    val id: String, val title: String, val projectId: String?, val projectTitle: String?,
+    val projectRevision: Long?, val workspace: String?, val workspaceEnv: String?, val characterCardName: String?,
+) : java.io.Serializable
 
 internal enum class TaskFilter(vararg val phases: TaskPhase) {
     ALL(*TaskPhase.entries.toTypedArray()),
@@ -54,17 +61,34 @@ interface AgentTaskDao {
     @Query("SELECT * FROM agent_tasks WHERE taskId = :taskId")
     suspend fun get(taskId: String): AgentTaskRow?
 
-    // 只排序标识和时间，再按主键取当页检查点，双重归属匹配防止解绑后在新项目中展示旧资料。
     @Query("""
-        SELECT t.*, l.projectId AS linkedId, p.title AS projectTitle FROM (
-            SELECT taskId, updatedAt FROM agent_tasks WHERE phase IN (:phases)
-            ORDER BY updatedAt DESC, taskId LIMIT :limit OFFSET :offset
+        SELECT c.id, c.title, l.projectId, p.title AS projectTitle, p.revision AS projectRevision,
+            c.workspace, c.workspaceEnv, c.characterCardName FROM chats c
+        LEFT JOIN agent_project_chats l ON l.chatId = c.id
+        LEFT JOIN agent_projects p ON p.projectId = l.projectId
+        WHERE c.characterGroupId IS NULL AND (l.projectId IS NULL OR p.archived = 0)
+          AND (:projectId IS NULL OR l.projectId = :projectId)
+          AND (instr(lower(c.title), lower(:query)) > 0 OR instr(lower(p.title), lower(:query)) > 0)
+          AND NOT EXISTS (SELECT 1 FROM agent_tasks t WHERE t.chatId = c.id AND t.phase NOT IN ('COMPLETED','CANCELLED'))
+        ORDER BY c.updatedAt DESC, c.id LIMIT :limit OFFSET :offset
+    """)
+    fun destinations(query: String, projectId: String?, limit: Int, offset: Int): Flow<List<TaskDestination>>
+
+    // 搜索只涉及归属标题。先取当页标识，再按主键取检查点；不依赖早期 Android 缺少的 JSON1。
+    @Query("""
+        SELECT t.*, slice.linkedId, slice.projectTitle, slice.chatTitle FROM (
+            SELECT a.taskId, a.updatedAt, l.projectId AS linkedId, p.title AS projectTitle, c.title AS chatTitle
+            FROM agent_tasks a JOIN chats c ON c.id = a.chatId
+            LEFT JOIN agent_project_chats l ON l.chatId = a.chatId AND l.projectId = a.projectId
+            LEFT JOIN agent_projects p ON l.projectId = p.projectId
+            WHERE a.phase IN (:phases)
+              AND (:projectId IS NULL OR l.projectId = :projectId)
+              AND (instr(lower(c.title), lower(:query)) > 0 OR instr(lower(p.title), lower(:query)) > 0)
+            ORDER BY a.updatedAt DESC, a.taskId LIMIT :limit OFFSET :offset
         ) slice JOIN agent_tasks t ON t.taskId = slice.taskId
-        LEFT JOIN agent_project_chats l ON l.chatId = t.chatId AND l.projectId = t.projectId
-        LEFT JOIN agent_projects p ON l.projectId = p.projectId
         ORDER BY slice.updatedAt DESC, slice.taskId
     """)
-    fun page(phases: List<String>, limit: Int, offset: Int): Flow<List<TaskPageRow>>
+    fun page(phases: List<String>, limit: Int, offset: Int, query: String, projectId: String?): Flow<List<TaskPageRow>>
 
     @Query("""
         SELECT t.* FROM agent_tasks t

@@ -67,4 +67,9 @@
     <string name="agent_review_done">Model advice. Manual acceptance required</string>
     <string name="agent_review_stop">Stop review</string>
     <string name="agent_auto_unavailable">Use a Responses model with native tool calls. Check tool settings, role visibility and calculate permission.</string>
+    <string name="agent_search_source">Search by project or chat</string>
+    <string name="agent_pick_chat">Choose a chat for this task</string>
+    <string name="agent_pick_hint">Only single-role chats without an active task appear. Start separately after saving.</string>
+    <string name="agent_none">Nothing here yet</string>
+    <string name="agent_discard_hint">Unsaved changes will be lost.</string>
 </resources>

@@ -67,4 +67,9 @@
     <string name="agent_review_done">Saran model. Perlu penerimaan manual</string>
     <string name="agent_review_stop">Hentikan tinjauan</string>
     <string name="agent_auto_unavailable">Gunakan model Responses dengan pemanggilan alat asli. Periksa alat, visibilitas peran, dan izin calculate.</string>
+    <string name="agent_search_source">Cari proyek atau obrolan</string>
+    <string name="agent_pick_chat">Pilih obrolan tugas</string>
+    <string name="agent_pick_hint">Hanya obrolan satu peran tanpa tugas aktif. Jalankan setelah menyimpan.</string>
+    <string name="agent_none">Belum ada isi</string>
+    <string name="agent_discard_hint">Perubahan yang belum disimpan akan hilang.</string>
 </resources>

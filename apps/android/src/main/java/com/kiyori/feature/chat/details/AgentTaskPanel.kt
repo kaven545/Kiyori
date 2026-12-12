@@ -403,7 +403,7 @@ internal fun AgentTaskPanel(
 }
 
 @Composable
-private fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, onSave: (TaskDraft) -> Unit) {
+internal fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, onSave: (TaskDraft) -> Unit) {
     val plan = task?.plan
     val locked = plan?.steps?.any { it.acceptedRun != null } == true
     val initial = stringResource(R.string.agent_task_template)

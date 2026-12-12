@@ -67,4 +67,9 @@
     <string name="agent_review_done">모델 의견입니다. 직접 승인해야 합니다</string>
     <string name="agent_review_stop">검토 중지</string>
     <string name="agent_auto_unavailable">기본 도구 호출이 켜진 Responses 모델을 사용하세요. 도구 설정, 역할 표시 여부, calculate 권한을 확인하세요.</string>
+    <string name="agent_search_source">프로젝트 또는 대화 검색</string>
+    <string name="agent_pick_chat">작업 대화 선택</string>
+    <string name="agent_pick_hint">진행 중인 작업이 없는 단일 역할 대화만 표시됩니다. 저장 후 직접 실행하세요.</string>
+    <string name="agent_none">아직 내용이 없습니다</string>
+    <string name="agent_discard_hint">저장하지 않은 변경 사항이 사라집니다.</string>
 </resources>

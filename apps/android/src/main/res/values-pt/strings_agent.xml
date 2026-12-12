@@ -67,4 +67,9 @@
     <string name="agent_review_done">Sugestão do modelo. Requer aceitação manual</string>
     <string name="agent_review_stop">Interromper revisão</string>
     <string name="agent_auto_unavailable">Use um modelo Responses com chamadas nativas. Verifique as ferramentas, a visibilidade do perfil e a permissão de calculate.</string>
+    <string name="agent_search_source">Pesquisar projeto ou conversa</string>
+    <string name="agent_pick_chat">Escolher conversa da tarefa</string>
+    <string name="agent_pick_hint">Só conversas de um papel sem tarefa ativa. Inicie após guardar.</string>
+    <string name="agent_none">Sem conteúdo</string>
+    <string name="agent_discard_hint">As alterações não guardadas serão perdidas.</string>
 </resources>
