@@ -243,6 +243,46 @@ class RustResponsesRoomToolIntegrationTest {
         }
     }
 
+    @Test fun isolatedBodyReachesOnlyLoopbackAndIsRegisteredOnce() = withLedger { repository, _ ->
+        val context: Application = RuntimeEnvironment.getApplication()
+        val model = com.ai.assistance.operit.data.model.ModelConfigData(
+            id = "evidence", name = "fixture", modelName = "gpt-5.6-sol",
+            apiProviderType = ApiProviderType.OPENAI_RESPONSES,
+        )
+        MockWebServer().use { server ->
+            server.start()
+            // 使用正式 Responses 编译器与执行持久化。客户端固定改写到本机，绝不访问外部网络。
+            val client = OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false)
+                .addInterceptor { chain ->
+                    chain.proceed(chain.request().newBuilder().url(server.url("/v1/responses")).build())
+                }.build()
+            val provider = OpenAIResponsesProvider("https://api.openai.com/v1/responses",
+                SingleApiKeyProvider("loopback-fixture"), model.modelName, client)
+            val expected = "Only A · authorized passage"
+            val bounds = AgentTaskRun.Bounds(null, model, null, null, { true }, { true }, expected, {})
+            val run = AgentTaskRun("isolation", 0, bounds = bounds) { _, _ -> error("no controller in transport test") }
+            val request = ProviderRequestContext.create("chat", 95, 0).copy(taskRun = run)
+            suspend fun send(value: String) {
+                provider.sendMessage(context = context, chatHistory = listOf(PromptTurn(PromptTurnKind.USER, value)),
+                    modelParameters = emptyList(), enableThinking = false, stream = true,
+                    providerRequestContext = request, onTokensUpdated = { _, _, _ -> }, onNonFatalError = {},
+                    enableRetry = false).collect { }
+            }
+            server.enqueue(MockResponse().setResponseCode(400).setBody("""{"error":{"message":"fixture"}}"""))
+            runCatching { send("other-history-$expected") }
+            assertEquals(0, server.requestCount)
+            assertNull(repository.getExecution(request.localExecutionId))
+            runCatching { send(expected) }
+            assertEquals(1, server.requestCount)
+            val sent = server.takeRequest().body.readUtf8()
+            com.kiyori.data.agent.EvidenceProtocol.verifyBody(sent, expected, model.modelName)
+            assertFalse(sent.contains("other-history"))
+            assertEquals(run.wireSha, requireNotNull(repository.getExecution(request.localExecutionId)).requestFingerprint)
+            assertEquals(listOf(request.localExecutionId), run.ledgerReferences().first)
+            assertFalse(run.admitTool())
+        }
+    }
+
     @Test
     fun refusalTextIsPublishedOnceAfterItsRoomCommitWithoutCreatingTools() = withLedger { repository, _ ->
         val refusal = "无法执行此请求。"

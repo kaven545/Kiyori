@@ -122,4 +122,19 @@
     <string name="agent_last_line">Baris akhir</string>
     <string name="agent_line_count">%1$d baris</string>
     <string name="agent_pair_size">Setiap fail mesti 1 bait hingga 256 KiB</string>
+    <string name="agent_evidence_a">Cari petikan A</string>
+    <string name="agent_evidence_b">Cari petikan B</string>
+    <string name="agent_evidence_report">Bandingkan petikan disahkan</string>
+    <string name="agent_evidence_goal">Apakah yang ingin dibandingkan?</string>
+    <string name="agent_evidence_criteria">Semak petikan, kaitan dan kesimpulan. Petikan tepat boleh disalah tafsir.</string>
+    <string name="agent_evidence_limits">Langkah demi langkah · 5 minit setiap sesi · 9 percubaan · 0 alat</string>
+    <string name="agent_evidence_privacy">Setiap petikan dihantar bersama soalan secara berasingan. Akhir sekali hanya petikan disahkan dan soalan. Caj mungkin dikenakan. Pembekal dan audit boleh menyimpan teks. Jawapan kekal selepas dinyahpaut.</string>
+    <string name="agent_evidence_unsupported">Perlu Responses penstriman asli dengan resit dan tetapan standard. Semak model atau pilih sembang lain.</string>
+    <string name="agent_evidence_check">Semak versi dan teks</string>
+    <string name="agent_evidence_send">Sahkan dan hantar langkah ini</string>
+    <string name="agent_evidence_invalid">Tiada petikan yang dapat disahkan dalam pilihan atau format salah. Semak jawapan atau tolak dan cuba lagi.</string>
+    <string name="agent_finding_change">Berubah</string>
+    <string name="agent_finding_same">Sama</string>
+    <string name="agent_finding_check">Perlu semakan</string>
+    <string name="agent_human_edit">Suntingan manual</string>
 </resources>

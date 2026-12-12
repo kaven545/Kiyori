@@ -229,7 +229,7 @@ fun ConversationDetailsScreen(
                         ConversationDetailsTab.OVERVIEW -> {
                             if (openProject && taskController != null && createProjectChat != null && switchProjectChat != null) {
                                 AgentProjectPanel(taskChatId, taskController.repository, systemBackEnabled,
-                                    createProjectChat, switchProjectChat, onClose, { openProject = false })
+                                    createProjectChat, switchProjectChat, onClose, { openProject = false }, controller = taskController)
                             } else ConversationOverview(taskChatId, taskController, messages, providerModel,
                                 isGenerating, isLoading, loadError != null,
                                 openProject = if (createProjectChat != null && switchProjectChat != null) ({ openProject = true }) else null,

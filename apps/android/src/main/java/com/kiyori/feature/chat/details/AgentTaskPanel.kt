@@ -96,6 +96,7 @@ internal fun AgentTaskPanel(
             AgentProjectPanel(
                 chatId, controller.repository, systemBackEnabled,
                 createChat, switchChat, onConversation, onBack = { showProjects = false },
+                controller = controller,
                 openTask = { projectTask = arrayListOf(it.id, it.chatId, it.projectId.orEmpty()) },
             )
         } else {
@@ -209,6 +210,9 @@ internal fun AgentTaskPanel(
         if (task == null && focus != null) {
             val closed = list.single()
             WorkspaceMeta(stringResource(R.string.agent_updated, workspaceTime(closed.updatedAt)))
+            if (closed.plan.comparison != null && closed.phase == TaskPhase.COMPLETED) {
+                ComparisonAction(closed, controller, true, "", null)
+            }
             ExecutionPlan(closed, controller.repository, false)
             if (closed.plan.artifactDigest != null && closed.projectId != null) {
                 WorkspaceHeading(stringResource(R.string.agent_deliveries))
@@ -240,7 +244,17 @@ internal fun AgentTaskPanel(
                         progress?.calls ?: run?.calls ?: 0, run?.authorizedCalls(plan) ?: plan.runLimit))
                 }
                 if (!task.running) {
-                    if (task.phase == TaskPhase.REVIEW) {
+                    if (plan.comparison != null) {
+                        if (task.needsReconciliation && task.phase != TaskPhase.REVIEW) {
+                            WorkspaceMeta(stringResource(R.string.agent_task_resume_hint))
+                            KiyoriOutlinedTextField(note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth(),
+                                label = { Text(stringResource(R.string.agent_task_handoff)) }, enabled = !busy)
+                        }
+                        ComparisonAction(task, controller, !busy && focus?.current != false, note, review?.reply)
+                        if (task.phase == TaskPhase.REVIEW) {
+                            TextButton({ rejecting = true }, enabled = !busy) { Text(stringResource(R.string.agent_reject)) }
+                        }
+                    } else if (task.phase == TaskPhase.REVIEW) {
                         if (review == null && error == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
                         if (review == null && error != 0) TextButton({ error = 0; reviewRetry++ }) {
                             Text(stringResource(R.string.refresh))
@@ -323,7 +337,7 @@ internal fun AgentTaskPanel(
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (focus == null) TextButton(onClick = onConversation) { Text(stringResource(R.string.conversation_audit_tab_conversation)) }
-                    if (!task.running) {
+                    if (!task.running && plan.comparison == null) {
                         TextButton(onClick = { error = 0; editing = true }, enabled = !busy && !reviewing) { Text(stringResource(R.string.edit)) }
                     }
                     TextButton(onClick = { confirm = TaskPhase.CANCELLED }, enabled = !busy && !plan.cancelRequested) {
@@ -402,6 +416,9 @@ internal fun AgentTaskPanel(
                     var show by rememberSaveable { mutableStateOf(false) }
                     WorkspaceTaskRow(previous, source?.title.orEmpty()) { show = !show }
                     if (show) {
+                        if (previous.plan.comparison != null && previous.phase == TaskPhase.COMPLETED) {
+                            ComparisonAction(previous, controller, true, "", null)
+                        }
                         ExecutionPlan(previous, controller.repository, false)
                         TaskSettings(previous, null)
                         AttemptHistory(previous)

@@ -122,4 +122,19 @@
     <string name="agent_last_line">Last line</string>
     <string name="agent_line_count">%1$d lines</string>
     <string name="agent_pair_size">Each file must be 1 byte to 256 KiB</string>
+    <string name="agent_evidence_a">Locate passages in A</string>
+    <string name="agent_evidence_b">Locate passages in B</string>
+    <string name="agent_evidence_report">Compare verified quotes</string>
+    <string name="agent_evidence_goal">What would you like to compare?</string>
+    <string name="agent_evidence_criteria">Check quotes, relevance and conclusions. Exact quotes can still lead to wrong conclusions.</string>
+    <string name="agent_evidence_limits">Step by step · 5 min per run · 9 attempts total · 0 tools</string>
+    <string name="agent_evidence_privacy">Send each excerpt separately with the question. The final step sends only verified quotes with the question. Charges may apply. Providers and audits may retain text. Replies stay in chat after unlinking.</string>
+    <string name="agent_evidence_unsupported">Requires native streaming Responses with receipts and standard settings. Check the model or select another chat.</string>
+    <string name="agent_evidence_check">Check versions and text</string>
+    <string name="agent_evidence_send">Confirm and send this step</string>
+    <string name="agent_evidence_invalid">No verifiable quotes in this selection or invalid reply format. Check the reply or reject and retry.</string>
+    <string name="agent_finding_change">Changed</string>
+    <string name="agent_finding_same">Unchanged</string>
+    <string name="agent_finding_check">Needs review</string>
+    <string name="agent_human_edit">Human edit</string>
 </resources>

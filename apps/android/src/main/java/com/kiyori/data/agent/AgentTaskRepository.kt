@@ -75,7 +75,93 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         if (chat.workspace != plan.workspace || chat.workspaceEnv != plan.environment ||
             chat.characterCardName != plan.role || chat.characterGroupId != null
         ) throw TaskConflict()
+        task.plan.comparison?.let {
+            if (project == null) throw TaskConflict()
+            comparisonLinks(project, it)
+        }
         return project
+    }
+
+    private suspend fun comparisonLinks(project: AgentProject, comparison: ComparisonPlan) = comparison.sources.map {
+        val row = database.agentProjectDao().material(it.chatId, it.relativePath) ?: throw TaskConflict()
+        if (row.observedAt != it.linkedAt || row.projectId != project.projectId || !isAndroid(row.environment)) {
+            throw TaskConflict()
+        }
+        requireMaterial(row)
+        row
+    }
+
+    suspend fun createComparison(
+        target: TaskDestination, draft: TaskDraft, comparison: ComparisonPlan, previews: List<SourcePreview>,
+    ) = withContext(Dispatchers.IO) {
+        require(comparison.edits == null && previews.size == 2 && draft.lines.size == 3 &&
+            draft.policy == null && draft.artifact.isEmpty())
+        previews.forEach { it.recheck() }
+        database.withTransaction {
+            val project = database.agentProjectDao().get(checkNotNull(target.projectId)) ?: throw TaskConflict()
+            val materials = comparisonLinks(project, comparison)
+            val count = comparison.sources.mapIndexed { i, ref ->
+                sourceCheck(previews[i].version(materials[i], ref.first, ref.last) == ref)
+                previews[i].excerpt(ref.first, ref.last)
+            }.sumOf { it.codePointCount(0, it.length) }
+            sourceCheck(count <= EXCERPT_LIMIT, SourceIssue.RANGE)
+            val initial = create(target.id, draft, target)
+            initial.save(TaskPhase.READY, initial.plan.copy(
+                toolLimit = 0, comparison = comparison,
+                steps = initial.plan.steps.mapIndexed { i, step -> step.copy(stage = EvidenceStage.entries[i]) },
+            ))
+        }
+    }
+
+    suspend fun comparisonWindow(task: AgentTask, approve: FileApproval): ComparisonWindow = withContext(Dispatchers.IO) {
+        val plan = task.plan
+        val comparison = checkNotNull(plan.comparison)
+        val (project, links) = database.withTransaction {
+            requireCurrent(task)
+            val project = requireBinding(task) ?: throw TaskConflict()
+            project to comparisonLinks(project, comparison)
+        }
+        val originals = readPair(project, links, approve)
+        val pages = comparison.sources.mapIndexed { i, ref ->
+            sourceCheck(originals[i].version(links[i], ref.first, ref.last).copy(observedAt = ref.observedAt) == ref)
+            VerifiedPage(ref, originals[i].excerpt(ref.first, ref.last))
+        }
+        val replies = database.withTransaction {
+            requireCurrent(task)
+            requireBinding(task)
+            plan.steps.map { step ->
+                val run = if (step.acceptedRun != null) plan.attempts.single { it.id == step.acceptedRun }
+                    else if (step == plan.next && task.phase == TaskPhase.REVIEW) plan.attempts.last() else null
+                run?.let {
+                    if (it.stepId != step.id || !it.exactReceipt()) throw TaskConflict()
+                    requireEvidence(task.chatId, it).content
+                }
+            }
+        }
+        val quotes = (0..1).flatMap { i ->
+            replies[i]?.let { EvidenceProtocol.locate("AB"[i].toString(), pages[i], it) }.orEmpty()
+        }
+        val findings = replies[2]?.let {
+            val raw = EvidenceProtocol.report(quotes, it)
+            comparison.edits?.let { edits -> EvidenceProtocol.validate(quotes, edits) } ?: raw
+        }.orEmpty()
+        val request = if (task.phase == TaskPhase.REVIEW || task.terminal) null else
+            EvidenceProtocol.request(checkNotNull(plan.next?.stage), plan.goal, pages, quotes)
+        originals.forEach { it.validate() }
+        ComparisonWindow(task, originals, pages, quotes, findings, request)
+    }
+
+    private fun TaskAttempt.exactReceipt() =
+        !submissionId.isNullOrBlank() && turnId != null && sessionId != null && directLimit == 0 && calls == 0 &&
+            evidence?.operations?.isEmpty() == true && evidence.executions.singleOrNull()?.isNotBlank() == true &&
+            evidence.wireSha?.length == 64
+
+    suspend fun beforeComparisonPost(taskId: String, runId: String) = database.withTransaction {
+        val active = running(taskId, runId)
+        if (active.phase != TaskPhase.RUNNING || active.plan.comparison == null ||
+            active.plan.attempts.last().timestamp == null) throw TaskConflict()
+        requireBinding(active)
+        requireAcceptedEvidence(active)
     }
 
     suspend fun projectSection(task: AgentTask) = database.withTransaction {
@@ -134,19 +220,20 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun revise(task: AgentTask, draft: TaskDraft) = database.withTransaction {
         requireCurrent(task)
         requireBinding(task)
-        check(!task.running && !task.terminal)
+        check(!task.running && !task.terminal && task.plan.comparison == null)
         val chat = checkNotNull(database.chatDao().getChatById(task.chatId))
         task.save(TaskPhase.READY, draft.toPlan(chat, task.plan))
     }
 
-    suspend fun claim(task: AgentTask, runId: String, sessionId: String? = null) = database.withTransaction {
+    suspend fun claim(task: AgentTask, runId: String, sessionId: String? = null, window: ComparisonWindow? = null) = database.withTransaction {
         requireCurrent(task)
         requireBinding(task)
         check(!task.running && !task.terminal && task.phase != TaskPhase.REVIEW)
         requireAcceptedEvidence(task)
         val plan = task.plan
         check(!plan.exhausted && plan.policy?.valid != false && plan.attempts.size < 64 && plan.attempts.none { it.id == runId })
-        check(plan.autonomous == (sessionId != null))
+        check((plan.autonomous || plan.comparison != null) == (sessionId != null))
+        if (plan.comparison != null) check(window?.task == task && window.request != null)
         val step = checkNotNull(plan.next)
         // 领取时先占住本步上限，正常收尾按真实调用结算。失主后不能用不完整的内存进度归还额度。
         val attempt = TaskAttempt(
@@ -199,6 +286,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         message: ChatMessage?,
         outcome: String,
         ledger: Pair<List<String>, List<String>> = emptyList<String>() to emptyList(),
+        wireSha: String? = null,
     ) = database.withTransaction {
         val task = running(taskId, runId)
         val plan = task.plan
@@ -211,8 +299,9 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             val saved = database.chatContentDao().getMessageByTimestamp(task.chatId, message.timestamp)
             if (saved?.sender == "ai" && saved.selectedVariantIndex == 0 && saved.content == message.content &&
                 saved.completedAt == message.completedAt
-            ) TaskEvidence(saved.messageId, saved.completedAt, ledger.first, ledger.second)
-                .takeIf { matchesLedger(task.chatId, message.timestamp, it) }
+            ) TaskEvidence(saved.messageId, saved.completedAt, ledger.first, ledger.second, wireSha = wireSha)
+                .takeIf { matchesLedger(task.chatId, message.timestamp, it) &&
+                    (plan.comparison == null || attempt.copy(calls = progress.calls, evidence = it).exactReceipt()) }
             else null
         } else null
         val phase = when {
@@ -249,6 +338,14 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         if (evidence == null) return true
         if (evidence.version != 1) return false
         val executions = database.providerExecutionDao().getExecutionsForMessage(chatId, timestamp, 0).asReversed()
+        if (evidence.wireSha != null) {
+            val row = executions.singleOrNull() ?: return false
+            if (row.hopOrdinal != 0 || row.requestFingerprint != evidence.wireSha || row.completedAt == null ||
+                row.status != "COMPLETED" || row.terminalEventType != "response.completed" ||
+                row.lastErrorCode != null || row.remoteResponseId.isNullOrBlank() ||
+                database.toolInvocationLedgerDao().getInvocationsForExecution(row.localExecutionId).isNotEmpty()
+            ) return false
+        }
         return executions.map { it.localExecutionId } == evidence.executions &&
             executions.all { it.transportKind == "RESPONSES" && !it.remoteResponseId.isNullOrBlank() } &&
             evidence.operations.none { it.isBlank() } &&
@@ -294,7 +391,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     }
 
     suspend fun beginAdvice(task: AgentTask, preview: String) = database.withTransaction {
-        if (review(task).reviewInput != preview) throw TaskConflict()
+        if (task.plan.comparison != null || review(task).reviewInput != preview) throw TaskConflict()
         requireAcceptedEvidence(task)
         val attempt = task.plan.attempts.last().copy(advice = TaskAdvice(System.currentTimeMillis()))
         task.save(TaskPhase.REVIEW, task.plan.record(attempt))
@@ -344,6 +441,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             val id = step.acceptedRun ?: continue
             val run = task.plan.attempts.singleOrNull { it.id == id && it.stepId == step.id } ?: throw TaskConflict()
             val saved = requireEvidence(task.chatId, run)
+            if (task.plan.comparison != null && !run.exactReceipt()) throw TaskConflict()
             if (run.acceptance == TaskAcceptance.HOST_V1 &&
                 verifyCheck(task.plan, step, run, saved.content) != TaskVerification.VERIFIED
             ) throw TaskConflict()
@@ -369,8 +467,12 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun acceptVerified(task: AgentTask, stillAuthorized: () -> Boolean) =
         commitAcceptance(task, null, stillAuthorized)
 
+    suspend fun acceptComparison(window: ComparisonWindow, edits: List<Finding>?) =
+        commitAcceptance(window.task, null, null, window, edits)
+
     private suspend fun commitAcceptance(
         task: AgentTask, suggestion: PlanSuggestion?, stillAuthorized: (() -> Boolean)?,
+        window: ComparisonWindow? = null, edits: List<Finding>? = null,
     ) = withContext(Dispatchers.IO) {
         if (task.phase != TaskPhase.REVIEW) throw TaskConflict()
         val plan = task.plan
@@ -381,6 +483,16 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         val done = steps.all { it.acceptedRun != null }
         if (stillAuthorized != null && (!plan.autonomous || attempt.verification != TaskVerification.VERIFIED ||
                 !stillAuthorized())) throw TaskConflict()
+        if (plan.comparison != null) {
+            if (window == null || window.task != task || !attempt.exactReceipt() ||
+                stillAuthorized != null || suggestion != null) throw TaskConflict()
+            if (edits != null) {
+                require(done && edits.map { it.a to it.b } == window.findings.map { it.a to it.b })
+                EvidenceProtocol.validate(window.quotes, edits)
+                require(edits.all { com.kiyori.data.audit.ConversationAuditRedactor.redactText(it.conclusion).replacementCount == 0 })
+            }
+            window.recheck()
+        }
         val artifact = if (done && plan.artifact != null) verifyArtifact(plan) else null
         database.withTransaction {
             requireCurrent(task)
@@ -393,7 +505,8 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
                 acceptedAt = System.currentTimeMillis(),
                 acceptance = if (stillAuthorized == null) TaskAcceptance.USER else TaskAcceptance.HOST_V1,
             )
-            var accepted = plan.record(acceptedRun).copy(steps = steps, artifactDigest = artifact)
+            var accepted = plan.record(acceptedRun).copy(steps = steps, artifactDigest = artifact,
+                comparison = plan.comparison?.copy(edits = edits))
             if (suggestion != null) {
                 // 必须是同一条已持久化回复的原提案，禁止旧预览覆盖用户手动调整。
                 if (done || PlanSuggestion.parse(saved.content, plan) != suggestion) throw TaskConflict()

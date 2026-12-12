@@ -21,6 +21,8 @@ import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
 import com.kiyori.data.agent.*
 import com.kiyori.runtime.tools.projectFileAccess
+import com.kiyori.platform.services.core.AgentTaskController
+import androidx.compose.foundation.lazy.rememberLazyListState
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -37,7 +39,7 @@ internal fun Exception.sourceError() = when ((this as? SourceProblem)?.issue) {
 @Composable
 internal fun CompareSources(
     project: AgentProject, materials: List<ProjectMaterial>, chats: Map<String, ProjectChatSummary>,
-    repository: AgentTaskRepository, dismiss: () -> Unit,
+    repository: AgentTaskRepository, controller: AgentTaskController?, dismiss: () -> Unit, created: (AgentTask) -> Unit,
 ) {
     // 选择和正文只活在本次弹窗内。关闭或归属发生变化时取消读取，不从保存状态恢复授权。
     var selected by remember { mutableStateOf(emptyList<ProjectMaterial>()) }
@@ -46,9 +48,47 @@ internal fun CompareSources(
     var error by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    fun back() {
-        if (pages.isEmpty()) dismiss() else pages = emptyList()
+    var goal by remember { mutableStateOf("") }
+    var versions by remember { mutableStateOf<List<SourceVersion>?>(null) }
+    var choice by remember { mutableStateOf<Pair<TaskDestination, ComparisonPlan>?>(null) }
+    var discard by remember { mutableStateOf(false) }
+    fun close() {
+        if (goal.isNotBlank()) discard = true else dismiss()
     }
+    fun back() {
+        if (busy && pages.isNotEmpty()) return
+        if (choice != null) { choice = null; return }
+        if (versions != null) { versions = null; return }
+        if (pages.isEmpty()) close() else pages = emptyList()
+    }
+    val starts = remember(pages) { mutableStateListOf("1", "1") }
+    val ends = remember(pages) { pages.map { minOf(40, it.lines.size).toString() }.toMutableStateList() }
+    val steps = listOf(R.string.agent_evidence_a, R.string.agent_evidence_b, R.string.agent_evidence_report)
+        .map { stringResource(it) }
+    val criteria = stringResource(R.string.agent_evidence_criteria)
+    fun perform(action: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        error = 0
+        scope.launch {
+            try {
+                action()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                error = when (failure) {
+                    is com.kiyori.platform.services.core.UnsupportedTaskChat -> R.string.agent_evidence_unsupported
+                    is TaskConflict -> R.string.agent_task_conflict
+                    is IllegalArgumentException -> R.string.agent_task_limits
+                    else -> failure.sourceError()
+                }
+            } finally { busy = false }
+        }
+    }
+    if (discard) com.kiyori.ui.components.KiyoriConfirmDialog(
+        title = stringResource(R.string.close), message = stringResource(R.string.agent_discard_hint),
+        busy = false, onDismiss = { discard = false }, onConfirm = dismiss,
+    )
     Dialog(::back, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 720.dp)
@@ -58,9 +98,56 @@ internal fun CompareSources(
                         Icon(Icons.Outlined.ArrowBack, stringResource(R.string.back))
                     }
                     Text(stringResource(R.string.agent_compare), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    IconButton(dismiss) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
+                    IconButton(::close, enabled = !busy || pages.isEmpty()) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
                 }
-                if (pages.isEmpty()) {
+                val target = choice
+                if (error != 0 && pages.isNotEmpty()) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+                if (busy && pages.isNotEmpty()) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (target != null && controller != null) {
+                    val (chat, comparison) = target
+                    LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(vertical = 12.dp)) {
+                        item {
+                            Text(goal, style = MaterialTheme.typography.headlineSmall)
+                            WorkspaceMeta(chat.title + " · " + comparison.modelName)
+                            TextButton({ choice = null; error = 0 }, enabled = !busy) { Text(stringResource(R.string.agent_pick_chat)) }
+                            WorkspaceHeading(stringResource(R.string.agent_evidence_limits))
+                        }
+                        itemsIndexed(steps) { i, label ->
+                            Text(label, style = MaterialTheme.typography.titleMedium)
+                            comparison.sources.getOrNull(i)?.let { ref ->
+                                WorkspaceMeta(ref.relativePath + " · L" + ref.first + "–" + ref.last + " · " + ref.rawSha.take(12))
+                            }
+                        }
+                        item {
+                            Text(criteria)
+                            WorkspaceMeta(stringResource(R.string.agent_evidence_privacy))
+                            WorkspaceHeading(stringResource(R.string.agent_save_only))
+                        }
+                    }
+                    Button({ perform {
+                        if (controller.comparisonPlan(chat.id, comparison.sources) != comparison) throw TaskConflict()
+                        created(repository.createComparison(chat, TaskDraft(goal, criteria, steps.joinToString("\n")),
+                            comparison, pages))
+                    } }, Modifier.fillMaxWidth().padding(vertical = 8.dp), enabled = !busy) {
+                        Text(stringResource(R.string.agent_task_new))
+                    }
+                } else if (versions != null && controller != null) {
+                    var query by remember { mutableStateOf("") }
+                    var page by remember { mutableIntStateOf(0) }
+                    WorkspaceHeading(stringResource(R.string.agent_pick_chat))
+                    WorkspaceSearch(query, R.string.agent_search_source) { query = it; page = 0 }
+                    key(query, page) {
+                        CenterPage(source = { repository.destinations(query, project.projectId, page) },
+                            state = rememberLazyListState(), page = page, onPage = { page = it },
+                            empty = R.string.no_matching_chats_adjust_filter,
+                            header = { WorkspaceMeta(stringResource(R.string.agent_pick_hint)) }, id = { it.id }) { chat ->
+                            WorkspaceRow(chat.title, Icons.Outlined.ChatBubbleOutline, null, {
+                                perform { choice = chat to controller.comparisonPlan(chat.id, checkNotNull(versions)) }
+                            }) { WorkspaceMeta(chat.workspace ?: stringResource(R.string.agent_no_workspace)) }
+                        }
+                    }
+                } else if (pages.isEmpty()) {
                     LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(vertical = 12.dp)) {
                         item { WorkspaceMeta(stringResource(R.string.agent_local_scope)) }
                         itemsIndexed(materials, key = { _, m -> m.chatId.length.toString() + ":" + m.chatId + m.relativePath }) { _, m ->
@@ -103,8 +190,6 @@ internal fun CompareSources(
                     }
                 } else {
                     var side by remember { mutableIntStateOf(0) }
-                    val starts = remember { mutableStateListOf("1", "1") }
-                    val ends = remember { pages.map { minOf(40, it.lines.size).toString() }.toMutableStateList() }
                     val excerpts = pages.mapIndexed { i, page ->
                         remember(starts[i], ends[i]) {
                             try {
@@ -121,6 +206,9 @@ internal fun CompareSources(
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp),
                             contentPadding = PaddingValues(vertical = 12.dp)) {
                             item {
+                                if (controller != null) KiyoriOutlinedTextField(goal,
+                                    { if (it.length <= 1200) goal = it }, Modifier.fillMaxWidth().padding(bottom = 12.dp),
+                                    label = { Text(stringResource(R.string.agent_evidence_goal)) })
                                 Text(selected[side].relativePath, style = MaterialTheme.typography.titleMedium)
                                 WorkspaceMeta(workspaceTime(page.observedAt) + " · SHA-256 " + page.rawSha.take(16))
                             }
@@ -148,8 +236,17 @@ internal fun CompareSources(
                             }
                         }
                     }
-                    Text("A + B   ·   $count / $EXCERPT_LIMIT", Modifier.padding(vertical = 12.dp),
-                        style = MaterialTheme.typography.labelLarge)
+                    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("A + B · $count / $EXCERPT_LIMIT", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
+                        if (controller != null) Button({
+                            if (side == 0) side = 1 else {
+                                versions = pages.mapIndexed { i, p -> p.version(selected[i], starts[i].toInt(), ends[i].toInt()) }
+                                error = 0
+                            }
+                        }, enabled = if (side == 0) excerpts[0] != null else valid && goal.isNotBlank()) {
+                            Text(if (side == 0) stringResource(R.string.agent_next_page) + " · B" else stringResource(R.string.agent_pick_chat))
+                        }
+                    }
                 }
             }
         }

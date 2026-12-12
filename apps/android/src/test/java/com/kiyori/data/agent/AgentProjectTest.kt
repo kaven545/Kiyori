@@ -46,6 +46,47 @@ class AgentProjectTest {
         }
     }
 
+    @Test fun comparisonIsScopedReadOnlyUntilExplicitRunAndRejectsStaleBytesAndMissingReceipts() = fixture { db, tasks ->
+        val project = tasks.projects.create("red", "比较", "NEVER_IN_REQUEST")
+        val source = tasks.projects.chats(project.projectId).first().single()
+        val pair = listOf("first.md", "second.txt").map { name ->
+            File(folder.root, name).writeText("outside\nselected-$name\n")
+            tasks.attachMaterial(project, source, name)
+        }
+        val allow: FileApproval = { _, _ -> { true } }
+        val pages = tasks.readPair(project, pair, allow)
+        val refs = pages.mapIndexed { i, page -> page.version(pair[i], 2, 2) }
+        assertNull(db.agentTaskDao().active("red"))
+        val task = tasks.createComparison(tasks.destinations("", project.projectId, 0).first().single(),
+            draft.copy(pending = "locate a\nlocate b\ncompare"), ComparisonPlan(1, refs, "f".repeat(64), "m"), pages)
+        val active = requireNotNull(db.agentTaskDao().active("red"))
+        assertFalse(active.checkpoint.contains("selected-"))
+        assertEquals(0, task.plan.remainingCalls)
+        assertFalse(task.plan.exhausted)
+        assertTrue(runCatching { tasks.revise(task, draft) }.isFailure)
+        assertTrue(runCatching { tasks.claim(task, "not-approved") }.isFailure)
+        val window = tasks.comparisonWindow(task, allow)
+        val request = checkNotNull(window.request)
+        assertTrue("selected-first.md" in request)
+        assertFalse("outside" in request || "second.txt" in request || "NEVER_IN_REQUEST" in request)
+        val file = File(folder.root, "first.md")
+        val saved = file.lastModified()
+        file.writeText("outside\nselected-other.md\n")
+        assertTrue(file.setLastModified(saved))
+        assertTrue(runCatching { window.recheck() }.isFailure)
+        assertTrue(runCatching { tasks.comparisonWindow(task, allow) }.isFailure)
+        file.writeText("outside\nselected-first.md\n")
+        val fresh = tasks.comparisonWindow(task, allow)
+        val claimed = tasks.claim(task, "one", "session", fresh)
+        assertEquals(8, claimed.plan.remainingAttempts)
+        tasks.bind(task.id, "one", "submission", 17L, 1L)
+        val ended = tasks.finish(task.id, "one", AgentTaskRun.Progress(), null, "COMPLETED")
+        assertEquals(TaskPhase.UNKNOWN, ended.phase)
+        assertTrue(ended.needsReconciliation)
+        tasks.projects.removeMaterial(project, pair.last())
+        assertTrue(runCatching { tasks.comparisonWindow(ended, allow) }.isFailure)
+    }
+
     @Test fun choosingAConversationIsReadOnlyAndStaleMembershipCannotCreate() = fixture { db, tasks ->
         val red = tasks.projects.create("red", "Red %_", "")
         val choice = tasks.destinations("%_", null, 0).first().single()

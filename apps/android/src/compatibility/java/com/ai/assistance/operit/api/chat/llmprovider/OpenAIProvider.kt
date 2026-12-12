@@ -3164,6 +3164,13 @@ open class OpenAIProvider(
         )
 
         val fingerprint = LlmLogPrivacy.fingerprintRequestBody(requestBody)
+        providerRequestContext.taskRun?.takeIf { it.isolatedInput != null }?.let { run ->
+            check(!enableRetry && availableTools.isNullOrEmpty() && providerRequestContext.hopOrdinal == 0)
+            val buffer = okio.Buffer()
+            requestBody.writeTo(buffer)
+            check(buffer.sha256().hex() == fingerprint.sha256)
+            run.verifyComparisonPost(buffer.readUtf8(), fingerprint.sha256, modelName)
+        }
         val repository = createResponsesExecutionPersistence(context)
         val createdAt = System.currentTimeMillis()
         val executionState =
@@ -3814,6 +3821,7 @@ open class OpenAIProvider(
                     "resumableResponses=$useResumableResponses"
             )
 
+            if (providerRequestContext?.taskRun?.isolatedInput != null) check(useResumableResponses)
             if (useResumableResponses) {
                 executeResumableResponsesStream(
                     context = context,

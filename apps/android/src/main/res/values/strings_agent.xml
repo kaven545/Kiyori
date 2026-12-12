@@ -122,4 +122,19 @@
     <string name="agent_last_line">结束行</string>
     <string name="agent_line_count">共 %1$d 行</string>
     <string name="agent_pair_size">每份文件须在 1 字节到 256 KiB 之间</string>
+    <string name="agent_evidence_a">定位 A 中的原文</string>
+    <string name="agent_evidence_b">定位 B 中的原文</string>
+    <string name="agent_evidence_report">根据已核对的引文对照</string>
+    <string name="agent_evidence_goal">想比较什么？</string>
+    <string name="agent_evidence_criteria">逐条核对原文、相关性与结论。引文一致无法证明推断正确。</string>
+    <string name="agent_evidence_limits">逐步协作 · 每次最多 5 分钟 · 共 9 次尝试 · 0 个工具</string>
+    <string name="agent_evidence_privacy">分别发送问题和 A、B 选段。最后只发问题和已核对的引文。可能计费，服务商和审计可能留存原文，对话也会保留回复。解绑不能撤回。</string>
+    <string name="agent_evidence_unsupported">需要支持执行回执的原生流式 Responses 模型和标准配置。请检查模型或改选对话。</string>
+    <string name="agent_evidence_check">核对版本与内容</string>
+    <string name="agent_evidence_send">确认并发送本步</string>
+    <string name="agent_evidence_invalid">选段内无可核对的引文，或回复格式不符。请查看原回复或退回重做。</string>
+    <string name="agent_finding_change">变化</string>
+    <string name="agent_finding_same">相同</string>
+    <string name="agent_finding_check">待确认</string>
+    <string name="agent_human_edit">人工修订</string>
 </resources>

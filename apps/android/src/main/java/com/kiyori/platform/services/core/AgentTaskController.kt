@@ -6,6 +6,14 @@ import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.ChatTurnOptions
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.kiyori.data.agent.AgentTask
+import com.kiyori.data.agent.ComparisonWindow
+import com.kiyori.data.agent.ComparisonPlan
+import com.kiyori.data.agent.SourceVersion
+import com.kiyori.data.agent.sha256Of
+import com.kiyori.runtime.api.chat.llmprovider.ExecutionPersistenceCapability
+import com.kiyori.runtime.api.chat.llmprovider.ModelCapabilityResolver
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.kiyori.data.agent.AgentTaskRepository
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskPhase
@@ -47,8 +55,24 @@ class AgentTaskController internal constructor(
     private val cancel: (String, Long) -> Unit,
     private val environment: suspend (AgentTask) -> TaskEnvironment = { TaskEnvironment() },
     private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
+    private val resolveComparison: (suspend (String) -> MessageCoordinationDelegate.TaskBinding)? = null,
     reviewer: ReviewCall = { _, _, _ -> throw UnsupportedTaskChat() },
 ) {
+    internal suspend fun comparisonPlan(chat: String, sources: List<SourceVersion>): ComparisonPlan {
+        val binding = resolveComparison?.invoke(chat) ?: throw UnsupportedTaskChat()
+        val model = binding.model
+        if (model.apiProtocol != com.ai.assistance.operit.data.model.ApiProtocol.OPENAI_RESPONSES ||
+            model.hasCustomParameters || model.modelName.isBlank() || model.apiEndpoint.isBlank() ||
+            model.useMultipleApiKeys || model.customHeaders.trim() !in listOf("", "{}") ||
+            ModelCapabilityResolver.resolve(model.apiProviderType, model.modelName, model.apiEndpoint)
+                .executionPersistence != ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
+        ) throw UnsupportedTaskChat()
+        // 仅记录配置指纹。密钥、角色卡正文与请求头不进入计划。
+        val identity = Json.encodeToString(model.copy(apiKey = "", apiKeyPool = emptyList())) +
+            "\u0000" + binding.card.id + "\u0000" + binding.index
+        return ComparisonPlan(1, sources, sha256Of(identity.toByteArray()), model.modelName)
+    }
+
     private val advice = TaskAdviceOwner(repository, scope, elapsed, reviewer)
     internal val reviewing: kotlinx.coroutines.flow.StateFlow<String?> get() = advice.active
     internal fun cancelReview(task: AgentTask) = advice.cancel(task)
@@ -73,7 +97,7 @@ class AgentTaskController internal constructor(
     private inner class Session(val task: AgentTask, val env: TaskEnvironment) {
         val id = UUID.randomUUID().toString()
         private val started = elapsed()
-        private val duration = checkNotNull(task.plan.policy).minutes * 60_000L
+        private val duration = (if (task.plan.comparison != null) 5 else checkNotNull(task.plan.policy).minutes) * 60_000L
         private val stopped = AtomicReference<AgentTaskRun.Stop?>(null)
         private val jobs = mutableListOf<Job>()
         private var unregister: (() -> Unit)? = null
@@ -161,22 +185,39 @@ class AgentTaskController internal constructor(
         }
     }.await().getOrThrow()
 
-    suspend fun start(task: AgentTask, note: String = ""): Unit = inOwner {
+    suspend fun start(task: AgentTask, note: String = "") = schedule(task, note, null)
+
+    internal suspend fun startComparison(window: ComparisonWindow, note: String) {
+        val task = window.task
+        val plan = checkNotNull(task.plan.comparison)
+        if (window.request == null || comparisonPlan(task.chatId, plan.sources) != plan) throw TaskConflict()
+        window.recheck()
+        schedule(task, note, window)
+    }
+
+    private suspend fun schedule(task: AgentTask, note: String, window: ComparisonWindow?): Unit = inOwner {
+        check((task.plan.comparison != null) == (window != null))
         startup.await().getOrThrow()
         require(note.length <= 500 && (!task.needsReconciliation || note.isNotBlank()))
         require(com.kiyori.data.audit.ConversationAuditRedactor.redactText(note).replacementCount == 0)
-        val session = if (task.plan.autonomous) Session(task, environment(task)) else null
+        val session = if (task.plan.autonomous || window != null) Session(task, environment(task)) else null
+        if (window != null) {
+            val plan = checkNotNull(task.plan.comparison)
+            val binding = checkNotNull(session?.env?.binding)
+            if (comparisonPlan(task.chatId, plan.sources) != plan ||
+                !binding.matches(checkNotNull(resolveComparison).invoke(task.chatId))) throw TaskConflict()
+        }
         if (session != null && !scheduled.compareAndSet(null, session)) throw TaskConflict()
         try {
             session?.monitor()
-            val first = claim(task, session)
+            val first = claim(task, session, window)
             scope.launch {
                 try {
                     var current = first
                     var handoff = note
                     while (true) {
                         val ended = execute(current.first, current.second, handoff) ?: break
-                        if (session == null || ended.phase != TaskPhase.REVIEW ||
+                        if (window != null || session == null || ended.phase != TaskPhase.REVIEW ||
                             ended.plan.attempts.last().verification != TaskVerification.VERIFIED || !session.valid()
                         ) break
                         val accepted = repository.acceptVerified(ended, session::current)
@@ -201,14 +242,19 @@ class AgentTaskController internal constructor(
         }
     }
 
-    private suspend fun claim(task: AgentTask, session: Session?): Pair<AgentTask, Active> {
+    private suspend fun claim(task: AgentTask, session: Session?, window: ComparisonWindow? = null): Pair<AgentTask, Active> {
         val id = UUID.randomUUID().toString()
-        val section = repository.projectSection(task)
+        val section = if (window == null) repository.projectSection(task) else ""
         if (task.plan.exhausted || session?.valid() == false) throw TaskConflict()
         val bounds = session?.let {
             AgentTaskRun.Bounds(
                 task.plan.next?.calculation?.expression, it.env.binding?.model, it.env.binding?.card?.id,
                 it.env.binding?.index, it::valid, it::current,
+                isolatedInput = window?.request,
+                beforePost = if (window == null) null else ({
+                    window.recheck()
+                    repository.beforeComparisonPost(task.id, id)
+                }),
             )
         }
         val active = Active(AgentTaskRun(id, task.plan.runLimit, section, bounds) { receipt, timestamp ->
@@ -217,7 +263,7 @@ class AgentTaskController internal constructor(
         }, session)
         live.update { it + (id to active) }
         try {
-            return repository.claim(task, id, session?.id) to active
+            return repository.claim(task, id, session?.id, window) to active
         } catch (error: Exception) {
             live.update { it - id }
             throw error
@@ -260,7 +306,7 @@ class AgentTaskController internal constructor(
         } finally {
             withContext(NonCancellable) {
                 try {
-                    ended = repository.finish(task.id, run.id, run.progress.value, finalMessage, outcome, run.ledgerReferences())
+                    ended = repository.finish(task.id, run.id, run.progress.value, finalMessage, outcome, run.ledgerReferences(), run.wireSha)
                 } catch (_: TaskConflict) {
                     // 会话已删除或旧运行已封口。绝不重新插入任务。
                 } catch (error: Exception) {
@@ -322,7 +368,9 @@ class AgentTaskController internal constructor(
                         roleCardIdOverride = run.bounds?.roleId,
                         chatModelConfigIdOverride = run.bounds?.model?.id,
                         chatModelIndexOverride = run.bounds?.index,
-                        messageTextOverride = task.prompt(context, note),
+                        // 对话只写步骤名称。具体选段不经过模板、历史、插件和附件解析。
+                        messageTextOverride = if (run.isolatedInput != null) checkNotNull(plan.next).text
+                            else task.prompt(context, note),
                         attachmentsOverride = emptyList(),
                         turnOptions = ChatTurnOptions(taskRun = run),
                     ).await()
@@ -330,6 +378,7 @@ class AgentTaskController internal constructor(
             },
             cancel = { chatId, turnId -> core.getMessageProcessingDelegate().cancelMessage(chatId, turnId) },
             reviewer = TaskAdviceOwner.host(context),
+            resolveComparison = { core.getMessageCoordinationDelegate().resolveTaskBinding(it) },
             environment = { task ->
                 val delegate = core.getMessageCoordinationDelegate()
                 val binding = delegate.resolveTaskBinding(task.chatId)

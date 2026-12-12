@@ -56,6 +56,7 @@ internal fun AgentProjectPanel(
     onBack: () -> Unit,
     initialProjectId: String? = null,
     openTask: ((AgentTask) -> Unit)? = null,
+    controller: AgentTaskController? = null,
 ) {
     val projects = tasks.projects
     val scope = rememberCoroutineScope()
@@ -433,7 +434,8 @@ internal fun AgentProjectPanel(
             }
             if (backEnabled && comparing) {
                 key(materials, selected) {
-                    CompareSources(selected, materials.orEmpty(), byChat, tasks, dismiss = { comparing = false })
+                    CompareSources(selected, materials.orEmpty(), byChat, tasks, controller,
+                        dismiss = { comparing = false }, created = { comparing = false; view(it) })
                 }
             }
             if (backEnabled && creating && !selected.archived && openTask != null) {

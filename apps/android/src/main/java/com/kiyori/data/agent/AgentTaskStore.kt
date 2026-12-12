@@ -160,6 +160,7 @@ data class TaskStep(
     val text: String,
     val acceptedRun: String? = null,
     val calculation: CalculationCheck? = null,
+    val stage: EvidenceStage? = null,
 )
 
 /** v1 只引用本次回合实际登记的 Responses 身份。其他协议没有这种账本。 */
@@ -169,6 +170,7 @@ data class TaskEvidence(
     val completedAt: Long,
     val executions: List<String>,
     val operations: List<String>,
+    val wireSha: String? = null,
     @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
     @kotlinx.serialization.EncodeDefault val version: Int = 1,
 )
@@ -228,13 +230,21 @@ data class TaskCheckpoint(
     val artifactDigest: String? = null,
     val projectRevision: Long? = null,
     val policy: TaskPolicy? = null,
+    val comparison: ComparisonPlan? = null,
 ) {
+    init {
+        if (comparison != null) {
+            require(steps.map { it.stage } == EvidenceStage.entries && steps.all { it.calculation == null })
+            require(toolLimit == 0 && policy == null && projectRevision != null)
+        } else require(steps.none { it.stage != null })
+    }
+
     val next get() = steps.firstOrNull { it.acceptedRun == null }
     val autonomous get() = policy?.autonomous == true
-    val remainingCalls get() = ((policy?.callLimit ?: Int.MAX_VALUE) -
+    val remainingCalls get() = if (comparison != null) 0 else ((policy?.callLimit ?: Int.MAX_VALUE) -
         attempts.sumOf { maxOf(it.calls, it.reservedCalls) }).coerceAtLeast(0)
-    val remainingAttempts get() = ((policy?.attemptLimit ?: 64) - attempts.size).coerceAtLeast(0)
-    val exhausted get() = remainingAttempts == 0 || remainingCalls == 0
+    val remainingAttempts get() = ((policy?.attemptLimit ?: if (comparison != null) 9 else 64) - attempts.size).coerceAtLeast(0)
+    val exhausted get() = remainingAttempts == 0 || (remainingCalls == 0 && comparison == null)
     val runLimit get() = minOf(when {
         !autonomous -> toolLimit
         next?.calculation != null -> 1

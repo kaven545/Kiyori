@@ -122,4 +122,19 @@
     <string name="agent_last_line">Última línea</string>
     <string name="agent_line_count">%1$d líneas</string>
     <string name="agent_pair_size">Cada archivo debe tener de 1 byte a 256 KiB</string>
+    <string name="agent_evidence_a">Localizar pasajes en A</string>
+    <string name="agent_evidence_b">Localizar pasajes en B</string>
+    <string name="agent_evidence_report">Comparar citas verificadas</string>
+    <string name="agent_evidence_goal">¿Qué quieres comparar?</string>
+    <string name="agent_evidence_criteria">Revisa las citas, su relevancia y las conclusiones. Una cita exacta no garantiza una conclusión correcta.</string>
+    <string name="agent_evidence_limits">Paso a paso · 5 min por paso · 9 intentos en total · 0 herramientas</string>
+    <string name="agent_evidence_privacy">Se envía cada fragmento por separado con la pregunta y al final solo las citas y la pregunta. Puede haber cargos. El proveedor y la auditoría pueden conservar el texto. Desvincular no borra las respuestas.</string>
+    <string name="agent_evidence_unsupported">Se requiere Responses nativo en streaming con recibos y ajustes estándar. Revisa el modelo o cambia de chat.</string>
+    <string name="agent_evidence_check">Verificar versiones y texto</string>
+    <string name="agent_evidence_send">Confirmar y enviar este paso</string>
+    <string name="agent_evidence_invalid">Sin citas verificables en la selección o formato no válido. Revisa la respuesta o recházala y reintenta.</string>
+    <string name="agent_finding_change">Cambios</string>
+    <string name="agent_finding_same">Sin cambios</string>
+    <string name="agent_finding_check">Por confirmar</string>
+    <string name="agent_human_edit">Edición manual</string>
 </resources>

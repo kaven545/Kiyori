@@ -37,6 +37,7 @@ internal fun ProjectDetailsRoute(
         current, model.agentTasks.repository, projectBackEnabled(), model::createProjectChat,
         switchChat = { id -> model.openProjectChat(id).also { if (it) navigateTo(Screen.AiChat) } },
         onConversation = { navigateTo(Screen.AiChat) }, onBack = onGoBack, initialProjectId = screen.projectId,
+        controller = model.agentTasks,
         openTask = { navigateTo(Screen.TaskDetails(it.id, it.chatId, it.projectId)) },
     )
 }

@@ -22,7 +22,26 @@ class AgentTaskRun internal constructor(
         val index: Int?,
         val check: suspend () -> Boolean,
         val current: () -> Boolean,
+        val isolatedInput: String? = null,
+        val beforePost: (suspend () -> Unit)? = null,
     )
+    internal val isolatedInput get() = bounds?.isolatedInput
+    @Volatile internal var wireSha: String? = null
+        private set
+
+    internal suspend fun verifyComparisonPost(body: String, hash: String, modelName: String) {
+        val expected = isolatedInput ?: return
+        val policy = checkNotNull(bounds)
+        check(policy.model?.modelName == modelName)
+        com.kiyori.data.agent.EvidenceProtocol.verifyBody(body, expected, modelName)
+        checkNotNull(policy.beforePost).invoke()
+        verifyBoundary()
+        synchronized(this) {
+            check(wireSha == null && executions.isEmpty())
+            wireSha = hash
+        }
+    }
+
     enum class Stop { USER, PERMISSION, BUDGET, CONTEXT, TOOL_ERROR, TIMEOUT, CHANGED, SCOPE }
     internal val autonomous get() = bounds != null
     @Volatile private var calculationOffered = false
@@ -53,6 +72,7 @@ class AgentTaskRun internal constructor(
 
     internal suspend fun verifyBoundary(model: ModelConfigData? = null, hop: Int? = null) {
         val policy = bounds ?: return
+        if (isolatedInput != null && hop != null && hop != 0) stop(Stop.SCOPE)
         if (hop != null && hop !in 0..1) stop(Stop.BUDGET)
         if (hop == 0 && policy.expression != null && !calculationOffered) stop(Stop.SCOPE)
         if (model != null && model != policy.model) stop(Stop.CHANGED)

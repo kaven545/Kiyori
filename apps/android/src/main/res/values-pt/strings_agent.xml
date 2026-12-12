@@ -122,4 +122,19 @@
     <string name="agent_last_line">Última linha</string>
     <string name="agent_line_count">%1$d linhas</string>
     <string name="agent_pair_size">Cada arquivo deve ter de 1 byte a 256 KiB</string>
+    <string name="agent_evidence_a">Localizar trechos em A</string>
+    <string name="agent_evidence_b">Localizar trechos em B</string>
+    <string name="agent_evidence_report">Comparar citações verificadas</string>
+    <string name="agent_evidence_goal">O que deseja comparar?</string>
+    <string name="agent_evidence_criteria">Confira citações, relevância e conclusões. Citações exatas podem levar a conclusões erradas.</string>
+    <string name="agent_evidence_limits">Por etapa · 5 minutos por execução · 9 tentativas no total · 0 ferramentas</string>
+    <string name="agent_evidence_privacy">Cada trecho é enviado separadamente com a pergunta. Ao final vão apenas as citações verificadas e a pergunta. Pode haver cobrança. Provedor e auditoria podem guardar o texto. Desvincular não apaga respostas.</string>
+    <string name="agent_evidence_unsupported">Requer Responses nativo em streaming com recibos e ajustes padrão. Confira o modelo ou troque de conversa.</string>
+    <string name="agent_evidence_check">Verificar versões e texto</string>
+    <string name="agent_evidence_send">Confirmar e enviar esta etapa</string>
+    <string name="agent_evidence_invalid">Sem citações verificáveis na seleção ou formato inválido. Confira a resposta ou rejeite e tente de novo.</string>
+    <string name="agent_finding_change">Mudanças</string>
+    <string name="agent_finding_same">Sem mudanças</string>
+    <string name="agent_finding_check">A confirmar</string>
+    <string name="agent_human_edit">Edição manual</string>
 </resources>

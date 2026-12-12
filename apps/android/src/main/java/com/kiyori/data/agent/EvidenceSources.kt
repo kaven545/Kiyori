@@ -38,9 +38,18 @@ data class SourceVersion(
 // 仅在用户发起的操作中保留，禁止放进 saved state、检查点或普通日志。
 internal class SourcePreview(
     val lines: List<String>, val rawSha: String, val identity: String, val observedAt: Long,
+    private val path: Path,
     private val stillValid: suspend () -> Boolean,
 ) {
     suspend fun validate() = sourceCheck(stillValid(), SourceIssue.ACCESS)
+
+    suspend fun recheck() {
+        validate()
+        val context = currentCoroutineContext()
+        sourceCheck(com.kiyori.runtime.tools.builtin.standard.managedSha256(
+            path, { context.ensureActive() }, SOURCE_BYTES.toLong()) == rawSha)
+        validate()
+    }
 
     fun excerpt(first: Int, last: Int): String {
         sourceCheck(first in 1..lines.size && last in first..lines.size, SourceIssue.RANGE)
@@ -96,7 +105,7 @@ internal suspend fun readSource(workspace: String, relative: String, approve: Fi
     // CRLF、CR 和 LF 都是一个分隔符，末尾单个终止符不凭空新增一行，内部空行保留。
     val lines = text.replace("\r\n", "\n").replace('\r', '\n').removeSuffix("\n").split('\n')
     val identity = sha256Of((directory.fileKey().toString() + "\u0000" + before.fileKey()).toByteArray())
-    val result = SourcePreview(lines, hash, identity, observed) {
+    val result = SourcePreview(lines, hash, identity, observed, path) {
         val now = verifiedAttributes(root)
         sourceCheck(now.isDirectory && directory.fileKey() == now.fileKey() && sameEntry(before, verifiedAttributes(path)))
         allowed()

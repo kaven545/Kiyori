@@ -122,4 +122,19 @@
     <string name="agent_last_line">Baris akhir</string>
     <string name="agent_line_count">%1$d baris</string>
     <string name="agent_pair_size">Setiap berkas harus 1 byte hingga 256 KiB</string>
+    <string name="agent_evidence_a">Cari kutipan A</string>
+    <string name="agent_evidence_b">Cari kutipan B</string>
+    <string name="agent_evidence_report">Bandingkan kutipan terverifikasi</string>
+    <string name="agent_evidence_goal">Apa yang ingin dibandingkan?</string>
+    <string name="agent_evidence_criteria">Periksa kutipan, relevansi, dan simpulan. Kutipan yang tepat belum menjamin simpulan yang benar.</string>
+    <string name="agent_evidence_limits">Bertahap · 5 menit per proses · total 9 percobaan · 0 alat</string>
+    <string name="agent_evidence_privacy">Setiap kutipan dikirim terpisah bersama pertanyaan. Terakhir hanya kutipan terverifikasi dan pertanyaan. Mungkin berbayar. Penyedia dan audit dapat menyimpan teks. Balasan tetap ada setelah tautan dilepas.</string>
+    <string name="agent_evidence_unsupported">Perlu Responses streaming asli dengan tanda terima dan konfigurasi standar. Periksa model atau pilih obrolan lain.</string>
+    <string name="agent_evidence_check">Periksa versi dan teks</string>
+    <string name="agent_evidence_send">Konfirmasi dan kirim langkah ini</string>
+    <string name="agent_evidence_invalid">Tidak ada kutipan terverifikasi dalam pilihan atau format salah. Periksa balasan atau tolak lalu ulangi.</string>
+    <string name="agent_finding_change">Berubah</string>
+    <string name="agent_finding_same">Sama</string>
+    <string name="agent_finding_check">Perlu ditinjau</string>
+    <string name="agent_human_edit">Suntingan manual</string>
 </resources>
