@@ -50,6 +50,8 @@ Rust prepare、Room 事件与审计使用同一份文本，以 UTF-8 计算 SHA-
 JSONObject 重排后的结果替代事件正文。已有记录按其存储文本重放；同序号不同正文拒绝确认。
 事件、规范化工具参数与操作身份的 SHA-256 均用 64 位小写十六进制，包含前导零；
 三者的输入各自独立，不能互作回执。Prompt Cache 的截断摘要保持原 v2 合同。
+Android 事件 writer、工具登记和旧账本补齐复用 `ConversationAuditHasher.sha256`。
+旧行按存储原文核对，登记返回的规范化参数再按其自身原文核对。Rust 保持独立校验。
 单条 background 事件的 data 原文上限为 4 MiB，按 UTF-8 字节包含拼接 LF。Android 在
 读取阶段检查，Rust prepare 独立复核。超限不交付部分帧，不以 IO 中断续接；主动取消仍优先。
 此预算不改变其他端点或协议的图片和普通事件限制。

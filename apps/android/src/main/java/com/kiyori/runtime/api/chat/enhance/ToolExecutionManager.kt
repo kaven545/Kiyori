@@ -11,6 +11,7 @@ import com.ai.assistance.operit.data.model.ToolInvocationStatus
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.data.audit.ConversationAuditEventRequest
+import com.kiyori.data.audit.ConversationAuditHasher
 import com.kiyori.data.audit.ConversationAuditPayloadInput
 import com.kiyori.data.audit.ConversationAuditRepository
 import com.kiyori.data.audit.ConversationAuditSavedOutput
@@ -39,7 +40,6 @@ import com.kiyori.runtime.tools.ToolExecutor
 import com.kiyori.runtime.tools.climode.CliToolModeSupport
 import com.kiyori.runtime.tools.climode.ToolExposureMode
 import com.kiyori.ui.common.displays.MessageContentParser
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asContextElement
@@ -1388,7 +1388,7 @@ object ToolExecutionManager {
         return repository.registerToolInvocation(ToolInvocationLedgerEntity(
             provider = provider, remoteResponseId = remoteResponseId, callId = callId,
             localExecutionId = execution.localExecutionId, toolName = invocation.tool.name,
-            argumentsJson = arguments, argumentsSha256 = sha256(arguments),
+            argumentsJson = arguments, argumentsSha256 = ConversationAuditHasher.sha256(arguments),
             status = ToolInvocationStatus.PENDING.name, createdAt = now, updatedAt = now,
         )).invocation
     }
@@ -1589,12 +1589,6 @@ object ToolExecutionManager {
                 },
         )
     }
-
-    private fun sha256(value: String): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte) }
 
     /**
      * 构建工具不可用的错误信息，统一逻辑避免重复

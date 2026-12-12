@@ -1,6 +1,7 @@
 package com.kiyori.data.repository
 
 import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
+import com.kiyori.data.audit.ConversationAuditHasher
 import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Action
 import com.kiyori.data.repository.KiyoriToolInvocationCoordinator.Decision
 import java.security.MessageDigest
@@ -23,6 +24,18 @@ class KiyoriToolInvocationCoordinatorTest {
         )
 
     private fun pending() = coordinator.register(request(), null).invocation
+
+    @Test fun hostHasherMatchesCanonicalJniReceiptsAndAcceptsLegacyArgumentBytes() {
+        val incoming = request("""{ "z":"中😀", "a":9007199254740993 }""")
+        assertEquals(incoming.argumentsSha256, ConversationAuditHasher.sha256(incoming.argumentsJson))
+        val canonical = coordinator.register(incoming, null).invocation
+        assertEquals(ConversationAuditHasher.sha256(canonical.argumentsJson), canonical.argumentsSha256)
+        val legacy = canonical.copy(argumentsJson = incoming.argumentsJson, argumentsSha256 = incoming.argumentsSha256)
+        assertEquals(canonical, coordinator.register(incoming, legacy).invocation)
+        assertThrows(IllegalStateException::class.java) {
+            coordinator.register(incoming, legacy.copy(argumentsSha256 = canonical.argumentsSha256))
+        }
+    }
 
     @Test fun clockRollbackCannotPutCompletionBeforeExecutionOrExecutionBeforeApproval() {
         val row = pending()

@@ -400,6 +400,17 @@ AC 已推送为 `aa6e27e249147ceb598290b2fe83bb121c59e7c5`。云端环境重启�
 降至 43384832 字节，短 payload 从 80039480 降至 4849664 字节，输出摘要逐组一致。
 未测设备峰值或速度。本地用历史脱敏样本对比审计导出、重放和 seal 校验，禁止重写旧链。
 
+### AE · Android 账本与审计复用字节摘要
+
+AD 已推送为 `5f07699a04dbfb71fa81ff1253d94903699f06ab`。ProviderExecutionRepository 与 ToolExecutionManager
+各自保留逐字节 Formatter。三处调用改用 AD 的现有入口，旧行摘要仍核对存储原文。
+新增同一大整数与 Unicode 参数在 Android 摘要、Rust 规范化回执和旧行补齐之间的对照，
+旧原文带错摘要仍拒绝。
+
+2026-12-12 主机 ConversationAuditHasherTest、KiyoriToolInvocationCoordinatorTest 共 7 项通过，
+真实 repository 和 manager 两份文件做 Kotlin PSI 语法检查。两者未完成 AGP 类型检查，
+请独立检查生成的 Room DAO 和工具权限到 handler 的链路，并复验旧行和重复事件。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
