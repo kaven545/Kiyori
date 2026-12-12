@@ -441,6 +441,29 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         ) throw TaskConflict()
     }
 
+    internal suspend fun readPair(project: AgentProject, pair: List<ProjectMaterial>, approve: FileApproval) =
+        withContext(Dispatchers.IO) {
+            require(pair.size == 2 && pair.distinct().size == 2 && !project.archived)
+            suspend fun validate() = database.withTransaction {
+                if (database.agentProjectDao().get(project.projectId) != project) throw TaskConflict()
+                pair.forEach {
+                    require(it.projectId == project.projectId && isAndroid(it.environment))
+                    requireMaterial(it)
+                }
+            }
+            validate()
+            val previews = pair.map {
+                val preview = readSource(it.workspace, it.relativePath, approve)
+                sourceCheck(com.kiyori.data.audit.ConversationAuditRedactor
+                    .redactText(preview.lines.joinToString("\n")).replacementCount == 0, SourceIssue.SENSITIVE)
+                preview
+            }
+            sourceCheck(previews.first().identity != previews.last().identity)
+            previews.forEach { it.validate() }
+            validate()
+            previews
+        }
+
     suspend fun materialMatches(material: ProjectMaterial): Boolean = withContext(Dispatchers.IO) {
         requireMaterial(material)
         val actual = inspectArtifact(material.workspace, material.environment, material.relativePath)

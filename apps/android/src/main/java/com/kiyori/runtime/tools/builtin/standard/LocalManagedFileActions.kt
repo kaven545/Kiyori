@@ -22,10 +22,6 @@ internal data class ManagedSnapshot(val entries: List<ManagedEntry>, val fingerp
     val bytes get() = entries.filter { it.attributes.isRegularFile }.sumOf { it.attributes.size() }
 }
 
-private fun sameEntry(a: BasicFileAttributes, b: BasicFileAttributes): Boolean =
-    a.isDirectory == b.isDirectory && a.isRegularFile == b.isRegularFile && a.fileKey() == b.fileKey() &&
-        a.creationTime() == b.creationTime() && a.size() == b.size() && a.lastModifiedTime() == b.lastModifiedTime()
-
 internal fun sameManagedDirectoryIdentity(before: BasicFileAttributes, now: BasicFileAttributes): Boolean =
     before.isDirectory && now.isDirectory && now.fileKey() == before.fileKey() &&
         // Android libcore 在不支持 birthtime 时以 mtime 返回 creationTime。删除子项会改变它，
@@ -110,28 +106,6 @@ internal fun artifactDigest(root: Path, file: Path, checkActive: () -> Unit): St
     checkActive()
     check(file.toRealPath() == file)
     return result
-}
-
-internal fun managedSha256(path: Path, checkActive: () -> Unit = {}, maxBytes: Long = Long.MAX_VALUE): String {
-    val before = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
-    require(before.isRegularFile) { "SHA-256 仅适用于普通文件" }
-    require(before.size() <= maxBytes)
-    val digest = MessageDigest.getInstance("SHA-256")
-    Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { input ->
-        val buffer = ByteArray(64 * 1024)
-        var bytes = 0L
-        while (true) {
-            checkActive()
-            val count = input.read(buffer)
-            if (count < 0) break
-            bytes += count
-            check(bytes <= before.size())
-            digest.update(buffer, 0, count)
-        }
-        check(bytes == before.size())
-    }
-    check(sameEntry(before, Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS))) { "计算期间文件发生变化" }
-    return digest.digest().joinToString("") { "%02x".format(it) }
 }
 
 /** 先原子隔离，再核对已确认的清单；删除部分失败时保留隔离目录，绝不回头删除原路径的新项目。 */

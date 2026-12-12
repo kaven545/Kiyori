@@ -110,4 +110,16 @@
     <string name="agent_started">创建于 %1$s</string>
     <string name="agent_updated">更新于 %1$s</string>
     <string name="agent_audit_info">审计详情</string>
+    <string name="agent_compare">对照资料</string>
+    <string name="agent_local_scope">选择两份 Android 本地 TXT 或 Markdown，每份最多 256 KiB。以下操作只在本机读取。</string>
+    <string name="agent_read_pair">授权并预览</string>
+    <string name="agent_pair_access">无读取权限，请检查文件与工具权限后重试</string>
+    <string name="agent_pair_changed">无法核对两份独立原件，请检查关联、路径与版本后重选</string>
+    <string name="agent_pair_format">需要非空的 UTF-8 TXT 或 Markdown 纯文本</string>
+    <string name="agent_pair_sensitive">检测到可能的凭据，请先在本地脱敏</string>
+    <string name="agent_pair_limit">两段都要有正文，合计最多 12,000 个 Unicode 码点。请调整行号。</string>
+    <string name="agent_first_line">起始行</string>
+    <string name="agent_last_line">结束行</string>
+    <string name="agent_line_count">共 %1$d 行</string>
+    <string name="agent_pair_size">每份文件须在 1 字节到 256 KiB 之间</string>
 </resources>

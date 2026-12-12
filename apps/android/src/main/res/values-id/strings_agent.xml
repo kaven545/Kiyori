@@ -110,4 +110,16 @@
     <string name="agent_started">Dibuat %1$s</string>
     <string name="agent_updated">Diperbarui %1$s</string>
     <string name="agent_audit_info">Detail audit</string>
+    <string name="agent_compare">Bandingkan sumber</string>
+    <string name="agent_local_scope">Pilih dua berkas TXT atau Markdown Android lokal hingga 256 KiB per berkas. Pratinjau hanya di perangkat ini.</string>
+    <string name="agent_read_pair">Izinkan dan pratinjau</string>
+    <string name="agent_pair_access">Periksa izin berkas dan alat lalu coba lagi</string>
+    <string name="agent_pair_changed">Periksa tautan, jalur, dan versi lalu pilih ulang dua berkas berbeda</string>
+    <string name="agent_pair_format">Gunakan teks UTF-8 TXT atau Markdown yang tidak kosong</string>
+    <string name="agent_pair_sensitive">Kemungkinan kredensial terdeteksi. Hapus secara lokal dahulu.</string>
+    <string name="agent_pair_limit">Pilih rentang berisi teks hingga total 12.000 titik kode Unicode.</string>
+    <string name="agent_first_line">Baris awal</string>
+    <string name="agent_last_line">Baris akhir</string>
+    <string name="agent_line_count">%1$d baris</string>
+    <string name="agent_pair_size">Setiap berkas harus 1 byte hingga 256 KiB</string>
 </resources>

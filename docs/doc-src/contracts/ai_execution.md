@@ -9,6 +9,15 @@
 
 本文定义请求编译、提交、取消、恢复与历史重放的不变量。产品总览见 [CONTEXT](../../../CONTEXT.md)，详细设计见 [统一模型能力与可恢复执行](../architecture/model_capability_and_resumable_execution.md)，现场验收见 [AI 中断恢复](../../TODO/ai_interrupted_turn_recovery/index.md)。
 
+## 项目资料双选与读取
+
+入口以项目修订及两个具体关联为边界，按对话、工作区和相对路径在读取前后比对 Room。
+本机显式预览用原 read_file_binary 工具权限逐件确认，受管文件流同步生成原始 SHA-256，
+不占模型工具额度。要求可验证目录、文件身份与无链接路径。严格 UTF-8，去首个 BOM，CRLF、
+CR、LF 统一为 LF，保留中间空行，末尾终止符不增行，行号从 1 起且含两端。每件上限 256 KiB。
+两段合计最多 12,000 Unicode 码点。文件与数据库不可原子锁定，摘要表示读取时的版本，
+无法保证观察后的文件未变。关闭弹窗不保留原文。检测常见凭据仅为附加防护。
+
 ## 工具返回预算与执行诊断
 
 `ToolExecutionLimits.MAX_INLINE_TOOL_RESPONSE_CHARS` 统一规定文本内联预算为 24000 个

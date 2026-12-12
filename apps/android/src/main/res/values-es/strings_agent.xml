@@ -110,4 +110,16 @@
     <string name="agent_started">Creado el %1$s</string>
     <string name="agent_updated">Actualizado el %1$s</string>
     <string name="agent_audit_info">Detalles de auditoría</string>
+    <string name="agent_compare">Comparar fuentes</string>
+    <string name="agent_local_scope">Elige dos archivos TXT o Markdown locales de Android de hasta 256 KiB cada uno. La vista previa es local.</string>
+    <string name="agent_read_pair">Autorizar y previsualizar</string>
+    <string name="agent_pair_access">Revisa los permisos del archivo y de las herramientas</string>
+    <string name="agent_pair_changed">Verifica enlaces, rutas y versiones y elige dos originales distintos</string>
+    <string name="agent_pair_format">Usa texto UTF-8 no vacío en TXT o Markdown</string>
+    <string name="agent_pair_sensitive">Se detectaron posibles credenciales. Bórralas localmente.</string>
+    <string name="agent_pair_limit">Elige rangos no vacíos de hasta 12.000 puntos de código Unicode en total.</string>
+    <string name="agent_first_line">Primera línea</string>
+    <string name="agent_last_line">Última línea</string>
+    <string name="agent_line_count">%1$d líneas</string>
+    <string name="agent_pair_size">Cada archivo debe tener de 1 byte a 256 KiB</string>
 </resources>

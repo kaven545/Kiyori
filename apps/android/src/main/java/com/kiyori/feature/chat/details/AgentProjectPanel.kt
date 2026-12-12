@@ -204,6 +204,7 @@ internal fun AgentProjectPanel(
             var settings by rememberSaveable(id) { mutableStateOf(false) }
             var archive by remember(selected) { mutableStateOf(false) }
             var removing by remember(selected) { mutableStateOf<com.kiyori.data.agent.ProjectMaterial?>(null) }
+            var comparing by remember(selected) { mutableStateOf(false) }
             val byChat = remember(chats) { chats.orEmpty().associateBy { it.id } }
             val pending = remember(recent) { recent.orEmpty().filterNot { it.terminal }.sortedBy { it.phase != TaskPhase.REVIEW } }
             fun view(task: AgentTask) {
@@ -379,8 +380,11 @@ internal fun AgentProjectPanel(
                             item {
                                 WorkspaceHeading(stringResource(R.string.agent_materials))
                                 WorkspaceMeta(stringResource(R.string.agent_material_info))
-                                if (!selected.archived) TextButton({ area = ProjectArea.CHATS }) {
-                                    Text(stringResource(R.string.agent_material_add))
+                                if (!selected.archived) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    if (materials.orEmpty().size >= 2) Button({ comparing = true }, enabled = !busy) {
+                                        Text(stringResource(R.string.agent_compare))
+                                    }
+                                    TextButton({ area = ProjectArea.CHATS }) { Text(stringResource(R.string.agent_material_add)) }
                                 }
                             }
                             if (materials == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
@@ -425,6 +429,11 @@ internal fun AgentProjectPanel(
                         }
                         ProjectArea.TASKS -> Unit
                     }
+                }
+            }
+            if (backEnabled && comparing) {
+                key(materials, selected) {
+                    CompareSources(selected, materials.orEmpty(), byChat, tasks, dismiss = { comparing = false })
                 }
             }
             if (backEnabled && creating && !selected.archived && openTask != null) {

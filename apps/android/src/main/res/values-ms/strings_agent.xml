@@ -110,4 +110,16 @@
     <string name="agent_started">Dicipta %1$s</string>
     <string name="agent_updated">Dikemas kini %1$s</string>
     <string name="agent_audit_info">Butiran audit</string>
+    <string name="agent_compare">Bandingkan sumber</string>
+    <string name="agent_local_scope">Pilih dua fail TXT atau Markdown Android setempat sehingga 256 KiB setiap satu. Pratonton pada peranti ini sahaja.</string>
+    <string name="agent_read_pair">Benarkan dan pratonton</string>
+    <string name="agent_pair_access">Semak kebenaran fail dan alat kemudian cuba lagi</string>
+    <string name="agent_pair_changed">Semak pautan, laluan dan versi lalu pilih dua fail berbeza</string>
+    <string name="agent_pair_format">Gunakan teks UTF-8 TXT atau Markdown yang tidak kosong</string>
+    <string name="agent_pair_sensitive">Maklumat kelayakan mungkin dikesan. Alih keluar dahulu.</string>
+    <string name="agent_pair_limit">Pilih julat berisi teks sehingga 12,000 titik kod Unicode keseluruhan.</string>
+    <string name="agent_first_line">Baris pertama</string>
+    <string name="agent_last_line">Baris akhir</string>
+    <string name="agent_line_count">%1$d baris</string>
+    <string name="agent_pair_size">Setiap fail mesti 1 bait hingga 256 KiB</string>
 </resources>
