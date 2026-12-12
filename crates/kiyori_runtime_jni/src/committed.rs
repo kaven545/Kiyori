@@ -233,6 +233,76 @@ mod tests {
     }
 
     #[test]
+    fn output_failure_abandons_a_proposal_without_reverting_a_confirmed_writer_receipt() {
+        let created = r#"{"type":"response.created","sequence_number":0,"response":{"id":"r"}}"#;
+        for confirmed in [false, true] {
+            let handle = open("output-failure".into()).unwrap();
+            let mut receipt = String::new();
+            let failure = with_stream(handle, |stream| -> Result<(), String> {
+                let mut candidate: Value =
+                    serde_json::from_str(&apply_action(stream, 0, created)?).unwrap();
+                candidate["duplicate"] = json!(false);
+                receipt = candidate.to_string();
+                if confirmed {
+                    apply_action(stream, 1, &receipt)?;
+                }
+                // 模拟动作已完成而返回字符串写入失败，不依赖制造真实 JVM OOM。
+                Err("output unavailable".into())
+            });
+            assert_eq!(failure.unwrap_err(), "output unavailable");
+            assert_eq!(
+                action(handle, 1, &receipt).unwrap_err(),
+                "RESPONSES_COMMIT_CLOSED"
+            );
+            let view: Value = serde_json::from_str(&action(handle, 4, "").unwrap()).unwrap();
+            assert_eq!(
+                view["messageState"]["lastAppliedSequence"],
+                if confirmed { 0 } else { -1 }
+            );
+            close(handle).unwrap();
+        }
+    }
+
+    #[test]
+    fn close_revokes_lookup_before_waiting_and_does_not_block_other_streams() {
+        use std::time::{Duration, Instant};
+        let handle = open("blocked".into()).unwrap();
+        let other = open("unrelated".into()).unwrap();
+        let (entered, started) = std::sync::mpsc::channel();
+        let (release, resume) = std::sync::mpsc::channel();
+        let limit = Duration::from_secs(10);
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                with_stream(handle, |_| {
+                    entered.send(()).unwrap();
+                    resume
+                        .recv_timeout(limit)
+                        .map_err(|_| "timed out waiting for release".to_owned())
+                })
+            });
+            started.recv_timeout(limit).unwrap();
+            let closing = scope.spawn(move || close(handle));
+            // 观察注册表中的真实撤销点，不能仅凭调度延迟推断 close 正在等待。
+            let start = Instant::now();
+            while sessions().lock().unwrap().contains_key(&handle) {
+                assert!(start.elapsed() < limit);
+                std::thread::yield_now();
+            }
+            assert!(!closing.is_finished());
+            assert_eq!(
+                action(handle, 4, "").unwrap_err(),
+                "RESPONSES_JNI_SESSION_CLOSED"
+            );
+            assert!(action(other, 4, "").is_ok());
+            close(other).unwrap();
+            release.send(()).unwrap();
+            worker.join().unwrap().unwrap();
+            closing.join().unwrap().unwrap();
+        });
+        close(handle).unwrap();
+    }
+
+    #[test]
     fn replay_ack_has_constant_size_and_the_same_validation_as_snapshot_replay() {
         let legacy = open("restore".into()).unwrap();
         let compact = open("restore".into()).unwrap();

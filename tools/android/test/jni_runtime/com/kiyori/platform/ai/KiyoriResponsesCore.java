@@ -1,6 +1,10 @@
 package com.kiyori.platform.ai;
 
 import java.nio.file.Path;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** 真实 JVM/JNI ABI 回归：Unicode、异常、请求不变性与同进程失败后恢复。 */
 public final class KiyoriResponsesCore {
@@ -62,24 +66,23 @@ public final class KiyoriResponsesCore {
         require(transition(completed, "claim").contains("\"decision\":\"reuse\""), "Late owner result lost");
     }
 
+    private static void expectReceiptError(long handle, String receipt, String expectedCode) {
+        try {
+            committedStreamAction(handle, 1, receipt);
+            throw new AssertionError("Bad JNI receipt accepted, expected " + expectedCode);
+        } catch (IllegalStateException expected) {
+            require(expectedCode.equals(expected.getMessage()), "Unexpected receipt diagnostic: " + expected.getMessage());
+        }
+    }
+
     private static void verifyRejectedBridgeInput(String badReceipt, String expectedCode) {
         long handle = openCommittedStream("rejected-input");
         try {
             String created = "{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"r\"}}";
             String candidate = committedStreamAction(handle, 0, created);
             String receipt = candidate.substring(0, candidate.length() - 1) + ",\"duplicate\":false}";
-            try {
-                committedStreamAction(handle, 1, badReceipt);
-                throw new AssertionError("Bad JNI receipt accepted");
-            } catch (IllegalStateException expected) {
-                require(expectedCode.equals(expected.getMessage()), "Unexpected receipt diagnostic: " + expected.getMessage());
-            }
-            try {
-                committedStreamAction(handle, 1, receipt);
-                throw new AssertionError("Failed JNI input left a confirmable candidate");
-            } catch (IllegalStateException expected) {
-                require("RESPONSES_COMMIT_CLOSED".equals(expected.getMessage()), "Candidate was not abandoned");
-            }
+            expectReceiptError(handle, badReceipt, expectedCode);
+            expectReceiptError(handle, receipt, "RESPONSES_COMMIT_CLOSED");
             require(committedStreamAction(handle, 4, "").contains("\"lastAppliedSequence\":-1"),
                     "Rejected receipt advanced the cursor");
         } finally {
@@ -87,8 +90,62 @@ public final class KiyoriResponsesCore {
         }
     }
 
-    public static void main(String[] args) {
+    // 所有流使用完全相同的远端 ID 和正文。跨会话回执只能由本地执行身份拒绝。
+    private static void verifyConcurrentStreams() throws Exception {
+        int workers = 8;
+        var executor = Executors.newFixedThreadPool(workers);
+        var phase = new CyclicBarrier(workers);
+        var tasks = new Future<?>[workers];
+        var receipts = new String[workers];
+        String created = "{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"shared\"}}";
+        try {
+            for (int i = 0; i < workers; i++) {
+                final int worker = i;
+                tasks[i] = executor.submit(() -> {
+                    for (int round = 0; round < 32; round++) {
+                        long handle = openCommittedStream("parallel-" + worker + "-" + round);
+                        try {
+                            String prepared = committedStreamAction(handle, 0, created);
+                            String receipt = prepared.substring(0, prepared.length() - 1) + ",\"duplicate\":false}";
+                            receipts[worker] = receipt;
+                            phase.await(10, TimeUnit.SECONDS);
+                            switch ((round + worker) % 4) {
+                                case 0 -> {
+                                    closeCommittedStream(handle);
+                                    expectReceiptError(handle, receipt, "RESPONSES_JNI_SESSION_CLOSED");
+                                }
+                                case 1 -> {
+                                    expectReceiptError(handle, receipts[(worker + 1) % workers], "RESPONSES_COMMIT_IDENTITY_CONFLICT");
+                                    expectReceiptError(handle, receipt, "RESPONSES_COMMIT_CLOSED");
+                                }
+                                case 2 -> {
+                                    expectReceiptError(handle, null, "RESPONSES_JNI_INVALID_STRING");
+                                    expectReceiptError(handle, receipt, "RESPONSES_COMMIT_CLOSED");
+                                }
+                                default -> {
+                                    committedStreamAction(handle, 1, receipt);
+                                    require(committedStreamAction(handle, 4, "").contains("\"lastAppliedSequence\":0"),
+                                            "Neighbor failure invalidated a healthy stream");
+                                }
+                            }
+                        } finally {
+                            closeCommittedStream(handle);
+                        }
+                        phase.await(10, TimeUnit.SECONDS);
+                    }
+                    return null;
+                });
+            }
+            for (var task : tasks) task.get(45, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+            require(executor.awaitTermination(10, TimeUnit.SECONDS), "JNI workers did not stop");
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
         System.load(Path.of(args[0]).toAbsolutePath().toString());
+        verifyConcurrentStreams();
         verifyRejectedBridgeInput("{}", "RESPONSES_JNI_INVALID_RECEIPT");
         verifyRejectedBridgeInput(null, "RESPONSES_JNI_INVALID_STRING");
         verifyRejectedBridgeInput(String.valueOf('\uD800'), "RESPONSES_JNI_INVALID_STRING");
