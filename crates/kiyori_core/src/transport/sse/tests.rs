@@ -149,6 +149,32 @@ fn limits_cover_comments_lines_data_type_and_persistent_identity() {
 }
 
 #[test]
+fn short_lines_reuse_scratch_space_without_pinning_a_large_field() {
+    let mut decoder = SseDecoder::new();
+    for byte in b":warmup...\n" {
+        decoder.push(*byte).unwrap();
+    }
+    let storage = decoder.line.as_ptr();
+    let capacity = decoder.line.capacity();
+    assert!(capacity >= 10);
+    for _ in 0..10_000 {
+        for byte in b":ping\nid: x\ndata: y\n\n" {
+            if let Some(event) = decoder.push(*byte).unwrap() {
+                assert_eq!(event.data, "y");
+                assert_eq!(event.last_event_id, "x");
+            }
+        }
+        assert_eq!(decoder.line.as_ptr(), storage);
+        assert_eq!(decoder.line.capacity(), capacity);
+    }
+    for byte in format!("event: {}\n\n", "x".repeat(MAX_BUFFER_BYTES / 2)).bytes() {
+        assert!(decoder.push(byte).unwrap().is_none());
+    }
+    assert_eq!(decoder.line.capacity(), 0);
+    assert_eq!(decoder.event_type.capacity(), 0);
+}
+
+#[test]
 fn many_events_do_not_accumulate_reply_or_reuse_event_type() {
     let mut decoder = SseDecoder::new();
     for _ in 0..10000 {

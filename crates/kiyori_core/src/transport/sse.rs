@@ -3,6 +3,7 @@ use std::fmt;
 
 pub const MAX_BUFFER_BYTES: usize = 1024 * 1024;
 const MAX_ID_BYTES: usize = 4096;
+const MAX_REUSABLE_LINE_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SseEvent {
@@ -119,13 +120,23 @@ impl SseDecoder {
     }
 
     fn end_line(&mut self) -> Result<Option<SseEvent>, SseError> {
-        let bytes = std::mem::take(&mut self.line);
+        // 先移出再解析，行内容转入 data 时不能被预算重复计算。
+        let mut bytes = std::mem::take(&mut self.line);
         let line = Self::line_text(&bytes, self.first_line)?;
         self.first_line = false;
+        let result = self.process_line(line);
+        if bytes.capacity() <= MAX_REUSABLE_LINE_BYTES {
+            bytes.clear();
+            self.line = bytes;
+        }
+        result
+    }
+
+    fn process_line(&mut self, line: &str) -> Result<Option<SseEvent>, SseError> {
         if line.is_empty() {
             self.pending_block = false;
             if self.data.is_empty() {
-                self.event_type.clear();
+                self.event_type = String::new();
                 return Ok(None);
             }
             // 每个 data 字段都追加 LF；空 data 字段也派发空事件。
@@ -152,6 +163,7 @@ impl SseDecoder {
                 if self.buffered_bytes() + value.len() + 1 > MAX_BUFFER_BYTES {
                     return Err(SseError::BufferLimit);
                 }
+                self.data.reserve(value.len() + 1);
                 self.data.push_str(value);
                 self.data.push('\n');
             }
@@ -164,7 +176,8 @@ impl SseDecoder {
                 if value.len() > MAX_ID_BYTES {
                     return Err(SseError::IdentityLimit);
                 }
-                self.last_event_id = value.to_owned();
+                self.last_event_id.clear();
+                self.last_event_id.push_str(value);
             }
             "retry" if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) => {
                 // 超过本机计时范围不使用建议，不能 wrap 到零变为忙循环。
