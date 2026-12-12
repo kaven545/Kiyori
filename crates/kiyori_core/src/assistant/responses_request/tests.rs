@@ -24,6 +24,25 @@ fn shared_kotlin_request_fixtures_preserve_history_and_wire_parameters() {
 }
 
 #[test]
+fn unchanged_metadata_scan_borrows_the_original_history() {
+    let mut source = "中文🙂".repeat(100_000) + "<meta provider='other'>keep</meta>  ";
+    let original = source.as_ptr();
+    let stripped = strip_metadata(&source);
+    assert_eq!(stripped, source);
+    assert!(std::ptr::eq(stripped.as_ptr(), original));
+    strip_metadata_in_place(&mut source);
+    assert!(std::ptr::eq(source.as_ptr(), original));
+    let message = input_message("user", Value::String(source));
+    assert!(std::ptr::eq(
+        message["content"].as_str().unwrap().as_ptr(),
+        original
+    ));
+    let mut mixed = "中<meta provider='openai:responses_reasoning'>a</meta>🙂  ".to_owned();
+    strip_metadata_in_place(&mut mixed);
+    assert_eq!(mixed, "中🙂");
+}
+
+#[test]
 fn reasoning_expansion_stops_at_the_item_budget_before_decoding_the_next_tag() {
     let encoded =
         STANDARD_PAD_INDIFFERENT.encode(br#"{"reasoning_id":"rs_1","encrypted_content":"opaque"}"#);

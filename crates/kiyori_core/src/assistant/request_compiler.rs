@@ -140,13 +140,11 @@ pub fn compile(
     {
         for message in messages {
             match message.get_mut("content") {
-                Some(Value::String(content)) => {
-                    *content = responses_request::strip_metadata(content)?
-                }
+                Some(Value::String(content)) => responses_request::strip_metadata_in_place(content),
                 Some(Value::Array(parts)) => {
                     for part in parts {
                         if let Some(Value::String(content)) = part.get_mut("text") {
-                            *content = responses_request::strip_metadata(content)?;
+                            responses_request::strip_metadata_in_place(content);
                         }
                     }
                 }

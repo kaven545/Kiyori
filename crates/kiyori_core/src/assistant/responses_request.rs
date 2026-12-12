@@ -2,6 +2,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD_PAD_INDIFFERENT};
 use regex::Regex;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::LazyLock;
@@ -275,6 +276,13 @@ fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, Reques
     Ok(input)
 }
 
+// json! 对表达式按引用序列化。已转换的长正文和图片数组应直接转移所有权。
+fn input_message(role: &str, content: Value) -> Value {
+    let mut message = json!({"type":"message","role":role});
+    message["content"] = content;
+    message
+}
+
 fn append_message(
     message: &Value,
     role: &str,
@@ -299,9 +307,10 @@ fn append_message(
                 "assistant"
             };
             if next != current && !group.is_empty() {
-                input.push(
-                    json!({"type":"message","role":current,"content":std::mem::take(&mut group)}),
-                );
+                input.push(input_message(
+                    current,
+                    Value::Array(std::mem::take(&mut group)),
+                ));
             }
             current = next;
             if current == "user" && group.is_empty() {
@@ -310,7 +319,7 @@ fn append_message(
             group.push(part);
         }
         if !group.is_empty() {
-            input.push(json!({"type":"message","role":current,"content":group}));
+            input.push(input_message(current, Value::Array(group)));
         }
         return Ok(());
     }
@@ -325,7 +334,7 @@ fn append_message(
         } else {
             role
         };
-        input.push(json!({"type":"message","role":role,"content":content}));
+        input.push(input_message(role, content));
     }
     Ok(())
 }
@@ -334,7 +343,7 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
     match content {
         None => Ok(json!("")),
         Some(Value::Null) => Ok(json!("null")),
-        Some(Value::String(value)) => Ok(json!(strip_metadata(value)?)),
+        Some(Value::String(value)) => Ok(Value::String(strip_metadata(value).into_owned())),
         Some(Value::Array(parts)) => {
             if parts.len() > MAX_ITEMS {
                 return Err(RequestCompileError::Limit);
@@ -386,9 +395,11 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
                     }
                     _ => {
                         // 标准和扩展文本最终都是 input_text，不能把已提取的加密推理重复写入正文。
-                        let value = strip_metadata(text(part, "text")?)?;
+                        let value = strip_metadata(text(part, "text")?);
                         if !value.is_empty() {
-                            converted.push(json!({"type":"input_text","text":value}));
+                            let mut part = json!({"type":"input_text"});
+                            part["text"] = Value::String(value.into_owned());
+                            converted.push(part);
                         }
                     }
                 }
@@ -489,7 +500,7 @@ fn metadata_ranges(value: &str) -> impl Iterator<Item = (usize, usize, &str)> {
             })
     })
 }
-pub(super) fn strip_metadata(value: &str) -> Result<String, RequestCompileError> {
+fn strip_metadata(value: &str) -> Cow<'_, str> {
     let mut result = String::new();
     let mut cursor = 0;
     for (start, end, _) in metadata_ranges(value) {
@@ -497,11 +508,17 @@ pub(super) fn strip_metadata(value: &str) -> Result<String, RequestCompileError>
         cursor = end;
     }
     if cursor == 0 {
-        return Ok(value.to_owned());
+        return Cow::Borrowed(value);
     }
     result.push_str(&value[cursor..]);
     result.truncate(result.trim_end().len());
-    Ok(result)
+    Cow::Owned(result)
+}
+
+pub(super) fn strip_metadata_in_place(value: &mut String) {
+    if let Cow::Owned(cleaned) = strip_metadata(value) {
+        *value = cleaned;
+    }
 }
 fn append_reasoning_metadata(
     message: &Value,
