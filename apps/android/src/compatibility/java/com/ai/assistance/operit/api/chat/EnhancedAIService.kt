@@ -33,6 +33,7 @@ import com.ai.assistance.operit.data.model.FunctionType
 import com.ai.assistance.operit.data.model.GenerationSpeed
 import com.ai.assistance.operit.data.model.InputProcessingState
 import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.effectiveContextLength
 import com.ai.assistance.operit.data.model.ModelParameter
 import com.ai.assistance.operit.data.model.PromptFunctionType
 import com.ai.assistance.operit.data.model.ProviderUsageAggregate
@@ -1328,7 +1329,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                         val config = modelSnapshot.config
                         val reserve = if (config.maxTokensEnabled) config.maxTokens.coerceAtLeast(1024) else 4096
                         check(availableTools.isNullOrEmpty() && preparedTokens > 0 &&
-                            preparedTokens.toLong() + reserve <= (config.contextLength * 1000).toLong())
+                            preparedTokens.toLong() + reserve <= minOf(maxTokens.toLong(), (config.effectiveContextLength * 1000).toLong()))
                     }
                     if (reviewGate != null) {
                         check(requestHistory == preparedHistory && availableTools.isNullOrEmpty())
@@ -2322,8 +2323,9 @@ class EnhancedAIService private constructor(private val context: Context) {
         // 清除内容池
         // roundManager.clearContent()
         
-        // 保存最后的回复内容用于通知
-        lastReplyContent = context.roundManager.getDisplayContent()
+        // 资料引文可能包含私密原文。仅留在用户授权的对话内，不进入通知或自动记忆队列。
+        val isolated = context.providerRequestContext?.taskRun?.isolatedInput != null
+        lastReplyContent = if (isolated) null else context.roundManager.getDisplayContent()
 
         // Ensure input processing state is updated to completed
         if (!isSubTask) {
@@ -2332,7 +2334,7 @@ class EnhancedAIService private constructor(private val context: Context) {
             }
         }
 
-        if (enableMemoryAutoUpdate && !isSubTask && content.isNotBlank()) {
+        if (!isolated && enableMemoryAutoUpdate && !isSubTask && content.isNotBlank()) {
             runCatching {
                 val currentChatId = chatId?.takeIf { it.isNotBlank() }
                 val profileId =
@@ -2359,7 +2361,7 @@ class EnhancedAIService private constructor(private val context: Context) {
         }
 
         if (!isSubTask) {
-            notifyReplyCompleted(chatId, characterName, avatarUri, notifyReplyOverride)
+            if (!isolated) notifyReplyCompleted(chatId, characterName, avatarUri, notifyReplyOverride)
             stopAiService(characterName, avatarUri)
         }
     }

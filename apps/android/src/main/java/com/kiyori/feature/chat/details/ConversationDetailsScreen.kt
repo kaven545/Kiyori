@@ -235,7 +235,7 @@ fun ConversationDetailsScreen(
                                 EmbeddedProjects(taskChatId, taskController, systemBackEnabled,
                                     createProjectChat, switchProjectChat, onClose) { openProject = false }
                             } else ConversationOverview(taskChatId, taskController, messages, providerModel,
-                                isGenerating, isLoading, loadError != null,
+                                isGenerating, isLoading, loadError != null, onRetryLoading,
                                 openProject = if (createProjectChat != null && switchProjectChat != null) ({ openProject = true }) else null,
                                 openTasks = { selectedKey = ConversationDetailsTab.TASKS.name },
                                 openMessages = { selectedKey = ConversationDetailsTab.CONVERSATION.name },
@@ -252,7 +252,10 @@ fun ConversationDetailsScreen(
                                 systemBackEnabled = systemBackEnabled && !showAnnotationDialog && !showExportDialog,
                                 modifier = Modifier.weight(1f),
                             )
-                        ConversationDetailsTab.AUDIT -> if (raw) {
+                        ConversationDetailsTab.AUDIT -> if (events.isEmpty() && (isLoading || loadError != null)) {
+                            // 加载失败无法证明审计为空，保留上方可操作的错误提示。
+                            Spacer(Modifier.weight(1f))
+                        } else if (raw) {
                             AuditRaw(
                                 events = events,
                                 hasOlderEvents = hasOlderEvents,

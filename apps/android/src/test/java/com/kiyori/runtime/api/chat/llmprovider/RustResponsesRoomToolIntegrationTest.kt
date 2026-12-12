@@ -11,6 +11,15 @@ import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.*
 import com.kiyori.data.audit.*
 import com.kiyori.data.agent.AgentTaskRepository
+import com.kiyori.data.agent.EvidenceProtocol
+import com.kiyori.data.agent.FileApproval
+import com.kiyori.data.agent.version
+import com.kiyori.platform.services.core.MessageCoordinationDelegate
+import com.kiyori.platform.services.core.MessageProcessingDelegate
+import com.ai.assistance.operit.api.chat.EnhancedAIService
+import com.kiyori.runtime.api.chat.enhance.MultiServiceManager
+import com.kiyori.data.preferences.ModelConfigManager
+import kotlinx.coroutines.cancel
 import com.kiyori.data.agent.TaskDraft
 import com.kiyori.data.agent.TaskPhase
 import com.kiyori.platform.services.core.AgentTaskController
@@ -243,6 +252,193 @@ class RustResponsesRoomToolIntegrationTest {
         }
     }
 
+    @Test
+    @Config(sdk = [35], application = Application::class)
+    fun comparisonThroughMainSubmissionPersistsThreeDistinctReceipts() = comparisonChain()
+
+    @Test @Config(sdk = [35], application = Application::class)
+    fun missingSideRequiresManualApprovalBeforeSingleSourceReport() = comparisonChain(emptySides = 1)
+
+    @Test @Config(sdk = [35], application = Application::class)
+    fun emptySelectionsCannotAuthorizeAReport() = comparisonChain(emptySides = 2)
+
+    private fun comparisonChain(emptySides: Int = 0) = withLedger { repository, db ->
+        val context: Application = RuntimeEnvironment.getApplication()
+        val folder = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "excerpt").toFile()
+        val chat = "selected-" + java.util.UUID.randomUUID()
+        db.chatDao().insertChat(ChatEntity(chat, "fixture", workspace = folder.canonicalPath))
+        val tasks = AgentTaskRepository(db)
+        val project = tasks.projects.create(chat, "资料", "PROJECT_SENTINEL")
+        val source = tasks.projects.chats(project.projectId).first().single()
+        val originals = listOf(
+            "# 计划\n负责人：林然\n交付日：2027-03-10\n交付范围：Android 客户端\nA_ONLY\nOUTSIDE_A",
+            "# 计划\n负责人：林然\n交付日：2027-03-17\n交付范围：Android 客户端、离线帮助\nB_ONLY\nOUTSIDE_B",
+        )
+        val links = originals.mapIndexed { i, raw ->
+            val file = folder.resolve("plan-v" + (i + 1) + ".md")
+            file.writeText(raw)
+            tasks.attachMaterial(project, source, file.name)
+        }
+        folder.resolve("AGENT.md").writeText("RULE_SENTINEL")
+        folder.resolve("hidden.md").writeText("HIDDEN_SENTINEL")
+        val approve: FileApproval = { name, path ->
+            check(name == "read_file_binary" && links.any { folder.resolve(it.relativePath).path == path })
+            val allowed: suspend () -> Boolean = { true }
+            allowed
+        }
+        val pages = tasks.readPair(project, links, approve)
+        val refs = pages.mapIndexed { i, page -> page.version(links[i], 2, 5) }
+        val owner = kotlinx.coroutines.CoroutineScope(Dispatchers.Default + kotlinx.coroutines.SupervisorJob())
+        val model = ModelConfigData("isolated-$chat", "fixture", apiKey = "loopback-fixture",
+            modelName = "gpt-5.6-sol", apiProviderType = ApiProviderType.OPENAI_RESPONSES,
+            apiEndpoint = "https://api.openai.com/v1/responses")
+        val card = CharacterCard("local", "fixture", characterSetting = "ROLE_SENTINEL")
+        val binding = MessageCoordinationDelegate.TaskBinding(card, model, 0)
+        val history = java.util.concurrent.CopyOnWriteArrayList(listOf(ChatMessage("user", "HISTORY_SENTINEL")))
+        val errors = java.util.concurrent.CopyOnWriteArrayList<String>()
+        try {
+            MockWebServer().use { server ->
+                server.start()
+                val client = OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false)
+                    .proxy(java.net.Proxy.NO_PROXY)
+                    .addInterceptor { chain ->
+                        chain.proceed(chain.request().newBuilder().url(server.url("/v1/responses")).build())
+                    }.build()
+                val config = ModelConfigManager(context)
+                config.saveModelConfig(model)
+                com.kiyori.runtime.chat.AIMessageManager.initialize(context)
+                val service = EnhancedAIService.getChatInstance(context, chat)
+                // 只替换服务工厂的 HTTP 客户端，模型配置、租约、请求编译、流与持久化仍走生产入口。
+                val transport = OpenAIResponsesProvider(model.apiEndpoint, SingleApiKeyProvider(model.apiKey), model.modelName, client)
+                val manager = MultiServiceManager(context, modelConfigManager = config, serviceFactory = { chosen, _, _ ->
+                    check(chosen.id == model.id)
+                    transport
+                })
+                EnhancedAIService::class.java.getDeclaredField("multiServiceManager").apply {
+                    isAccessible = true
+                    set(service, manager)
+                }
+                val delegate = MessageProcessingDelegate(
+                    context, owner, { service }, { history.toList() }, { history.toList() }, { true },
+                    addMessageToChat = { id, message ->
+                        val prior = db.chatContentDao().getMessageByTimestamp(id, message.timestamp)
+                        val row = MessageEntity.fromChatMessage(id, message, history.size)
+                        if (prior == null) db.messageDao().insertMessage(row)
+                        else db.messageDao().updateMessage(row.copy(messageId = prior.messageId))
+                        history.removeAll { it.timestamp == message.timestamp }
+                        history.add(message)
+                    },
+                    retractStreamingMessages = { _, _ -> error("unexpected retraction") },
+                    saveCurrentChat = {}, showErrorMessage = { errors.add(it) }, updateChatTitle = { _, _ -> },
+                    getChatTitle = { "fixture" }, onTurnStatisticsReady = { _, _, _, _ -> },
+                    onTokenLimitExceeded = { _, _, _, _ -> error("unexpected summary") },
+                    getIsAutoReadEnabled = { false }, speakMessageHandler = { _, _ -> },
+                )
+                val slots = MessageProcessingDelegate::class.java.getDeclaredField("admissionCoordinator")
+                    .apply { isAccessible = true }.get(delegate) as ChatTurnAdmissionCoordinator
+                val controller = AgentTaskController(tasks, owner, submit = { task, run, _ ->
+                    check(slots.activeReceipt(chat) == null && !delegate.isChatLoading(chat))
+                    delegate.submitUserMessage(chatId = chat, messageTextOverride = task.plan.next!!.text,
+                        roleCardId = card.id, enableMemoryAutoUpdate = false, maxTokens = 32768,
+                        tokenUsageThreshold = 0.9, chatModelConfigIdOverride = model.id, chatModelIndexOverride = 0,
+                        turnOptions = ChatTurnOptions(taskRun = run))
+                }, cancel = { id, turn -> delegate.cancelMessage(id, turn) },
+                    environment = { AgentTaskController.TaskEnvironment(binding) }, resolveComparison = { binding })
+                val target = tasks.destinations("", project.projectId, 0).first().single()
+                var task = tasks.createComparison(target, TaskDraft("有哪些变化", "核对逐字引用", "定位甲\n定位乙\n对照"),
+                    controller.comparisonPlan(chat, refs), pages)
+                assertEquals(0, server.requestCount)
+                for (i in 0..1) {
+                    val spans = JSONArray()
+                    if (i >= emptySides) for (n in 2..4) spans.put(JSONObject().put("startLine", n).put("endLine", n)
+                        .put("quote", originals[i].lines()[n - 1]))
+                    server.enqueue(answerStream(i, JSONObject().put("version", 1).put("source", "AB"[i].toString())
+                        .put("spans", spans).toString()))
+                }
+                if (emptySides == 1) server.enqueue(answerStream(2,
+                    """{"version":1,"findings":[{"kind":"CHECK","a":"","b":"B2","conclusion":"请核对旧选段日期"}]}"""))
+                if (emptySides == 0) server.enqueue(answerStream(2, """{"version":1,"findings":[{"kind":"SAME","a":"A1","b":"B1","conclusion":"负责人相同"},{"kind":"CHANGE","a":"A2","b":"B2","conclusion":"延后七天"},{"kind":"CHANGE","a":"A3","b":"B3","conclusion":"新增离线帮助"}]}"""))
+                for (i in 0..2) {
+                    val window = tasks.comparisonWindow(task, approve)
+                    controller.startComparison(window, "")
+                    val review = withTimeout(45_000) {
+                        val result = async(Dispatchers.Default) {
+                            tasks.observe(chat).first { it.single().revision > task.revision && !it.single().running }.single()
+                        }
+                        while (!result.isCompleted) {
+                            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                            kotlinx.coroutines.delay(10)
+                        }
+                        result.await()
+                    }
+                    if (review.phase != TaskPhase.REVIEW) {
+                        org.robolectric.shadows.ShadowLog.getLogs().takeLast(80).mapNotNull { it.throwable }
+                            .forEach { error -> errors.add(error.javaClass.simpleName + " " +
+                                error.stackTrace.take(5).joinToString()) }
+                    }
+                    assertEquals("step=$i ${review.plan.attempts.last()} $errors", TaskPhase.REVIEW, review.phase)
+                    assertNull(slots.activeReceipt(chat))
+                    assertEquals(i + 1, server.requestCount)
+                    val sent = server.takeRequest()
+                    assertEquals("POST", sent.method)
+                    val body = sent.body.readUtf8()
+                    EvidenceProtocol.verifyBody(body, checkNotNull(window.request), model.modelName, transport.isolatedCacheKey())
+                    assertFalse("SENTINEL" in body || "OUTSIDE_" in body || "tools" in JSONObject(body).keys().asSequence())
+                    assertEquals(i == 0, "A_ONLY" in body)
+                    assertEquals(i == 1, "B_ONLY" in body)
+                    val attempt = review.plan.attempts.last()
+                    val receipt = checkNotNull(attempt.evidence)
+                    assertTrue(receipt.operations.isEmpty())
+                    assertEquals(attempt.timestamp, repository.getExecution(receipt.executions.single())?.messageTimestamp)
+                    assertEquals(com.kiyori.data.agent.sha256Of(body.toByteArray()), receipt.wireSha)
+                    val checked = tasks.comparisonWindow(review, approve)
+                    if (i < emptySides) {
+                        assertTrue(checked.missingCurrent)
+                        assertTrue(runCatching { tasks.acceptComparison(checked, null) }.isFailure)
+                        if (i == 1) {
+                            assertTrue(checked.bothMissing)
+                            assertTrue(runCatching { tasks.acceptComparison(checked, null, true) }.isFailure)
+                            assertEquals(2, server.requestCount)
+                            return@withLedger
+                        }
+                    } else if (i == 2 && emptySides == 1) {
+                        assertEquals("", checked.findings.single().a)
+                        assertEquals("B2", checked.findings.single().b)
+                    } else if (i == 2) {
+                        assertEquals(listOf(2, 3, 4, 2, 3, 4), checked.quotes.map { it.first })
+                        assertEquals(3, checked.findings.size)
+                    }
+                    task = tasks.acceptComparison(checked, null, confirmMissing = i < emptySides)
+                    assertTrue(runCatching { tasks.reject(review) }.isFailure)
+                }
+                assertEquals(TaskPhase.COMPLETED, task.phase)
+                assertEquals(3, task.plan.attempts.map { it.submissionId }.distinct().size)
+                assertEquals(3, task.plan.attempts.map { it.evidence!!.executions.single() }.distinct().size)
+                assertEquals(3, server.requestCount)
+                assertEquals(originals, links.map { folder.resolve(it.relativePath).readText() })
+            }
+        } finally {
+            owner.cancel()
+            owner.coroutineContext[kotlinx.coroutines.Job]?.join()
+            EnhancedAIService.releaseChatInstance(chat)
+        }
+    }
+
+    private fun answerStream(index: Int, reply: String): MockResponse {
+        val id = "response-$index"
+        val item = JSONObject().put("type", "message").put("id", "msg-$index").put("role", "assistant")
+            .put("content", JSONArray().put(JSONObject().put("type", "output_text").put("text", reply)))
+        val events = listOf(
+            JSONObject().put("type", "response.created").put("response", JSONObject().put("id", id)),
+            JSONObject().put("type", "response.output_text.delta").put("item_id", "msg-$index")
+                .put("output_index", 0).put("content_index", 0).put("delta", reply),
+            JSONObject().put("type", "response.completed").put("response", JSONObject().put("id", id)
+                .put("status", "completed").put("output", JSONArray().put(item))),
+        )
+        return MockResponse().setHeader("Content-Type", "text/event-stream").setBody(
+            events.mapIndexed { i, e -> "data: " + e.put("sequence_number", i) + "\n\n" }.joinToString(""))
+    }
+
     @Test fun isolatedBodyReachesOnlyLoopbackAndIsRegisteredOnce() = withLedger { repository, _ ->
         val context: Application = RuntimeEnvironment.getApplication()
         val model = com.ai.assistance.operit.data.model.ModelConfigData(
@@ -272,10 +468,10 @@ class RustResponsesRoomToolIntegrationTest {
             runCatching { send("other-history-$expected") }
             assertEquals(0, server.requestCount)
             assertNull(repository.getExecution(request.localExecutionId))
-            runCatching { send(expected) }
-            assertEquals(1, server.requestCount)
+            val error = runCatching { send(expected) }.exceptionOrNull()
+            assertEquals(error?.stackTraceToString(), 1, server.requestCount)
             val sent = server.takeRequest().body.readUtf8()
-            com.kiyori.data.agent.EvidenceProtocol.verifyBody(sent, expected, model.modelName)
+            com.kiyori.data.agent.EvidenceProtocol.verifyBody(sent, expected, model.modelName, provider.isolatedCacheKey())
             assertFalse(sent.contains("other-history"))
             assertEquals(run.wireSha, requireNotNull(repository.getExecution(request.localExecutionId)).requestFingerprint)
             assertEquals(listOf(request.localExecutionId), run.ledgerReferences().first)
@@ -706,8 +902,13 @@ class RustResponsesRoomToolIntegrationTest {
             .newInstance(database, ConversationAuditPayloadStore(context, crypto), crypto)
         val dbField = AppDatabase::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
         val auditField = ConversationAuditRepository::class.java.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        // ChatHistoryManager 同时缓存 Room 和审计实例。与两者一起隔离，否则下一个测试会访问已关闭的库。
+        val historyClass = com.kiyori.data.repository.ChatHistoryManager::class.java
+        val managerField = historyClass.getDeclaredField("INSTANCE").apply { isAccessible = true }
+        val previousManager = managerField.get(null)
         val previousDb = dbField.get(null)
         val previousAudit = auditField.get(null)
+        managerField.set(null, null)
         dbField.set(null, database)
         auditField.set(null, audit)
         try {
@@ -718,6 +919,14 @@ class RustResponsesRoomToolIntegrationTest {
                 remoteResponseId = "r", createdAt = 1L, updatedAt = 1L))
             block(ProviderExecutionRepository.from(context), database)
         } finally {
+            val created = managerField.get(null)
+            managerField.set(null, previousManager)
+            if (created != null) {
+                val scope = historyClass.getDeclaredField("managerScope").apply { isAccessible = true }
+                    .get(created) as kotlinx.coroutines.CoroutineScope
+                scope.cancel()
+                scope.coroutineContext[kotlinx.coroutines.Job]?.join()
+            }
             dbField.set(null, previousDb)
             auditField.set(null, previousAudit)
             database.close()

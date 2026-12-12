@@ -83,7 +83,22 @@ class AgentProjectTest {
         val ended = tasks.finish(task.id, "one", AgentTaskRun.Progress(), null, "COMPLETED")
         assertEquals(TaskPhase.UNKNOWN, ended.phase)
         assertTrue(ended.needsReconciliation)
+        file.writeText("outside\nselected-other.md\n")
+        val (current, links, target) = tasks.revisionTarget(ended)
+        val latest = tasks.readPair(current, links, allow)
+        val changes = latest.mapIndexed { i, page -> page.version(links[i], 1, 2) }
+        val update = ComparisonPlan(1, changes, "f".repeat(64), "m")
+        val change = draft.copy(goal = "new question", pending = "one\ntwo\nthree")
+        assertTrue(runCatching { tasks.reviseComparison(ended, target, change, update, pages) }.isFailure)
+        val revised = tasks.reviseComparison(ended, target, change, update, latest)
+        assertEquals(8, revised.plan.remainingAttempts)
+        assertEquals(ended.plan.attempts, revised.plan.attempts)
+        assertEquals(ended.plan.planVersion + 1, revised.plan.planVersion)
+        assertTrue(revised.needsReconciliation)
+        assertTrue("selected-other.md" in checkNotNull(tasks.comparisonWindow(revised, allow).request))
+        assertTrue(runCatching { tasks.reviseComparison(ended, target, change, update, latest) }.isFailure)
         tasks.projects.removeMaterial(project, pair.last())
+        assertTrue(runCatching { tasks.comparisonWindow(revised, allow) }.isFailure)
         assertTrue(runCatching { tasks.comparisonWindow(ended, allow) }.isFailure)
     }
 

@@ -137,4 +137,9 @@
     <string name="agent_finding_same">동일</string>
     <string name="agent_finding_check">확인 필요</string>
     <string name="agent_human_edit">직접 수정</string>
+    <string name="agent_missing_side">선택한 줄에 해당 인용문이 없습니다. 직접 확인하세요. 다른 줄에 있을 수 있습니다.</string>
+    <string name="agent_missing_both">양쪽 모두 인용문이 없습니다. 보고서를 만들기 전에 범위나 질문을 바꾸세요.</string>
+    <string name="agent_missing_ack">선택 범위에 일치 항목 없음 확인</string>
+    <string name="agent_revise_sources">버전 및 범위 다시 확인</string>
+    <string name="agent_revision_effect">저장하면 검토 대기 결과와 보고서가 취소됩니다. 질문이나 모델을 바꾸면 양쪽 모두, 파일이나 범위를 바꾸면 해당 쪽만 다시 찾습니다. 기록과 사용량은 유지됩니다.</string>
 </resources>

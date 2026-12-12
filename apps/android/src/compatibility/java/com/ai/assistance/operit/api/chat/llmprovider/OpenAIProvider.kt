@@ -3169,7 +3169,8 @@ open class OpenAIProvider(
             val buffer = okio.Buffer()
             requestBody.writeTo(buffer)
             check(buffer.sha256().hex() == fingerprint.sha256)
-            run.verifyComparisonPost(buffer.readUtf8(), fingerprint.sha256, modelName)
+            val responses = this as com.kiyori.runtime.api.chat.llmprovider.OpenAIResponsesProvider
+            run.verifyComparisonPost(buffer.readUtf8(), fingerprint.sha256, modelName, responses.isolatedCacheKey())
         }
         val repository = createResponsesExecutionPersistence(context)
         val createdAt = System.currentTimeMillis()

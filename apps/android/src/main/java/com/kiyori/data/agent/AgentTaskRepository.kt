@@ -112,6 +112,49 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         }
     }
 
+    suspend fun revisionTarget(task: AgentTask) = database.withTransaction {
+        requireCurrent(task)
+        val plan = task.plan
+        val comparison = plan.comparison ?: throw TaskConflict()
+        if (task.running || task.terminal || plan.exhausted) throw TaskConflict()
+        val project = requireBinding(task) ?: throw TaskConflict()
+        val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
+        Triple(project, comparisonLinks(project, comparison), TaskDestination(chat.id, chat.title, project.projectId,
+            project.title, project.revision, chat.workspace, chat.workspaceEnv, chat.characterCardName))
+    }
+
+    suspend fun reviseComparison(
+        task: AgentTask, target: TaskDestination, draft: TaskDraft, comparison: ComparisonPlan, pages: List<SourcePreview>,
+    ) = withContext(Dispatchers.IO) {
+        val plan = task.plan
+        val old = checkNotNull(plan.comparison)
+        require(pages.size == 2 && comparison.edits == null && draft.valid && draft.goal.isNotBlank())
+        val goal = draft.goal.trim()
+        sourceCheck(com.kiyori.data.audit.ConversationAuditRedactor.redactText(goal).replacementCount == 0, SourceIssue.SENSITIVE)
+        pages.forEach { it.recheck() }
+        val (_, materials, destination) = revisionTarget(task)
+        if (target != destination) throw TaskConflict()
+        val count = comparison.sources.mapIndexed { i, ref ->
+            sourceCheck(pages[i].version(materials[i], ref.first, ref.last) == ref)
+            pages[i].excerpt(ref.first, ref.last)
+        }.sumOf { it.codePointCount(0, it.length) }
+        sourceCheck(count <= EXCERPT_LIMIT, SourceIssue.RANGE)
+        val reset = goal != plan.goal || old.modelStamp != comparison.modelStamp
+        val steps = plan.steps.mapIndexed { i, step ->
+            // 两次定位彼此独立。保留未变一侧的回执，报告始终依赖两侧，不能沿用。
+            if (reset || i == 2 || old.sources[i].copy(observedAt = comparison.sources[i].observedAt) != comparison.sources[i])
+                step.copy(acceptedRun = null) else step
+        }
+        pages.forEach { it.validate() }
+        database.withTransaction {
+            if (revisionTarget(task).third != target) throw TaskConflict()
+            val revised = task.save(TaskPhase.READY, plan.copy(steps = steps, goal = goal,
+                comparison = comparison, planVersion = plan.planVersion + 1))
+            requireAcceptedEvidence(revised)
+            revised
+        }
+    }
+
     suspend fun comparisonWindow(task: AgentTask, approve: FileApproval): ComparisonWindow = withContext(Dispatchers.IO) {
         val plan = task.plan
         val comparison = checkNotNull(plan.comparison)
@@ -138,7 +181,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             }
         }
         val quotes = (0..1).flatMap { i ->
-            replies[i]?.let { EvidenceProtocol.locate("AB"[i].toString(), pages[i], it) }.orEmpty()
+            replies[i]?.let { EvidenceProtocol.reviewLocation("AB"[i].toString(), pages[i], it) }.orEmpty()
         }
         val findings = replies[2]?.let {
             val raw = EvidenceProtocol.report(quotes, it)
@@ -382,11 +425,19 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         requireEvidence(task.chatId, run).content
     }
 
+    // 人工决定可以先于只读审查结果，也可能发生在进程恢复后。收回结果写入权，
+    // 不声称外部请求已取消；子任务仍由原 owner 按修订变化停止，迟到的回执不能覆盖决定。
+    private fun TaskCheckpoint.closeReview(): TaskCheckpoint {
+        val last = attempts.lastOrNull() ?: return this
+        val advice = last.advice?.takeIf { it.endedAt == null } ?: return this
+        return record(last.copy(advice = advice.copy(endedAt = System.currentTimeMillis(), reason = "INTERRUPTED")))
+    }
+
     // 拒绝只撤下本次待验收状态。保留原回执、用量和重启前的核对要求，不在此处领取。
     suspend fun reject(task: AgentTask) = database.withTransaction {
         requireCurrent(task)
         if (task.phase != TaskPhase.REVIEW) throw TaskConflict()
-        task.save(TaskPhase.PAUSED)
+        task.save(TaskPhase.PAUSED, task.plan.closeReview())
     }
 
     suspend fun beginAdvice(task: AgentTask, preview: String) = database.withTransaction {
@@ -454,9 +505,11 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         val plan = task.plan
         val index = plan.steps.indexOfFirst { it.id == stepId && it.acceptedRun != null }
         require(index >= 0)
-        // 串行依赖下，后续结论也已失效。保留旧运行，恢复仍须提交人工核对说明。
-        val steps = plan.steps.mapIndexed { i, step -> if (i < index) step else step.copy(acceptedRun = null) }
-        task.save(TaskPhase.READY, plan.copy(steps = steps, planVersion = plan.planVersion + 1))
+        // 普通计划串行依赖，资料定位只影响本侧及报告。历史回执和已耗额度不回退。
+        val steps = plan.steps.mapIndexed { i, step ->
+            if (i < index || (plan.comparison != null && i != index && i < 2)) step else step.copy(acceptedRun = null)
+        }
+        task.save(TaskPhase.READY, plan.closeReview().copy(steps = steps, planVersion = plan.planVersion + 1))
     }
 
     /** 验收时重读确切变体。历史编辑、重放、删除和未决工具都不能由模型自述替代。 */
@@ -466,8 +519,10 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun acceptVerified(task: AgentTask, stillAuthorized: () -> Boolean) =
         commitAcceptance(task, null, stillAuthorized)
 
-    suspend fun acceptComparison(window: ComparisonWindow, edits: List<Finding>?) =
-        commitAcceptance(window.task, null, null, window, edits)
+    suspend fun acceptComparison(window: ComparisonWindow, edits: List<Finding>?, confirmMissing: Boolean = false): AgentTask {
+        if (window.missingCurrent && !confirmMissing || window.bothMissing) throw TaskConflict()
+        return commitAcceptance(window.task, null, null, window, edits)
+    }
 
     private suspend fun commitAcceptance(
         task: AgentTask, suggestion: PlanSuggestion?, stillAuthorized: (() -> Boolean)?,
@@ -500,7 +555,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             val saved = requireEvidence(task.chatId, attempt)
             if (stillAuthorized != null && (verifyCheck(plan, next, attempt, saved.content) != TaskVerification.VERIFIED ||
                     !stillAuthorized())) throw TaskConflict()
-            val acceptedRun = attempt.copy(
+            val acceptedRun = plan.closeReview().attempts.last().copy(
                 acceptedAt = System.currentTimeMillis(),
                 acceptance = if (stillAuthorized == null) TaskAcceptance.USER else TaskAcceptance.HOST_V1,
             )

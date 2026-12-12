@@ -29,11 +29,12 @@ class AgentTaskRun internal constructor(
     @Volatile internal var wireSha: String? = null
         private set
 
-    internal suspend fun verifyComparisonPost(body: String, hash: String, modelName: String) {
+    internal suspend fun verifyComparisonPost(body: String, hash: String, modelName: String, cacheKey: String?) {
         val expected = isolatedInput ?: return
         val policy = checkNotNull(bounds)
         check(policy.model?.modelName == modelName)
-        com.kiyori.data.agent.EvidenceProtocol.verifyBody(body, expected, modelName)
+        check(com.kiyori.data.agent.sha256Of(body.toByteArray()) == hash)
+        com.kiyori.data.agent.EvidenceProtocol.verifyBody(body, expected, modelName, cacheKey)
         checkNotNull(policy.beforePost).invoke()
         verifyBoundary()
         synchronized(this) {

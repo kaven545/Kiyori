@@ -137,4 +137,9 @@
     <string name="agent_finding_same">Sem mudanças</string>
     <string name="agent_finding_check">A confirmar</string>
     <string name="agent_human_edit">Edição manual</string>
+    <string name="agent_missing_side">Sem citação correspondente nas linhas selecionadas. Confira manualmente. Pode existir em outras linhas.</string>
+    <string name="agent_missing_both">Sem citações. Altere o intervalo ou a pergunta antes de criar o relatório.</string>
+    <string name="agent_missing_ack">Confirmar ausência apenas nesta seleção</string>
+    <string name="agent_revise_sources">Revisar versões e intervalos</string>
+    <string name="agent_revision_effect">Salvar descarta a revisão pendente e o relatório. Mudar a pergunta ou o modelo reinicia ambas as buscas. Mudar um arquivo ou intervalo reinicia só esse lado. O histórico e o uso são mantidos.</string>
 </resources>

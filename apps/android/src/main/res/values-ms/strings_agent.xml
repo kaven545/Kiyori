@@ -137,4 +137,9 @@
     <string name="agent_finding_same">Sama</string>
     <string name="agent_finding_check">Perlu semakan</string>
     <string name="agent_human_edit">Suntingan manual</string>
+    <string name="agent_missing_side">Tiada petikan sepadan pada baris terpilih. Semak sendiri. Baris lain mungkin sepadan.</string>
+    <string name="agent_missing_both">Tiada petikan. Ubah julat atau soalan sebelum membuat laporan.</string>
+    <string name="agent_missing_ack">Sahkan tiada padanan dalam pilihan ini</string>
+    <string name="agent_revise_sources">Semak versi dan julat</string>
+    <string name="agent_revision_effect">Menyimpan membatalkan semakan tertunda dan laporan. Soalan atau model baharu menetapkan semula kedua-dua carian. Perubahan fail atau julat hanya menjejaskan sisi itu. Sejarah dan penggunaan dikekalkan.</string>
 </resources>

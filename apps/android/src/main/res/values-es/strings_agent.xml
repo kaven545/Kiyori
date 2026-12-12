@@ -137,4 +137,9 @@
     <string name="agent_finding_same">Sin cambios</string>
     <string name="agent_finding_check">Por confirmar</string>
     <string name="agent_human_edit">Edición manual</string>
+    <string name="agent_missing_side">No hay cita en las líneas seleccionadas. Comprueba el resultado. Puede estar en otras líneas.</string>
+    <string name="agent_missing_both">No hay citas. Cambia el intervalo o la pregunta antes de crear el informe.</string>
+    <string name="agent_missing_ack">Confirmar que no hay coincidencias aquí</string>
+    <string name="agent_revise_sources">Revisar versiones e intervalos</string>
+    <string name="agent_revision_effect">Al guardar se descartan la revisión pendiente y el informe. Cambiar la pregunta o el modelo reinicia ambas búsquedas. Cambiar un archivo o intervalo reinicia solo ese lado. Se mantienen el historial y el uso.</string>
 </resources>

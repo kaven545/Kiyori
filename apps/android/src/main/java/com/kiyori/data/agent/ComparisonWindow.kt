@@ -13,6 +13,14 @@ internal class ComparisonWindow(
     val task: AgentTask, val originals: List<SourcePreview>, val pages: List<VerifiedPage>,
     val quotes: List<EvidenceQuote>, val findings: List<Finding>, val request: String?,
 ) {
+    val missingCurrent get() = task.phase == TaskPhase.REVIEW && when (task.plan.next?.stage) {
+        EvidenceStage.LOCATE_A -> quotes.none { it.id.startsWith("A") }
+        EvidenceStage.LOCATE_B -> quotes.none { it.id.startsWith("B") }
+        else -> false
+    }
+    val bothMissing get() = missingCurrent && quotes.isEmpty() &&
+        task.plan.steps.take(2).all { it == task.plan.next || it.acceptedRun != null }
+
     suspend fun recheck() = withContext(Dispatchers.IO) {
         originals.forEach { it.recheck() }
         originals.forEach { it.validate() }

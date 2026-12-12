@@ -137,4 +137,9 @@
     <string name="agent_finding_same">Unchanged</string>
     <string name="agent_finding_check">Needs review</string>
     <string name="agent_human_edit">Human edit</string>
+    <string name="agent_missing_side">No matching quote in the selected lines. Review this manually. Other lines may contain a match.</string>
+    <string name="agent_missing_both">Neither side has a quote. Change the range or question before creating a report.</string>
+    <string name="agent_missing_ack">Confirm no match in this selection</string>
+    <string name="agent_revise_sources">Review versions and ranges</string>
+    <string name="agent_revision_effect">Saving discards pending reviews and the report. A new question or model resets both searches. A changed source or range resets that side. History and usage are retained.</string>
 </resources>

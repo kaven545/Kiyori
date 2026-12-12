@@ -28,6 +28,7 @@ internal fun ComparisonAction(
     val review = task.phase == TaskPhase.REVIEW
     val send = !task.terminal && !review
     var preview by remember { mutableStateOf<ComparisonWindow?>(null) }
+    var revision by remember { mutableStateOf<Triple<AgentProject, List<ProjectMaterial>, TaskDestination>?>(null) }
     var raw by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
@@ -72,6 +73,19 @@ internal fun ComparisonAction(
         }
         if (raw) SelectionContainer { AuditPagedText(reply) }
     }
+    if (!task.terminal && !task.running && !task.plan.exhausted) {
+        TextButton({ perform {
+            preview = null
+            revision = controller.repository.revisionTarget(task)
+        } }, enabled = enabled && !busy) {
+            Icon(Icons.Outlined.Edit, null)
+            Text(stringResource(R.string.agent_revise_sources))
+        }
+        revision?.let { (project, links, destination) ->
+            if (enabled) CompareSources(project, links, emptyMap(), controller.repository, controller,
+                dismiss = { revision = null }, created = { revision = null }, revision = task, destination = destination)
+        }
+    }
     if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
     if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
     val window = preview
@@ -98,28 +112,43 @@ internal fun ComparisonAction(
             if (raw) SelectionContainer { AuditPagedText(checkNotNull(window.request)) }
         } else if (findings.isEmpty()) {
             val side = if (task.plan.next?.stage == EvidenceStage.LOCATE_A) "A" else "B"
-            window.quotes.filter { it.id.startsWith(side) }.forEach { Quote(it, window) }
+            if (window.missingCurrent) {
+                WorkspaceMeta(stringResource(if (window.bothMissing) R.string.agent_missing_both else R.string.agent_missing_side))
+                SelectionContainer { AuditPagedText(window.pages[if (side == "A") 0 else 1].text) }
+            } else window.quotes.filter { it.id.startsWith(side) }.forEach { Quote(it, window) }
         } else {
             WorkspaceHeading(stringResource(R.string.agent_evidence_report))
             WorkspaceMeta(task.plan.criteria)
             if (edited || comparison.edits != null) Text(stringResource(R.string.agent_human_edit),
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            findings.forEachIndexed { i, item ->
-                FindingRow(item, window, review && enabled && !busy) { findings[i] = it }
+            for (kind in FindingKind.entries) {
+                val indices = findings.indices.filter { findings[it].kind == kind }
+                if (indices.isEmpty()) continue
+                WorkspaceHeading(stringResource(findingLabel(kind)) + " · " + indices.size)
+                for (i in indices) key(i) {
+                    FindingRow(findings[i], window, review && enabled && !busy) { findings[i] = it }
+                }
             }
         }
-        if (!task.terminal) {
+        if (!task.terminal && !window.bothMissing) {
+            val action = when {
+                send -> R.string.agent_evidence_send
+                window.missingCurrent -> R.string.agent_missing_ack
+                else -> R.string.agent_task_accept
+            }
             Button({ confirm = true }, enabled = enabled && !busy && findings.none { it.conclusion.isBlank() } &&
                 (!send || !task.needsReconciliation || note.isNotBlank())) {
-                Text(stringResource(if (send) R.string.agent_evidence_send else R.string.agent_task_accept))
+                Text(stringResource(action))
             }
             if (confirm && enabled) KiyoriConfirmDialog(
-                title = stringResource(if (send) R.string.agent_evidence_send else R.string.agent_task_accept),
+                title = stringResource(action),
                 message = task.plan.goal + "\n" + task.plan.next?.text + "\n" +
                     if (send) comparison.modelName + "\n" + stringResource(R.string.agent_evidence_privacy) else task.plan.criteria,
                 busy = busy, onDismiss = { confirm = false }, onConfirm = { perform {
-                    if (send) controller.startComparison(window, note) else
-                        controller.repository.acceptComparison(window, if (edited) findings.toList() else null)
+                    if (send) controller.startComparison(window, note) else {
+                        if (controller.comparisonPlan(task.chatId, comparison.sources) != comparison) throw TaskConflict()
+                        controller.repository.acceptComparison(window, if (edited) findings.toList() else null, window.missingCurrent)
+                    }
                     preview = null
                 } },
             )
@@ -138,7 +167,7 @@ private fun Quote(quote: EvidenceQuote, window: ComparisonWindow) {
             Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
         }
         if (expanded) {
-            WorkspaceMeta(ref.relativePath + " · SHA-256 " + ref.rawSha)
+            WorkspaceMeta(ref.relativePath + " · " + workspaceTime(ref.observedAt) + " · SHA-256 " + ref.rawSha)
             page.text.lines().forEachIndexed { i, line ->
                 val n = ref.first + i
                 if (n in (quote.first - 2)..(quote.last + 2)) {
@@ -149,31 +178,41 @@ private fun Quote(quote: EvidenceQuote, window: ComparisonWindow) {
                     }
                 }
             }
-        } else SelectionContainer { Text(quote.text, style = MaterialTheme.typography.bodyMedium) }
+        } else Text(quote.text, style = MaterialTheme.typography.bodyMedium, maxLines = 3,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
     }
+}
+
+internal fun findingLabel(kind: FindingKind) = when (kind) {
+    FindingKind.CHANGE -> R.string.agent_finding_change
+    FindingKind.SAME -> R.string.agent_finding_same
+    FindingKind.CHECK -> R.string.agent_finding_check
 }
 
 @Composable
 private fun FindingRow(item: Finding, window: ComparisonWindow, editable: Boolean, update: (Finding) -> Unit) {
     var editing by remember { mutableStateOf(false) }
-    val labels = listOf(R.string.agent_finding_change, R.string.agent_finding_same, R.string.agent_finding_check)
     Column(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         HorizontalDivider()
         if (editing && editable) {
-            WorkspaceTabs(FindingKind.entries, item.kind, { stringResource(labels[it.ordinal]) }) { update(item.copy(kind = it)) }
+            if (item.a.isNotEmpty() && item.b.isNotEmpty()) {
+                WorkspaceTabs(FindingKind.entries, item.kind, { stringResource(findingLabel(it)) }) { update(item.copy(kind = it)) }
+            }
             KiyoriOutlinedTextField(item.conclusion, {
                 if (it.length <= 300 && it.none { c -> c.isISOControl() || c in "<>" }) update(item.copy(conclusion = it))
             }, Modifier.fillMaxWidth(), label = { Text(stringResource(R.string.agent_human_edit)) })
         } else {
-            Text(stringResource(labels[item.kind.ordinal]), color = MaterialTheme.colorScheme.primary,
-                style = MaterialTheme.typography.labelLarge)
             Text(item.conclusion, style = MaterialTheme.typography.titleMedium)
         }
         BoxWithConstraints(Modifier.fillMaxWidth()) {
-            val quotes = listOf(item.a, item.b).map { id -> window.quotes.single { it.id == id } }
+            @Composable fun side(index: Int, id: String) {
+                if (id.isEmpty()) WorkspaceMeta("AB"[index] + " · " + stringResource(R.string.agent_missing_side))
+                else Quote(window.quotes.single { it.id == id }, window)
+            }
+            val quotes = listOf(item.a, item.b)
             if (maxWidth >= 600.dp) Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                quotes.forEach { Column(Modifier.weight(1f)) { Quote(it, window) } }
-            } else Column { quotes.forEach { Quote(it, window) } }
+                quotes.forEachIndexed { index, id -> Column(Modifier.weight(1f)) { side(index, id) } }
+            } else Column { quotes.forEachIndexed { index, id -> side(index, id) } }
         }
         if (editable) TextButton({ editing = !editing }, enabled = item.conclusion.isNotBlank()) {
             Text(stringResource(if (editing) R.string.done else R.string.edit))

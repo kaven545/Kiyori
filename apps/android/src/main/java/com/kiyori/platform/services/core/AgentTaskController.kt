@@ -62,7 +62,8 @@ class AgentTaskController internal constructor(
         val binding = resolveComparison?.invoke(chat) ?: throw UnsupportedTaskChat()
         val model = binding.model
         if (model.apiProtocol != com.ai.assistance.operit.data.model.ApiProtocol.OPENAI_RESPONSES ||
-            model.hasCustomParameters || model.modelName.isBlank() || model.apiEndpoint.isBlank() ||
+            model.hasCustomParameters || model.modelName.isBlank() || ',' in model.modelName || model.apiEndpoint.isBlank() ||
+            model.maxConcurrentRequests != 0 || model.requestLimitPerMinute != 0 ||
             model.useMultipleApiKeys || model.customHeaders.trim() !in listOf("", "{}") ||
             ModelCapabilityResolver.resolve(model.apiProviderType, model.modelName, model.apiEndpoint)
                 .executionPersistence != ExecutionPersistenceCapability.OPENAI_BACKGROUND_SEQUENCE_RESUME
@@ -378,7 +379,11 @@ class AgentTaskController internal constructor(
             },
             cancel = { chatId, turnId -> core.getMessageProcessingDelegate().cancelMessage(chatId, turnId) },
             reviewer = TaskAdviceOwner.host(context),
-            resolveComparison = { core.getMessageCoordinationDelegate().resolveTaskBinding(it) },
+            resolveComparison = {
+                if (com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context)
+                        .disableStreamOutputFlow.first()) throw UnsupportedTaskChat()
+                core.getMessageCoordinationDelegate().resolveTaskBinding(it)
+            },
             environment = { task ->
                 val delegate = core.getMessageCoordinationDelegate()
                 val binding = delegate.resolveTaskBinding(task.chatId)

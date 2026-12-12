@@ -1690,7 +1690,9 @@ class MessageProcessingDelegate(
             startTimeMs = loadRoleInfoStartTime,
             details = "chatId=${state.activeChatId}, roleCardId=${state.roleCardId}, roleName=${state.currentRoleName}"
         )
-        state.calculateNextWindowSize = {
+        val isolated = state.turnOptions.taskRun?.isolatedInput != null
+        state.calculateNextWindowSize = window@{
+            if (isolated) return@window null
             runCatching {
                 AIMessageManager.calculateStableContextWindow(
                     enhancedAiService = service,
@@ -1716,7 +1718,7 @@ class MessageProcessingDelegate(
         }
 
         val loadChatHistoryStartTime = messageTimingNow()
-        state.chatHistory = historyWithoutCurrentGroupInput(
+        state.chatHistory = if (isolated) emptyList() else historyWithoutCurrentGroupInput(
             getRuntimeChatHistory(state.activeChatId),
             if (state.isGroupOrchestrationTurn && (state.userMessageAdded || state.persistedGroupInput != null)) {
                 state.userMessage
@@ -1729,7 +1731,7 @@ class MessageProcessingDelegate(
         )
 
         state.effectiveMaxTokens = state.maxTokens
-        val effectiveEnableSummary = state.enableSummary && state.effectivePersistTurn
+        val effectiveEnableSummary = !isolated && state.enableSummary && state.effectivePersistTurn
         state.effectiveTokenUsageThreshold =
             if (effectiveEnableSummary) state.tokenUsageThreshold else Double.MAX_VALUE
         state.effectiveOnTokenLimitExceeded =
@@ -1903,7 +1905,7 @@ class MessageProcessingDelegate(
                 workspaceEnv = state.workspaceEnv,
                 promptFunctionType = state.promptFunctionType,
                 enableThinking = state.enableThinking,
-                enableMemoryAutoUpdate = state.enableMemoryAutoUpdate,
+                enableMemoryAutoUpdate = state.enableMemoryAutoUpdate && state.turnOptions.taskRun?.isolatedInput == null,
                 maxTokens = state.effectiveMaxTokens,
                 tokenUsageThreshold = state.effectiveTokenUsageThreshold,
                 onNonFatalError = { error ->
@@ -2063,7 +2065,7 @@ class MessageProcessingDelegate(
             val autoReadBuffer = StringBuilder()
             var isFirstAutoReadSegment = true
             val autoReadStream =
-                if (!state.isWaifuModeEnabled) {
+                if (!state.isWaifuModeEnabled && state.turnOptions.taskRun?.isolatedInput == null) {
                     WaifuMessageProcessor.streamTtsText(state.sharedCharStream)
                 } else {
                     null

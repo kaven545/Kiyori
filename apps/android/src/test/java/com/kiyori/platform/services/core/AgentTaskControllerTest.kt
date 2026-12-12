@@ -159,7 +159,11 @@ class AgentTaskControllerTest {
         assertNull(restarted.reviewing.value)
         assertNull(repo.review(claimed).reviewInput)
         assertTrue(runCatching { restarted.delegate(claimed, input) }.isFailure)
-        assertEquals(TaskPhase.READY, repo.accept(claimed).phase)
+        val accepted = repo.accept(claimed)
+        assertEquals(TaskPhase.READY, accepted.phase)
+        assertEquals("INTERRUPTED", accepted.plan.attempts.last().advice?.reason)
+        assertTrue(runCatching { repo.endAdvice(claimed, "MODEL_FINISHED", "late", "stale") }.isFailure)
+        assertTrue(runCatching { repo.reject(claimed) }.isFailure)
     }
 
     @Test fun reviewCannotImportToolActivityAsAdvice() = fixture { db, repo ->

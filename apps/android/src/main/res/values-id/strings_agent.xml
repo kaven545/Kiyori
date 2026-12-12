@@ -137,4 +137,9 @@
     <string name="agent_finding_same">Sama</string>
     <string name="agent_finding_check">Perlu ditinjau</string>
     <string name="agent_human_edit">Suntingan manual</string>
+    <string name="agent_missing_side">Tidak ada kutipan yang cocok pada baris terpilih. Tinjau secara manual. Baris lain mungkin cocok.</string>
+    <string name="agent_missing_both">Tidak ada kutipan. Ubah rentang atau pertanyaan sebelum membuat laporan.</string>
+    <string name="agent_missing_ack">Konfirmasi tidak ada kecocokan di pilihan ini</string>
+    <string name="agent_revise_sources">Tinjau versi dan rentang</string>
+    <string name="agent_revision_effect">Menyimpan membatalkan tinjauan tertunda dan laporan. Mengubah pertanyaan atau model mengulang kedua pencarian. Mengubah sumber atau rentang hanya mengulang sisi terkait. Riwayat dan pemakaian tetap tersimpan.</string>
 </resources>

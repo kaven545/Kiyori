@@ -41,15 +41,17 @@ internal fun Exception.sourceError() = when ((this as? SourceProblem)?.issue) {
 internal fun CompareSources(
     project: AgentProject, materials: List<ProjectMaterial>, chats: Map<String, ProjectChatSummary>,
     repository: AgentTaskRepository, controller: AgentTaskController?, dismiss: () -> Unit, created: (AgentTask) -> Unit,
+    revision: AgentTask? = null, destination: TaskDestination? = null,
 ) {
     // 选择和正文只活在本次弹窗内。关闭或归属发生变化时取消读取，不从保存状态恢复授权。
-    var selected by remember { mutableStateOf(emptyList<ProjectMaterial>()) }
+    val old = revision?.plan?.comparison
+    var selected by remember { mutableStateOf(if (old == null) emptyList() else materials) }
     var pages by remember { mutableStateOf(emptyList<SourcePreview>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var goal by remember { mutableStateOf("") }
+    var goal by remember { mutableStateOf(revision?.plan?.goal.orEmpty()) }
     var versions by remember { mutableStateOf<List<SourceVersion>?>(null) }
     var choice by remember { mutableStateOf<Pair<TaskDestination, ComparisonPlan>?>(null) }
     var discard by remember { mutableStateOf(false) }
@@ -62,8 +64,10 @@ internal fun CompareSources(
         if (versions != null) { versions = null; return }
         if (pages.isEmpty()) close() else pages = emptyList()
     }
-    val starts = remember(pages) { mutableStateListOf("1", "1") }
-    val ends = remember(pages) { pages.map { minOf(40, it.lines.size).toString() }.toMutableStateList() }
+    val starts = remember(pages) { pages.indices.map { (old?.sources?.get(it)?.first ?: 1).toString() }.toMutableStateList() }
+    val ends = remember(pages) { pages.mapIndexed { i, p ->
+        (old?.sources?.get(i)?.last ?: minOf(40, p.lines.size)).toString()
+    }.toMutableStateList() }
     val steps = listOf(R.string.agent_evidence_a, R.string.agent_evidence_b, R.string.agent_evidence_report)
         .map { stringResource(it) }
     val criteria = stringResource(R.string.agent_evidence_criteria)
@@ -111,7 +115,12 @@ internal fun CompareSources(
                         item {
                             Text(goal, style = MaterialTheme.typography.headlineSmall)
                             WorkspaceMeta(chat.title + " · " + comparison.modelName)
-                            TextButton({ choice = null; error = 0 }, enabled = !busy) { Text(stringResource(R.string.agent_pick_chat)) }
+                            if (revision == null) {
+                                TextButton({ choice = null; error = 0 }, enabled = !busy) { Text(stringResource(R.string.agent_pick_chat)) }
+                            } else {
+                                Text(stringResource(R.string.agent_revision_effect))
+                                WorkspaceMeta(stringResource(R.string.agent_auto_remaining, revision.plan.remainingAttempts, 0))
+                            }
                             WorkspaceHeading(stringResource(R.string.agent_evidence_limits))
                         }
                         itemsIndexed(steps) { i, label ->
@@ -128,10 +137,11 @@ internal fun CompareSources(
                     }
                     Button({ perform {
                         if (controller.comparisonPlan(chat.id, comparison.sources) != comparison) throw TaskConflict()
-                        created(repository.createComparison(chat, TaskDraft(goal, criteria, steps.joinToString("\n")),
-                            comparison, pages))
+                        val draft = TaskDraft(goal, criteria, steps.joinToString("\n"))
+                        created(if (revision == null) repository.createComparison(chat, draft, comparison, pages)
+                            else repository.reviseComparison(revision, chat, draft, comparison, pages))
                     } }, Modifier.fillMaxWidth().padding(vertical = 8.dp), enabled = !busy) {
-                        Text(stringResource(R.string.agent_task_new))
+                        Text(stringResource(if (revision == null) R.string.agent_task_new else R.string.save))
                     }
                 } else if (versions != null && controller != null) {
                     var query by remember { mutableStateOf("") }
@@ -153,7 +163,7 @@ internal fun CompareSources(
                         item { WorkspaceMeta(stringResource(R.string.agent_local_scope)) }
                         itemsIndexed(materials, key = { _, m -> m.chatId.length.toString() + ":" + m.chatId + m.relativePath }) { _, m ->
                             val index = selected.indexOf(m)
-                            val enabled = !busy && (index >= 0 || selected.size < 2)
+                            val enabled = revision == null && !busy && (index >= 0 || selected.size < 2)
                             Row(Modifier.fillMaxWidth().toggleable(index >= 0, enabled, Role.Checkbox) {
                                 selected = if (it) selected + m else selected - m
                                 error = 0
@@ -241,11 +251,18 @@ internal fun CompareSources(
                         Text("A + B · $count / $EXCERPT_LIMIT", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge)
                         if (controller != null) Button({
                             if (side == 0) side = 1 else {
-                                versions = pages.mapIndexed { i, p -> p.version(selected[i], starts[i].toInt(), ends[i].toInt()) }
-                                error = 0
+                                val refs = pages.mapIndexed { i, p -> p.version(selected[i], starts[i].toInt(), ends[i].toInt()) }
+                                if (revision == null) {
+                                    versions = refs
+                                    error = 0
+                                } else perform {
+                                    val chat = checkNotNull(destination)
+                                    choice = chat to controller.comparisonPlan(chat.id, refs)
+                                }
                             }
                         }, enabled = if (side == 0) excerpts[0] != null else valid && goal.isNotBlank()) {
-                            Text(if (side == 0) stringResource(R.string.agent_next_page) + " · B" else stringResource(R.string.agent_pick_chat))
+                            Text(if (side == 0) stringResource(R.string.agent_next_page) + " · B"
+                                else stringResource(if (revision == null) R.string.agent_pick_chat else R.string.agent_next_page))
                         }
                     }
                 }

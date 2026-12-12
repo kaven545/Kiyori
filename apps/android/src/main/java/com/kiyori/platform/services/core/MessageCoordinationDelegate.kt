@@ -857,7 +857,8 @@ class MessageCoordinationDelegate(
                 tokenUsageThreshold = tokenUsageThresholdForSend,
                 replyToMessage = replyForSend,
                 isAutoContinuation = isAutoContinuation,
-                enableSummary = !forceDisableSummary && !isBackgroundSend && chatContextSettings.enableSummary,
+                enableSummary = turnOptions.taskRun?.isolatedInput == null && !forceDisableSummary &&
+                    !isBackgroundSend && chatContextSettings.enableSummary,
                 chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                 chatModelIndexOverride = resolvedChatModelIndexOverride,
                 memorySpaceIdOverride = resolvedMemorySpaceIdOverride,
@@ -886,7 +887,9 @@ class MessageCoordinationDelegate(
         }
 
         // 如果不是续写，检查是否需要总结
-        if (turnOptions.persistTurn && !forceDisableSummary && !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
+        // 对照回合的窗口只由已批准选段组成，不能触发独立的历史压缩请求。
+        if (turnOptions.taskRun?.isolatedInput == null && turnOptions.persistTurn && !forceDisableSummary &&
+            !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
             val currentMessages = runBlocking { chatHistoryDelegate.getCurrentRuntimeChatHistorySnapshot() }
             val currentTokens = (tokenStatsDelegate.getLastCurrentWindowSize(chatId) + pendingInputTokens)
                 .coerceAtMost(Int.MAX_VALUE.toLong())

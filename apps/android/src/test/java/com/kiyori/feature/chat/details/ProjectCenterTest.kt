@@ -198,6 +198,7 @@ class ProjectCenterTest {
             controller.repository.create("active", TaskDraft("核对清单", "逐条", "看原文"))
         }
         var available by mutableStateOf(true)
+        var retries by mutableIntStateOf(0)
         workspaceContent {
             ConversationDetailsScreen(
                 audit = null, events = emptyList(), messages = emptyList(), storedPayloadBytes = 0L,
@@ -205,7 +206,7 @@ class ProjectCenterTest {
                 onEditMessage = { _, _ -> error("unexpected edit") }, onLoadPayloads = { error("unexpected read") },
                 onSearchEvents = { _, _ -> error("unexpected search") }, onLoadOlderEvents = {},
                 onExport = { error("unexpected export") }, onAddAnnotation = { error("unexpected note") },
-                onClose = { fail() }, isLoading = false, loadError = "读取失败", onRetryLoading = {},
+                onClose = { fail() }, isLoading = false, loadError = "读取失败", onRetryLoading = { retries++ },
                 taskChatId = "active", taskController = controller.takeIf { available },
             )
         }
@@ -221,6 +222,9 @@ class ProjectCenterTest {
         compose.onNodeWithText("审计").performScrollTo().performClick()
         compose.onNodeWithText("原始事件").performScrollTo().performClick()
         compose.onNodeWithText("读取失败").assertExists()
+        compose.onNodeWithText("当前对话暂无审计事件").assertDoesNotExist()
+        compose.onNodeWithText("重新加载详情").performClick()
+        compose.runOnIdle { assertEquals(1, retries) }
         capture("audit-failure")
         compose.onNodeWithText("消息").performScrollTo().performClick()
         compose.onNodeWithText("当前对话还没有可显示的消息").assertExists()

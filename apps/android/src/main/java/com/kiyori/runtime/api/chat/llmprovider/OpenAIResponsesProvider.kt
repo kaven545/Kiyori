@@ -101,6 +101,10 @@ class OpenAIResponsesProvider(
         )
     }
 
+    internal fun isolatedCacheKey(): String? = modelCapabilityProfile.promptCacheNamespace?.let {
+        buildPromptCacheKey(JSONArray().put(JSONObject().put("role", "user")), null, it)
+    }
+
     internal fun buildPromptCacheKey(
         messagesArray: JSONArray,
         toolsJson: String?,

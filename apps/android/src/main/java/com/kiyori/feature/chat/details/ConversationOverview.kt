@@ -24,7 +24,7 @@ private data class Summary(val chat: WorkspaceConversation?, val task: AgentTask
 @Composable
 internal fun ConversationOverview(
     chatId: String?, controller: AgentTaskController?, messages: List<ChatMessage>, model: String?,
-    generating: Boolean, loading: Boolean, failed: Boolean,
+    generating: Boolean, loading: Boolean, failed: Boolean, retry: () -> Unit,
     openProject: (() -> Unit)?, openTasks: () -> Unit, openMessages: () -> Unit, openAudit: () -> Unit,
 ) {
     var reload by remember { mutableIntStateOf(0) }
@@ -98,6 +98,7 @@ internal fun ConversationOverview(
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (failed && !loading) TextButton(retry) { Text(stringResource(R.string.conversation_audit_retry_payload)) }
                 TextButton(openMessages) { Text(stringResource(R.string.settings_total_messages)) }
                 TextButton(openAudit) { Text(stringResource(R.string.agent_audit_info)) }
             }

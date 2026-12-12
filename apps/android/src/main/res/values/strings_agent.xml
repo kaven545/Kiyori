@@ -137,4 +137,9 @@
     <string name="agent_finding_same">相同</string>
     <string name="agent_finding_check">待确认</string>
     <string name="agent_human_edit">人工修订</string>
+    <string name="agent_missing_side">所选行内未找到对应引文，需人工确认。此结果不代表全文没有。</string>
+    <string name="agent_missing_both">两侧都缺少引文。请重选范围或调整问题，无法生成报告。</string>
+    <string name="agent_missing_ack">确认仅此选段未找到</string>
+    <string name="agent_revise_sources">重新确认版本与范围</string>
+    <string name="agent_revision_effect">保存会撤回待审核结果和报告。更改问题或模型需重做两侧定位，仅修改选段或文件时重做受影响的一侧。历史和已用次数保留。</string>
 </resources>
