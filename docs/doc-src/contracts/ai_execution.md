@@ -450,6 +450,9 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
   真实提交结果确认后才推进内存 owner；失败、取消或写入 unknown 不允许内存游标抢先前进。
   重复结果核对 local execution、response、sequence、type、原 payload 与摘要，不再次发射。
   并发提交在同一 owner 内串行，恢复游标必须来自 writer 的已提交事实。
+- 对话审计事件的 SHA-256 逐字段输入。每个字段保留十进制 UTF-8 字节长度、冒号、原字节和 LF，
+  可空字段仍按原空串规则编码。payload 引用按 ordinal、label、payloadSha256 顺序排序；
+  事件链与原 payload 使用各自的摘要，均为包含前导零的 64 位小写十六进制。
 - OpenAI Chat 默认请求 `stream_options.include_usage=true`，保留显式关闭；Responses 不注入 Chat 参数。
   官方 GPT-5.6/Astra Responses 在初始 developer 前缀末尾添加一个明确缓存断点，保留默认 implicit 的历史边界；已有显式缓存模式/断点保持调用方策略。兼容端点不自动获得断点、TTL、background、store 或 encrypted reasoning 等官方扩展。
 - DeepSeek Responses 把 `developer` 视为用户消息，因此系统提示必须保留 `system` 角色；普通 OpenAI Responses 继续映射为 `developer`。DeepSeek 明文 reasoning 与工具结果保持原有重放和身份闭合，不引入未知提交重发。
