@@ -76,7 +76,12 @@ interface AgentTaskDao {
 enum class TaskPhase { READY, RUNNING, STOPPING, PAUSED, BLOCKED, UNKNOWN, REVIEW, COMPLETED, CANCELLED }
 
 @Serializable
-data class TaskStep(val id: String, val text: String, val acceptedRun: String? = null)
+data class TaskStep(
+    val id: String,
+    val text: String,
+    val acceptedRun: String? = null,
+    val calculation: CalculationCheck? = null,
+)
 
 /** v1 只引用本次回合实际登记的 Responses 身份。其他协议没有这种账本。 */
 @Serializable
@@ -85,7 +90,8 @@ data class TaskEvidence(
     val completedAt: Long,
     val executions: List<String>,
     val operations: List<String>,
-    val version: Int = 1,
+    @OptIn(kotlinx.serialization.ExperimentalSerializationApi::class)
+    @kotlinx.serialization.EncodeDefault val version: Int = 1,
 )
 
 @Serializable
@@ -103,7 +109,17 @@ data class TaskAttempt(
     val outcome: String? = null,
     val turnId: Long? = null,
     val evidence: TaskEvidence? = null,
-)
+    val sessionId: String? = null,
+    val reservedCalls: Int = 0,
+    val acceptedAt: Long? = null,
+    val acceptance: TaskAcceptance? = null,
+    val verification: TaskVerification? = null,
+    val reportedInput: Long? = null,
+    val reportedOutput: Long? = null,
+    val directLimit: Int? = null,
+) {
+    fun authorizedCalls(plan: TaskCheckpoint) = directLimit ?: plan.toolLimit
+}
 
 @Serializable
 data class TaskCheckpoint(
@@ -120,8 +136,19 @@ data class TaskCheckpoint(
     val cancelRequested: Boolean = false,
     val artifactDigest: String? = null,
     val projectRevision: Long? = null,
+    val policy: TaskPolicy? = null,
 ) {
     val next get() = steps.firstOrNull { it.acceptedRun == null }
+    val autonomous get() = policy?.autonomous == true
+    val remainingCalls get() = ((policy?.callLimit ?: Int.MAX_VALUE) -
+        attempts.sumOf { maxOf(it.calls, it.reservedCalls) }).coerceAtLeast(0)
+    val remainingAttempts get() = ((policy?.attemptLimit ?: 64) - attempts.size).coerceAtLeast(0)
+    val exhausted get() = remainingAttempts == 0 || remainingCalls == 0
+    val runLimit get() = minOf(when {
+        !autonomous -> toolLimit
+        next?.calculation != null -> 1
+        else -> 0
+    }, remainingCalls)
 }
 
 data class AgentTask(
@@ -146,12 +173,13 @@ data class TaskDraft(
     val pending: String,
     val artifact: String = "",
     val toolLimit: Int = 12,
+    val policy: TaskPolicy? = null,
 ) {
     val lines get() = pending.lineSequence().map(String::trim).filter(String::isNotBlank).toList()
     val valid get() = goal.isNotBlank() && goal.length <= 1200 && criteria.isNotBlank() &&
         criteria.length <= 800 && pending.length <= 2400 && lines.size in 1..12 &&
         lines.all { it.length <= 400 } && lines.distinct().size == lines.size &&
-        toolLimit in 1..64 && artifact.length <= 240 &&
+        toolLimit in 1..64 && policy?.valid != false && artifact.length <= 240 &&
         (artifact.isBlank() || artifact.trim().split('/').all { part ->
             part.isNotBlank() && part != "." && part != ".." &&
                 part.none { it == '\\' || it == ':' || it.isISOControl() }

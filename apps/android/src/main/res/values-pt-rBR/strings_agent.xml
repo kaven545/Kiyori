@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">Passo a passo</string>
+    <string name="agent_mode_auto">Automação limitada</string>
+    <string name="agent_auto_start">Confirmar e executar plano</string>
+    <string name="agent_auto_rules">Apenas na conversa ativa em primeiro plano. Uma equação por linha, como 6*7=42. Cada etapa permite uma chamada exata a calculate com as permissões atuais. Só há aprovação automática se o resultado numérico no registro nativo de Responses corresponder. As demais etapas não usam ferramentas e exigem revisão.</string>
+    <string name="agent_auto_limits">Até %1$d min por sessão. Restam %2$d tentativas e %3$d chamadas diretas.</string>
+    <string name="agent_auto_attempts">Tentativas (1–64)</string>
+    <string name="agent_auto_calls">Chamadas diretas (1–64)</string>
+    <string name="agent_auto_minutes">Minutos por sessão (1–20)</string>
+    <string name="agent_auto_review">Revisão necessária</string>
+    <string name="agent_auto_pass">Equação verificada pelo registro da ferramenta</string>
+    <string name="agent_auto_fail">O resultado não corresponde ao esperado</string>
+    <string name="agent_auto_missing">Sem registro nativo verificável</string>
+    <string name="agent_auto_scope">Interrompido por chamada fora do escopo</string>
+    <string name="agent_auto_time">Tempo esgotado. Revise antes de continuar.</string>
+    <string name="agent_auto_changed">Conversa, permissões ou configurações mudaram. Revise antes de continuar.</string>
+    <string name="agent_auto_exhausted">Limite da tarefa atingido. Não é possível executar de novo.</string>
+    <string name="agent_auto_usage">As reservas contam para o limite. Sem limite rígido de tokens, resumos ou operações internas. Pausar ou cancelar não desfaz ações.</string>
+    <string name="agent_auto_history">Tentativas (%1$d)</string>
+    <string name="agent_auto_candidate">Verificar equação</string>
+    <string name="agent_auto_remaining">Restam %1$d tentativas e %2$d chamadas diretas.</string>
+    <string name="agent_auto_manual_lock">Ao salvar, esta tarefa permanecerá no modo colaborativo e manterá o consumo.</string>
+    <string name="agent_auto_user">Aceito pelo usuário</string>
+    <string name="agent_auto_finished">Turno concluído</string>
+    <string name="agent_auto_busy">Conversa ocupada</string>
+    <string name="agent_auto_directive">Só é permitida uma chamada nativa, %1$s.</string>
+    <string name="agent_auto_totals">Total informado · %1$d tokens de entrada e %2$d de saída</string>
+    <string name="agent_auto_usage_unknown">Total de tokens desconhecido. Faltam dados de uso.</string>
+</resources>

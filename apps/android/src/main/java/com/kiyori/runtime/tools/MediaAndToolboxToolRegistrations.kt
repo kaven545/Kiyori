@@ -5,6 +5,23 @@ import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.runtime.tools.builtin.ToolGetter
 
+private const val CALCULATION_PREFIX = "Calculation result: "
+
+/** 保持原工具的字符串协议。仅解析工具账本里的精确结果，不从聊天文本推测数值。 */
+internal fun calculationValue(value: String?): Double? =
+    value?.takeIf { it.startsWith(CALCULATION_PREFIX) }?.removePrefix(CALCULATION_PREFIX)
+        ?.toDoubleOrNull()?.takeIf { it.isFinite() && value == CALCULATION_PREFIX + it }
+
+internal fun executeCalculation(tool: com.ai.assistance.operit.data.model.AITool): ToolResult {
+    val expression = tool.parameters.find { it.name == "expression" }?.value ?: ""
+    return try {
+        val result = ToolGetter.getCalculator().evalExpression(expression)
+        ToolResult(tool.name, true, StringResultData(CALCULATION_PREFIX + result))
+    } catch (e: Exception) {
+        ToolResult(tool.name, false, StringResultData(""), error = "Calculation error: ${e.message}")
+    }
+}
+
 internal fun ToolRegistrationContext.registerMediaAndToolboxTools() {
     // 音乐播放工具
     val musicLibraryTools = com.kiyori.runtime.tools.builtin.standard.StandardMusicLibraryTools(context)
@@ -119,24 +136,7 @@ internal fun ToolRegistrationContext.registerMediaAndToolboxTools() {
                 val expression = tool.parameters.find { it.name == "expression" }?.value ?: ""
                 s(R.string.toolreg_calculate_desc, expression)
             },
-            executor = { tool ->
-                val expression = tool.parameters.find { it.name == "expression" }?.value ?: ""
-                try {
-                    val result = ToolGetter.getCalculator().evalExpression(expression)
-                    ToolResult(
-                            toolName = tool.name,
-                            success = true,
-                            result = StringResultData("Calculation result: $result")
-                    )
-                } catch (e: Exception) {
-                    ToolResult(
-                            toolName = tool.name,
-                            success = false,
-                            result = StringResultData(""),
-                            error = "Calculation error: ${e.message}"
-                    )
-                }
-            }
+            executor = { tool -> executeCalculation(tool) }
     )
 
     // FFmpeg工具 - 执行通用FFmpeg命令

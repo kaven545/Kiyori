@@ -7,6 +7,7 @@ internal data class TaskReview(
     val reportedInput: Long?,
     val reportedOutput: Long?,
     val suggestion: PlanSuggestion?,
+    val verification: TaskVerification = TaskVerification.MANUAL,
 ) {
     companion object {
         fun from(message: MessageEntity, plan: TaskCheckpoint): TaskReview {

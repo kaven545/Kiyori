@@ -58,7 +58,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 网页打包 | `toolbox.html_packager` 进入同 APK `:webtoapp`；WebToApp 持有项目、预览、签名和 Android 导出，AI 工作区通过非导出构建服务共用同一打包器，Windows 保留既有 owner；独立 shell 模板不包含 Kiyori 宿主 | [网页打包](docs/doc-src/contracts/webtoapp_packaging.md) |
 | 独立番剧 | `AnimeRepository` 持有规则、追番、历史与下载关联；来源解析、播放和下载委托原浏览器/播放器/下载 owner，同步凭据独立加密且不进入备份 | [番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份；`ToolResultPublication` 在原始账本提交后发布有界结果 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
-| 对话任务 | `AgentTaskRepository` 保存顺序计划与执行引用，主聊天服务按专属回执推进；人工验收、暂停和继续均不授予工具权限 | [对话任务](docs/doc-src/contracts/ai_execution.md#对话任务) |
+| 对话任务 | `AgentTaskRepository` 保存计划、累计额度与执行引用，主聊天服务按专属回执推进。默认协作，显式有界执行仅自动核对指定算式，不能增加工具权限 | [对话任务](docs/doc-src/contracts/ai_execution.md#对话任务) |
 | 协作项目 | `AgentProjectRepository` 持有项目偏好、归档状态与显式会话关联。任务保留创建时项目身份，聊天、工作区和文件仍由原模块管理 | [协作项目](docs/doc-src/contracts/ai_execution.md#协作项目) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |

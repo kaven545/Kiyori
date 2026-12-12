@@ -202,6 +202,16 @@ class ToolPermissionSystem private constructor(private val context: Context) {
     internal suspend fun permitsAutomaticExecution(toolName: String): Boolean =
         effectivePermission(context.toolPermissionsDataStore.data.first(), toolName) == PermissionLevel.ALLOW
 
+    /** 会话只能观察撤权，不能持有免审许可。实际执行仍逐次走 checkToolPermission。 */
+    internal suspend fun observeTaskPermission(toolName: String): Flow<Boolean> {
+        val levels = context.toolPermissionsDataStore.data.map { effectivePermission(it, toolName) }
+        val initial = levels.first()
+        return levels.map { level ->
+            initial != PermissionLevel.FORBID && level != PermissionLevel.FORBID &&
+                (initial != PermissionLevel.ALLOW || level == initial)
+        }
+    }
+
     /**
      * Check if a tool is allowed to execute
      */

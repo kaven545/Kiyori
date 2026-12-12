@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">协作执行</string>
+    <string name="agent_mode_auto">有界自主执行</string>
+    <string name="agent_auto_start">确认并执行计划</string>
+    <string name="agent_auto_rules">仅在前台当前对话执行。每行一个等式，如 6*7=42。每步只允许一次指定的 calculate 调用，仍需原工具权限。仅在 Responses 原生工具回执的数值与预期相符时自动通过。其他步骤禁用工具并由你验收。</string>
+    <string name="agent_auto_limits">每次启动最多 %1$d 分钟。任务还可尝试 %2$d 次、直接调用工具 %3$d 次。</string>
+    <string name="agent_auto_attempts">任务尝试上限（1–64）</string>
+    <string name="agent_auto_calls">直接工具调用总上限（1–64）</string>
+    <string name="agent_auto_minutes">会话分钟数（1–20）</string>
+    <string name="agent_auto_review">需要人工验收</string>
+    <string name="agent_auto_pass">算式已由工具回执核实</string>
+    <string name="agent_auto_fail">计算结果与预期不符</string>
+    <string name="agent_auto_missing">缺少可验证的原生工具回执</string>
+    <string name="agent_auto_scope">调用超出本步授权范围，已停止</string>
+    <string name="agent_auto_time">会话已超时，请核对后继续</string>
+    <string name="agent_auto_changed">前台对话、权限或配置已变化，请核对后继续</string>
+    <string name="agent_auto_exhausted">任务预算已用尽，无法再次启动</string>
+    <string name="agent_auto_usage">次数包含已预留的额度。Token、摘要和工具内部消耗不设硬上限。暂停或取消不会撤销已执行的操作。</string>
+    <string name="agent_auto_history">执行记录（%1$d）</string>
+    <string name="agent_auto_candidate">核对算式</string>
+    <string name="agent_auto_remaining">还可尝试 %1$d 次、直接调用工具 %2$d 次。</string>
+    <string name="agent_auto_manual_lock">保存后本任务将始终使用协作模式，已用额度保留。</string>
+    <string name="agent_auto_user">用户验收</string>
+    <string name="agent_auto_finished">回合结束</string>
+    <string name="agent_auto_busy">对话正在处理其他请求</string>
+    <string name="agent_auto_directive">仅允许一次原生调用 %1$s。</string>
+    <string name="agent_auto_totals">累计报告 · 输入 %1$d，输出 %2$d Token</string>
+    <string name="agent_auto_usage_unknown">累计 Token 未知，部分回合用量不完整</string>
+</resources>

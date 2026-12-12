@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">Paso a paso</string>
+    <string name="agent_mode_auto">Automatización limitada</string>
+    <string name="agent_auto_start">Confirmar y ejecutar plan</string>
+    <string name="agent_auto_rules">Solo en el chat activo en primer plano. Escribe una ecuación por línea, p. ej. 6*7=42. Cada paso permite una llamada exacta a calculate con los permisos actuales. Solo se aprueba automáticamente si el resultado numérico del registro nativo de Responses coincide. Los demás pasos no usan herramientas y requieren revisión.</string>
+    <string name="agent_auto_limits">Hasta %1$d min por sesión. Quedan %2$d intentos y %3$d llamadas directas.</string>
+    <string name="agent_auto_attempts">Intentos (1–64)</string>
+    <string name="agent_auto_calls">Llamadas directas (1–64)</string>
+    <string name="agent_auto_minutes">Minutos por sesión (1–20)</string>
+    <string name="agent_auto_review">Revisión necesaria</string>
+    <string name="agent_auto_pass">Ecuación verificada con el registro</string>
+    <string name="agent_auto_fail">El resultado no coincide</string>
+    <string name="agent_auto_missing">Falta el registro nativo verificable</string>
+    <string name="agent_auto_scope">Detenido por una llamada fuera del alcance</string>
+    <string name="agent_auto_time">Sesión agotada. Revisa antes de continuar.</string>
+    <string name="agent_auto_changed">Han cambiado el chat, los permisos o los ajustes. Revisa antes de seguir.</string>
+    <string name="agent_auto_exhausted">Presupuesto agotado. No se permiten más ejecuciones.</string>
+    <string name="agent_auto_usage">Las reservas cuentan para el límite. Sin tope estricto de tokens, resúmenes ni operaciones internas. Pausar o cancelar no deshace acciones.</string>
+    <string name="agent_auto_history">Intentos (%1$d)</string>
+    <string name="agent_auto_candidate">Verificar ecuación</string>
+    <string name="agent_auto_remaining">Quedan %1$d intentos y %2$d llamadas directas.</string>
+    <string name="agent_auto_manual_lock">Al guardar, la tarea seguirá en modo colaborativo de forma permanente y conservará el consumo.</string>
+    <string name="agent_auto_user">Aceptado por el usuario</string>
+    <string name="agent_auto_finished">Turno finalizado</string>
+    <string name="agent_auto_busy">El chat está ocupado</string>
+    <string name="agent_auto_directive">Solo se permite una llamada nativa, %1$s.</string>
+    <string name="agent_auto_totals">Total informado · %1$d tokens de entrada y %2$d de salida</string>
+    <string name="agent_auto_usage_unknown">Total de tokens desconocido. Faltan datos de uso.</string>
+</resources>

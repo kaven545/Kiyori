@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">Step by step</string>
+    <string name="agent_mode_auto">Bounded automation</string>
+    <string name="agent_auto_start">Confirm and run plan</string>
+    <string name="agent_auto_rules">Runs only in the selected foreground chat. Enter one equation per line, e.g. 6*7=42. Each step permits one matching calculate call under existing permissions. Only a matching numeric result in a native Responses tool receipt passes automatically. Other steps use no tools and need your review.</string>
+    <string name="agent_auto_limits">Up to %1$d min per session. %2$d attempts and %3$d direct tool calls left for this task.</string>
+    <string name="agent_auto_attempts">Task attempts (1–64)</string>
+    <string name="agent_auto_calls">Total direct calls (1–64)</string>
+    <string name="agent_auto_minutes">Session minutes (1–20)</string>
+    <string name="agent_auto_review">Review required</string>
+    <string name="agent_auto_pass">Equation verified by tool receipt</string>
+    <string name="agent_auto_fail">Result differs from the expected value</string>
+    <string name="agent_auto_missing">No verifiable native tool receipt</string>
+    <string name="agent_auto_scope">Stopped because the call exceeded this step’s scope</string>
+    <string name="agent_auto_time">Session timed out. Review before continuing.</string>
+    <string name="agent_auto_changed">Foreground chat, permissions or settings changed. Review before continuing.</string>
+    <string name="agent_auto_exhausted">Task budget exhausted. No more runs available.</string>
+    <string name="agent_auto_usage">Reserved calls count toward the limit. No hard cap on tokens, summaries or internal tool work. Pausing or cancelling cannot undo actions.</string>
+    <string name="agent_auto_history">Attempts (%1$d)</string>
+    <string name="agent_auto_candidate">Check equation</string>
+    <string name="agent_auto_remaining">%1$d attempts and %2$d direct calls left.</string>
+    <string name="agent_auto_manual_lock">Saving keeps this task in collaborative mode permanently. Usage carries over.</string>
+    <string name="agent_auto_user">Accepted by user</string>
+    <string name="agent_auto_finished">Turn finished</string>
+    <string name="agent_auto_busy">Chat is busy</string>
+    <string name="agent_auto_directive">Only one native call is allowed, %1$s.</string>
+    <string name="agent_auto_totals">Reported total · %1$d input and %2$d output tokens</string>
+    <string name="agent_auto_usage_unknown">Total tokens unknown. Some turns lack full usage reports.</string>
+</resources>

@@ -9,6 +9,16 @@ import com.kiyori.data.agent.AgentTask
 import com.kiyori.data.agent.AgentTaskRepository
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskPhase
+import com.kiyori.data.agent.TaskVerification
+import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.platform.lifecycle.KiyoriActivityLifecycle
+import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
 import com.kiyori.data.preferences.WaifuPreferences
 import com.kiyori.platform.services.ChatServiceCore
 import com.kiyori.runtime.chat.AgentTaskRun
@@ -27,6 +37,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal class UnsupportedTaskChat : IllegalStateException()
+internal class TaskToolUnavailable : IllegalStateException()
 
 /** 归属 MAIN ChatServiceCore。离开详情页只停止订阅，不取得取消权。 */
 class AgentTaskController internal constructor(
@@ -34,10 +45,78 @@ class AgentTaskController internal constructor(
     private val scope: CoroutineScope,
     private val submit: suspend (AgentTask, AgentTaskRun, String) -> ChatTurnSubmissionResult,
     private val cancel: (String, Long) -> Unit,
+    private val environment: suspend (AgentTask) -> TaskEnvironment = { TaskEnvironment() },
+    private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
 ) {
-    private class Active(val run: AgentTaskRun) {
+    private class Active(val run: AgentTaskRun, val session: Session?) {
         @Volatile var receipt: ChatTurnSubmissionReceipt? = null
     }
+
+    internal class TaskEnvironment(
+        val binding: MessageCoordinationDelegate.TaskBinding? = null,
+        val check: suspend () -> Boolean = { true },
+        val current: () -> Boolean = { true },
+        val changes: Flow<Boolean>? = null,
+        val onBackground: ((() -> Unit) -> (() -> Unit))? = null,
+    )
+
+    private inner class Session(val task: AgentTask, val env: TaskEnvironment) {
+        val id = UUID.randomUUID().toString()
+        private val started = elapsed()
+        private val duration = checkNotNull(task.plan.policy).minutes * 60_000L
+        private val stopped = AtomicReference<AgentTaskRun.Stop?>(null)
+        private val jobs = mutableListOf<Job>()
+        private var unregister: (() -> Unit)? = null
+
+        fun current(): Boolean {
+            // 休眠期间计时协程可能还没执行，准入不能等到下一次调度才过期。
+            if (elapsed() - started !in 0 until duration) interrupt(AgentTaskRun.Stop.TIMEOUT)
+            return stopped.get() == null && env.current()
+        }
+
+        suspend fun valid() = current() && env.check() && current()
+
+        fun requestStop() {
+            stopped.compareAndSet(null, AgentTaskRun.Stop.USER)
+        }
+
+        fun interrupt(reason: AgentTaskRun.Stop) {
+            if (!stopped.compareAndSet(null, reason)) return
+            val active = live.value.values.firstOrNull { it.session === this } ?: return
+            active.run.stop(reason)
+            active.receipt?.let { cancel(task.chatId, it.turnId) }
+        }
+
+        fun monitor() {
+            jobs += scope.launch {
+                delay(duration)
+                interrupt(AgentTaskRun.Stop.TIMEOUT)
+            }
+            unregister = env.onBackground?.invoke { interrupt(AgentTaskRun.Stop.CHANGED) }
+            env.changes?.let { changes ->
+                jobs += scope.launch {
+                    try {
+                        changes.first { !it }
+                        interrupt(AgentTaskRun.Stop.CHANGED)
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        reportFailure("binding", error)
+                        interrupt(AgentTaskRun.Stop.CHANGED)
+                    }
+                }
+            }
+        }
+
+        fun close() {
+            stopped.compareAndSet(null, AgentTaskRun.Stop.CHANGED)
+            unregister?.invoke()
+            jobs.forEach { it.cancel() }
+            scheduled.compareAndSet(this, null)
+        }
+    }
+
+    private val scheduled = AtomicReference<Session?>(null)
 
     private val live = MutableStateFlow<Map<String, Active>>(emptyMap())
 
@@ -76,27 +155,72 @@ class AgentTaskController internal constructor(
         startup.await().getOrThrow()
         require(note.length <= 500 && (!task.needsReconciliation || note.isNotBlank()))
         require(com.kiyori.data.audit.ConversationAuditRedactor.redactText(note).replacementCount == 0)
+        val session = if (task.plan.autonomous) Session(task, environment(task)) else null
+        if (session != null && !scheduled.compareAndSet(null, session)) throw TaskConflict()
+        try {
+            session?.monitor()
+            val first = claim(task, session)
+            scope.launch {
+                try {
+                    var current = first
+                    var handoff = note
+                    while (true) {
+                        val ended = execute(current.first, current.second, handoff) ?: break
+                        if (session == null || ended.phase != TaskPhase.REVIEW ||
+                            ended.plan.attempts.last().verification != TaskVerification.VERIFIED || !session.valid()
+                        ) break
+                        val accepted = repository.acceptVerified(ended, session::current)
+                        if (accepted.phase != TaskPhase.READY || accepted.plan.exhausted || !session.valid()) break
+                        // claim 在原 Room 写事务重读刚刚提交的修订、归属和前置证据。绝不重试旧尝试。
+                        current = claim(accepted, session)
+                        handoff = ""
+                    }
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: TaskConflict) {
+                    // 用户验收、编辑、删除或撤权赢得竞争。保留已提交状态。
+                } catch (failure: Exception) {
+                    reportFailure("schedule", failure)
+                } finally {
+                    session?.close()
+                }
+            }
+        } catch (failure: Exception) {
+            session?.close()
+            throw failure
+        }
+    }
+
+    private suspend fun claim(task: AgentTask, session: Session?): Pair<AgentTask, Active> {
         val id = UUID.randomUUID().toString()
         val section = repository.projectSection(task)
-        val active = Active(AgentTaskRun(id, task.plan.toolLimit, section) { receipt, timestamp ->
+        if (task.plan.exhausted || session?.valid() == false) throw TaskConflict()
+        val bounds = session?.let {
+            AgentTaskRun.Bounds(
+                task.plan.next?.calculation?.expression, it.env.binding?.model, it.env.binding?.card?.id,
+                it.env.binding?.index, it::valid, it::current,
+            )
+        }
+        val active = Active(AgentTaskRun(id, task.plan.runLimit, section, bounds) { receipt, timestamp ->
             check(receipt.chatId == task.chatId)
             repository.bind(task.id, id, receipt.submissionId, timestamp, receipt.turnId)
-        })
+        }, session)
         live.update { it + (id to active) }
         try {
-            val claimed = repository.claim(task, id)
-            scope.launch { execute(claimed, active, note) }
+            return repository.claim(task, id, session?.id) to active
         } catch (error: Exception) {
             live.update { it - id }
             throw error
         }
     }
 
-    private suspend fun execute(task: AgentTask, active: Active, note: String) {
+    private suspend fun execute(task: AgentTask, active: Active, note: String): AgentTask? {
         val run = active.run
+        var ended: AgentTask? = null
         var outcome = "INTERRUPTED"
         var finalMessage: com.ai.assistance.operit.data.model.ChatMessage? = null
         try {
+            run.verifyBoundary()
             when (val admission = submit(task, run, note)) {
                 is ChatTurnSubmissionResult.Busy -> outcome = "BUSY"
                 is ChatTurnSubmissionResult.Rejected -> outcome = "REJECTED"
@@ -105,7 +229,7 @@ class AgentTaskController internal constructor(
                     check(receipt.chatId == task.chatId)
                     run.attach(receipt)
                     active.receipt = receipt
-                    if (run.progress.value.stop == AgentTaskRun.Stop.USER) cancel(task.chatId, receipt.turnId)
+                    if (run.progress.value.stop != null) cancel(task.chatId, receipt.turnId)
                     val state = receipt.terminalStateDeferred.await()
                     outcome = when (state) {
                         InputProcessingState.Idle -> "CANCELLED"
@@ -126,7 +250,7 @@ class AgentTaskController internal constructor(
         } finally {
             withContext(NonCancellable) {
                 try {
-                    repository.finish(task.id, run.id, run.progress.value, finalMessage, outcome, run.ledgerReferences())
+                    ended = repository.finish(task.id, run.id, run.progress.value, finalMessage, outcome, run.ledgerReferences())
                 } catch (_: TaskConflict) {
                     // 会话已删除或旧运行已封口。绝不重新插入任务。
                 } catch (error: Exception) {
@@ -144,10 +268,13 @@ class AgentTaskController internal constructor(
                 }
             }
         }
+        return ended
     }
 
     suspend fun stop(task: AgentTask, cancelTask: Boolean): Unit = inOwner {
         val active = task.plan.attempts.lastOrNull()?.let { live.value[it.id] }
+        val session = scheduled.get()?.takeIf { it.id == task.plan.attempts.lastOrNull()?.sessionId }
+        session?.requestStop()
         if (task.running) {
             if (active == null) throw TaskConflict()
             active.run.stop(AgentTaskRun.Stop.USER)
@@ -181,6 +308,9 @@ class AgentTaskController internal constructor(
                 } else {
                     core.submitUserMessage(
                         chatIdOverride = task.chatId,
+                        roleCardIdOverride = run.bounds?.roleId,
+                        chatModelConfigIdOverride = run.bounds?.model?.id,
+                        chatModelIndexOverride = run.bounds?.index,
                         messageTextOverride = task.prompt(context, note),
                         attachmentsOverride = emptyList(),
                         turnOptions = ChatTurnOptions(taskRun = run),
@@ -188,6 +318,50 @@ class AgentTaskController internal constructor(
                 }
             },
             cancel = { chatId, turnId -> core.getMessageProcessingDelegate().cancelMessage(chatId, turnId) },
+            environment = { task ->
+                val delegate = core.getMessageCoordinationDelegate()
+                val binding = delegate.resolveTaskBinding(task.chatId)
+                val preferences = com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context)
+                val visible = preferences.toolPromptVisibilityFlow.first()
+                val usesCalculator = task.plan.steps.any { it.acceptedRun == null && it.calculation != null }
+                val permissions = if (usesCalculator) AIToolHandler.getInstance(context)
+                    .observeTaskPermission("calculate") else kotlinx.coroutines.flow.flowOf(true)
+                if (usesCalculator && (!preferences.enableToolsFlow.first() || !permissions.first())) {
+                    throw TaskToolUnavailable()
+                }
+                fun selected() = core.currentChatId.value == task.chatId &&
+                    KiyoriActivityLifecycle.isAppInForeground() &&
+                    core.chatHistories.value.any {
+                        it.id == task.chatId && it.characterGroupId == null && it.characterCardName == task.plan.role &&
+                            it.workspace == task.plan.workspace && it.workspaceEnv == task.plan.environment
+                    }
+                TaskEnvironment(
+                    binding = binding,
+                    current = ::selected,
+                    check = {
+                        binding.matches(delegate.resolveTaskBinding(task.chatId)) &&
+                            !WaifuPreferences.getInstance(context).enableWaifuModeFlow.first() &&
+                            (!usesCalculator || preferences.enableToolsFlow.first() &&
+                                preferences.toolPromptVisibilityFlow.first() == visible && permissions.first())
+                    },
+                    changes = merge(
+                        core.currentChatId.map { it == task.chatId },
+                        core.chatHistories.map { selected() },
+                        permissions,
+                        preferences.enableToolsFlow.map { !usesCalculator || it },
+                        preferences.toolPromptVisibilityFlow.map { !usesCalculator || it == visible },
+                        com.kiyori.data.preferences.ModelConfigManager(context).getModelConfigFlow(binding.model.id)
+                            .map { it == binding.model },
+                        com.kiyori.data.preferences.CharacterCardManager.getInstance(context)
+                            .getCharacterCardFlow(binding.card.id).map { it == binding.card },
+                    ).distinctUntilChanged(),
+                    onBackground = { stop ->
+                        KiyoriActivityLifecycle.registerActivityStoppedListener {
+                            if (!KiyoriActivityLifecycle.isAppInForeground()) stop()
+                        }
+                    },
+                )
+            },
         )
 
         internal fun AgentTask.prompt(context: Context, note: String): String {
@@ -207,9 +381,13 @@ class AgentTaskController internal constructor(
             }
             return context.getString(
                 R.string.agent_task_prompt, plan.goal, plan.criteria, plan.planVersion, outline,
-                plan.artifact.orEmpty(), plan.toolLimit,
+                plan.artifact.orEmpty(), plan.attempts.last().authorizedCalls(plan),
                 note.trim(), plan.attempts.dropLast(1).lastOrNull()?.timestamp?.toString().orEmpty(),
-            ) + if (plan.steps.last() == next) "" else {
+            ) + if (plan.autonomous) {
+                next.calculation?.let {
+                    "\n" + context.getString(R.string.agent_auto_directive, "calculate(expression=${it.expression})")
+                }.orEmpty()
+            } else if (plan.steps.last() == next) "" else {
                 "\n" + context.getString(R.string.agent_task_propose)
             }
         }

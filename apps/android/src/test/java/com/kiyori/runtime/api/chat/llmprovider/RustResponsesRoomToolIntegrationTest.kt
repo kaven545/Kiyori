@@ -69,6 +69,109 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28], manifest = Config.NONE, application = Application::class)
 class RustResponsesRoomToolIntegrationTest {
     @Test
+    fun twoApprovedChecksAdvanceOnlyAfterReleaseAndPersistBothOperations() = checkEquations()
+
+    @Test fun mismatchedToolResultRequiresHumanReview() = checkEquations(expected = "41")
+
+    @Test fun permissionDenialNeverStartsStepTwo() = checkEquations(granted = false)
+
+    @Test fun losingAnOperationBeforeFinishCannotAdvance() = checkEquations(removeOperation = true)
+
+    private fun checkEquations(expected: String = "42", granted: Boolean = true, removeOperation: Boolean = false) = withLedger { repository, db ->
+        val context: Application = RuntimeEnvironment.getApplication()
+        val tasks = AgentTaskRepository(db)
+        val task = tasks.create("chat", TaskDraft("totals", "both equations", "6*7=$expected\n7+8=15",
+            policy = com.kiyori.data.agent.TaskPolicy(attemptLimit = 2, callLimit = 2)))
+        val slots = ChatTurnAdmissionCoordinator()
+        MockWebServer().use { server ->
+            server.start()
+            listOf("6*7", "7+8").forEachIndexed { index, expression ->
+                val body = events().replace("6*7", expression).replace("response-chain", "response-$index")
+                server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body))
+            }
+            val provider = LocalProvider(server.url("/v1/responses").toString(), RepositoryOpenAIResponsesExecutionPersistence(repository))
+            val permission = mock<ToolPermissionSystem>()
+            val handler = mock<AIToolHandler>()
+            val packages = mock<PackageManager>()
+            whenever(packages.getAvailablePackages()).thenReturn(emptyMap())
+            whenever(handler.getToolPermissionSystem()).thenReturn(permission)
+            whenever(handler.checkToolInterception(any())).thenReturn(AIToolHookDecision.Allow)
+            whenever(permission.checkToolPermission(any())).thenReturn(granted)
+            val calls = AtomicInteger()
+            whenever(handler.getToolExecutorOrActivate("calculate")).thenReturn(object : ToolExecutor {
+                override fun invoke(tool: AITool): ToolResult {
+                    calls.incrementAndGet()
+                    return com.kiyori.runtime.tools.executeCalculation(tool)
+                }
+            })
+            val controller = AgentTaskController(tasks, this, { claimed, run, _ ->
+                val number = claimed.plan.attempts.size
+                assertNull(slots.activeReceipt("chat"))
+                if (number == 2) assertEquals(claimed.plan.attempts.first().id, claimed.plan.steps.first().acceptedRun)
+                val admission = slots.tryAdmit(claimed.chatId) as ChatTurnSubmissionResult.Accepted
+                val time = 40L + number
+                run.beforeProvider(admission.receipt, time)
+                val request = ProviderRequestContext.create("chat", time, 0).copy(taskRun = run)
+                val offered = run.restrictTools(listOf(ToolPrompt("calculate", "math"), ToolPrompt("write_file", "write")))
+                assertEquals(listOf("calculate"), offered?.map { it.name })
+                val output = StringBuilder()
+                provider.sendMessage(
+                    context = context, chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = claimed.plan.next!!.text)),
+                    modelParameters = emptyList(), enableThinking = true, stream = true, providerRequestContext = request, availableTools = offered,
+                    onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
+                ).collect { output.append(it) }
+                val result = ToolExecutionManager.executeInvocations(
+                    ToolExecutionManager.extractToolInvocations(output.toString()), context, handler, packages,
+                    object : StreamCollector<String> { override suspend fun emit(value: String) {} },
+                    callerChatId = "chat", taskRun = run,
+                ).single()
+                assertEquals(granted, result.success)
+                if (removeOperation) db.openHelper.writableDatabase.execSQL(
+                    "DELETE FROM tool_invocation_ledger WHERE remoteResponseId='response-0'"
+                )
+                val message = ChatMessage("ai", result.result.toString(), timestamp = time, completedAt = time + 1)
+                db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", message, number))
+                assertTrue(slots.releaseIfMatches("chat", admission.receipt.turnId, InputProcessingState.Completed, message))
+                admission
+            }, { _, _ -> assertFalse(granted) })
+            controller.start(task)
+            val ended = withTimeout(30_000) {
+                tasks.observe("chat").first { rows ->
+                    val state = rows.single()
+                    state.terminal || state.phase == TaskPhase.UNKNOWN || state.phase == TaskPhase.BLOCKED ||
+                        state.phase == TaskPhase.REVIEW && state.plan.attempts.last().verification != com.kiyori.data.agent.TaskVerification.VERIFIED
+                }.single()
+            }
+            if (!granted || removeOperation || expected != "42") {
+                assertEquals(1, server.requestCount)
+                assertEquals(if (granted) 1 else 0, calls.get())
+                assertNull(ended.plan.attempts.single().acceptance)
+                assertTrue(ended.plan.steps.all { it.acceptedRun == null })
+                when {
+                    !granted -> {
+                        assertEquals(TaskPhase.BLOCKED, ended.phase)
+                        assertEquals("PERMISSION", ended.plan.attempts.single().outcome)
+                    }
+                    removeOperation -> assertEquals(TaskPhase.UNKNOWN, ended.phase)
+                    else -> {
+                        assertEquals(TaskPhase.REVIEW, ended.phase)
+                        assertEquals(com.kiyori.data.agent.TaskVerification.FAILED, tasks.review(ended).verification)
+                    }
+                }
+                return@withLedger
+            }
+            assertEquals(ended.plan.attempts.toString(), TaskPhase.COMPLETED, ended.phase)
+            assertEquals(2, calls.get())
+            assertEquals(2, server.requestCount)
+            assertEquals(0, ended.plan.remainingCalls)
+            assertEquals(0, ended.plan.remainingAttempts)
+            assertEquals(2, ended.plan.attempts.map { it.evidence!!.operations.single() }.distinct().size)
+            assertTrue(ended.plan.attempts.all { it.acceptance == com.kiyori.data.agent.TaskAcceptance.HOST_V1 })
+            assertEquals(ended, AgentTaskRepository(db).observe("chat").first().single())
+        }
+    }
+
+    @Test
     fun taskReceiptFollowsRealResponsesToolAndRoomEvidenceUntilHumanAcceptance() = withLedger { repository, db ->
         val context: Application = RuntimeEnvironment.getApplication()
         val tasks = AgentTaskRepository(db)

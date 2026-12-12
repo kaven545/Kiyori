@@ -1217,13 +1217,14 @@ class EnhancedAIService private constructor(private val context: Context) {
                     currentRequestCachedInputTokenCount = 0
 
                     // 获取工具列表（如果启用Tool Call）
-                    val availableTools = getAvailableToolsForFunction(
+                    val discoveredTools = getAvailableToolsForFunction(
                         functionType = functionType,
                         chatId = chatId,
                         promptFunctionType = promptFunctionType,
                         roleCardId = roleCardId,
                         modelConfig = modelSnapshot.config
                     )
+                    val availableTools = options.providerRequestContext?.taskRun?.restrictTools(discoveredTools) ?: discoveredTools
                     val tAfterGetTools = messageTimingNow()
                     AppLogger.d(TAG, "sendMessage本地耗时: getAvailableToolsForFunction=${tAfterGetTools - tAfterGetService}ms")
 
@@ -1307,6 +1308,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                     val requestStartTime = messageTimingNow()
                     val generationTracker = generationSpeedMonitor.start(stream, ::messageTimingNow)
                     val providerHopContext = execContext.nextProviderRequestContext()
+                    providerHopContext?.taskRun?.verifyBoundary(modelSnapshot.config, providerHopContext.hopOrdinal)
                     ConversationAuditProviderRequestRecorder.record(
                         context = this@EnhancedAIService.context,
                         providerRequestContext = providerHopContext,
@@ -2589,13 +2591,14 @@ class EnhancedAIService private constructor(private val context: Context) {
         val serviceForFunction = modelSnapshot.service
         
         // 获取工具列表（如果启用Tool Call）- 提前获取，以便在token计算中使用
-        val availableTools = getAvailableToolsForFunction(
+        val discoveredTools = getAvailableToolsForFunction(
             functionType = functionType,
             chatId = chatId,
             promptFunctionType = promptFunctionType,
             roleCardId = roleCardId,
             modelConfig = modelSnapshot.config
         )
+        val availableTools = context.providerRequestContext?.taskRun?.restrictTools(discoveredTools) ?: discoveredTools
  
         val currentTokens = estimatePreparedRequestWindow(
             serviceForFunction = serviceForFunction,
@@ -2638,6 +2641,7 @@ class EnhancedAIService private constructor(private val context: Context) {
                 val aiStartTime = messageTimingNow()
                 val generationTracker = generationSpeedMonitor.start(stream, ::messageTimingNow)
                 val providerHopContext = context.nextProviderRequestContext()
+                providerHopContext?.taskRun?.verifyBoundary(modelSnapshot.config, providerHopContext.hopOrdinal)
                 ConversationAuditProviderRequestRecorder.record(
                     context = this@EnhancedAIService.context,
                     providerRequestContext = providerHopContext,

@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">Tahap demi tahap</string>
+    <string name="agent_mode_auto">Otomatisasi terbatas</string>
+    <string name="agent_auto_start">Konfirmasi dan jalankan</string>
+    <string name="agent_auto_rules">Hanya di obrolan aktif di latar depan. Satu persamaan per baris, misalnya 6*7=42. Setiap langkah hanya mengizinkan satu panggilan calculate yang cocok dengan izin yang ada. Hanya hasil angka yang cocok dari bukti alat asli Responses yang diterima otomatis. Langkah lain tanpa alat dan perlu ditinjau.</string>
+    <string name="agent_auto_limits">Maks. %1$d menit per sesi. Tersisa %2$d percobaan dan %3$d panggilan alat langsung.</string>
+    <string name="agent_auto_attempts">Batas percobaan (1–64)</string>
+    <string name="agent_auto_calls">Total panggilan langsung (1–64)</string>
+    <string name="agent_auto_minutes">Menit per sesi (1–20)</string>
+    <string name="agent_auto_review">Perlu ditinjau</string>
+    <string name="agent_auto_pass">Persamaan diverifikasi dari bukti alat</string>
+    <string name="agent_auto_fail">Hasil tidak sesuai harapan</string>
+    <string name="agent_auto_missing">Bukti alat asli tidak dapat diverifikasi</string>
+    <string name="agent_auto_scope">Dihentikan karena panggilan di luar cakupan</string>
+    <string name="agent_auto_time">Sesi berakhir. Periksa sebelum melanjutkan.</string>
+    <string name="agent_auto_changed">Obrolan, izin, atau setelan berubah. Periksa sebelum melanjutkan.</string>
+    <string name="agent_auto_exhausted">Batas tugas tercapai. Tidak dapat dijalankan lagi.</string>
+    <string name="agent_auto_usage">Panggilan yang dicadangkan ikut dihitung. Token, ringkasan, dan proses internal tidak dibatasi secara ketat. Menjeda atau membatalkan tidak mengurungkan tindakan.</string>
+    <string name="agent_auto_history">Percobaan (%1$d)</string>
+    <string name="agent_auto_candidate">Periksa persamaan</string>
+    <string name="agent_auto_remaining">Tersisa %1$d percobaan dan %2$d panggilan langsung.</string>
+    <string name="agent_auto_manual_lock">Setelah disimpan, tugas tetap dalam mode kolaborasi. Pemakaian tetap dihitung.</string>
+    <string name="agent_auto_user">Diterima pengguna</string>
+    <string name="agent_auto_finished">Giliran selesai</string>
+    <string name="agent_auto_busy">Obrolan sedang sibuk</string>
+    <string name="agent_auto_directive">Hanya satu panggilan native yang diizinkan, %1$s.</string>
+    <string name="agent_auto_totals">Total terlapor · %1$d token masuk dan %2$d token keluar</string>
+    <string name="agent_auto_usage_unknown">Total token tidak diketahui. Data penggunaan belum lengkap.</string>
+</resources>

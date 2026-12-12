@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">Langkah demi langkah</string>
+    <string name="agent_mode_auto">Automasi terhad</string>
+    <string name="agent_auto_start">Sahkan dan jalankan</string>
+    <string name="agent_auto_rules">Hanya dalam sembang aktif di latar depan. Satu persamaan setiap baris, misalnya 6*7=42. Satu panggilan calculate yang sepadan setiap langkah dengan kebenaran sedia ada. Hanya hasil angka sepadan dalam resit alat asli Responses diluluskan automatik. Langkah lain tanpa alat dan perlu disemak.</string>
+    <string name="agent_auto_limits">Sehingga %1$d min setiap sesi. Baki %2$d cubaan dan %3$d panggilan alat langsung.</string>
+    <string name="agent_auto_attempts">Had cubaan (1–64)</string>
+    <string name="agent_auto_calls">Had panggilan langsung (1–64)</string>
+    <string name="agent_auto_minutes">Minit sesi (1–20)</string>
+    <string name="agent_auto_review">Perlu semakan</string>
+    <string name="agent_auto_pass">Persamaan disahkan melalui resit alat</string>
+    <string name="agent_auto_fail">Hasil tidak sepadan</string>
+    <string name="agent_auto_missing">Tiada resit alat asli yang boleh disahkan</string>
+    <string name="agent_auto_scope">Dihentikan kerana panggilan di luar skop</string>
+    <string name="agent_auto_time">Sesi tamat. Semak sebelum meneruskan.</string>
+    <string name="agent_auto_changed">Sembang, kebenaran atau tetapan berubah. Semak dahulu.</string>
+    <string name="agent_auto_exhausted">Had tugas dicapai. Tiada lagi pelaksanaan.</string>
+    <string name="agent_auto_usage">Panggilan ditempah diambil kira. Tiada had mutlak untuk token, ringkasan atau kerja dalaman alat. Jeda atau batal tidak mengundurkan tindakan.</string>
+    <string name="agent_auto_history">Cubaan (%1$d)</string>
+    <string name="agent_auto_candidate">Semak persamaan</string>
+    <string name="agent_auto_remaining">Baki %1$d percubaan dan %2$d panggilan langsung.</string>
+    <string name="agent_auto_manual_lock">Selepas disimpan, tugas ini kekal dalam mod kerjasama. Penggunaan terus dikira.</string>
+    <string name="agent_auto_user">Diterima pengguna</string>
+    <string name="agent_auto_finished">Giliran selesai</string>
+    <string name="agent_auto_busy">Sembang sedang sibuk</string>
+    <string name="agent_auto_directive">Hanya satu panggilan asli dibenarkan, %1$s.</string>
+    <string name="agent_auto_totals">Jumlah dilaporkan · %1$d token masuk dan %2$d token keluar</string>
+    <string name="agent_auto_usage_unknown">Jumlah token tidak diketahui. Data penggunaan tidak lengkap.</string>
+</resources>

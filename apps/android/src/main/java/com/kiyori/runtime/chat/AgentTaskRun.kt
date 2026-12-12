@@ -1,6 +1,9 @@
 package com.kiyori.runtime.chat
 
 import com.kiyori.platform.services.core.ChatTurnSubmissionReceipt
+import com.ai.assistance.operit.data.model.AITool
+import com.ai.assistance.operit.data.model.ModelConfigData
+import com.ai.assistance.operit.data.model.ToolPrompt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -9,9 +12,45 @@ class AgentTaskRun internal constructor(
     val id: String,
     private val limit: Int,
     private val projectSection: String = "",
+    internal val bounds: Bounds? = null,
     private val bind: suspend (ChatTurnSubmissionReceipt, Long) -> Unit,
 ) {
-    enum class Stop { USER, PERMISSION, BUDGET, CONTEXT, TOOL_ERROR }
+    internal class Bounds(
+        val expression: String?,
+        val model: ModelConfigData?,
+        val roleId: String?,
+        val index: Int?,
+        val check: suspend () -> Boolean,
+        val current: () -> Boolean,
+    )
+    enum class Stop { USER, PERMISSION, BUDGET, CONTEXT, TOOL_ERROR, TIMEOUT, CHANGED, SCOPE }
+    internal val autonomous get() = bounds != null
+    @Volatile private var calculationOffered = false
+
+    internal fun restrictTools(tools: List<ToolPrompt>?): List<ToolPrompt>? {
+        if (bounds == null) return tools
+        val offered = tools?.filter { it.name == "calculate" && bounds.expression != null && progress.value.calls == 0 }
+        calculationOffered = !offered.isNullOrEmpty()
+        return offered
+    }
+
+    @Synchronized
+    internal fun ownsExecution(id: String) = bounds == null || executions.singleOrNull() == id
+
+    internal fun permits(tool: AITool): Boolean {
+        val policy = bounds ?: return true
+        val parameter = tool.parameters.singleOrNull()
+        return calculationOffered && policy.expression != null && tool.name == "calculate" &&
+            parameter?.name == "expression" && parameter.value == policy.expression
+    }
+
+    internal suspend fun verifyBoundary(model: ModelConfigData? = null, hop: Int? = null) {
+        val policy = bounds ?: return
+        if (hop != null && hop !in 0..1) stop(Stop.BUDGET)
+        if (model != null && model != policy.model) stop(Stop.CHANGED)
+        if (progress.value.stop == null && (!policy.check() || !policy.current())) stop(Stop.CHANGED)
+        check(progress.value.stop == null)
+    }
     data class Progress(val calls: Int = 0, val checkingPermission: Boolean = false, val stop: Stop? = null)
     private val mutableProgress = MutableStateFlow(Progress())
     val progress = mutableProgress.asStateFlow()
@@ -40,16 +79,18 @@ class AgentTaskRun internal constructor(
     @Synchronized
     internal fun ledgerReferences() = executions.toList() to operations.sorted()
 
-    init { require(limit in 1..64) }
+    init { require(limit in 1..64 || (limit == 0 && autonomous && bounds?.expression == null)) }
 
     internal fun projectInput(input: String): String =
         if (projectSection.isEmpty()) input else "$projectSection\n\n$input"
 
     suspend fun beforeProvider(receipt: ChatTurnSubmissionReceipt, timestamp: Long) {
         attach(receipt)
+        verifyBoundary()
         check(progress.value.stop == null)
         // 先落盘执行身份。失败或取消时绝不能把没有检查点的请求交给供应商。
         bind(receipt, timestamp)
+        verifyBoundary()
         check(progress.value.stop == null)
     }
 
@@ -67,6 +108,7 @@ class AgentTaskRun internal constructor(
 
     @Synchronized
     fun admitTool(): Boolean {
+        if (bounds?.current?.invoke() == false) stop(Stop.CHANGED)
         val current = progress.value
         if (current.stop != null) return false
         if (current.calls >= limit) {

@@ -18,6 +18,10 @@ import com.kiyori.data.agent.ArtifactUnavailable
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskDraft
 import com.kiyori.data.agent.TaskPhase
+import com.kiyori.data.agent.CalculationCheck
+import com.kiyori.data.agent.TaskAcceptance
+import com.kiyori.data.agent.TaskPolicy
+import com.kiyori.data.agent.TaskVerification
 import com.kiyori.platform.services.core.AgentTaskController
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -81,6 +85,7 @@ internal fun AgentTaskPanel(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
     var confirm by remember(task?.id, task?.revision) { mutableStateOf<TaskPhase?>(null) }
+    var authorize by remember(task?.id, task?.revision) { mutableStateOf(false) }
     var reopen by remember(task?.id, task?.revision) { mutableStateOf<String?>(null) }
     var review by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.TaskReview?>(null) }
     var proposed by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.PlanSuggestion?>(null) }
@@ -112,6 +117,7 @@ internal fun AgentTaskPanel(
                 AgentTaskController.reportFailure("update", failure)
                 error = when (failure) {
                     is ArtifactUnavailable -> R.string.agent_task_missing
+                    is com.kiyori.platform.services.core.TaskToolUnavailable -> R.string.agent_task_denied
                     is TaskConflict -> R.string.agent_task_conflict
                     is IllegalArgumentException -> R.string.agent_task_limits
                     else -> R.string.agent_task_error
@@ -119,6 +125,7 @@ internal fun AgentTaskPanel(
             } finally {
                 busy = false
                 confirm = null
+                authorize = false
                 reopen = null
             }
         }
@@ -158,6 +165,13 @@ internal fun AgentTaskPanel(
             val progress = controller.progress(task)?.collectAsState()?.value
             Text(plan.goal, style = MaterialTheme.typography.titleLarge)
             Text(plan.criteria, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(if (plan.autonomous) R.string.agent_mode_auto else R.string.agent_mode_manual),
+                style = MaterialTheme.typography.labelLarge)
+            plan.policy?.let { policy ->
+                Text(if (plan.autonomous) stringResource(R.string.agent_auto_limits, policy.minutes, plan.remainingAttempts, plan.remainingCalls)
+                    else stringResource(R.string.agent_auto_remaining, plan.remainingAttempts, plan.remainingCalls),
+                    style = MaterialTheme.typography.bodySmall)
+            }
             plan.attempts.lastOrNull { it.acceptedChangeReason != null }?.acceptedChangeReason?.let {
                 Text(stringResource(R.string.agent_task_revision_reason, it), style = MaterialTheme.typography.bodySmall)
             }
@@ -167,7 +181,8 @@ internal fun AgentTaskPanel(
                 style = MaterialTheme.typography.bodySmall,
             )
             Text(
-                stringResource(R.string.agent_task_usage, plan.planVersion, progress?.calls ?: run?.calls ?: 0, plan.toolLimit),
+                stringResource(R.string.agent_task_usage, plan.planVersion, progress?.calls ?: run?.calls ?: 0,
+                    run?.authorizedCalls(plan) ?: plan.runLimit),
                 style = MaterialTheme.typography.labelLarge,
             )
             if (progress?.checkingPermission == true) Text(stringResource(R.string.agent_task_permission))
@@ -181,7 +196,12 @@ internal fun AgentTaskPanel(
                 Text("$mark  ${index + 1}. ${step.text}", color = if (step == plan.next) {
                     MaterialTheme.colorScheme.primary
                 } else MaterialTheme.colorScheme.onSurface)
-                if (step.acceptedRun != null && !task.running && plan.attempts.size < 64) {
+                if (plan.autonomous && step.acceptedRun == null) {
+                    Text(stringResource(if (step.calculation != null && (step != plan.steps.last() || plan.artifact == null))
+                        R.string.agent_auto_candidate else R.string.agent_auto_review),
+                        style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                if (step.acceptedRun != null && !task.running && !plan.exhausted) {
                     val receipt = plan.attempts.firstOrNull { it.id == step.acceptedRun }
                     TextButton(onClick = { reopen = step.id }, enabled = !busy) {
                         Text(stringResource(R.string.agent_task_reopen, index + 1, receipt?.timestamp?.toString().orEmpty()))
@@ -199,6 +219,9 @@ internal fun AgentTaskPanel(
             if (!task.running) {
                 if (task.phase == TaskPhase.REVIEW) {
                     review?.let { evidence ->
+                        if (plan.autonomous) Text(stringResource(evidence.verification.label()),
+                            color = if (evidence.verification == TaskVerification.FAILED) MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant)
                         Text(
                             if (evidence.reportedInput == null || evidence.reportedOutput == null) {
                                 stringResource(R.string.agent_task_usage_missing)
@@ -224,8 +247,9 @@ internal fun AgentTaskPanel(
                     Button(onClick = { proposed = null; confirm = TaskPhase.REVIEW }, enabled = !busy) {
                         Text(stringResource(R.string.agent_task_accept))
                     }
-                } else if (plan.attempts.size >= 64) {
-                    Text(stringResource(R.string.agent_task_exhausted), color = MaterialTheme.colorScheme.error)
+                } else if (plan.exhausted) {
+                    Text(stringResource(if (plan.policy == null) R.string.agent_task_exhausted
+                        else R.string.agent_auto_exhausted), color = MaterialTheme.colorScheme.error)
                 } else {
                     if (task.needsReconciliation) {
                         Text(stringResource(R.string.agent_task_resume_hint))
@@ -235,9 +259,9 @@ internal fun AgentTaskPanel(
                         )
                     }
                     Button(
-                        onClick = { perform { controller.start(task, note) } },
+                        onClick = { if (plan.autonomous) authorize = true else perform { controller.start(task, note) } },
                         enabled = !busy && (!task.needsReconciliation || note.isNotBlank()),
-                    ) { Text(stringResource(R.string.agent_task_run)) }
+                    ) { Text(stringResource(if (plan.autonomous) R.string.agent_auto_start else R.string.agent_task_run)) }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -252,6 +276,26 @@ internal fun AgentTaskPanel(
                 TextButton(onClick = { confirm = TaskPhase.CANCELLED }, enabled = !busy && !plan.cancelRequested) {
                     Text(stringResource(R.string.agent_task_cancel))
                 }
+            }
+            AttemptHistory(task)
+            if (authorize && systemBackEnabled) {
+                KiyoriConfirmDialog(
+                    title = stringResource(R.string.agent_auto_start),
+                    message = plan.goal + "\n" + plan.criteria,
+                    busy = busy,
+                    onDismiss = { authorize = false },
+                    onConfirm = { perform { controller.start(task, note) } },
+                    extraContent = {
+                        Text(stringResource(R.string.agent_auto_rules))
+                        plan.steps.filter { it.acceptedRun == null }.forEach {
+                            val check = it.calculation != null && (it != plan.steps.last() || plan.artifact == null)
+                            Text(it.text + " · " + stringResource(if (check) R.string.agent_auto_candidate else R.string.agent_auto_review))
+                        }
+                        Text(stringResource(R.string.agent_auto_limits, checkNotNull(plan.policy).minutes,
+                            plan.remainingAttempts, plan.remainingCalls))
+                        Text(stringResource(R.string.agent_auto_usage), style = MaterialTheme.typography.bodySmall)
+                    },
+                )
             }
             if (reopen != null && systemBackEnabled) {
                 val from = checkNotNull(reopen)
@@ -275,7 +319,8 @@ internal fun AgentTaskPanel(
                     }),
                     message = when {
                         cancelTask -> stringResource(R.string.agent_task_cancel_hint)
-                        change != null -> plan.criteria + "\n\n" + stringResource(R.string.agent_task_adopt_hint)
+                        change != null -> plan.criteria + "\n\n" + stringResource(R.string.agent_task_adopt_hint) +
+                            if (plan.autonomous) "\n" + stringResource(R.string.agent_auto_manual_lock) else ""
                         else -> plan.criteria
                     },
                     destructive = cancelTask,
@@ -298,6 +343,7 @@ internal fun AgentTaskPanel(
                 style = MaterialTheme.typography.bodySmall,
             )
             previous.plan.artifact?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            AttemptHistory(previous)
         }
     }
 }
@@ -314,7 +360,14 @@ private fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, o
     }
     var artifact by rememberSaveable { mutableStateOf(plan?.artifact.orEmpty()) }
     var limit by rememberSaveable { mutableStateOf((plan?.toolLimit ?: 12).toString()) }
-    val draft = TaskDraft(goal, criteria, pending, artifact, limit.toIntOrNull() ?: 0)
+    var auto by rememberSaveable { mutableStateOf(plan?.autonomous == true) }
+    val initialPolicy = plan?.policy ?: TaskPolicy()
+    var attempts by rememberSaveable { mutableStateOf(initialPolicy.attemptLimit.toString()) }
+    var calls by rememberSaveable { mutableStateOf(initialPolicy.callLimit.toString()) }
+    var minutes by rememberSaveable { mutableStateOf(initialPolicy.minutes.toString()) }
+    val policy = if (auto) TaskPolicy(attempts.toIntOrNull() ?: 0, calls.toIntOrNull() ?: 0, minutes.toIntOrNull() ?: 0)
+        else plan?.policy?.copy(autonomous = false)
+    val draft = TaskDraft(goal, criteria, pending, artifact, limit.toIntOrNull() ?: 0, policy)
     Text(stringResource(R.string.agent_task_limits), style = MaterialTheme.typography.bodySmall)
     KiyoriOutlinedTextField(goal, { if (it.length <= 1200) goal = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
         label = { Text(stringResource(R.string.agent_task_goal)) }, maxLines = 4)
@@ -322,14 +375,78 @@ private fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, o
         label = { Text(stringResource(R.string.agent_task_criteria)) }, maxLines = 4)
     KiyoriOutlinedTextField(pending, { if (it.length <= 2400) pending = it }, Modifier.fillMaxWidth(), enabled = !busy,
         label = { Text(stringResource(R.string.agent_task_plan)) }, minLines = 3, maxLines = 10)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FilterChip(!auto, { auto = false }, label = { Text(stringResource(R.string.agent_mode_manual)) }, enabled = !busy)
+        if (plan?.policy?.autonomous != false) FilterChip(auto, { auto = true },
+            label = { Text(stringResource(R.string.agent_mode_auto)) }, enabled = !busy)
+    }
+    if (auto) {
+        Text(stringResource(R.string.agent_auto_rules), style = MaterialTheme.typography.bodyMedium)
+        draft.lines.take(12).forEachIndexed { i, line ->
+            val check = CalculationCheck.parse(line) != null && (i < draft.lines.lastIndex || artifact.isBlank())
+            Text("${i + 1}. $line · " + stringResource(if (check) R.string.agent_auto_candidate else R.string.agent_auto_review),
+                style = MaterialTheme.typography.bodySmall)
+        }
+        val editable = !busy && plan?.policy == null
+        LimitInput(attempts, R.string.agent_auto_attempts, editable) { attempts = it }
+        LimitInput(calls, R.string.agent_auto_calls, editable) { calls = it }
+        LimitInput(minutes, R.string.agent_auto_minutes, editable) { minutes = it }
+        Text(stringResource(R.string.agent_auto_usage), style = MaterialTheme.typography.bodySmall)
+    } else {
+        if (plan?.autonomous == true) Text(stringResource(R.string.agent_auto_manual_lock))
+        LimitInput(limit, R.string.agent_task_budget, !busy) { limit = it }
+    }
     KiyoriOutlinedTextField(artifact, { if (it.length <= 240) artifact = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
         label = { Text(stringResource(R.string.agent_task_artifact)) }, singleLine = true)
-    KiyoriOutlinedTextField(limit, { if (it.length <= 2) limit = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        label = { Text(stringResource(R.string.agent_task_budget)) })
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = { onSave(draft) }, enabled = !busy && draft.valid) { Text(stringResource(R.string.save)) }
         TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+    }
+}
+
+@Composable
+private fun LimitInput(value: String, label: Int, enabled: Boolean, onChange: (String) -> Unit) {
+    KiyoriOutlinedTextField(value, { if (it.length <= 2 && it.all(Char::isDigit)) onChange(it) },
+        Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        label = { Text(stringResource(label)) })
+}
+
+private fun TaskVerification.label() = when (this) {
+    TaskVerification.VERIFIED -> R.string.agent_auto_pass
+    TaskVerification.MANUAL -> R.string.agent_auto_review
+    TaskVerification.FAILED -> R.string.agent_auto_fail
+    TaskVerification.INSUFFICIENT -> R.string.agent_auto_missing
+}
+
+@Composable
+internal fun AttemptHistory(task: AgentTask) {
+    val attempts = task.plan.attempts
+    if (attempts.isEmpty()) return
+    var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
+    TextButton({ expanded = !expanded }) { Text(stringResource(R.string.agent_auto_history, attempts.size)) }
+    if (!expanded) return
+    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
+    Text(if (attempts.all { it.reportedInput != null && it.reportedOutput != null })
+        stringResource(R.string.agent_auto_totals, attempts.sumOf { checkNotNull(it.reportedInput) },
+            attempts.sumOf { checkNotNull(it.reportedOutput) })
+    else stringResource(R.string.agent_auto_usage_unknown), style = MaterialTheme.typography.labelMedium)
+    attempts.asReversed().forEach { attempt ->
+        key(attempt.id) {
+            val accepted = when (attempt.acceptance) {
+                TaskAcceptance.HOST_V1 -> R.string.agent_auto_pass
+                TaskAcceptance.USER -> R.string.agent_auto_user
+                null -> attempt.verification?.label()
+            }
+            Text(listOfNotNull(format.format(Date(attempt.startedAt)), "v${attempt.planVersion}",
+                attempt.stepId.take(8), attempt.submissionId?.take(8), attempt.timestamp?.toString(),
+                stringResource(attemptResult(attempt.outcome)), accepted?.let { stringResource(it) },
+                attempt.acceptedAt?.let { format.format(Date(it)) }).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall)
+            Text(if (attempt.reportedInput != null && attempt.reportedOutput != null)
+                stringResource(R.string.agent_task_reported, attempt.reportedInput, attempt.reportedOutput)
+            else stringResource(R.string.agent_task_usage_missing), style = MaterialTheme.typography.labelSmall)
+        }
     }
 }
 
@@ -342,12 +459,24 @@ internal fun AgentTask.statusText() = when (phase) {
     TaskPhase.COMPLETED -> R.string.agent_task_done
     TaskPhase.CANCELLED -> R.string.agent_task_cancelled
     TaskPhase.UNKNOWN -> R.string.agent_task_unknown
-    TaskPhase.BLOCKED -> when (plan.attempts.lastOrNull()?.outcome) {
-        "PERMISSION" -> R.string.agent_task_denied
-        "BUDGET" -> R.string.agent_task_budget_stop
-        "CONTEXT" -> R.string.agent_task_context_stop
-        "TOOL_ERROR" -> R.string.agent_task_tool_error
-        "UNSUPPORTED" -> R.string.agent_task_unsupported
-        else -> R.string.agent_task_blocked
-    }
+    TaskPhase.BLOCKED -> attemptResult(plan.attempts.lastOrNull()?.outcome)
+}
+
+private fun attemptResult(outcome: String?) = when (outcome) {
+    null -> R.string.agent_task_running
+    "BUSY" -> R.string.agent_auto_busy
+    "COMPLETED" -> R.string.agent_auto_finished
+    "USER" -> R.string.agent_task_paused
+    "CANCELLED" -> R.string.agent_task_cancelled
+    "FAILED" -> R.string.operation_failed
+    "INTERRUPTED", "UNVERIFIED" -> R.string.agent_task_unknown
+    "PERMISSION" -> R.string.agent_task_denied
+    "BUDGET" -> R.string.agent_task_budget_stop
+    "CONTEXT" -> R.string.agent_task_context_stop
+    "TOOL_ERROR" -> R.string.agent_task_tool_error
+    "UNSUPPORTED" -> R.string.agent_task_unsupported
+    "TIMEOUT" -> R.string.agent_auto_time
+    "CHANGED" -> R.string.agent_auto_changed
+    "SCOPE" -> R.string.agent_auto_scope
+    else -> R.string.agent_task_blocked
 }

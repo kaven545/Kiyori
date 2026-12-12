@@ -227,6 +227,25 @@ class MessageCoordinationDelegate(
         return runCatching { characterCardManager.findCharacterCardByName(characterCardName)?.id }.getOrNull()
     }
 
+    /** 只在本次前台会话内比较，不把角色内容、模型配置或密钥写入任务检查点。 */
+    internal class TaskBinding(
+        val card: CharacterCard,
+        val model: com.ai.assistance.operit.data.model.ModelConfigData,
+        val index: Int,
+    ) {
+        fun matches(other: TaskBinding) = card == other.card && model == other.model && index == other.index
+    }
+
+    internal suspend fun resolveTaskBinding(chatId: String): TaskBinding {
+        val id = resolveRoleCardId(chatId, null)
+        val card = characterCardManager.getCharacterCardFlow(id).first()
+        val (customId, customIndex) = resolveRoleCardChatModelOverrides(id)
+        val index = if (customId != null) checkNotNull(customIndex) else {
+            FunctionalConfigManager(context).getConfigMappingForFunction(FunctionType.CHAT).modelIndex
+        }
+        return TaskBinding(card, resolveInputModelConfig(chatId, id), index)
+    }
+
     private suspend fun resolveRoleCardId(
         chatId: String?,
         roleCardId: String?,
@@ -802,7 +821,7 @@ class MessageCoordinationDelegate(
         val proxySenderName = proxySenderNameOverride?.takeIf { it.isNotBlank() }
 
         // 如果是proxy sender，视为关闭记忆自动更新
-        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank()) {
+        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank() && turnOptions.taskRun?.autonomous != true) {
             apiConfigDelegate.enableMemoryAutoUpdate.value
         } else {
             false

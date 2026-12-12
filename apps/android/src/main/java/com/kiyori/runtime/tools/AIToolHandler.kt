@@ -54,6 +54,8 @@ class AIToolHandler private constructor(private val context: Context) {
     // Tool permission system
     private val toolPermissionSystem = ToolPermissionSystem.getInstance(context)
 
+    internal suspend fun observeTaskPermission(name: String) = toolPermissionSystem.observeTaskPermission(name)
+
     /** Get the tool permission system for UI use */
     fun getToolPermissionSystem(): ToolPermissionSystem {
         return toolPermissionSystem

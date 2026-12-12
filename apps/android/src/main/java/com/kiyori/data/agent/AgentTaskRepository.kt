@@ -97,9 +97,12 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         val path = artifact.trim().ifEmpty { null }
         require(path == null || (isAndroid(chat.workspaceEnv) && chat.workspace?.let { File(it).isAbsolute } == true))
         val accepted = old?.steps.orEmpty().filter { it.acceptedRun != null }
+        // 用户可以收回自主权，不能通过改名、重做或切换模式刷新同一任务的累计额度。
+        require(old?.policy == null || policy == old.policy || policy == old.policy.copy(autonomous = false))
         val steps = accepted + lines.map { text ->
-            old?.steps?.firstOrNull { it.acceptedRun == null && it.text == text }
+            val step = old?.steps?.firstOrNull { it.acceptedRun == null && it.text == text }
                 ?: TaskStep(UUID.randomUUID().toString(), text)
+            step.copy(calculation = if (policy?.autonomous == true) CalculationCheck.parse(text) else null)
         }
         require(steps.size <= 12 && steps.distinctBy { it.text }.size == steps.size)
         if (accepted.isNotEmpty()) {
@@ -109,6 +112,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             goal.trim(), criteria.trim(), chat.workspace, chat.workspaceEnv, chat.characterCardName,
             path, toolLimit, steps, (old?.planVersion ?: 0) + 1, old?.attempts.orEmpty(),
             projectRevision = old?.projectRevision,
+            policy = policy,
         )
     }
 
@@ -120,14 +124,21 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         task.save(TaskPhase.READY, draft.toPlan(chat, task.plan))
     }
 
-    suspend fun claim(task: AgentTask, runId: String) = database.withTransaction {
+    suspend fun claim(task: AgentTask, runId: String, sessionId: String? = null) = database.withTransaction {
         requireCurrent(task)
         requireBinding(task)
         check(!task.running && !task.terminal && task.phase != TaskPhase.REVIEW)
         requireAcceptedEvidence(task)
         val plan = task.plan
-        check(plan.attempts.size < 64 && plan.attempts.none { it.id == runId })
-        val attempt = TaskAttempt(runId, checkNotNull(plan.next).id, plan.planVersion, System.currentTimeMillis())
+        check(!plan.exhausted && plan.policy?.valid != false && plan.attempts.size < 64 && plan.attempts.none { it.id == runId })
+        check(plan.autonomous == (sessionId != null))
+        val step = checkNotNull(plan.next)
+        // 领取时先占住本步上限，正常收尾按真实调用结算。失主后不能用不完整的内存进度归还额度。
+        val attempt = TaskAttempt(
+            runId, step.id, plan.planVersion, System.currentTimeMillis(),
+            sessionId = sessionId, reservedCalls = if (plan.policy == null) 0 else plan.runLimit,
+            directLimit = plan.runLimit,
+        )
         task.save(TaskPhase.RUNNING, plan.copy(attempts = plan.attempts + attempt))
     }
 
@@ -186,7 +197,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         } else null
         val phase = when {
             plan.cancelRequested -> TaskPhase.CANCELLED
-            outcome == "INTERRUPTED" -> TaskPhase.UNKNOWN
+            outcome == "INTERRUPTED" && (attempt.timestamp != null || progress.stop == null) -> TaskPhase.UNKNOWN
             task.phase == TaskPhase.STOPPING || progress.stop == AgentTaskRun.Stop.USER -> TaskPhase.PAUSED
             progress.stop != null -> TaskPhase.BLOCKED
             evidence != null -> TaskPhase.REVIEW
@@ -194,14 +205,22 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             attempt.timestamp != null -> TaskPhase.UNKNOWN
             else -> TaskPhase.BLOCKED
         }
+        val usage = message?.takeIf { evidence != null && it.providerRequestCount > 0 &&
+            it.providerUsageRequestCount == it.providerRequestCount }
         val last = attempt.copy(
+            reservedCalls = if (outcome == "INTERRUPTED") attempt.reservedCalls else 0,
+            reportedInput = usage?.providerTotalInputTokens,
+            reportedOutput = usage?.providerOutputTokens,
             calls = progress.calls,
             endedAt = System.currentTimeMillis(),
             outcome = progress.stop?.name ?: if (outcome == "COMPLETED" && evidence == null) "UNVERIFIED" else outcome,
             evidence = evidence,
             messageDigest = if (phase == TaskPhase.REVIEW) digest(checkNotNull(message).content) else null,
         )
-        task.save(phase, plan.record(last))
+        val verification = if (phase == TaskPhase.REVIEW && plan.autonomous) {
+            verifyCheck(plan, checkNotNull(plan.next), last, checkNotNull(message).content)
+        } else null
+        task.save(phase, plan.record(last.copy(verification = verification)))
     }
 
     private suspend fun matchesLedger(chatId: String, timestamp: Long, evidence: TaskEvidence?): Boolean {
@@ -232,7 +251,27 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         requireBinding(task)
         check(task.phase == TaskPhase.REVIEW)
         val saved = requireEvidence(task.chatId, task.plan.attempts.last())
-        TaskReview.from(saved, task.plan)
+        TaskReview.from(saved, task.plan).copy(
+            verification = verifyCheck(task.plan, checkNotNull(task.plan.next), task.plan.attempts.last(), saved.content),
+        )
+    }
+
+    private suspend fun verifyCheck(
+        plan: TaskCheckpoint, step: TaskStep, attempt: TaskAttempt, content: String,
+    ): TaskVerification {
+        val check = step.calculation ?: return TaskVerification.MANUAL
+        if (check != CalculationCheck.parse(step.text)) return TaskVerification.INSUFFICIENT
+        if ("```kiyori-plan" in content || (plan.artifact != null && step == plan.steps.last())) {
+            return TaskVerification.MANUAL
+        }
+        val refs = attempt.evidence ?: return TaskVerification.INSUFFICIENT
+        if (attempt.turnId == null || attempt.sessionId == null || attempt.calls != 1 || refs.operations.size != 1 ||
+            refs.executions.isEmpty() || refs.executions.size > 2
+        ) return TaskVerification.INSUFFICIENT
+        val rows = database.toolInvocationLedgerDao().getInvocationsForExecution(refs.executions.first())
+        val row = rows.singleOrNull() ?: return TaskVerification.INSUFFICIENT
+        if (row.operationId != refs.operations.single()) return TaskVerification.INSUFFICIENT
+        return check.verify(row)
     }
 
     private suspend fun requireAcceptedEvidence(task: AgentTask) {
@@ -240,7 +279,10 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         for (step in task.plan.steps) {
             val id = step.acceptedRun ?: continue
             val run = task.plan.attempts.singleOrNull { it.id == id && it.stepId == step.id } ?: throw TaskConflict()
-            requireEvidence(task.chatId, run)
+            val saved = requireEvidence(task.chatId, run)
+            if (run.acceptance == TaskAcceptance.HOST_V1 &&
+                verifyCheck(task.plan, step, run, saved.content) != TaskVerification.VERIFIED
+            ) throw TaskConflict()
         }
     }
 
@@ -257,7 +299,15 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     }
 
     /** 验收时重读确切变体。历史编辑、重放、删除和未决工具都不能由模型自述替代。 */
-    suspend fun accept(task: AgentTask, suggestion: PlanSuggestion? = null) = withContext(Dispatchers.IO) {
+    suspend fun accept(task: AgentTask, suggestion: PlanSuggestion? = null) =
+        commitAcceptance(task, suggestion, null)
+
+    suspend fun acceptVerified(task: AgentTask, stillAuthorized: () -> Boolean) =
+        commitAcceptance(task, null, stillAuthorized)
+
+    private suspend fun commitAcceptance(
+        task: AgentTask, suggestion: PlanSuggestion?, stillAuthorized: (() -> Boolean)?,
+    ) = withContext(Dispatchers.IO) {
         if (task.phase != TaskPhase.REVIEW) throw TaskConflict()
         val plan = task.plan
         val attempt = plan.attempts.last()
@@ -265,21 +315,29 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         check(next.id == attempt.stepId && plan.planVersion == attempt.planVersion)
         val steps = plan.steps.map { if (it.id == next.id) it.copy(acceptedRun = attempt.id) else it }
         val done = steps.all { it.acceptedRun != null }
+        if (stillAuthorized != null && (!plan.autonomous || attempt.verification != TaskVerification.VERIFIED ||
+                !stillAuthorized())) throw TaskConflict()
         val artifact = if (done && plan.artifact != null) verifyArtifact(plan) else null
         database.withTransaction {
             requireCurrent(task)
             requireBinding(task)
             requireAcceptedEvidence(task)
             val saved = requireEvidence(task.chatId, attempt)
-            var accepted = plan.copy(steps = steps, artifactDigest = artifact)
+            if (stillAuthorized != null && (verifyCheck(plan, next, attempt, saved.content) != TaskVerification.VERIFIED ||
+                    !stillAuthorized())) throw TaskConflict()
+            val acceptedRun = attempt.copy(
+                acceptedAt = System.currentTimeMillis(),
+                acceptance = if (stillAuthorized == null) TaskAcceptance.USER else TaskAcceptance.HOST_V1,
+            )
+            var accepted = plan.record(acceptedRun).copy(steps = steps, artifactDigest = artifact)
             if (suggestion != null) {
                 // 必须是同一条已持久化回复的原提案，禁止旧预览覆盖用户手动调整。
                 if (done || PlanSuggestion.parse(saved.content, plan) != suggestion) throw TaskConflict()
                 val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
                 accepted = TaskDraft(
                     plan.goal, plan.criteria, suggestion.pending.joinToString("\n"),
-                    plan.artifact.orEmpty(), plan.toolLimit,
-                ).toPlan(chat, accepted.record(attempt.copy(acceptedChangeReason = suggestion.reason)))
+                    plan.artifact.orEmpty(), plan.toolLimit, plan.policy?.copy(autonomous = false),
+                ).toPlan(chat, accepted.record(acceptedRun.copy(acceptedChangeReason = suggestion.reason)))
             }
             task.save(
                 if (done) TaskPhase.COMPLETED else TaskPhase.READY,

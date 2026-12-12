@@ -15,6 +15,9 @@ import com.kiyori.data.agent.ArtifactUnavailable
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskDraft
 import com.kiyori.data.agent.TaskPhase
+import com.kiyori.data.agent.TaskAcceptance
+import com.kiyori.data.agent.TaskPolicy
+import com.kiyori.data.agent.TaskVerification
 import com.kiyori.runtime.chat.AgentTaskRun
 import java.io.File
 import java.nio.file.Files
@@ -41,6 +44,7 @@ import org.robolectric.annotation.Config
 class AgentTaskControllerTest {
     @get:Rule val folder = TemporaryFolder()
     private val draft = TaskDraft("prepare report", "check data sources", "review\nwrite", "result.md", 2)
+    private val automatic = TaskDraft("check totals", "verify equations", "6*7=42\n7+8=15", policy = TaskPolicy())
 
     private fun fixture(block: suspend CoroutineScope.(AppDatabase, AgentTaskRepository) -> Unit) = runBlocking {
         org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
@@ -338,6 +342,51 @@ class AgentTaskControllerTest {
         assertNull(ended.plan.attempts.single().messageDigest)
     }
 
+    @Test fun legacyTasksDefaultToManualAndCannotAcquireAutomaticChecksByProposal() = fixture { db, repo ->
+        val original = repo.create("chat", draft.copy(artifact = ""))
+        assertNull(original.plan.policy)
+        val row = checkNotNull(db.agentTaskDao().get(original.id))
+        assertFalse(row.checkpoint.contains("policy"))
+        assertEquals(original, AgentTaskRepository(db).observe("chat").first().single())
+        assertTrue(original.plan.steps.all { it.calculation == null })
+    }
+
+    @Test fun reservedCallsSurviveRestartAndPlanChangesNeverRefillTheAllowance() = fixture { _, repo ->
+        val initial = repo.create("chat", automatic.copy(policy = TaskPolicy(callLimit = 1)))
+        val claimed = repo.claim(initial, "lost", "session")
+        assertEquals(0, claimed.plan.remainingCalls)
+        repo.reconcileOrphans()
+        val unknown = repo.awaitPhase(TaskPhase.UNKNOWN)
+        assertEquals(0, unknown.plan.remainingCalls)
+        assertTrue(runCatching { repo.claim(unknown, "retry") }.isFailure)
+        assertTrue(runCatching { repo.revise(unknown, automatic.copy(policy = TaskPolicy(callLimit = 2))) }.isFailure)
+        assertEquals(1, repo.awaitPhase(TaskPhase.UNKNOWN).plan.attempts.size)
+    }
+
+    @Test fun textAloneNeverStartsAnotherStep() = fixture { db, repo ->
+        val slots = ChatTurnAdmissionCoordinator()
+        var admitted = 0
+        val controller = AgentTaskController(repo, this, { task, run, _ ->
+            val result = slots.tryAdmit(task.chatId) as ChatTurnSubmissionResult.Accepted
+            run.beforeProvider(result.receipt, 44)
+            admitted++
+            val message = reply(44).copy(content = "success, 42. All steps complete.")
+            db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", message, 1))
+            slots.releaseIfMatches("chat", result.receipt.turnId, InputProcessingState.Completed, message)
+            result
+        }, { _, _ -> fail() })
+        val task = repo.create("chat", automatic)
+        controller.start(task)
+        val review = repo.awaitPhase(TaskPhase.REVIEW)
+        assertEquals(1, admitted)
+        assertEquals(TaskVerification.INSUFFICIENT, repo.review(review).verification)
+        assertTrue(review.plan.steps.all { it.acceptedRun == null })
+        val accepted = repo.accept(review)
+        assertEquals(TaskPhase.READY, accepted.phase)
+        assertEquals(TaskAcceptance.USER, accepted.plan.attempts.single().acceptance)
+        assertEquals(1, admitted)
+    }
+
     @Test fun localArtifactCannotEscapeOrBecomeRemote() = fixture { _, repo ->
         for (bad in listOf("../x", "/etc/x", "content://id", "d:\\x", "a/./b")) {
             assertFalse(draft.copy(artifact = bad).valid)
@@ -352,6 +401,98 @@ class AgentTaskControllerTest {
         val link = File(folder.root, "work/result.md")
         Files.createSymbolicLink(link.toPath(), outside.toPath())
         assertTrue(runCatching { repo.verifyArtifact(plan) }.exceptionOrNull() is ArtifactUnavailable)
+    }
+
+    @Test fun selectionChangeStopsOneOwnerAndLateCompletionCannotGrantAnotherStep() = fixture { db, repo ->
+        val selected = kotlinx.coroutines.flow.MutableStateFlow(true)
+        val receipt = ChatTurnSubmissionReceipt("own", "chat", 8)
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val controller = AgentTaskController(repo, this, { _, run, _ ->
+            run.beforeProvider(receipt, 80L)
+            started.complete(Unit)
+            ChatTurnSubmissionResult.Accepted(receipt)
+        }, { chatId, turn ->
+            assertEquals("chat", chatId)
+            assertEquals(8L, turn)
+            cancelled.complete(Unit)
+        }, environment = { AgentTaskController.TaskEnvironment(current = { selected.value }, changes = selected) })
+        val initial = repo.create("chat", automatic)
+        controller.start(initial)
+        started.await()
+        assertTrue(runCatching { controller.start(initial) }.exceptionOrNull() is TaskConflict)
+        selected.value = false
+        cancelled.await()
+        selected.value = true
+        db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", reply(80), 1))
+        receipt.completeTerminal(InputProcessingState.Completed, reply(80))
+        val task = repo.awaitPhase(TaskPhase.BLOCKED)
+        assertEquals("CHANGED", task.plan.attempts.single().outcome)
+        assertNull(task.plan.attempts.single().acceptance)
+        assertTrue(task.needsReconciliation)
+    }
+
+    @Test fun elapsedDeadlineAndClockRollbackCloseTheToolGate() = fixture { _, repo ->
+        var now = 10L
+        val controller = AgentTaskController(repo, this, { _, run, _ ->
+            val receipt = ChatTurnSubmissionReceipt("limited", "chat", 8)
+            run.beforeProvider(receipt, 90)
+            now = 60_010
+            assertFalse(run.admitTool())
+            now = 0
+            assertFalse(run.admitTool())
+            receipt.completeTerminal(InputProcessingState.Idle)
+            ChatTurnSubmissionResult.Accepted(receipt)
+        }, { _, _ -> }, elapsed = { now })
+        controller.start(repo.create("chat", automatic.copy(policy = TaskPolicy(minutes = 1))))
+        val blocked = repo.awaitPhase(TaskPhase.BLOCKED)
+        assertEquals(0, blocked.plan.attempts.single().calls)
+        assertEquals("TIMEOUT", blocked.plan.attempts.single().outcome)
+        assertEquals(11, blocked.plan.remainingAttempts)
+    }
+
+    @Test fun incompletePolicyCannotSupplyImplicitAuthorization() {
+        val json = kotlinx.serialization.json.Json
+        assertTrue(runCatching { json.decodeFromString<TaskPolicy>("{}") }.isFailure)
+        val encoded = json.encodeToString(TaskPolicy.serializer(), TaskPolicy())
+        assertEquals(TaskPolicy(), json.decodeFromString<TaskPolicy>(encoded))
+        assertTrue(encoded.contains("\"autonomous\":true"))
+        assertFalse(TaskPolicy(version = 2).valid)
+    }
+
+    @Test fun unofferedOrForeignCalculationsAndExtraProviderHopsAreRejected() = runBlocking {
+        val bounds = AgentTaskRun.Bounds("6*7", null, null, null, { true }, { true })
+        val run = AgentTaskRun("id", 1, bounds = bounds) { _, _ -> }
+        run.registeredExecution("own")
+        assertTrue(run.ownsExecution("own"))
+        assertFalse(run.ownsExecution("foreign"))
+        run.restrictTools(emptyList())
+        assertFalse(run.permits(com.ai.assistance.operit.data.model.AITool(
+            "calculate", listOf(com.ai.assistance.operit.data.model.ToolParameter("expression", "6*7")),
+        )))
+        assertTrue(runCatching { run.verifyBoundary(hop = 2) }.isFailure)
+        assertEquals(AgentTaskRun.Stop.BUDGET, run.progress.value.stop)
+        assertFalse(run.admitTool())
+        for (line in listOf("x=5", "1+2=3;delete()", "1e4/3=3", "4*4 =16", "1/0=Infinity")) {
+            assertNull(com.kiyori.data.agent.CalculationCheck.parse(line))
+        }
+    }
+
+    @Test fun explicitAutonomyCannotBeIntroducedByModelSuggestion() = fixture { db, repo ->
+        val initial = repo.create("chat", automatic)
+        repo.claim(initial, "a", "session")
+        repo.bind(initial.id, "a", "submission", 95, 9)
+        val text = "done\n```kiyori-plan\nnew plan\n1+1=2\n```"
+        val message = reply(95).copy(content = text)
+        db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", message, 1))
+        val review = repo.finish(initial.id, "a", AgentTaskRun.Progress(), message, "COMPLETED")
+        val result = repo.review(review)
+        assertEquals(TaskVerification.MANUAL, result.verification)
+        val next = repo.accept(review, checkNotNull(result.suggestion))
+        assertFalse(next.plan.autonomous)
+        assertNull(next.plan.next!!.calculation)
+        assertEquals(11, next.plan.remainingAttempts)
+        assertEquals(TaskAcceptance.USER, next.plan.attempts.single().acceptance)
     }
 
     @Test fun migrationKeepsChatsAndDeletionCascadesOnlyTaskMetadata() = fixture { db, repo ->

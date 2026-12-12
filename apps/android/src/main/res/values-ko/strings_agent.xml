@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="agent_mode_manual">단계별 실행</string>
+    <string name="agent_mode_auto">제한된 자동 실행</string>
+    <string name="agent_auto_start">계획 확인 및 실행</string>
+    <string name="agent_auto_rules">현재 화면의 대화에서만 실행합니다. 한 줄에 등식 하나를 입력하세요(예: 6*7=42). 기존 권한으로 단계당 지정된 calculate 호출을 한 번만 허용합니다. Responses 기본 도구 기록의 숫자가 일치할 때만 자동 승인합니다. 나머지 단계는 도구 없이 실행하며 직접 확인해야 합니다.</string>
+    <string name="agent_auto_limits">세션당 최대 %1$d분. 남은 시도 %2$d회, 직접 도구 호출 %3$d회.</string>
+    <string name="agent_auto_attempts">총 시도 한도(1–64)</string>
+    <string name="agent_auto_calls">직접 호출 한도(1–64)</string>
+    <string name="agent_auto_minutes">세션 시간(1–20분)</string>
+    <string name="agent_auto_review">직접 확인 필요</string>
+    <string name="agent_auto_pass">도구 기록으로 등식 확인됨</string>
+    <string name="agent_auto_fail">계산 결과 불일치</string>
+    <string name="agent_auto_missing">확인 가능한 기본 도구 기록 없음</string>
+    <string name="agent_auto_scope">허용 범위를 벗어난 호출로 중지됨</string>
+    <string name="agent_auto_time">세션 시간 초과. 확인 후 계속하세요.</string>
+    <string name="agent_auto_changed">대화, 권한 또는 설정이 변경되었습니다. 확인 후 계속하세요.</string>
+    <string name="agent_auto_exhausted">작업 한도에 도달하여 더 실행할 수 없습니다.</string>
+    <string name="agent_auto_usage">예약분도 한도에 포함됩니다. 토큰, 요약, 도구 내부 작업에는 엄격한 한도가 없습니다. 일시정지나 취소로 기존 동작을 되돌릴 수 없습니다.</string>
+    <string name="agent_auto_history">실행 기록(%1$d)</string>
+    <string name="agent_auto_candidate">등식 확인</string>
+    <string name="agent_auto_remaining">남은 시도 %1$d회, 직접 호출 %2$d회</string>
+    <string name="agent_auto_manual_lock">저장하면 이 작업이 협업 모드로 고정되며 사용량은 유지됩니다.</string>
+    <string name="agent_auto_user">사용자 승인</string>
+    <string name="agent_auto_finished">응답 종료</string>
+    <string name="agent_auto_busy">대화가 다른 요청을 처리 중입니다</string>
+    <string name="agent_auto_directive">기본 도구 호출은 %1$s 한 번만 허용됩니다.</string>
+    <string name="agent_auto_totals">보고된 합계 · 입력 %1$d, 출력 %2$d 토큰</string>
+    <string name="agent_auto_usage_unknown">일부 응답의 사용량이 누락되어 총 토큰 수를 알 수 없습니다.</string>
+</resources>

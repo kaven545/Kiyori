@@ -41,6 +41,48 @@ import org.robolectric.annotation.GraphicsMode
 class AgentTaskPanelTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun automaticPlanPreviewsAuthorityAndDoesNotSubmitUntilConfirmed() {
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val submissions = java.util.concurrent.atomic.AtomicInteger()
+        val controller = AgentTaskController(AgentTaskRepository(db), scope, { task, _, _ ->
+            submissions.incrementAndGet()
+            ChatTurnSubmissionResult.Busy(task.chatId, 1)
+        }, { _, _ -> fail() })
+        try {
+            runBlocking { db.chatDao().insertChat(ChatEntity(id = "a", title = "test")) }
+            compose.setContent {
+                CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                    KiyoriSettingsTheme {
+                        Surface(Modifier.fillMaxSize()) { AgentTaskPanel("a", controller, {}, true) }
+                    }
+                }
+            }
+            waitFor("创建任务")
+            compose.onNodeWithText("创建任务").performScrollTo().performClick()
+            compose.onNodeWithText("目标").performTextInput("核对合计")
+            compose.onNodeWithText("验收条件").performTextInput("核对算式后再检查说明")
+            compose.onNodeWithText("待执行步骤，每行一步").performTextReplacement("6*7=42\n检查说明")
+            compose.onNodeWithText("有界自主执行").performScrollTo().performClick()
+            compose.onNodeWithText("1. 6*7=42 · 核对算式").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("2. 检查说明 · 需要人工验收").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("保存").performScrollTo().performClick()
+            waitFor("确认并执行计划")
+            compose.onNodeWithText("确认并执行计划").performScrollTo().performClick()
+            compose.onNodeWithText("6*7=42 · 核对算式").performScrollTo().assertIsDisplayed()
+            assertEquals(0, submissions.get())
+            compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(com.ai.assistance.operit.R.string.confirm))
+                .performClick()
+            waitFor("对话正在处理其他请求")
+            assertEquals(1, submissions.get())
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
     private fun waitFor(text: String) {
         compose.waitUntil(timeoutMillis = 15000) {
             compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
