@@ -64,7 +64,6 @@ internal fun ConversationOverview(
                 }
                 summary == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
                 task != null -> {
-                    WorkspaceHeading(stringResource(R.string.agent_task_tab))
                     WorkspaceTaskRow(task, chat?.projectTitle ?: stringResource(R.string.agent_center_unbound),
                         prominent = true, open = openTasks)
                 }

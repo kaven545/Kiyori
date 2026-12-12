@@ -43,6 +43,8 @@ internal class SourcePreview(
 ) {
     suspend fun validate() = sourceCheck(stillValid(), SourceIssue.ACCESS)
 
+    fun sameFile(other: SourcePreview) = Files.isSameFile(path, other.path)
+
     suspend fun recheck() {
         validate()
         val context = currentCoroutineContext()
@@ -60,10 +62,14 @@ internal class SourcePreview(
 }
 
 internal fun sourcePath(workspace: String, relative: String): Path {
-    require(ArtifactPathRules.workspaceRoot(workspace) == workspace)
+    // 与材料关联使用同一套相对路径规则。工作区是本机文件系统的绝对目录，
+    // 不把宿主盘符或 Android 上的 URI 当作相对文件名的一部分。
+    val root = File(workspace).toPath()
+    require(root.isAbsolute && root.parent != null && root.normalize() == root && root.toString() == workspace)
     require(relative.split('/').none { it.isBlank() || it == "." })
-    val path = File(ArtifactPathRules.resolveRelative(workspace, relative)).toPath()
-    require(path.startsWith(File(workspace).toPath()))
+    ArtifactPathRules.resolveRelative("/artifacts", relative)
+    val path = root.resolve(relative)
+    require(path.startsWith(root) && path.normalize() == path)
     return path
 }
 
@@ -80,6 +86,12 @@ internal fun verifiedAttributes(path: Path): BasicFileAttributes {
 // ASK 授权只对本次显式操作有效，返回的观察函数不能授予读其它路径的能力。
 internal typealias FileApproval = suspend (String, String) -> (suspend () -> Boolean)
 
+// Android 必须提供文件键。Windows JDK 的 fileKey() 恒为空，宿主按真实路径与创建时间
+// 识别替换，两个来源是否别名另由 isSameFile 比较原生文件句柄。两端都须复读字节摘要。
+internal fun entryIdentity(path: Path, attrs: BasicFileAttributes): String =
+    if (File.separatorChar == '\\') path.toRealPath().toString() + "\u0000" + attrs.creationTime()
+    else checkNotNull(attrs.fileKey()).toString()
+
 internal suspend fun readSource(workspace: String, relative: String, approve: FileApproval): SourcePreview {
     sourceCheck(relative.substringAfterLast('.', "").lowercase() in setOf("txt", "md", "markdown"), SourceIssue.FORMAT)
     val path = sourcePath(workspace, relative)
@@ -88,7 +100,9 @@ internal suspend fun readSource(workspace: String, relative: String, approve: Fi
     sourceCheck(allowed(), SourceIssue.ACCESS)
     val directory = verifiedAttributes(root)
     val before = verifiedAttributes(path)
-    sourceCheck(directory.isDirectory && directory.fileKey() != null && before.fileKey() != null && before.isRegularFile)
+    sourceCheck(directory.isDirectory && before.isRegularFile)
+    val rootKey = entryIdentity(root, directory)
+    val fileKey = entryIdentity(path, before)
     sourceCheck(before.size() in 1L..SOURCE_BYTES.toLong(), SourceIssue.SIZE)
     val context = currentCoroutineContext()
     val buffer = ByteArrayOutputStream(before.size().toInt())
@@ -104,10 +118,10 @@ internal suspend fun readSource(workspace: String, relative: String, approve: Fi
     sourceCheck(text.isNotBlank() && text.none { it.isISOControl() && it !in "\n\r\t" }, SourceIssue.FORMAT)
     // CRLF、CR 和 LF 都是一个分隔符，末尾单个终止符不凭空新增一行，内部空行保留。
     val lines = text.replace("\r\n", "\n").replace('\r', '\n').removeSuffix("\n").split('\n')
-    val identity = sha256Of((directory.fileKey().toString() + "\u0000" + before.fileKey()).toByteArray())
+    val identity = sha256Of((rootKey + "\u0000" + fileKey).toByteArray())
     val result = SourcePreview(lines, hash, identity, observed, path) {
         val now = verifiedAttributes(root)
-        sourceCheck(now.isDirectory && directory.fileKey() == now.fileKey() && sameEntry(before, verifiedAttributes(path)))
+        sourceCheck(now.isDirectory && rootKey == entryIdentity(root, now) && sameEntry(before, verifiedAttributes(path)))
         allowed()
     }
     context.ensureActive()

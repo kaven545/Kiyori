@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -142,7 +143,7 @@ internal fun WorkspaceTaskRow(task: AgentTask, owner: String, prominent: Boolean
         Spacer(Modifier.height(8.dp))
         return
     }
-    WorkspaceRow(task.plan.goal, Icons.Outlined.Assignment, task.updatedAt, open) {
+    WorkspaceRow(task.plan.goal, Icons.AutoMirrored.Outlined.Assignment, task.updatedAt, open) {
         WorkspaceMeta(owner)
         TaskStatus(task)
         if (task.terminal) {
