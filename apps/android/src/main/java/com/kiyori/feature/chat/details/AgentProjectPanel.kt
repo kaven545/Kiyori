@@ -26,18 +26,22 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AgentProjectPanel(
-    chatId: String,
+    chatId: String?,
     tasks: AgentTaskRepository,
     backEnabled: Boolean,
     createChat: suspend (AgentProject) -> String,
     switchChat: suspend (String) -> Boolean,
     onConversation: () -> Unit,
     onBack: () -> Unit,
+    initialProjectId: String? = null,
+    openTask: ((AgentTask) -> Unit)? = null,
 ) {
     val projects = tasks.projects
     val scope = rememberCoroutineScope()
@@ -45,14 +49,16 @@ internal fun AgentProjectPanel(
     var error by remember { mutableIntStateOf(0) }
     var refresh by remember { mutableIntStateOf(0) }
     var loadFailed by remember { mutableStateOf(false) }
-    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
-    var editing by rememberSaveable { mutableStateOf(false) }
-    var detach by remember { mutableStateOf<AgentProject?>(null) }
+    val standalone = initialProjectId != null
+    var selectedId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId?.ifEmpty { null }) }
+    var editing by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId == "") }
+    var detach by remember(chatId) { mutableStateOf<AgentProject?>(null) }
 
     fun back() {
         if (busy) return
         error = 0
         when {
+            standalone && (selectedId == null || !editing) -> onBack()
             editing -> editing = false
             selectedId != null -> selectedId = null
             else -> onBack()
@@ -93,27 +99,42 @@ internal fun AgentProjectPanel(
         else if (!switchChat(id)) error = R.string.chat_selection_failed
     }
 
-    val model by remember(chatId, refresh) {
-        combine(projects.observe(), projects.membership(chatId)) { all, member -> all to member }.checked()
-    }.collectAsState(initial = null)
+    val detail = selectedId.takeIf { standalone }
+    val model by key(chatId, detail, refresh) {
+        remember {
+            val source: Flow<List<AgentProject>> = when {
+                detail != null -> projects.project(detail).map { listOfNotNull(it) }
+                standalone -> flowOf(emptyList())
+                else -> projects.observe()
+            }
+            combine(source, chatId?.let(projects::membership) ?: flowOf(null)) { all, member -> all to member }.checked()
+        }.collectAsState(initial = null)
+    }
     val selected = model?.first?.firstOrNull { it.projectId == selectedId }
     val member = model?.second
     Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
-        TextButton(onClick = ::back, enabled = !busy) { Text(stringResource(R.string.back)) }
+        if (!standalone || (editing && selectedId != null)) {
+            TextButton(onClick = ::back, enabled = !busy) { Text(stringResource(if (standalone) R.string.cancel else R.string.back)) }
+        }
         if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
         if (loadFailed) {
             Text(stringResource(R.string.agent_task_error), color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { loadFailed = false; refresh++ }) { Text(stringResource(R.string.refresh)) }
             return@Column
         }
-        if (model == null || (selectedId != null && selected == null)) {
+        if (model == null) {
             LinearProgressIndicator(Modifier.fillMaxWidth())
+            return@Column
+        }
+        if (selectedId != null && selected == null) {
+            Text(stringResource(R.string.agent_task_conflict), color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.refresh)) }
             return@Column
         }
         if (editing) {
             ProjectEditor(selected, busy) { title, instructions ->
                 perform {
-                    selectedId = if (selected == null) projects.create(chatId, title, instructions).projectId
+                    selectedId = if (selected == null) projects.create(if (standalone) null else chatId, title, instructions).projectId
                     else projects.change(selected, title, instructions).projectId
                 }
             }
@@ -146,17 +167,21 @@ internal fun AgentProjectPanel(
                 contentPadding = PaddingValues(bottom = 24.dp),
             ) {
                 item { Text(selected.title, style = MaterialTheme.typography.titleLarge) }
+                if (standalone) item {
+                    Text(java.text.DateFormat.getDateTimeInstance().format(java.util.Date(selected.updatedAt)),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 if (selected.archived) item { Text(stringResource(R.string.agent_project_archived)) }
                 if (selected.instructions.isNotEmpty()) item { Text(selected.instructions) }
                 item { Text(stringResource(R.string.agent_project_privacy), style = MaterialTheme.typography.bodySmall) }
                 item {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (isMember) {
-                            OutlinedButton(onClick = onBack, enabled = !busy) { Text(stringResource(R.string.agent_task_tab)) }
+                            if (!standalone) OutlinedButton(onClick = onBack, enabled = !busy) { Text(stringResource(R.string.agent_task_tab)) }
                             TextButton(onClick = { detach = selected }, enabled = !busy) {
                                 Text(stringResource(R.string.agent_project_detach))
                             }
-                        } else if (member == null && !selected.archived) {
+                        } else if (chatId != null && member == null && !selected.archived) {
                             Button(onClick = { perform { projects.link(chatId, selected) } }, enabled = !busy) {
                                 Text(stringResource(R.string.agent_project_link))
                             }
@@ -180,7 +205,7 @@ internal fun AgentProjectPanel(
                     }
                 }
                 if (chats == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                items(chats.orEmpty(), key = { it.id }) { chat ->
+                items(chats.orEmpty(), key = { "chat:" + it.id }) { chat ->
                     OutlinedCard(onClick = { perform { open(chat.id) } }, enabled = !busy) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
                             Text(chat.title, style = MaterialTheme.typography.titleSmall)
@@ -196,22 +221,25 @@ internal fun AgentProjectPanel(
                 if (!recent.isNullOrEmpty()) item {
                     Text(stringResource(R.string.agent_project_recent), style = MaterialTheme.typography.titleMedium)
                 }
-                items(recent.orEmpty(), key = { it.id }) { task ->
+                items(recent.orEmpty(), key = { "task:" + it.id }) { task ->
                     ProjectTaskItem(task, tasks, chats?.firstOrNull { it.id == task.chatId }?.title) {
                         perform { open(task.chatId) }
+                    }
+                    if (openTask != null) TextButton({ openTask(task) }, enabled = !busy) {
+                        Text(stringResource(R.string.agent_task_tab))
                     }
                 }
             }
         }
     }
-    if (backEnabled) detach?.let { project ->
+    if (backEnabled && chatId != null) detach?.let { project ->
         KiyoriConfirmDialog(
             title = stringResource(R.string.agent_project_detach),
             message = stringResource(R.string.agent_project_detach_hint),
             destructive = false,
             busy = busy,
             onDismiss = { detach = null },
-            onConfirm = { perform { projects.detach(chatId, project); selectedId = null } },
+            onConfirm = { perform { projects.detach(chatId, project); if (!standalone) selectedId = null } },
         )
     }
 }

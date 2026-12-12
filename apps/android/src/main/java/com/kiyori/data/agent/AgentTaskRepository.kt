@@ -39,6 +39,13 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
 
+    fun page(filter: TaskFilter, page: Int) =
+        dao.page(filter.phases.map { it.name }, CENTER_PAGE_SIZE + 1, pageOffset(page))
+            .map { rows -> rows.map { TaskItem(it.row.decode(), it.linkedId, it.projectTitle) } }.flowOn(Dispatchers.IO)
+
+    fun detail(id: String, chatId: String, projectId: String?) =
+        dao.detail(id, chatId, projectId).map { it?.decode() }.flowOn(Dispatchers.IO)
+
     // MAIN 初始化屏障内只处理遗留的在途行，绝不依据墙钟、UI 订阅或普通聊天历史重发。
     suspend fun reconcileOrphans() {
         for (id in dao.runningIds()) database.withTransaction {

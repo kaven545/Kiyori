@@ -27,4 +27,22 @@
     <string name="agent_auto_directive">Hanya satu panggilan asli dibenarkan, %1$s.</string>
     <string name="agent_auto_totals">Jumlah dilaporkan · %1$d token masuk dan %2$d token keluar</string>
     <string name="agent_auto_usage_unknown">Jumlah token tidak diketahui. Data penggunaan tidak lengkap.</string>
+    <string name="agent_center">Projek dan tugas</string>
+    <string name="agent_center_projects">Projek</string>
+    <string name="agent_center_active">Aktif</string>
+    <string name="agent_center_search">Cari nama projek</string>
+    <string name="agent_center_counts">%1$d sembang · %2$d tugas terbuka</string>
+    <string name="agent_center_empty">Tiada projek sepadan. Cipta projek dan pautkan sembang kemudian.</string>
+    <string name="agent_center_unbound">Tiada projek</string>
+    <string name="agent_center_open">Perlu tindakan</string>
+    <string name="agent_center_closed">Selesai atau dibatalkan</string>
+    <string name="agent_center_review">Menunggu semakan</string>
+    <string name="agent_center_progress">%1$d daripada %2$d langkah diterima</string>
+    <string name="agent_center_no_tasks">Tiada tugas sepadan. Cipta tugas dalam butiran perbualan.</string>
+    <string name="agent_center_open_chat">Buka sembang</string>
+    <string name="agent_center_select">Buka sembang terpaut untuk menjalankan tugas dalam butiran perbualan.</string>
+    <string name="agent_center_all">Semua</string>
+    <string name="agent_center_new">Projek kosong baharu</string>
+    <string name="agent_step_edit">Edit dan susun langkah</string>
+    <string name="agent_step_label">Langkah %1$d</string>
 </resources>

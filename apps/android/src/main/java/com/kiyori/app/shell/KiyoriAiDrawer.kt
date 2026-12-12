@@ -198,10 +198,12 @@ private fun KiyoriAiDrawerContent(
                     enabled = isOpen,
                     onClick = { onEntrySelected(entry) },
                 )
+                if (entry.entryId == "main.ai_chat") {
+                    AiDrawerToolShortcuts(enabled = isOpen, selectedEntryId = selectedEntryId,
+                        onOpenTool = { tool -> tool.entry?.let(onEntrySelected) },
+                        onOpenDocument = onOpenDocument, onOpenMusic = onOpenMusic)
+                }
             }
-            AiDrawerToolShortcuts(enabled = isOpen, selectedEntryId = selectedEntryId,
-                onOpenTool = { tool -> tool.entry?.let(onEntrySelected) },
-                onOpenDocument = onOpenDocument, onOpenMusic = onOpenMusic)
 
             if (pluginEntries.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(14.dp))
@@ -246,6 +248,7 @@ private fun KiyoriAiDrawerGroupTitle(title: String) {
 internal fun resolveKiyoriAiDrawerTone(entry: NavigationEntrySpec): KiyoriSemanticTone =
     when (entry.entryId) {
         "main.ai_chat" -> KiyoriSemanticTone.BLUE
+        "main.projects" -> KiyoriSemanticTone.CYAN
         "main.memory_base" -> KiyoriSemanticTone.PURPLE
         "main.packages" -> KiyoriSemanticTone.PINK
         "main.workflow" -> KiyoriSemanticTone.CYAN

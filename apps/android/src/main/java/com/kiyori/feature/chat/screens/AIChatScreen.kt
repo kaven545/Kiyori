@@ -163,6 +163,13 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.launch
 
+/** AI 主栈与项目入口共享同一个宿主 ViewModel。 */
+@Composable
+internal fun mainChatViewModel(): ChatViewModel {
+    val context = LocalContext.current.applicationContext
+    return viewModel { ChatViewModel(context = context, savedStateHandle = createSavedStateHandle()) }
+}
+
 @RequiresApi(Build.VERSION_CODES.O)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -228,15 +235,7 @@ private fun AIChatScreenContent(
     val aiHostSystemBackEnabled = LocalKiyoriAiHostSystemBackEnabled.current
     val screenFocusManager = LocalFocusManager.current
     val screenKeyboardController = LocalSoftwareKeyboardController.current
-// Correctly initialize ViewModel using the viewModel() composable function
-val actualViewModel: ChatViewModel =
-    viewModel
-        ?: viewModel {
-            ChatViewModel(
-                context = context.applicationContext,
-                savedStateHandle = createSavedStateHandle(),
-            )
-        }
+    val actualViewModel = viewModel ?: mainChatViewModel()
 
     val chatOpenRequest = com.kiyori.integration.ai.navigation.LocalChatOpenRequest.current
     val consumeChatOpenRequest = com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest.current

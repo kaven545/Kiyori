@@ -1181,7 +1181,12 @@ fun KiyoriApp(
                         navController = navController,
                         showFpsCounter = showFpsCounter,
                         enableNavigationAnimation = enableNavigationAnimation,
-                        onScreenChange = { screen -> navigateTo(screen) },
+                        onScreenChange = { screen ->
+                            // 从项目显式打开对话时恢复聊天主栈，项目页及其滚动位置仍归项目入口。
+                            if (screen == Screen.AiChat && routerState.backStack.first().navigationRootEntryId == "main.projects") {
+                                openAiHome(null)
+                            } else navigateTo(screen)
+                        },
                         onOpenNavigation = {
                             updateShellState(
                                 shellState

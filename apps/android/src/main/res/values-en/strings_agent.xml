@@ -27,4 +27,22 @@
     <string name="agent_auto_directive">Only one native call is allowed, %1$s.</string>
     <string name="agent_auto_totals">Reported total · %1$d input and %2$d output tokens</string>
     <string name="agent_auto_usage_unknown">Total tokens unknown. Some turns lack full usage reports.</string>
+    <string name="agent_center">Projects and tasks</string>
+    <string name="agent_center_projects">Projects</string>
+    <string name="agent_center_active">Active</string>
+    <string name="agent_center_search">Search projects by name</string>
+    <string name="agent_center_counts">%1$d chats · %2$d open tasks</string>
+    <string name="agent_center_empty">No matching projects. Create one now and link chats later.</string>
+    <string name="agent_center_unbound">No linked project</string>
+    <string name="agent_center_open">Needs action</string>
+    <string name="agent_center_closed">Completed or cancelled</string>
+    <string name="agent_center_review">In review</string>
+    <string name="agent_center_progress">%1$d of %2$d steps accepted</string>
+    <string name="agent_center_no_tasks">No matching tasks. Create tasks in Conversation Details.</string>
+    <string name="agent_center_open_chat">Open chat</string>
+    <string name="agent_center_select">Open the linked chat to run this task from Conversation Details.</string>
+    <string name="agent_center_all">All</string>
+    <string name="agent_center_new">New empty project</string>
+    <string name="agent_step_edit">Edit and reorder steps</string>
+    <string name="agent_step_label">Step %1$d</string>
 </resources>

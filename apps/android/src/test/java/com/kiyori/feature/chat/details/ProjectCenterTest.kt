@@ -1,0 +1,125 @@
+package com.kiyori.feature.chat.details
+
+import android.app.Application
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.room.Room
+import com.ai.assistance.operit.data.db.AppDatabase
+import com.ai.assistance.operit.data.model.ChatEntity
+import com.kiyori.app.ai.screens.Screen
+import com.kiyori.app.ai.navigation.RouteEntrySource
+import com.kiyori.app.ai.screens.ScreenRouteRegistry
+import com.kiyori.data.agent.*
+import com.kiyori.design.theme.KiyoriSettingsTheme
+import com.kiyori.integration.ai.navigation.*
+import com.kiyori.platform.services.core.AgentTaskController
+import kotlinx.coroutines.*
+import org.junit.Assert.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w360dp-h680dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class ProjectCenterTest {
+    @get:Rule val compose = createComposeRule()
+
+    private fun fixture(body: (AppDatabase, AgentTaskController) -> Unit) {
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val controller = AgentTaskController(AgentTaskRepository(db), scope,
+            { _, _, _ -> error("Viewing never submits") }, { _, _ -> fail() })
+        try {
+            body(db, controller)
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
+    private fun waitFor(text: String) {
+        compose.waitUntil(timeoutMillis = 15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun centerRegistryUsesDrawerRootAndRestoresDeepRouteIdentity() {
+        val entry = ScreenRouteRegistry.mainSidebarEntries(RuntimeEnvironment.getApplication())
+            .single { it.entryId == "main.projects" }
+        assertEquals("native.projects", entry.routeId)
+        val root = entry.toAiPrimaryRouteEntry(RouteEntrySource.AI_DRAWER)
+        assertEquals(AiTopBarMode.DRAWER, resolveAiTopBarMode(root))
+        assertEquals(Screen.Projects, ScreenRouteRegistry.screenFromEntry(root))
+        for (screen in listOf(Screen.ProjectDetails("p"), Screen.TaskDetails("a", "b", "p"), Screen.TaskDetails("c", "d", null))) {
+            val child = ScreenRouteRegistry.toEntry(screen)
+            assertEquals(AiTopBarMode.BACK, resolveAiTopBarMode(child))
+            assertEquals(screen, ScreenRouteRegistry.buildScreen(child.routeId, child.args))
+        }
+    }
+
+    @Test fun openFilteredTaskOnNarrowScreenNeverSwitchesChatOrClaimsIt() = fixture { db, controller ->
+        val repo = controller.repository
+        val ready = runBlocking {
+            db.chatDao().insertChat(ChatEntity("chat", "Chat"))
+            repo.create("chat", TaskDraft("核对总额", "人工验收", "检查数据来源"))
+        }
+        var selected by mutableStateOf<TaskItem?>(null)
+        compose.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
+                KiyoriSettingsTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        val target = selected
+                        if (target == null) ProjectCenter(repo, { fail() }, { selected = it })
+                        else AgentTaskPanel("chat", controller, { fail() }, true, switchChat = { fail(); false },
+                            focus = TaskFocus(target.task.id, target.linkedId, false))
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("任务").performClick()
+        compose.onNodeWithText("需要处理").performClick()
+        waitFor("核对总额")
+        compose.onNodeWithText("核对总额").performScrollTo().performClick()
+        waitFor("打开所属对话")
+        compose.onNodeWithText("执行当前步骤").performScrollTo().assertIsNotEnabled()
+        assertEquals(ready, selected!!.task)
+        assertEquals(ready.revision, runBlocking { db.agentTaskDao().get(ready.id)!!.revision })
+    }
+
+    @Test
+    @Config(qualifiers = "zh-rCN-w960dp-h600dp-land-mdpi")
+    fun emptyProjectCreationNeedsNoConversationAndSearchUsesPersistedTitle() = fixture { db, controller ->
+        val repo = controller.repository
+        var opened by mutableStateOf<String?>(null)
+        compose.setContent {
+            KiyoriSettingsTheme {
+                Surface(Modifier.fillMaxSize()) {
+                    if (opened == null) ProjectCenter(repo, { opened = it }, { fail() })
+                    else AgentProjectPanel(null, repo, true, { error("Unexpected chat") }, { false },
+                        { fail() }, { opened = null }, initialProjectId = opened)
+                }
+            }
+        }
+        compose.onNodeWithText("新建空项目").performClick()
+        waitFor("项目名称")
+        compose.onNodeWithText("项目名称").performTextInput("周末读书")
+        compose.onNodeWithText("保存").performScrollTo().performClick()
+        waitFor("周末读书")
+        compose.runOnIdle { opened = null }
+        compose.onNodeWithText("搜索项目名称").performTextInput("读书")
+        waitFor("0 个对话 · 0 项待处理")
+        compose.onNodeWithText("周末读书").assertIsDisplayed()
+        assertEquals(0, runBlocking { db.chatDao().getTotalChatCount() })
+    }
+}

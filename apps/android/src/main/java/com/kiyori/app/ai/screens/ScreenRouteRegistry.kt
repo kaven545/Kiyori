@@ -123,6 +123,14 @@ object ScreenRouteRegistry {
                 order = 10
             ),
             hostEntryDefinition(
+                entryId = "main.projects",
+                screen = Screen.Projects,
+                surface = NavigationSurface.MAIN_SIDEBAR_AI,
+                launchNavItem = NavItem.Projects,
+                icon = NavItem.Projects.icon,
+                order = 40
+            ),
+            hostEntryDefinition(
                 entryId = "main.memory_base",
                 screen = Screen.MemoryBase,
                 launchNavItem = NavItem.MemoryBase,

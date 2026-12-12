@@ -55,6 +55,18 @@ AgentProjectTest、AgentTaskPanelTest、ChatHistoryManagerHardeningTest、Conver
 跳过均为 0。AndroidTest Kotlin 和 Java 编译通过，末轮为 UP-TO-DATE，未运行设备用例。
 真机、真实模型、锁屏与进程回收、用户库和远端 CI 仍为 `verification_pending`。
 
+### B1 项目入口及查询
+
+共用原聊天 ViewModel 和项目仓库，一级抽屉入口保持原快捷项顺序。详情使用独立路由，原对话面板
+保留。列表每页 20 项，检查点只解码当前页与一项翻页提示。项目活跃筛选和聚合不需要读取消息。
+隔离验证空项目、跨页、不写入观察、原始和当前归属、横屏与大字体、抽屉与返回。撤回入口不改变数据。
+
+2026-12-12 两轮定向 XML 各 128 项全部通过，无跳过。包括 KiyoriShellStateTest、
+KiyoriAiDrawerHostContractTest、AgentTaskControllerTest、AgentProjectTest、AgentTaskPanelTest、
+ProjectCenterTest。Robolectric 覆盖 360dp、1.5 倍字号和 960×600 横屏，复测包含步骤排序。
+原生路由经 integration 接入，复用注册表列表项。已逐行审查 KiyoriApp 仅对项目中的打开对话
+恢复原 AI 主栈，同步根文件 SHA-256 快照。AndroidTest 已编译。真机手势、IME 和草稿连续性待验。
+
 ### README 变更说明
 
 - 目标读者：从概览进入任务的单角色对话用户。

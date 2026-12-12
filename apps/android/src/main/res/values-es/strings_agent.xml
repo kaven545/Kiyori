@@ -27,4 +27,22 @@
     <string name="agent_auto_directive">Solo se permite una llamada nativa, %1$s.</string>
     <string name="agent_auto_totals">Total informado · %1$d tokens de entrada y %2$d de salida</string>
     <string name="agent_auto_usage_unknown">Total de tokens desconocido. Faltan datos de uso.</string>
+    <string name="agent_center">Proyectos y tareas</string>
+    <string name="agent_center_projects">Proyectos</string>
+    <string name="agent_center_active">Activos</string>
+    <string name="agent_center_search">Buscar por nombre</string>
+    <string name="agent_center_counts">%1$d chats · %2$d tareas pendientes</string>
+    <string name="agent_center_empty">No hay proyectos. Crea uno y vincula chats después.</string>
+    <string name="agent_center_unbound">Sin proyecto</string>
+    <string name="agent_center_open">Por atender</string>
+    <string name="agent_center_closed">Finalizadas o canceladas</string>
+    <string name="agent_center_review">En revisión</string>
+    <string name="agent_center_progress">%1$d de %2$d pasos aceptados</string>
+    <string name="agent_center_no_tasks">Sin tareas. Crea una en los detalles de la conversación.</string>
+    <string name="agent_center_open_chat">Abrir chat</string>
+    <string name="agent_center_select">Abre el chat asociado para ejecutar esta tarea en los detalles.</string>
+    <string name="agent_center_all">Todas</string>
+    <string name="agent_center_new">Nuevo proyecto vacío</string>
+    <string name="agent_step_edit">Editar y ordenar pasos</string>
+    <string name="agent_step_label">Paso %1$d</string>
 </resources>

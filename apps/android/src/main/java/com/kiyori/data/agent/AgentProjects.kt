@@ -48,6 +48,17 @@ data class AgentProjectChat(@PrimaryKey val chatId: String, val projectId: Strin
 
 data class ProjectChatSummary(val id: String, val title: String, val workspace: String?, val workspaceEnv: String?)
 
+data class ProjectSummary(
+    val projectId: String, val title: String, val updatedAt: Long, val chats: Int, val pending: Int,
+)
+
+internal const val CENTER_PAGE_SIZE = 20
+
+internal fun pageOffset(page: Int): Int {
+    require(page in 0..Int.MAX_VALUE / CENTER_PAGE_SIZE)
+    return page * CENTER_PAGE_SIZE
+}
+
 @Dao
 interface AgentProjectDao {
     @Insert suspend fun insert(project: AgentProject)
@@ -59,6 +70,19 @@ interface AgentProjectDao {
 
     @Query("SELECT * FROM agent_projects WHERE projectId = :id")
     suspend fun get(id: String): AgentProject?
+
+    @Query("SELECT * FROM agent_projects WHERE projectId = :id")
+    fun observeProject(id: String): Flow<AgentProject?>
+
+    @Query("""
+        SELECT p.projectId, p.title, p.updatedAt,
+          (SELECT COUNT(*) FROM agent_project_chats c WHERE c.projectId = p.projectId) AS chats,
+          (SELECT COUNT(*) FROM agent_tasks t WHERE t.projectId = p.projectId
+            AND t.phase NOT IN ('COMPLETED', 'CANCELLED')) AS pending
+        FROM agent_projects p WHERE p.archived = :archived AND instr(lower(p.title), lower(:query)) > 0
+        ORDER BY p.updatedAt DESC, p.projectId LIMIT :limit OFFSET :offset
+    """)
+    fun page(query: String, archived: Boolean, limit: Int, offset: Int): Flow<List<ProjectSummary>>
 
     @Query("SELECT p.* FROM agent_projects p JOIN agent_project_chats l ON p.projectId = l.projectId WHERE l.chatId = :chatId")
     fun observeMembership(chatId: String): Flow<AgentProject?>
@@ -95,6 +119,9 @@ internal class ProjectBusy : IllegalStateException()
 internal class AgentProjectRepository(private val db: AppDatabase) {
     private val dao get() = db.agentProjectDao()
     fun observe() = dao.observe()
+    fun project(id: String) = dao.observeProject(id)
+    fun page(query: String, archived: Boolean, page: Int) =
+        dao.page(query.trim(), archived, CENTER_PAGE_SIZE + 1, pageOffset(page))
     fun membership(chatId: String) = dao.observeMembership(chatId)
     fun chats(projectId: String) = dao.chats(projectId)
 
@@ -104,13 +131,13 @@ internal class AgentProjectRepository(private val db: AppDatabase) {
         require(ConversationAuditRedactor.redactText("$title\n$instructions").replacementCount == 0)
     }
 
-    suspend fun create(chatId: String, title: String, instructions: String) = db.withTransaction {
+    suspend fun create(chatId: String?, title: String, instructions: String) = db.withTransaction {
         validate(title, instructions)
         val project = AgentProject(
             UUID.randomUUID().toString(), title.trim(), instructions.trim(), 1, false, System.currentTimeMillis(),
         )
         dao.insert(project)
-        link(chatId, project)
+        if (chatId != null) link(chatId, project)
         project
     }
 

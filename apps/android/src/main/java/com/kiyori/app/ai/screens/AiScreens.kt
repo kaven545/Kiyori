@@ -40,6 +40,9 @@ import com.kiyori.app.ai.shell.KiyoriVoiceWakeupSettingsPage
 import com.kiyori.feature.about.screens.AboutScreen
 import com.kiyori.feature.agreement.screens.KiyoriLegalDocumentsScreen
 import com.kiyori.feature.chat.screens.AIChatScreen
+import com.kiyori.integration.ai.navigation.ProjectCenterRoute
+import com.kiyori.integration.ai.navigation.ProjectDetailsRoute
+import com.kiyori.integration.ai.navigation.TaskDetailsRoute
 import com.kiyori.feature.demo.screens.ShizukuDemoScreen
 import com.kiyori.feature.extensions.market.MarketStatsType
 import com.kiyori.feature.extensions.market.PluginCreationIntent
@@ -868,6 +871,32 @@ sealed class Screen(
                 onGestureConsumed: (Boolean) -> Unit
         ) {
             KiyoriVoiceWakeupSettingsPage()
+        }
+    }
+
+    data object Projects : Screen(navItem = NavItem.Projects) {
+        @Composable
+        override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
+            ProjectCenterRoute(navigateTo)
+        }
+    }
+
+    data class ProjectDetails(val projectId: String) :
+        Screen(navItem = NavItem.Projects, titleRes = R.string.agent_project_section) {
+        @Composable
+        override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
+            ProjectDetailsRoute(this, navigateTo, onGoBack)
+        }
+    }
+
+    data class TaskDetails(val taskId: String, val chatId: String, val projectId: String?) :
+        Screen(navItem = NavItem.Projects, titleRes = R.string.agent_task_tab) {
+        @Composable
+        override fun Content(navController: NavController, navigateTo: ScreenNavigationHandler, onGoBack: () -> Unit,
+            hasBackgroundImage: Boolean, onLoading: (Boolean) -> Unit, onError: (String) -> Unit, onGestureConsumed: (Boolean) -> Unit) {
+            TaskDetailsRoute(this, navigateTo)
         }
     }
 

@@ -31,6 +31,20 @@ data class AgentTaskRow(
     val projectId: String? = null,
 )
 
+data class TaskPageRow(
+    @androidx.room.Embedded val row: AgentTaskRow, val linkedId: String?, val projectTitle: String?,
+)
+
+internal data class TaskItem(val task: AgentTask, val linkedId: String?, val projectTitle: String?)
+
+internal enum class TaskFilter(vararg val phases: TaskPhase) {
+    ALL(*TaskPhase.entries.toTypedArray()),
+    RUNNING(TaskPhase.RUNNING, TaskPhase.STOPPING),
+    REVIEW(TaskPhase.REVIEW),
+    ACTION(TaskPhase.READY, TaskPhase.PAUSED, TaskPhase.BLOCKED, TaskPhase.UNKNOWN),
+    CLOSED(TaskPhase.COMPLETED, TaskPhase.CANCELLED),
+}
+
 @Dao
 interface AgentTaskDao {
     @Insert suspend fun insert(row: AgentTaskRow)
@@ -38,6 +52,25 @@ interface AgentTaskDao {
 
     @Query("SELECT * FROM agent_tasks WHERE taskId = :taskId")
     suspend fun get(taskId: String): AgentTaskRow?
+
+    // 只排序标识和时间，再按主键取当页检查点，双重归属匹配防止解绑后在新项目中展示旧资料。
+    @Query("""
+        SELECT t.*, l.projectId AS linkedId, p.title AS projectTitle FROM (
+            SELECT taskId, updatedAt FROM agent_tasks WHERE phase IN (:phases)
+            ORDER BY updatedAt DESC, taskId LIMIT :limit OFFSET :offset
+        ) slice JOIN agent_tasks t ON t.taskId = slice.taskId
+        LEFT JOIN agent_project_chats l ON l.chatId = t.chatId AND l.projectId = t.projectId
+        LEFT JOIN agent_projects p ON l.projectId = p.projectId
+        ORDER BY slice.updatedAt DESC, slice.taskId
+    """)
+    fun page(phases: List<String>, limit: Int, offset: Int): Flow<List<TaskPageRow>>
+
+    @Query("""
+        SELECT t.* FROM agent_tasks t
+        LEFT JOIN agent_project_chats l ON l.chatId = t.chatId AND l.projectId = t.projectId
+        WHERE t.taskId = :id AND t.chatId = :chatId AND l.projectId IS :projectId
+    """)
+    fun detail(id: String, chatId: String, projectId: String?): Flow<AgentTaskRow?>
 
     @Query("SELECT * FROM agent_tasks WHERE chatId = :chatId AND phase NOT IN ('COMPLETED','CANCELLED') LIMIT 1")
     suspend fun active(chatId: String): AgentTaskRow?

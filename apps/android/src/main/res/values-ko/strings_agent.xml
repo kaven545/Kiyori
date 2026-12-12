@@ -27,4 +27,22 @@
     <string name="agent_auto_directive">기본 도구 호출은 %1$s 한 번만 허용됩니다.</string>
     <string name="agent_auto_totals">보고된 합계 · 입력 %1$d, 출력 %2$d 토큰</string>
     <string name="agent_auto_usage_unknown">일부 응답의 사용량이 누락되어 총 토큰 수를 알 수 없습니다.</string>
+    <string name="agent_center">프로젝트 및 작업</string>
+    <string name="agent_center_projects">프로젝트</string>
+    <string name="agent_center_active">활성</string>
+    <string name="agent_center_search">프로젝트 이름 검색</string>
+    <string name="agent_center_counts">대화 %1$d개 · 미완료 작업 %2$d개</string>
+    <string name="agent_center_empty">일치하는 프로젝트가 없습니다. 프로젝트를 만든 후 대화를 연결하세요.</string>
+    <string name="agent_center_unbound">연결된 프로젝트 없음</string>
+    <string name="agent_center_open">조치 필요</string>
+    <string name="agent_center_closed">완료 또는 취소</string>
+    <string name="agent_center_review">검토 대기</string>
+    <string name="agent_center_progress">%2$d단계 중 %1$d단계 승인</string>
+    <string name="agent_center_no_tasks">일치하는 작업이 없습니다. 대화 세부정보에서 작업을 만드세요.</string>
+    <string name="agent_center_open_chat">대화 열기</string>
+    <string name="agent_center_select">연결된 대화를 열고 대화 세부정보에서 작업을 실행하세요.</string>
+    <string name="agent_center_all">전체</string>
+    <string name="agent_center_new">빈 프로젝트 만들기</string>
+    <string name="agent_step_edit">단계 편집 및 순서 변경</string>
+    <string name="agent_step_label">%1$d단계</string>
 </resources>

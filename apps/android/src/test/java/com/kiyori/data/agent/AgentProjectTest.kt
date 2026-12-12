@@ -46,6 +46,56 @@ class AgentProjectTest {
         }
     }
 
+    @Test fun independentProjectsCanBeSearchedAndPagedWithoutCreatingChats() = fixture { db, tasks ->
+        val projects = tasks.projects
+        val before = db.chatDao().getTotalChatCount()
+        repeat(23) { projects.create(null, "Group $it", "") }
+        val special = projects.create(null, "A %_ example", "only shown on detail")
+        assertEquals(before, db.chatDao().getTotalChatCount())
+        assertEquals(special.projectId, projects.page("%_", false, 0).first().single().projectId)
+        val first = projects.page("", false, 0).first()
+        val second = projects.page("", false, 1).first()
+        assertEquals(21, first.size)
+        assertEquals(4, second.size)
+        assertEquals(24, (first.take(20) + second).distinctBy { it.projectId }.size)
+        assertTrue(first.all { it.chats == 0 && it.pending == 0 })
+        projects.change(special, archived = true)
+        assertEquals(special.projectId, projects.page("", true, 0).first().single().projectId)
+        assertTrue(projects.page("%_", false, 0).first().isEmpty())
+        assertTrue(runCatching { projects.page("", false, -1) }.isFailure)
+    }
+
+    @Test fun taskCenterUsesBoundedPagesAndValidatesBothOwnersWithoutRecoveryWrites() = fixture { db, tasks ->
+        val projects = tasks.projects
+        val project = projects.create("red", "Red", "")
+        val other = projects.create("blue", "Blue", "")
+        repeat(23) { tasks.stop(tasks.create("unbound", draft.copy(goal = "old $it")), true) }
+        val ready = tasks.create("blue", draft)
+        val run = tasks.claim(tasks.create("red", draft), "pending")
+        val before = db.agentTaskDao().get(run.id)
+        val running = tasks.page(TaskFilter.RUNNING, 0).first().single()
+        assertEquals("Red", running.projectTitle)
+        assertEquals(run, running.task)
+        assertEquals(ready, tasks.page(TaskFilter.ACTION, 0).first().single().task)
+        assertTrue(tasks.page(TaskFilter.REVIEW, 0).first().isEmpty())
+        assertEquals(21, tasks.page(TaskFilter.CLOSED, 0).first().size)
+        assertEquals(3, tasks.page(TaskFilter.CLOSED, 1).first().size)
+        val summary = projects.page("red", false, 0).first().single()
+        assertEquals(1, summary.chats)
+        assertEquals(1, summary.pending)
+        assertNull(tasks.detail(run.id, "blue", project.projectId).first())
+        assertNull(tasks.detail(run.id, "red", other.projectId).first())
+        assertNull(tasks.detail(run.id, "red", null).first())
+        assertEquals(run, tasks.detail(run.id, "red", project.projectId).first())
+        assertEquals(before, db.agentTaskDao().get(run.id))
+        tasks.stop(ready, true)
+        projects.detach("blue", other)
+        projects.link("blue", project)
+        assertNull(tasks.detail(ready.id, "blue", other.projectId).first())
+        assertNull(tasks.detail(ready.id, "blue", project.projectId).first())
+        assertTrue(tasks.detail(ready.id, "blue", null).first()!!.terminal)
+    }
+
     @Test fun projectAndChatAreCreatedAtomicallyAndStaleCreationLeavesNoOrphans() = runBlocking {
         org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
         val context: Application = RuntimeEnvironment.getApplication()

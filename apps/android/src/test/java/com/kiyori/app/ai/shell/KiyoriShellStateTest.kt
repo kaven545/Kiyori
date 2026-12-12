@@ -1754,6 +1754,7 @@ class KiyoriShellStateTest {
         val expected =
             mapOf(
                 "main.ai_chat" to KiyoriSemanticTone.BLUE,
+                "main.projects" to KiyoriSemanticTone.CYAN,
                 "main.memory_base" to KiyoriSemanticTone.PURPLE,
                 "main.packages" to KiyoriSemanticTone.PINK,
                 "main.workflow" to KiyoriSemanticTone.CYAN,

@@ -29,7 +29,10 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+
+internal data class TaskFocus(val id: String, val projectId: String?, val current: Boolean)
 
 @Composable
 internal fun AgentTaskPanel(
@@ -39,6 +42,7 @@ internal fun AgentTaskPanel(
     systemBackEnabled: Boolean,
     createChat: (suspend (com.kiyori.data.agent.AgentProject) -> String)? = null,
     switchChat: (suspend (String) -> Boolean)? = null,
+    focus: TaskFocus? = null,
 ) {
     if (chatId == null) {
         Text(stringResource(R.string.chat_no_active_conversation), Modifier.padding(16.dp))
@@ -46,8 +50,10 @@ internal fun AgentTaskPanel(
     }
     var refresh by remember { mutableIntStateOf(0) }
     var loadFailure by remember { mutableStateOf(false) }
-    val tasks by remember(chatId, refresh) {
-        controller.observe(chatId).catch {
+    val tasks by remember(chatId, focus?.id, focus?.projectId, refresh) {
+        val records = if (focus == null) controller.observe(chatId) else
+            controller.repository.detail(focus.id, chatId, focus.projectId).map { listOfNotNull(it) }
+        records.catch {
             AgentTaskController.reportFailure("load", it)
             loadFailure = true
         }
@@ -67,6 +73,13 @@ internal fun AgentTaskPanel(
         return
     }
     val task = list.firstOrNull { !it.terminal }
+    if (focus != null && list.isEmpty()) {
+        Column(Modifier.padding(16.dp)) {
+            Text(stringResource(R.string.agent_task_conflict), color = MaterialTheme.colorScheme.error)
+            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.refresh)) }
+        }
+        return
+    }
     var showProjects by rememberSaveable(chatId) { mutableStateOf(false) }
     val member by remember(chatId, refresh) {
         controller.repository.projects.membership(chatId).catch {
@@ -154,7 +167,24 @@ internal fun AgentTaskPanel(
                 ).joinToString(" · "))
             }
         }
-        if (task == null && member?.archived == true) {
+        if (focus != null) {
+            if (!focus.current && task != null) Text(stringResource(R.string.agent_center_select))
+            OutlinedButton(onClick = {
+                perform {
+                    if (focus.current || switchChat?.invoke(chatId) == true) onConversation()
+                    else error = R.string.chat_selection_failed
+                }
+            }, enabled = !busy) { Text(stringResource(R.string.agent_center_open_chat)) }
+        }
+        if (task == null && focus != null) {
+            val closed = list.single()
+            Text(closed.plan.criteria, style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(if (closed.plan.autonomous) R.string.agent_mode_auto else R.string.agent_mode_manual))
+            Text(listOfNotNull(closed.plan.environment, closed.plan.workspace).joinToString(" · "))
+            closed.plan.steps.forEachIndexed { index, step ->
+                Text((if (step.acceptedRun != null) "✓" else "○") + "  ${index + 1}. ${step.text}")
+            }
+        } else if (task == null && member?.archived == true) {
             Text(stringResource(R.string.agent_project_archived))
         } else if (task == null) {
             Text(stringResource(R.string.agent_task_intro), style = MaterialTheme.typography.bodyMedium)
@@ -260,12 +290,12 @@ internal fun AgentTaskPanel(
                     }
                     Button(
                         onClick = { if (plan.autonomous) authorize = true else perform { controller.start(task, note) } },
-                        enabled = !busy && (!task.needsReconciliation || note.isNotBlank()),
+                        enabled = !busy && focus?.current != false && (!task.needsReconciliation || note.isNotBlank()),
                     ) { Text(stringResource(if (plan.autonomous) R.string.agent_auto_start else R.string.agent_task_run)) }
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = onConversation) { Text(stringResource(R.string.conversation_audit_tab_conversation)) }
+                if (focus == null) TextButton(onClick = onConversation) { Text(stringResource(R.string.conversation_audit_tab_conversation)) }
                 if (!task.running) {
                     TextButton(onClick = { error = 0; editing = true }, enabled = !busy) { Text(stringResource(R.string.edit)) }
                 } else if (task.phase == TaskPhase.RUNNING) {
@@ -278,7 +308,7 @@ internal fun AgentTaskPanel(
                 }
             }
             AttemptHistory(task)
-            if (authorize && systemBackEnabled) {
+            if (authorize && systemBackEnabled && focus?.current != false) {
                 KiyoriConfirmDialog(
                     title = stringResource(R.string.agent_auto_start),
                     message = plan.goal + "\n" + plan.criteria,
@@ -375,6 +405,36 @@ private fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, o
         label = { Text(stringResource(R.string.agent_task_criteria)) }, maxLines = 4)
     KiyoriOutlinedTextField(pending, { if (it.length <= 2400) pending = it }, Modifier.fillMaxWidth(), enabled = !busy,
         label = { Text(stringResource(R.string.agent_task_plan)) }, minLines = 3, maxLines = 10)
+    var perStep by rememberSaveable { mutableStateOf(false) }
+    TextButton({ perStep = !perStep }, enabled = !busy) { Text(stringResource(R.string.agent_step_edit)) }
+    if (perStep) {
+        // 多行输入和逐项编辑共享 pending。保留空行，避免编辑一个步骤时改动其他步骤。
+        val lines = pending.lines()
+        val indices = lines.indices.take(12)
+        indices.forEachIndexed { position, index ->
+            val label = stringResource(R.string.agent_step_label, position + 1)
+            KiyoriOutlinedTextField(lines[index], { value ->
+                if ('\n' !in value && '\r' !in value && value.length <= 400 &&
+                    pending.length - lines[index].length + value.length <= 2400) {
+                    pending = lines.toMutableList().apply { this[index] = value }.joinToString("\n")
+                }
+            }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text(label) }, maxLines = 3)
+            FlowRow {
+                for (delta in listOf(-1, 1)) {
+                    val target = indices.getOrNull(position + delta)
+                    TextButton(onClick = {
+                        if (target != null) {
+                            pending = lines.toMutableList().apply {
+                                java.util.Collections.swap(this, index, target)
+                            }.joinToString("\n")
+                        }
+                    }, enabled = !busy && target != null) {
+                        Text(stringResource(if (delta < 0) R.string.move_up else R.string.move_down) + " · " + label)
+                    }
+                }
+            }
+        }
+    }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         FilterChip(!auto, { auto = false }, label = { Text(stringResource(R.string.agent_mode_manual)) }, enabled = !busy)
         if (plan?.policy?.autonomous != false) FilterChip(auto, { auto = true },
