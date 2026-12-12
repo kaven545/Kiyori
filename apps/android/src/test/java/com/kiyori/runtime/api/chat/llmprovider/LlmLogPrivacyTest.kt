@@ -33,6 +33,38 @@ class LlmLogPrivacyTest {
     }
 
     @Test
+    fun durableFingerprintAndSummaryReadTheSameBytesOnce() {
+        val body = CountingBody()
+        val fingerprint = LlmLogPrivacy.fingerprintRequestBody(body)
+        assertEquals(1, body.writes)
+        assertEquals("44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a", fingerprint.sha256)
+        assertEquals(2L, fingerprint.summary.bodyBytes)
+        assertEquals("44136fa355b3678a", fingerprint.summary.requestDigest)
+        assertFalse(fingerprint.summary.format().contains(fingerprint.sha256))
+        val text = """{"input":[{"role":"user","content":"${"中文🙂".repeat(4096)}"}]}"""
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        val unicode = LlmLogPrivacy.fingerprintRequestBody(bytes.toRequestBody())
+        val independent = java.security.MessageDigest.getInstance("SHA-256").digest(bytes)
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(independent, unicode.sha256)
+        assertEquals(independent.take(16), unicode.summary.requestDigest)
+        assertEquals(bytes.size.toLong(), unicode.summary.bodyBytes)
+        assertEquals(mapOf("user" to 1), unicode.summary.roleCounts)
+    }
+
+    @Test
+    fun requiredFingerprintCannotBeFabricatedFromUnavailableDiagnostics() {
+        for (body in listOf(CountingBody(oneShot = true), CountingBody(duplex = true))) {
+            assertThrows(IllegalArgumentException::class.java) { LlmLogPrivacy.fingerprintRequestBody(body) }
+            assertEquals(0, body.writes)
+        }
+        val failure = IOException("fixture")
+        assertSame(failure, assertThrows(IOException::class.java) {
+            LlmLogPrivacy.fingerprintRequestBody(CountingBody(failure = failure))
+        })
+    }
+
+    @Test
     fun loggingNeverConsumesOneShotOrDuplexBodies() {
         for (body in listOf(CountingBody(oneShot = true), CountingBody(duplex = true))) {
             val summary = LlmLogPrivacy.summarizeRequestBody(body)

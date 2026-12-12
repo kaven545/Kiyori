@@ -44,6 +44,7 @@ import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.ExecutionPersistenceCapability
 import com.kiyori.runtime.api.chat.llmprovider.HttpStatusCodeException
 import com.kiyori.runtime.api.chat.llmprovider.LlmLogPrivacy
+import com.kiyori.runtime.api.chat.llmprovider.LlmRequestLogSummary
 import com.kiyori.runtime.api.chat.llmprovider.LlmRequestTraceContext
 import com.kiyori.runtime.api.chat.llmprovider.LlmRequestTraceState
 import com.kiyori.runtime.api.chat.llmprovider.LlmRetryPolicy
@@ -104,7 +105,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -118,7 +118,6 @@ import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import okio.Buffer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -1984,10 +1983,11 @@ open class OpenAIProvider(
         stream: Boolean,
         attemptNumber: Int,
         localExecutionId: String? = null,
+        preparedSummary: LlmRequestLogSummary? = null,
     ): Request {
         val currentApiKey = apiKeyProvider.getApiKey().trim()
         val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, endpointProtocol)
-        val requestSummary = LlmLogPrivacy.summarizeRequestBody(requestBody)
+        val requestSummary = preparedSummary ?: LlmLogPrivacy.summarizeRequestBody(requestBody)
         val traceContext =
             LlmRequestTraceContext(
                 requestId = requestTraceId,
@@ -2140,15 +2140,6 @@ open class OpenAIProvider(
                 )).getBoolean("confirmed")
             }
         }
-    }
-
-    private fun requestBodySha256(requestBody: RequestBody): String {
-        val buffer = Buffer()
-        requestBody.writeTo(buffer)
-        return MessageDigest
-            .getInstance("SHA-256")
-            .digest(buffer.readByteArray())
-            .joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private suspend fun recordProviderAttemptAudit(
@@ -3168,6 +3159,7 @@ open class OpenAIProvider(
             tokenCacheManager.outputTokenCount,
         )
 
+        val fingerprint = LlmLogPrivacy.fingerprintRequestBody(requestBody)
         val repository = createResponsesExecutionPersistence(context)
         val createdAt = System.currentTimeMillis()
         val executionState =
@@ -3189,7 +3181,7 @@ open class OpenAIProvider(
                         provider = providerType.name,
                         modelName = modelName,
                         transportKind = ProviderTransportKind.RESPONSES.name,
-                        requestFingerprint = requestBodySha256(requestBody),
+                        requestFingerprint = fingerprint.sha256,
                         status = ProviderExecutionStatus.SUBMITTING.name,
                         createdAt = createdAt,
                         updatedAt = createdAt,
@@ -3239,6 +3231,7 @@ open class OpenAIProvider(
                             stream = true,
                             attemptNumber = attemptNumber,
                             localExecutionId = providerRequestContext.localExecutionId,
+                            preparedSummary = fingerprint.summary,
                         )
                     } else {
                         createResponsesResumeRequest(

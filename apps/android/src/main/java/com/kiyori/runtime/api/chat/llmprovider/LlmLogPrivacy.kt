@@ -13,6 +13,9 @@ internal enum class LlmRequestSummaryStatus {
     UNAVAILABLE,
 }
 
+/** 同一次读取产生的账本指纹与日志摘要。完整指纹不加入日志 DTO。 */
+internal class LlmRequestFingerprint(val sha256: String, val summary: LlmRequestLogSummary)
+
 /**
  * A content-free summary of the exact request bytes handed to OkHttp.
  *
@@ -112,39 +115,34 @@ internal object LlmLogPrivacy {
         null
     }
 
-    fun summarizeRequestBody(requestBody: RequestBody): LlmRequestLogSummary {
-        val bytes =
-            diagnosticOrNull {
-                // 日志不能消费唯一一次写入，也不能在真实双工连接外启动写入协程。
-                if (requestBody.isOneShot() || requestBody.isDuplex()) return@diagnosticOrNull null
-                val buffer = Buffer()
-                requestBody.writeTo(buffer)
-                buffer.readByteArray()
-            }
-                ?: return LlmRequestLogSummary(
-                    bodyBytes = diagnosticOrNull { requestBody.contentLength() } ?: -1L,
-                    requestDigest = null,
-                    roleCounts = emptyMap(),
-                    toolCount = null,
-                    status = LlmRequestSummaryStatus.UNAVAILABLE,
-                )
-
-        val parsed = diagnosticOrNull { JSONObject(bytes.toString(Charsets.UTF_8)) }
-            ?: return LlmRequestLogSummary(
-                bodyBytes = bytes.size.toLong(),
-                requestDigest = digest(bytes),
-                roleCounts = emptyMap(),
-                toolCount = null,
-                status = LlmRequestSummaryStatus.INVALID_JSON,
-            )
-
-        return LlmRequestLogSummary(
-            bodyBytes = bytes.size.toLong(),
-            requestDigest = digest(bytes),
-            roleCounts = collectRoleCounts(parsed),
-            toolCount = countTools(parsed),
-            status = LlmRequestSummaryStatus.PARSED_JSON,
+    fun summarizeRequestBody(requestBody: RequestBody): LlmRequestLogSummary =
+        diagnosticOrNull { readRequest(requestBody) }?.summary ?: LlmRequestLogSummary(
+            bodyBytes = diagnosticOrNull { requestBody.contentLength() } ?: -1L,
+            requestDigest = null,
+            roleCounts = emptyMap(),
+            toolCount = null,
+            status = LlmRequestSummaryStatus.UNAVAILABLE,
         )
+
+    /** 持久执行必须有完整原字节指纹，读取失败在创建执行和提交前传播。 */
+    fun fingerprintRequestBody(requestBody: RequestBody): LlmRequestFingerprint =
+        requireNotNull(readRequest(requestBody)) { "RESPONSES_REQUEST_BODY_NOT_REPEATABLE" }
+
+    private fun readRequest(requestBody: RequestBody): LlmRequestFingerprint? {
+        if (requestBody.isOneShot() || requestBody.isDuplex()) return null
+        val buffer = Buffer()
+        requestBody.writeTo(buffer)
+        val size = buffer.size
+        val sha256 = buffer.sha256().hex()
+        val parsed = diagnosticOrNull { JSONObject(buffer.readUtf8()) }
+        val summary = LlmRequestLogSummary(
+            bodyBytes = size,
+            requestDigest = sha256.take(DIGEST_BYTES * 2),
+            roleCounts = parsed?.let(::collectRoleCounts).orEmpty(),
+            toolCount = parsed?.let(::countTools),
+            status = if (parsed == null) LlmRequestSummaryStatus.INVALID_JSON else LlmRequestSummaryStatus.PARSED_JSON,
+        )
+        return LlmRequestFingerprint(sha256, summary)
     }
 
     fun summarizeText(content: CharSequence): LlmTextLogSummary {
@@ -249,8 +247,7 @@ internal object LlmLogPrivacy {
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256")
             .digest(bytes)
-            .take(DIGEST_BYTES)
-            .joinToString("") { byte -> "%02x".format(byte) }
+            .toHexString(0, DIGEST_BYTES)
 
     private fun JSONObject.nullableString(name: String): String? =
         if (isNull(name)) {
