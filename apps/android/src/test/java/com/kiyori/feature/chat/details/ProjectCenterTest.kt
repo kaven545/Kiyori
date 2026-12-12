@@ -127,11 +127,40 @@ class ProjectCenterTest {
         compose.onNodeWithText("目标").performTextInput("核对日期")
         compose.onNodeWithText("验收条件").performTextInput("有来源")
         assertNull(runBlocking { db.agentTaskDao().active("idle") })
-        compose.onNodeWithText("保存").performScrollTo().performClick()
+        compose.onNodeWithText("重新选择对话").performClick()
+        waitFor("旅行记录")
+        compose.onNodeWithText("旅行记录").performClick()
+        compose.onNodeWithText("核对日期").assertExists()
+        repeat(3) { compose.onNodeWithText("下一步").assertIsEnabled().performClick() }
+        assertNull(runBlocking { db.agentTaskDao().active("idle") })
+        compose.onNodeWithText("保存").assertIsDisplayed().performClick()
         compose.waitUntil(10_000) { opened != null }
         assertEquals("idle", opened!!.task.chatId)
         assertEquals(TaskPhase.READY, opened!!.task.phase)
         assertTrue(opened!!.task.plan.attempts.isEmpty())
+    }
+
+    @Test fun taskSearchResetsAndDiscardDoesNotSave() = fixture { db, controller ->
+        val repo = controller.repository
+        runBlocking {
+            db.chatDao().insertChat(ChatEntity("c", "会议"))
+            repo.stop(repo.create("c", TaskDraft("报价表", "完成", "阅读")), true)
+        }
+        compose.setContent { KiyoriSettingsTheme { ProjectCenter(repo, { fail() }, { fail() }) } }
+        compose.onNodeWithText("任务").performClick()
+        compose.onNodeWithText("搜索目标、项目或对话").performTextInput("报价")
+        waitFor("报价表")
+        compose.onNode(hasSetTextAction()).performTextReplacement("其他")
+        waitFor("查看全部")
+        compose.onNodeWithText("查看全部").performClick()
+        waitFor("报价表")
+        compose.onNodeWithContentDescription("创建任务").performClick()
+        waitFor("会议")
+        compose.onNodeWithText("会议").performClick()
+        compose.onNodeWithText("目标").performTextInput("临时")
+        compose.onNodeWithText("取消").performClick()
+        compose.onNodeWithText("放弃修改").performClick()
+        assertNull(runBlocking { db.agentTaskDao().active("c") })
     }
 
     @Test fun centerRegistryUsesDrawerRootAndRestoresDeepRouteIdentity() {

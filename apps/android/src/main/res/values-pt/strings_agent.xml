@@ -80,4 +80,20 @@
     <string name="agent_unlink">Desvincular</string>
     <string name="agent_no_workspace">Sem espaço de trabalho</string>
     <string name="agent_change_source">A pasta predefinida é opcional para novas conversas. Conversas e permissões existentes mantêm-se.</string>
+    <string name="agent_search_task">Pesquisar objetivos, projetos ou conversas</string>
+    <string name="agent_queue_check">Verificar primeiro o resultado</string>
+    <string name="agent_queue_resume">Pronto a continuar</string>
+    <string name="agent_queue_history">Terminadas</string>
+    <string name="agent_empty_tasks">Divida um objetivo em etapas</string>
+    <string name="agent_empty_projects">Iniciar um projeto</string>
+    <string name="agent_see_all">Ver tudo</string>
+    <string name="agent_choose_again">Escolher outra conversa</string>
+    <string name="agent_plan">Plano</string>
+    <string name="agent_setup">Modo de execução</string>
+    <string name="agent_check_plan">Rever plano</string>
+    <string name="agent_save_only">Guardar apenas regista o plano. O pedido começa na execução.</string>
+    <string name="agent_next_page">Seguinte</string>
+    <string name="agent_prev_page">Anterior</string>
+    <string name="agent_add_step">Adicionar etapa</string>
+    <string name="agent_step_error">Etapas distintas com até 400 caracteres, 12 no total incluindo as aceites.</string>
 </resources>

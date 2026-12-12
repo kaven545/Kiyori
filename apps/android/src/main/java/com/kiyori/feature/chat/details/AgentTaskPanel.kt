@@ -3,24 +3,19 @@ package com.kiyori.feature.chat.details
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.agent.AgentTask
 import com.kiyori.data.agent.ArtifactUnavailable
 import com.kiyori.data.agent.TaskConflict
-import com.kiyori.data.agent.TaskDraft
 import com.kiyori.data.agent.TaskPhase
-import com.kiyori.data.agent.CalculationCheck
 import com.kiyori.data.agent.TaskAcceptance
-import com.kiyori.data.agent.TaskPolicy
 import com.kiyori.data.agent.TaskVerification
 import com.kiyori.platform.services.core.AgentTaskController
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -159,22 +154,28 @@ internal fun AgentTaskPanel(
             }
         }
     }
-    BackHandler(enabled = systemBackEnabled && editing) { if (!busy) editing = false }
+    if (editing && systemBackEnabled) {
+        androidx.compose.ui.window.Dialog(
+            onDismissRequest = {}, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(Modifier.fillMaxSize()) {
+                Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()) {
+                    TaskEditor(task, busy, { editing = false; error = 0 }, error = error, owner = member?.title) { draft ->
+                        perform {
+                            if (task == null) controller.repository.create(chatId, draft)
+                            else controller.repository.revise(task, draft)
+                        }
+                    }
+                }
+            }
+        }
+    }
     Column(
         Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth()
             .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-        if (editing) {
-            TaskEditor(task, busy, onDismiss = { editing = false; error = 0 }) { draft ->
-                perform {
-                    if (task == null) controller.repository.create(chatId, draft)
-                    else controller.repository.revise(task, draft)
-                }
-            }
-            return@Column
-        }
         if (createChat != null && switchChat != null) {
             OutlinedButton(onClick = { showProjects = true }, enabled = !busy) {
                 Text(listOfNotNull(
@@ -413,100 +414,6 @@ internal fun AgentTaskPanel(
             AttemptHistory(previous)
         }
     }
-}
-
-@Composable
-internal fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, onSave: (TaskDraft) -> Unit) {
-    val plan = task?.plan
-    val locked = plan?.steps?.any { it.acceptedRun != null } == true
-    val initial = stringResource(R.string.agent_task_template)
-    var goal by rememberSaveable { mutableStateOf(plan?.goal.orEmpty()) }
-    var criteria by rememberSaveable { mutableStateOf(plan?.criteria.orEmpty()) }
-    var pending by rememberSaveable {
-        mutableStateOf(plan?.steps?.filter { it.acceptedRun == null }?.joinToString("\n") { it.text } ?: initial)
-    }
-    var artifact by rememberSaveable { mutableStateOf(plan?.artifact.orEmpty()) }
-    var limit by rememberSaveable { mutableStateOf((plan?.toolLimit ?: 12).toString()) }
-    var auto by rememberSaveable { mutableStateOf(plan?.autonomous == true) }
-    val initialPolicy = plan?.policy ?: TaskPolicy()
-    var attempts by rememberSaveable { mutableStateOf(initialPolicy.attemptLimit.toString()) }
-    var calls by rememberSaveable { mutableStateOf(initialPolicy.callLimit.toString()) }
-    var minutes by rememberSaveable { mutableStateOf(initialPolicy.minutes.toString()) }
-    val policy = if (auto) TaskPolicy(attempts.toIntOrNull() ?: 0, calls.toIntOrNull() ?: 0, minutes.toIntOrNull() ?: 0)
-        else plan?.policy?.copy(autonomous = false)
-    val draft = TaskDraft(goal, criteria, pending, artifact, limit.toIntOrNull() ?: 0, policy)
-    Text(stringResource(R.string.agent_task_limits), style = MaterialTheme.typography.bodySmall)
-    KiyoriOutlinedTextField(goal, { if (it.length <= 1200) goal = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
-        label = { Text(stringResource(R.string.agent_task_goal)) }, maxLines = 4)
-    KiyoriOutlinedTextField(criteria, { if (it.length <= 800) criteria = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
-        label = { Text(stringResource(R.string.agent_task_criteria)) }, maxLines = 4)
-    KiyoriOutlinedTextField(pending, { if (it.length <= 2400) pending = it }, Modifier.fillMaxWidth(), enabled = !busy,
-        label = { Text(stringResource(R.string.agent_task_plan)) }, minLines = 3, maxLines = 10)
-    var perStep by rememberSaveable { mutableStateOf(false) }
-    TextButton({ perStep = !perStep }, enabled = !busy) { Text(stringResource(R.string.agent_step_edit)) }
-    if (perStep) {
-        // 多行输入和逐项编辑共享 pending。保留空行，避免编辑一个步骤时改动其他步骤。
-        val lines = pending.lines()
-        val indices = lines.indices.take(12)
-        indices.forEachIndexed { position, index ->
-            val label = stringResource(R.string.agent_step_label, position + 1)
-            KiyoriOutlinedTextField(lines[index], { value ->
-                if ('\n' !in value && '\r' !in value && value.length <= 400 &&
-                    pending.length - lines[index].length + value.length <= 2400) {
-                    pending = lines.toMutableList().apply { this[index] = value }.joinToString("\n")
-                }
-            }, Modifier.fillMaxWidth(), enabled = !busy, label = { Text(label) }, maxLines = 3)
-            FlowRow {
-                for (delta in listOf(-1, 1)) {
-                    val target = indices.getOrNull(position + delta)
-                    TextButton(onClick = {
-                        if (target != null) {
-                            pending = lines.toMutableList().apply {
-                                java.util.Collections.swap(this, index, target)
-                            }.joinToString("\n")
-                        }
-                    }, enabled = !busy && target != null) {
-                        Text(stringResource(if (delta < 0) R.string.move_up else R.string.move_down) + " · " + label)
-                    }
-                }
-            }
-        }
-    }
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(!auto, { auto = false }, label = { Text(stringResource(R.string.agent_mode_manual)) }, enabled = !busy)
-        if (plan?.policy?.autonomous != false) FilterChip(auto, { auto = true },
-            label = { Text(stringResource(R.string.agent_mode_auto)) }, enabled = !busy)
-    }
-    if (auto) {
-        Text(stringResource(R.string.agent_auto_rules), style = MaterialTheme.typography.bodyMedium)
-        draft.lines.take(12).forEachIndexed { i, line ->
-            val check = CalculationCheck.parse(line) != null && (i < draft.lines.lastIndex || artifact.isBlank())
-            Text("${i + 1}. $line · " + stringResource(if (check) R.string.agent_auto_candidate else R.string.agent_auto_review),
-                style = MaterialTheme.typography.bodySmall)
-        }
-        val editable = !busy && plan?.policy == null
-        LimitInput(attempts, R.string.agent_auto_attempts, editable) { attempts = it }
-        LimitInput(calls, R.string.agent_auto_calls, editable) { calls = it }
-        LimitInput(minutes, R.string.agent_auto_minutes, editable) { minutes = it }
-        Text(stringResource(R.string.agent_auto_usage), style = MaterialTheme.typography.bodySmall)
-    } else {
-        if (plan?.autonomous == true) Text(stringResource(R.string.agent_auto_manual_lock))
-        LimitInput(limit, R.string.agent_task_budget, !busy) { limit = it }
-    }
-    KiyoriOutlinedTextField(artifact, { if (it.length <= 240) artifact = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
-        label = { Text(stringResource(R.string.agent_task_artifact)) }, singleLine = true)
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Button(onClick = { onSave(draft) }, enabled = !busy && draft.valid) { Text(stringResource(R.string.save)) }
-        TextButton(onClick = onDismiss, enabled = !busy) { Text(stringResource(R.string.cancel)) }
-    }
-}
-
-@Composable
-private fun LimitInput(value: String, label: Int, enabled: Boolean, onChange: (String) -> Unit) {
-    KiyoriOutlinedTextField(value, { if (it.length <= 2 && it.all(Char::isDigit)) onChange(it) },
-        Modifier.fillMaxWidth(), enabled = enabled, singleLine = true,
-        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-        label = { Text(stringResource(label)) })
 }
 
 private fun TaskVerification.label() = when (this) {

@@ -80,4 +80,20 @@
     <string name="agent_unlink">연결 해제</string>
     <string name="agent_no_workspace">작업 공간 없음</string>
     <string name="agent_change_source">새 대화에서만 기본 폴더를 선택할 수 있습니다. 기존 대화와 파일 권한은 유지됩니다.</string>
+    <string name="agent_search_task">목표, 프로젝트, 대화 검색</string>
+    <string name="agent_queue_check">먼저 결과 확인</string>
+    <string name="agent_queue_resume">계속할 수 있음</string>
+    <string name="agent_queue_history">종료됨</string>
+    <string name="agent_empty_tasks">목표를 단계로 나누세요</string>
+    <string name="agent_empty_projects">프로젝트 시작</string>
+    <string name="agent_see_all">모두 보기</string>
+    <string name="agent_choose_again">대화 다시 선택</string>
+    <string name="agent_plan">실행 계획</string>
+    <string name="agent_setup">실행 방식</string>
+    <string name="agent_check_plan">계획 확인</string>
+    <string name="agent_save_only">저장하면 계획만 기록됩니다. 실행해야 요청을 보냅니다.</string>
+    <string name="agent_next_page">다음</string>
+    <string name="agent_prev_page">이전</string>
+    <string name="agent_add_step">단계 추가</string>
+    <string name="agent_step_error">단계마다 다른 내용으로 400자 이내, 승인된 단계 포함 최대 12개입니다.</string>
 </resources>

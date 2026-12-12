@@ -11,7 +11,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import com.kiyori.ui.components.KiyoriStateMessage
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -58,7 +59,7 @@ internal fun ProjectCenter(
             }
         }
         Box(Modifier.padding(horizontal = 16.dp)) {
-            if (taskTab) WorkspaceSearch(sourceQuery, R.string.agent_search_source) { sourceQuery = it; tasksPage = 0 }
+            if (taskTab) WorkspaceSearch(sourceQuery, R.string.agent_search_task) { sourceQuery = it; tasksPage = 0 }
             else WorkspaceSearch(query, R.string.agent_center_search) { query = it; projectsPage = 0 }
         }
         if (taskTab) key(sourceQuery, filter, tasksPage) {
@@ -76,9 +77,17 @@ internal fun ProjectCenter(
                     }
                 },
                 id = { it.task.id },
+                group = { it.task.queueTitle() },
+                emptyContent = {
+                    if (sourceQuery.isNotBlank() || filter != TaskFilter.ALL) {
+                        ResetResults { filter = TaskFilter.ALL; sourceQuery = ""; tasksPage = 0 }
+                    } else KiyoriStateMessage(stringResource(R.string.agent_empty_tasks),
+                        stringResource(R.string.agent_task_intro), icon = Icons.Outlined.Assignment,
+                        action = { Button({ creating = true }) { Text(stringResource(R.string.agent_task_new)) } })
+                },
             ) { item ->
                 WorkspaceTaskRow(item.task, listOf(item.projectTitle ?: stringResource(R.string.agent_center_unbound),
-                    item.chatTitle).joinToString(" · ")) { openTask(item) }
+                    item.chatTitle).joinToString(" · "), prominent = item.task.phase == TaskPhase.REVIEW) { openTask(item) }
             }
         } else key(query, archived, projectsPage) {
             CenterPage(
@@ -98,6 +107,12 @@ internal fun ProjectCenter(
                     }
                 },
                 id = { it.projectId },
+                emptyContent = {
+                    if (query.isNotBlank() || archived) ResetResults { query = ""; archived = false; projectsPage = 0 }
+                    else KiyoriStateMessage(stringResource(R.string.agent_empty_projects),
+                        stringResource(R.string.agent_center_empty), icon = Icons.Outlined.FolderOpen,
+                        action = { Button({ openProject("") }) { Text(stringResource(R.string.agent_center_new)) } })
+                },
             ) { project ->
                 WorkspaceRow(project.title, if (archived) Icons.Outlined.Archive else Icons.Outlined.Folder,
                     project.updatedAt, { openProject(project.projectId) }) {
@@ -114,24 +129,24 @@ internal fun NewTaskDialog(
 ) {
     var target by rememberSaveable(projectId) { mutableStateOf<TaskDestination?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var discard by remember { mutableStateOf(false) }
+    var choosing by rememberSaveable { mutableStateOf(true) }
+    val editor = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
     var error by remember { mutableIntStateOf(0) }
     val scope = rememberCoroutineScope()
     fun leave() {
         if (!busy) {
-            if (target == null) dismiss() else discard = true
+            if (target == null) dismiss() else choosing = false
         }
     }
     Dialog(::leave, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()) {
                 val choice = target
-                Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    Text(stringResource(if (choice == null) R.string.agent_pick_chat else R.string.agent_task_new),
-                        Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
-                    IconButton(::leave, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
-                }
-                if (choice == null) {
+                if (choosing || choice == null) {
+                    Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(stringResource(R.string.agent_pick_chat), Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+                        IconButton(::leave, enabled = !busy) { Icon(Icons.Outlined.Close, stringResource(R.string.close)) }
+                    }
                     var query by rememberSaveable { mutableStateOf("") }
                     var page by rememberSaveable { mutableIntStateOf(0) }
                     Box(Modifier.padding(horizontal = 16.dp)) {
@@ -142,19 +157,17 @@ internal fun NewTaskDialog(
                             state = rememberLazyListState(), page = page, onPage = { page = it },
                             empty = R.string.no_matching_chats_adjust_filter,
                             header = { WorkspaceMeta(stringResource(R.string.agent_pick_hint)) }, id = { it.id }) {
-                            WorkspaceRow(it.title, Icons.Outlined.ChatBubbleOutline, null, { target = it }) {
+                            WorkspaceRow(it.title, Icons.Outlined.ChatBubbleOutline, null, { target = it; error = 0; choosing = false }) {
                                 WorkspaceMeta(it.projectTitle ?: stringResource(R.string.agent_center_unbound))
                             }
                         }
                     }
                 } else {
-                    if (error != 0) Text(stringResource(error), Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.error)
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        WorkspaceMeta(listOf(choice.projectTitle ?: stringResource(R.string.agent_center_unbound),
-                            choice.title).joinToString(" · "))
-                        WorkspaceMeta(stringResource(R.string.agent_pick_hint))
-                        TaskEditor(null, busy, ::leave) { draft ->
+                    editor.SaveableStateProvider("draft") {
+                        TaskEditor(null, busy, dismiss, error = error,
+                            owner = listOf(choice.projectTitle ?: stringResource(R.string.agent_center_unbound), choice.title,
+                                choice.workspace ?: stringResource(R.string.agent_no_workspace)).joinToString(" · "),
+                            chooseAgain = { choosing = true }) { draft ->
                             if (!busy) {
                                 busy = true
                                 error = 0
@@ -181,7 +194,6 @@ internal fun NewTaskDialog(
                 }
             }
         }
-        if (discard) DiscardWorkspaceChanges(dismiss) { discard = false }
     }
 }
 
@@ -194,6 +206,8 @@ internal fun <T> CenterPage(
     empty: Int,
     header: @Composable () -> Unit,
     id: (T) -> String,
+    group: ((T) -> Int)? = null,
+    emptyContent: (@Composable () -> Unit)? = null,
     row: @Composable (T) -> Unit,
 ) {
     var reload by remember { mutableIntStateOf(0) }
@@ -214,9 +228,14 @@ internal fun <T> CenterPage(
             }
             list == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             list.isEmpty() -> item {
-                Text(stringResource(empty), Modifier.padding(vertical = 24.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (emptyContent != null) emptyContent() else KiyoriStateMessage(stringResource(empty))
             }
-            else -> items(list.take(CENTER_PAGE_SIZE), key = id) { row(it) }
+            else -> itemsIndexed(list.take(CENTER_PAGE_SIZE), key = { _, item -> id(item) }) { index, item ->
+                if (group != null && (index == 0 || group(item) != group(list[index - 1]))) {
+                    WorkspaceHeading(stringResource(group(item)))
+                }
+                row(item)
+            }
         }
         if (page > 0 || list.orEmpty().size > CENTER_PAGE_SIZE) item {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -229,6 +248,21 @@ internal fun <T> CenterPage(
             }
         }
     }
+}
+
+@Composable
+private fun ResetResults(reset: () -> Unit) {
+    KiyoriStateMessage(stringResource(R.string.conversation_audit_no_matches),
+        icon = Icons.Outlined.SearchOff,
+        action = { TextButton(reset) { Text(stringResource(R.string.agent_see_all)) } })
+}
+
+internal fun AgentTask.queueTitle() = when (phase) {
+    TaskPhase.REVIEW -> R.string.agent_center_review
+    TaskPhase.BLOCKED, TaskPhase.UNKNOWN -> R.string.agent_queue_check
+    TaskPhase.READY, TaskPhase.PAUSED -> R.string.agent_center_open
+    TaskPhase.RUNNING, TaskPhase.STOPPING -> R.string.agent_task_running
+    TaskPhase.COMPLETED, TaskPhase.CANCELLED -> R.string.agent_queue_history
 }
 
 internal fun TaskFilter.label() = when (this) {

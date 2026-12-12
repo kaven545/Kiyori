@@ -124,12 +124,36 @@ internal fun TaskProgress(task: AgentTask) {
 }
 
 @Composable
-internal fun WorkspaceTaskRow(task: AgentTask, owner: String, open: () -> Unit) {
+internal fun WorkspaceTaskRow(task: AgentTask, owner: String, prominent: Boolean = false, open: () -> Unit) {
+    if (prominent) {
+        Surface(onClick = open, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                WorkspaceMeta(owner)
+                Text(task.plan.goal, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                task.plan.next?.let { Text(it.text, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis) }
+                TaskProgress(task)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    TaskStatus(task)
+                    Text(workspaceTime(task.updatedAt), color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        return
+    }
     WorkspaceRow(task.plan.goal, Icons.Outlined.Assignment, task.updatedAt, open) {
         WorkspaceMeta(owner)
         TaskStatus(task)
-        TaskProgress(task)
-        if (!task.terminal) task.plan.next?.let {
+        if (task.terminal) {
+            val steps = task.plan.steps
+            WorkspaceMeta(stringResource(R.string.agent_center_progress, steps.count { it.acceptedRun != null }, steps.size))
+        } else TaskProgress(task)
+        if (task.plan.exhausted && !task.running && !task.terminal && task.phase != TaskPhase.REVIEW) {
+            WorkspaceMeta(stringResource(if (task.plan.policy == null) R.string.agent_task_exhausted else R.string.agent_auto_exhausted))
+        } else if (task.needsReconciliation && !task.running && !task.terminal && task.phase != TaskPhase.REVIEW) {
+            WorkspaceMeta(stringResource(R.string.agent_task_resume_hint))
+        } else if (!task.terminal) task.plan.next?.let {
             Text(it.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
         }
     }

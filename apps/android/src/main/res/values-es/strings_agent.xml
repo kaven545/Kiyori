@@ -80,4 +80,20 @@
     <string name="agent_unlink">Desvincular</string>
     <string name="agent_no_workspace">Sin espacio de trabajo</string>
     <string name="agent_change_source">La carpeta predeterminada es opcional para chats nuevos. No cambia chats ni permisos existentes.</string>
+    <string name="agent_search_task">Buscar metas, proyectos o chats</string>
+    <string name="agent_queue_check">Verificar primero el resultado</string>
+    <string name="agent_queue_resume">Listo para continuar</string>
+    <string name="agent_queue_history">Finalizadas</string>
+    <string name="agent_empty_tasks">Divide una meta en pasos</string>
+    <string name="agent_empty_projects">Empieza un proyecto</string>
+    <string name="agent_see_all">Ver todo</string>
+    <string name="agent_choose_again">Elegir otro chat</string>
+    <string name="agent_plan">Plan</string>
+    <string name="agent_setup">Modo de ejecución</string>
+    <string name="agent_check_plan">Revisar plan</string>
+    <string name="agent_save_only">Guardar solo registra el plan. Las solicitudes empiezan al ejecutar.</string>
+    <string name="agent_next_page">Siguiente</string>
+    <string name="agent_prev_page">Anterior</string>
+    <string name="agent_add_step">Añadir paso</string>
+    <string name="agent_step_error">Pasos distintos de hasta 400 caracteres, 12 en total incluidos los aprobados.</string>
 </resources>

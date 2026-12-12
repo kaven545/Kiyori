@@ -80,4 +80,20 @@
     <string name="agent_unlink">Unlink</string>
     <string name="agent_no_workspace">No workspace</string>
     <string name="agent_change_source">The default directory is optional for new chats. Existing chats and file permissions stay unchanged.</string>
+    <string name="agent_search_task">Search goals, projects or chats</string>
+    <string name="agent_queue_check">Check the result first</string>
+    <string name="agent_queue_resume">Ready to continue</string>
+    <string name="agent_queue_history">History</string>
+    <string name="agent_empty_tasks">Break a goal into steps</string>
+    <string name="agent_empty_projects">Start a project</string>
+    <string name="agent_see_all">Show all</string>
+    <string name="agent_choose_again">Choose another chat</string>
+    <string name="agent_plan">Plan</string>
+    <string name="agent_setup">Execution mode</string>
+    <string name="agent_check_plan">Check your plan</string>
+    <string name="agent_save_only">Saving only records the plan. Requests start when you run it.</string>
+    <string name="agent_next_page">Next</string>
+    <string name="agent_prev_page">Previous</string>
+    <string name="agent_add_step">Add a step</string>
+    <string name="agent_step_error">Use distinct steps up to 400 characters each, 12 total including accepted steps.</string>
 </resources>

@@ -66,6 +66,16 @@ class AgentProjectTest {
         assertEquals("same title", tasks.page(TaskFilter.ALL, 0).first().single().chatTitle)
     }
 
+    @Test fun goalSearchNeverMatchesCriteriaOrStepsAndRanksWorkBeforeHistory() = fixture { _, tasks ->
+        val history = tasks.stop(tasks.create("blue", draft.copy(goal = "Old 100%_")), true)
+        val ready = tasks.create("red", draft.copy(goal = "A \"报价\" 100%_", criteria = "secret term", pending = "secret term"))
+        assertEquals(listOf(ready, history), tasks.page(TaskFilter.ALL, 0, "100%_").first().map { it.task })
+        assertEquals(ready, tasks.page(TaskFilter.ALL, 0, "\"报价\"").first().single().task)
+        assertTrue(tasks.page(TaskFilter.ALL, 0, "secret term").first().isEmpty())
+        assertTrue(tasks.page(TaskFilter.ALL, 0, "criteria").first().isEmpty())
+        assertEquals(history, tasks.page(TaskFilter.CLOSED, 0, "old").first().single().task)
+    }
+
     @Test fun independentProjectsCanBeSearchedAndPagedWithoutCreatingChats() = fixture { db, tasks ->
         val projects = tasks.projects
         val before = db.chatDao().getTotalChatCount()

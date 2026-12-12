@@ -74,21 +74,30 @@ interface AgentTaskDao {
     """)
     fun destinations(query: String, projectId: String?, limit: Int, offset: Int): Flow<List<TaskDestination>>
 
-    // 搜索只涉及归属标题。先取当页标识，再按主键取检查点；不依赖早期 Android 缺少的 JSON1。
+    // v29 写入器始终先编码 goal、criteria。仅在搜索时检查前 1200 * 6 + 32 字符，
+    // 不把验收条件、历史或凭据误当目标，也不要求旧版 Android SQLite 具备 JSON1。
+    // 字段分隔符含未转义的引号，不能由字符串里的引号伪造。写入顺序有回归测试保护。
     @Query("""
         SELECT t.*, slice.linkedId, slice.projectTitle, slice.chatTitle FROM (
-            SELECT a.taskId, a.updatedAt, l.projectId AS linkedId, p.title AS projectTitle, c.title AS chatTitle
+            SELECT a.taskId, a.updatedAt,
+                CASE WHEN a.phase = 'REVIEW' THEN 0 WHEN a.phase IN ('UNKNOWN','BLOCKED') THEN 1
+                  WHEN a.phase IN ('READY','PAUSED') THEN 2 WHEN a.phase IN ('RUNNING','STOPPING') THEN 3
+                  ELSE 4 END AS priority, l.projectId AS linkedId, p.title AS projectTitle, c.title AS chatTitle
             FROM agent_tasks a JOIN chats c ON c.id = a.chatId
             LEFT JOIN agent_project_chats l ON l.chatId = a.chatId AND l.projectId = a.projectId
             LEFT JOIN agent_projects p ON l.projectId = p.projectId
             WHERE a.phase IN (:phases)
               AND (:projectId IS NULL OR l.projectId = :projectId)
-              AND (instr(lower(c.title), lower(:query)) > 0 OR instr(lower(p.title), lower(:query)) > 0)
-            ORDER BY a.updatedAt DESC, a.taskId LIMIT :limit OFFSET :offset
+              AND (:query = '' OR instr(lower(c.title), lower(:query)) > 0 OR instr(lower(p.title), lower(:query)) > 0
+                OR (substr(a.checkpoint, 1, 9) = '{"goal":"'
+                  AND instr(substr(a.checkpoint, 1, 7232), '","criteria":') > 10
+                  AND instr(lower(substr(a.checkpoint, 10,
+                    instr(substr(a.checkpoint, 1, 7232), '","criteria":') - 10)), lower(:encoded)) > 0))
+            ORDER BY priority, a.updatedAt DESC, a.taskId LIMIT :limit OFFSET :offset
         ) slice JOIN agent_tasks t ON t.taskId = slice.taskId
-        ORDER BY slice.updatedAt DESC, slice.taskId
+        ORDER BY slice.priority, slice.updatedAt DESC, slice.taskId
     """)
-    fun page(phases: List<String>, limit: Int, offset: Int, query: String, projectId: String?): Flow<List<TaskPageRow>>
+    fun page(phases: List<String>, limit: Int, offset: Int, query: String, projectId: String?, encoded: String): Flow<List<TaskPageRow>>
 
     @Query("""
         SELECT t.* FROM agent_tasks t

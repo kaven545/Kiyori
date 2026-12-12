@@ -80,4 +80,20 @@
     <string name="agent_unlink">解除关联</string>
     <string name="agent_no_workspace">不使用工作区</string>
     <string name="agent_change_source">默认目录只用于明确选择它的新对话，不会更改已有对话或文件权限。</string>
+    <string name="agent_search_task">搜索目标、项目或对话</string>
+    <string name="agent_queue_check">先核对结果</string>
+    <string name="agent_queue_resume">可以继续</string>
+    <string name="agent_queue_history">已结束</string>
+    <string name="agent_empty_tasks">把目标拆成几步</string>
+    <string name="agent_empty_projects">从一个项目开始</string>
+    <string name="agent_see_all">查看全部</string>
+    <string name="agent_choose_again">重新选择对话</string>
+    <string name="agent_plan">执行计划</string>
+    <string name="agent_setup">执行方式</string>
+    <string name="agent_check_plan">确认计划</string>
+    <string name="agent_save_only">保存只记录计划。执行时才向当前模型发送请求。</string>
+    <string name="agent_next_page">下一步</string>
+    <string name="agent_prev_page">上一步</string>
+    <string name="agent_add_step">添加步骤</string>
+    <string name="agent_step_error">请填写不同的步骤，每步最多 400 字，含已验收步骤最多 12 步。</string>
 </resources>

@@ -80,4 +80,20 @@
     <string name="agent_unlink">Putuskan tautan</string>
     <string name="agent_no_workspace">Tanpa ruang kerja</string>
     <string name="agent_change_source">Folder bawaan opsional untuk obrolan baru. Obrolan dan izin lama tetap sama.</string>
+    <string name="agent_search_task">Cari tujuan, proyek atau obrolan</string>
+    <string name="agent_queue_check">Periksa hasil dahulu</string>
+    <string name="agent_queue_resume">Siap dilanjutkan</string>
+    <string name="agent_queue_history">Selesai</string>
+    <string name="agent_empty_tasks">Bagi tujuan menjadi langkah</string>
+    <string name="agent_empty_projects">Mulai proyek</string>
+    <string name="agent_see_all">Lihat semua</string>
+    <string name="agent_choose_again">Pilih obrolan lain</string>
+    <string name="agent_plan">Rencana</string>
+    <string name="agent_setup">Mode eksekusi</string>
+    <string name="agent_check_plan">Tinjau rencana</string>
+    <string name="agent_save_only">Menyimpan hanya mencatat rencana. Permintaan dimulai saat dijalankan.</string>
+    <string name="agent_next_page">Berikutnya</string>
+    <string name="agent_prev_page">Sebelumnya</string>
+    <string name="agent_add_step">Tambah langkah</string>
+    <string name="agent_step_error">Langkah unik hingga 400 karakter, maksimal 12 termasuk yang diterima.</string>
 </resources>
