@@ -1,7 +1,7 @@
 //! 工具调用协调规则。唯一账本由宿主持有；本模块不缓存行、不运行 handler、不授予系统权限。
 //! transition 的结果是事务内候选，只有宿主 CAS 提交成功后才能发布 decision。
+use super::sha256_hex;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::fmt;
 
 const MAX_ARGUMENTS: usize = 1024 * 1024;
@@ -156,12 +156,6 @@ fn identity_text(value: &str) -> Result<(), ToolInvocationError> {
         Ok(())
     }
 }
-fn digest(value: &str) -> String {
-    Sha256::digest(value.as_bytes())
-        .iter()
-        .map(|byte| format!("{byte:02x}"))
-        .collect()
-}
 
 /// 与持久身份有关的 canonical 保留数值原文，不经 binary64 丢失整数精度。
 /// UTF-16 键序兼容原 Kotlin 排序；数组顺序、字符串和数字类型不混淆。
@@ -236,7 +230,7 @@ impl ToolInvocationRequest {
         let canonical_arguments = canonical_arguments(arguments)?;
         let operation_id = format!(
             "tool_{}",
-            digest(
+            sha256_hex(
                 &json!([
                     identity.provider,
                     identity.response_id,
@@ -250,7 +244,7 @@ impl ToolInvocationRequest {
             identity,
             local_execution_id,
             tool_name,
-            argument_digest: digest(&canonical_arguments),
+            argument_digest: sha256_hex(&canonical_arguments),
             canonical_arguments,
             authorization: AuthorizationContext {
                 operation_id,
@@ -445,7 +439,7 @@ pub fn receipt_to_json(row: &ToolInvocationReceipt, decision: ToolInvocationDeci
 pub fn receipt_from_json(value: &Value) -> Result<ToolInvocationReceipt, ToolInvocationError> {
     let request = request_from_json(value)?;
     // 旧账本可保存非 canonical 的原字节，先核对其摘要，再转为相同 canonical 规则。
-    if text(value, "argumentsSha256")? != digest(&text(value, "argumentsJson")?)
+    if text(value, "argumentsSha256")? != sha256_hex(&text(value, "argumentsJson")?)
         || text(value, "operationId")? != request.authorization.operation_id
     {
         return Err(ToolInvocationError::InvalidSnapshot);
@@ -564,6 +558,23 @@ mod tests {
         .0
     }
     #[test]
+    fn persisted_digests_match_independent_utf8_vectors() {
+        let request = pending().request;
+        assert_eq!(
+            request.argument_digest,
+            "16acbb4f036d709d2c86ef0ce11ebd1917d0619c1d7db10c9da370d2739ddec9"
+        );
+        assert_eq!(
+            request.authorization.operation_id,
+            "tool_eef27aaa8227ae01af275e458ad450816d3e2a91a0c325643e8f434953cf2baa"
+        );
+        assert_eq!(
+            sha256_hex("中😀\0\n"),
+            "0f5211ac5400539b63d50e13bbc2e6a04e37e6fc22ddc3858d1acbd5d372343c"
+        );
+    }
+
+    #[test]
     fn canonical_identity_preserves_precision_types_and_key_order() {
         assert_eq!(
             canonical_arguments(r#"{"b":[{"z":9007199254740993,"a":"6"}],"a":6}"#).unwrap(),
@@ -585,7 +596,7 @@ mod tests {
         assert_eq!(canonical_arguments(&canonical).unwrap(), expected);
         let mut request = pending().request;
         request.canonical_arguments = canonical;
-        request.argument_digest = digest(expected);
+        request.argument_digest = sha256_hex(expected);
         let row = ToolInvocationReceipt::pending(request);
         let restored = receipt_from_json(&receipt_to_json(&row, row.decision())).unwrap();
         assert_eq!(restored, row);

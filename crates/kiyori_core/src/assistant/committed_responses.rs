@@ -2,8 +2,8 @@
 use super::execution_projection::ExecutionProjection;
 use super::responses::{ResponseProtocolError, ResponseUpdate, ResponsesStream};
 use super::responses_tools::{ToolProtocolError, response_identity};
+use super::sha256_hex;
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 use std::fmt;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -217,10 +217,7 @@ impl CommittedResponsesStream {
             response_id,
             sequence_number,
             event_type,
-            payload_sha256: Sha256::digest(payload.as_bytes())
-                .iter()
-                .map(|byte| format!("{byte:02x}"))
-                .collect(),
+            payload_sha256: sha256_hex(payload),
         }
     }
 

@@ -13,3 +13,16 @@ pub mod responses_tools;
 pub mod tool_discovery;
 pub mod tool_invocation;
 pub mod usage;
+
+/// 与 Room 的 UTF-8、小写十六进制摘要保持一致。每个事件只申请一份最终字符串。
+fn sha256_hex(value: &str) -> String {
+    use sha2::{Digest, Sha256};
+
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    let mut output = String::with_capacity(64);
+    for byte in Sha256::digest(value.as_bytes()) {
+        output.push(HEX[(byte >> 4) as usize] as char);
+        output.push(HEX[(byte & 15) as usize] as char);
+    }
+    output
+}
