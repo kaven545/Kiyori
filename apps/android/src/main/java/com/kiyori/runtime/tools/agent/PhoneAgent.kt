@@ -44,6 +44,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -890,14 +891,20 @@ class PhoneAgent(
                 enableThinking = false, stream = true, preserveThinkInHistory = false,
             ).collectRevisionAppliedText()
             val verdict = PhoneAgentCompletionVerdict.parse(verification)
-            completionVerified = verdict.verified && actionHandler.isObservationWindowCurrent()
+            awaitIfPaused()
+            currentCoroutineContext().ensureActive()
+            val currentWindow = actionHandler.isObservationWindowCurrent()
+            val decision = verdict.decide(currentWindow)
+            completionVerified = decision == PhoneAgentCompletionVerdict.Decision.ACCEPT
             recordPhoneAgentEvidence(context, "COMPLETION_CHECK", "agent=$agentId step=$_stepCount verified=$completionVerified")
             if (completionVerified) {
                 activeOverlayTitleUpdater?.invoke(_stepCount, "任务已核验完成")
                 return StepResult(true, true, parsedAction, thinking, "Screen evidence verified: ${verdict.evidence}", title = "已核验任务完成")
             }
             // 允许最多 1 次基于具体缺失证据的精准补救（如画面明显处于暂停态时补点一次播放），同时严禁返回重头循环。
-            if (finishVerifyRetries < 1 && _stepCount < config.maxSteps) {
+            if (decision == PhoneAgentCompletionVerdict.Decision.RECHECK &&
+                finishVerifyRetries < 1 && _stepCount < config.maxSteps
+            ) {
                 finishVerifyRetries++
                 lastActionMessage = "Finish verification returned verified=false (${verdict.evidence}). " +
                     "Fix ONLY the exact missing state on the current screen (for example tap play once if paused) without pressing Back to restart the flow; " +
@@ -911,7 +918,8 @@ class PhoneAgent(
                     title = "核验未通过，继续确认",
                 )
             }
-            return StepResult(false, true, parsedAction, thinking, "Completion unverified: ${verdict.evidence}", title = "任务未核验通过")
+            val reason = if (currentWindow) verdict.evidence else "Observation is no longer current"
+            return StepResult(false, true, parsedAction, thinking, "Completion unverified: $reason", title = "任务未核验通过")
         }
 
         if (parsedAction.metadata == "do") {
