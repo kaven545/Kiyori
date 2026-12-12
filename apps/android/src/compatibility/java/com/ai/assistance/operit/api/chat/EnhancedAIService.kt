@@ -1278,6 +1278,11 @@ class EnhancedAIService private constructor(private val context: Context) {
                             messages = finalPreparedHistory,
                             retainedKinds = retainedReplayMetadataKinds,
                         )
+                    // 在模板与钩子处理后，仅为此次任务的用户消息附加项目偏好。
+                    // 计数和审计必须看到同一投影，不写回原聊天正文，也不改变工具权限。
+                    options.providerRequestContext?.taskRun?.let {
+                        finalProcessedInput = it.projectInput(finalProcessedInput)
+                    }
                     val requestHistory =
                         applyFinalizedCurrentUserTurn(
                             preparedHistory = finalPreparedHistory,

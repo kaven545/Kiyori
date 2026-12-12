@@ -132,6 +132,8 @@ fun ConversationDetailsScreen(
     systemBackEnabled: Boolean = true,
     taskChatId: String? = null,
     taskController: com.kiyori.platform.services.core.AgentTaskController? = null,
+    createProjectChat: (suspend (com.kiyori.data.agent.AgentProject) -> String)? = null,
+    switchProjectChat: (suspend (String) -> Boolean)? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
     var showAnnotationDialog by rememberSaveable { mutableStateOf(false) }
@@ -197,7 +199,7 @@ fun ConversationDetailsScreen(
                 tabState.SaveableStateProvider(tabs[selectedTab].name) {
                     when (tabs[selectedTab]) {
                         ConversationDetailsTab.TASKS -> taskController?.let {
-                            AgentTaskPanel(taskChatId, it, onClose, systemBackEnabled)
+                            AgentTaskPanel(taskChatId, it, onClose, systemBackEnabled, createProjectChat, switchProjectChat)
                         }
                         ConversationDetailsTab.TIMELINE ->
                             AuditTimeline(

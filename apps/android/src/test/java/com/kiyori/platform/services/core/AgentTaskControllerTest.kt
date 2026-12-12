@@ -231,8 +231,11 @@ class AgentTaskControllerTest {
 
     @Test fun migrationKeepsChatsAndDeletionCascadesOnlyTaskMetadata() = fixture { db, repo ->
         val sql = db.openHelper.writableDatabase
+        sql.execSQL("DROP TABLE agent_project_chats")
+        sql.execSQL("DROP TABLE agent_projects")
         sql.execSQL("DROP TABLE agent_tasks")
         AppDatabase.MIGRATION_26_27.migrate(sql)
+        AppDatabase.MIGRATION_27_28.migrate(sql)
         assertEquals("fixture", db.chatDao().getChatById("chat")?.title)
         val task = repo.create("chat", draft)
         assertTrue(runCatching { repo.create("chat", draft) }.exceptionOrNull() is TaskConflict)

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.asStateFlow
 class AgentTaskRun internal constructor(
     val id: String,
     private val limit: Int,
+    private val projectSection: String = "",
     private val bind: suspend (ChatTurnSubmissionReceipt, Long) -> Unit,
 ) {
     enum class Stop { USER, PERMISSION, BUDGET, CONTEXT, TOOL_ERROR }
@@ -16,6 +17,9 @@ class AgentTaskRun internal constructor(
     val progress = mutableProgress.asStateFlow()
 
     init { require(limit in 1..64) }
+
+    internal fun projectInput(input: String): String =
+        if (projectSection.isEmpty()) input else "$projectSection\n\n$input"
 
     suspend fun beforeProvider(receipt: ChatTurnSubmissionReceipt, timestamp: Long) {
         check(progress.value.stop == null)

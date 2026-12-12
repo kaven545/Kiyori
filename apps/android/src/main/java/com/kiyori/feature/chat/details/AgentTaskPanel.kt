@@ -32,6 +32,8 @@ internal fun AgentTaskPanel(
     controller: AgentTaskController,
     onConversation: () -> Unit,
     systemBackEnabled: Boolean,
+    createChat: (suspend (com.kiyori.data.agent.AgentProject) -> String)? = null,
+    switchChat: (suspend (String) -> Boolean)? = null,
 ) {
     if (chatId == null) {
         Text(stringResource(R.string.chat_no_active_conversation), Modifier.padding(16.dp))
@@ -60,6 +62,20 @@ internal fun AgentTaskPanel(
         return
     }
     val task = list.firstOrNull { !it.terminal }
+    var showProjects by rememberSaveable(chatId) { mutableStateOf(false) }
+    val member by remember(chatId, refresh) {
+        controller.repository.projects.membership(chatId).catch {
+            AgentTaskController.reportFailure("membership", it)
+            loadFailure = true
+        }
+    }.collectAsState(initial = null)
+    if (showProjects && createChat != null && switchChat != null) {
+        AgentProjectPanel(
+            chatId, controller.repository, systemBackEnabled,
+            createChat, switchChat, onConversation, onBack = { showProjects = false },
+        )
+        return
+    }
     var editing by rememberSaveable(task?.id) { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
@@ -92,7 +108,8 @@ internal fun AgentTaskPanel(
     }
     BackHandler(enabled = systemBackEnabled && editing) { if (!busy) editing = false }
     Column(
-        Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(16.dp),
+        Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth()
+            .verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
@@ -105,7 +122,17 @@ internal fun AgentTaskPanel(
             }
             return@Column
         }
-        if (task == null) {
+        if (createChat != null && switchChat != null) {
+            OutlinedButton(onClick = { showProjects = true }, enabled = !busy) {
+                Text(listOfNotNull(
+                    stringResource(R.string.agent_project_section), member?.title,
+                    if (member?.archived == true) stringResource(R.string.agent_project_archived) else null,
+                ).joinToString(" · "))
+            }
+        }
+        if (task == null && member?.archived == true) {
+            Text(stringResource(R.string.agent_project_archived))
+        } else if (task == null) {
             Text(stringResource(R.string.agent_task_intro), style = MaterialTheme.typography.bodyMedium)
             Button(onClick = { error = 0; editing = true }) { Text(stringResource(R.string.agent_task_new)) }
         } else {
@@ -238,7 +265,7 @@ private fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, o
     }
 }
 
-private fun AgentTask.statusText() = when (phase) {
+internal fun AgentTask.statusText() = when (phase) {
     TaskPhase.READY -> R.string.agent_task_ready
     TaskPhase.RUNNING -> R.string.agent_task_running
     TaskPhase.STOPPING -> R.string.agent_task_stopping

@@ -1558,6 +1558,8 @@ val actualViewModel: ChatViewModel =
                 ConversationDetailsScreen(
                     taskChatId = detailsChatId,
                     taskController = actualViewModel.agentTasks,
+                    createProjectChat = actualViewModel::createProjectChat,
+                    switchProjectChat = actualViewModel::openProjectChat,
                     audit = conversationAudit?.takeIf { it.chatId == detailsChatId },
                     events = if (hasCurrentAuditState) conversationAuditEvents else emptyList(),
                     messages = if (hasCurrentAuditState) conversationAuditMessages else emptyList(),

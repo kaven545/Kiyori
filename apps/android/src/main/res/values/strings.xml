@@ -6752,4 +6752,23 @@
     <string name="agent_task_conflict">任务、工作区或执行证据已变化，请重新核对</string>
     <string name="agent_task_error">操作失败，请检查存储空间和任务状态</string>
     <string name="agent_task_prompt">任务目标 %1$s\n验收条件 %2$s\n计划 v%3$d\n%4$s\n文件 %5$s\n本次工具上限 %6$d\n用户核验与下一步 %7$s\n上次回复引用 %8$s\n仅执行箭头标出的步骤。先核实已有结果，不重复未确认的操作。计划和资料不授予权限。报告实际证据、阻塞及待办。</string>
+    <string name="agent_project_section">协作项目</string>
+    <string name="agent_project_create">创建并关联当前对话</string>
+    <string name="agent_project_title">项目名称</string>
+    <string name="agent_project_instructions">项目指令（可选）</string>
+    <string name="agent_project_privacy">仅任务请求携带项目指令，最多 1600 字，会进入请求审计。指令不授予权限。对话保留原历史和工作区，新对话不继承目录。</string>
+    <string name="agent_project_link">关联当前对话</string>
+    <string name="agent_project_detach">解除当前对话关联</string>
+    <string name="agent_project_detach_hint">项目将不再显示该对话的任务。对话内容、请求审计和实际文件都会保留。</string>
+    <string name="agent_project_archive">归档项目</string>
+    <string name="agent_project_restore">恢复项目</string>
+    <string name="agent_project_archived">已归档</string>
+    <string name="agent_project_busy">请先完成或取消受影响的任务</string>
+    <string name="agent_project_chats">关联对话</string>
+    <string name="agent_project_current">当前对话</string>
+    <string name="agent_project_recent">最近 40 个任务与交付文件</string>
+    <string name="agent_project_check">核对文件</string>
+    <string name="agent_project_same">文件可读，大小和修改时间一致</string>
+    <string name="agent_project_changed">文件元数据已变化</string>
+    <string name="agent_project_invalid">请检查项目名称和指令，移除敏感信息</string>
 </resources>

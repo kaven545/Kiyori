@@ -23,13 +23,18 @@ internal class ArtifactUnavailable : IllegalStateException()
 
 internal class AgentTaskRepository(private val database: AppDatabase) {
     private val dao get() = database.agentTaskDao()
+    val projects = AgentProjectRepository(database)
+
+    fun recent(projectId: String) = database.agentProjectDao().recent(projectId).map { rows ->
+        rows.map { it.decode() }
+    }.flowOn(Dispatchers.IO)
 
     private fun AgentTaskRow.decode() = AgentTask(
-        taskId, chatId, revision, TaskPhase.valueOf(phase), Json.decodeFromString<TaskCheckpoint>(checkpoint), updatedAt,
+        taskId, chatId, revision, TaskPhase.valueOf(phase), Json.decodeFromString<TaskCheckpoint>(checkpoint), updatedAt, projectId,
     )
 
     private fun AgentTask.encode() = AgentTaskRow(
-        id, chatId, revision, phase.name, Json.encodeToString(plan), updatedAt,
+        id, chatId, revision, phase.name, Json.encodeToString(plan), updatedAt, projectId,
     )
 
     fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
@@ -38,12 +43,22 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         if (dao.get(task.id)?.decode() != task) throw TaskConflict()
     }
 
-    private suspend fun requireBinding(task: AgentTask) {
+    private suspend fun requireBinding(task: AgentTask): AgentProject? {
         val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
         val plan = task.plan
+        val project = database.agentProjectDao().forChat(task.chatId)
+        if (project?.projectId != task.projectId || project?.revision != plan.projectRevision ||
+            project?.archived == true
+        ) throw TaskConflict()
         if (chat.workspace != plan.workspace || chat.workspaceEnv != plan.environment ||
             chat.characterCardName != plan.role || chat.characterGroupId != null
         ) throw TaskConflict()
+        return project
+    }
+
+    suspend fun projectSection(task: AgentTask) = database.withTransaction {
+        requireCurrent(task)
+        requireBinding(task)?.requestSection().orEmpty()
     }
 
     private suspend fun AgentTask.save(phase: TaskPhase, plan: TaskCheckpoint = this.plan): AgentTask {
@@ -55,9 +70,11 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun create(chatId: String, draft: TaskDraft) = database.withTransaction {
         val chat = database.chatDao().getChatById(chatId) ?: throw TaskConflict()
         if (chat.characterGroupId != null || dao.active(chatId) != null) throw TaskConflict()
+        val project = database.agentProjectDao().forChat(chatId)
+        if (project?.archived == true) throw TaskConflict()
         val task = AgentTask(
             UUID.randomUUID().toString(), chatId, 1, TaskPhase.READY,
-            draft.toPlan(chat, null), System.currentTimeMillis(),
+            draft.toPlan(chat, null).copy(projectRevision = project?.revision), System.currentTimeMillis(), project?.projectId,
         )
         dao.insert(task.encode())
         task
@@ -69,7 +86,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
             com.kiyori.data.audit.ConversationAuditRedactor.redactText(it).replacementCount == 0
         })
         val path = artifact.trim().ifEmpty { null }
-        require(path == null || (chat.workspaceEnv.isNullOrBlank() && chat.workspace?.let { File(it).isAbsolute } == true))
+        require(path == null || (isAndroid(chat.workspaceEnv) && chat.workspace?.let { File(it).isAbsolute } == true))
         val accepted = old?.steps.orEmpty().filter { it.acceptedRun != null }
         val steps = accepted + lines.map { text ->
             old?.steps?.firstOrNull { it.acceptedRun == null && it.text == text }
@@ -82,6 +99,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         return TaskCheckpoint(
             goal.trim(), criteria.trim(), chat.workspace, chat.workspaceEnv, chat.characterCardName,
             path, toolLimit, steps, (old?.planVersion ?: 0) + 1, old?.attempts.orEmpty(),
+            projectRevision = old?.projectRevision,
         )
     }
 
@@ -191,9 +209,11 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     private fun digest(text: String) = MessageDigest.getInstance("SHA-256")
         .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
+    private fun isAndroid(env: String?) = env.isNullOrBlank() || env.equals("android", ignoreCase = true)
+
     /** 只查看用户填写的本地相对路径的元数据，不经模型回复发现文件，不读取正文。 */
     internal fun verifyArtifact(plan: TaskCheckpoint): String {
-        if (!plan.environment.isNullOrBlank()) throw ArtifactUnavailable()
+        if (!isAndroid(plan.environment)) throw ArtifactUnavailable()
         try {
             val root = File(checkNotNull(plan.workspace)).canonicalFile
             val relative = checkNotNull(plan.artifact)

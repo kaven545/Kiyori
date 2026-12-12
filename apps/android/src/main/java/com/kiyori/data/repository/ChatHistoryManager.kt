@@ -2615,7 +2615,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
         inheritGroupFromChatId: String? = null,
         characterCardName: String? = null,
         characterGroupId: String? = null,
-        setAsCurrentChat: Boolean = true
+        setAsCurrentChat: Boolean = true,
+        project: com.kiyori.data.agent.AgentProject? = null,
     ): ChatHistory {
         val dateTime = LocalDateTime.now()
         val formattedTime =
@@ -2660,6 +2661,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
             )
         ) {
             chatDao.insertChat(chatEntity)
+            // 与创建和审计同事务。项目已归档或已编辑时不留下空的游离会话。
+            if (project != null) com.kiyori.data.agent.AgentProjectRepository(database).link(newHistory.id, project)
         }
 
         // 设置为当前聊天

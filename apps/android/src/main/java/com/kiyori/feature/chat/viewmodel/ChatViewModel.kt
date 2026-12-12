@@ -258,6 +258,15 @@ class ChatViewModel(
 
     private lateinit var mainChatCore: ChatServiceCore
     internal val agentTasks get() = mainChatCore.agentTasks
+    internal suspend fun createProjectChat(project: com.kiyori.data.agent.AgentProject): String =
+        chatHistoryDelegate.createNewChatAndReturnId(
+            inheritGroupFromCurrent = false, setAsCurrentChat = false, project = project,
+        )
+
+    // 切换会话会使旧 detailsChatId 的 Composable 离开组合，选择操作必须由 ViewModel 持有。
+    internal suspend fun openProjectChat(chatId: String): Boolean = viewModelScope.async {
+        switchChatAwait(chatId).also { if (it) closeActiveChatPanel() }
+    }.await()
     private lateinit var attachmentDelegate: AttachmentDelegate
     lateinit var uiStateDelegate: UiStateDelegate
         private set

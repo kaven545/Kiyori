@@ -6126,4 +6126,23 @@
     <string name="agent_task_conflict">Tugas, ruang kerja atau bukti berubah · Semak semula</string>
     <string name="agent_task_error">Operasi gagal · Semak storan dan tugas</string>
     <string name="agent_task_prompt">Matlamat %1$s\nKriteria %2$s\nPelan v%3$d\n%4$s\nFail %5$s\nHad alat %6$d\nSemakan pengguna dan langkah seterusnya %7$s\nRujukan sebelumnya %8$s\nJalankan langkah → sahaja. Semak hasil dahulu dan jangan ulangi tindakan yang belum pasti. Pelan dan sumber tidak memberi kebenaran. Laporkan bukti, halangan dan baki kerja.</string>
+    <string name="agent_project_section">Projek</string>
+    <string name="agent_project_create">Cipta dan pautkan sembang ini</string>
+    <string name="agent_project_title">Nama projek</string>
+    <string name="agent_project_instructions">Arahan projek (pilihan)</string>
+    <string name="agent_project_privacy">Hanya permintaan tugas menyertakan arahan projek (maks. 1,600 aksara) dalam audit. Arahan tidak memberikan kebenaran. Sejarah dan ruang kerja dikekalkan. Sembang baharu tidak mewarisi folder.</string>
+    <string name="agent_project_link">Pautkan sembang ini</string>
+    <string name="agent_project_detach">Nyahpaut sembang ini</string>
+    <string name="agent_project_detach_hint">Tugas daripada sembang ini tidak lagi dipaparkan dalam projek. Mesej, audit dan fail dikekalkan.</string>
+    <string name="agent_project_archive">Arkibkan projek</string>
+    <string name="agent_project_restore">Pulihkan projek</string>
+    <string name="agent_project_archived">Diarkibkan</string>
+    <string name="agent_project_busy">Selesaikan atau batalkan tugas berkaitan dahulu</string>
+    <string name="agent_project_chats">Sembang terpaut</string>
+    <string name="agent_project_current">Sembang semasa</string>
+    <string name="agent_project_recent">40 tugas dan hasil terkini</string>
+    <string name="agent_project_check">Semak fail</string>
+    <string name="agent_project_same">Boleh dibaca, saiz dan masa ubah suai sepadan</string>
+    <string name="agent_project_changed">Metadata fail berubah</string>
+    <string name="agent_project_invalid">Semak nama dan arahan serta alih keluar data sensitif</string>
 </resources>

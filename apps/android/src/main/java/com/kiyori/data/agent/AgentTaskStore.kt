@@ -19,7 +19,7 @@ import kotlinx.serialization.Serializable
         entity = ChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"],
         onDelete = ForeignKey.CASCADE,
     )],
-    indices = [Index("chatId", "updatedAt")],
+    indices = [Index("chatId", "updatedAt"), Index("projectId", "updatedAt")],
 )
 data class AgentTaskRow(
     @PrimaryKey val taskId: String,
@@ -28,6 +28,7 @@ data class AgentTaskRow(
     val phase: String,
     val checkpoint: String,
     val updatedAt: Long,
+    val projectId: String? = null,
 )
 
 @Dao
@@ -89,6 +90,7 @@ data class TaskCheckpoint(
     val attempts: List<TaskAttempt> = emptyList(),
     val cancelRequested: Boolean = false,
     val artifactDigest: String? = null,
+    val projectRevision: Long? = null,
 ) {
     val next get() = steps.firstOrNull { it.acceptedRun == null }
 }
@@ -100,6 +102,7 @@ data class AgentTask(
     val phase: TaskPhase,
     val plan: TaskCheckpoint,
     val updatedAt: Long,
+    val projectId: String? = null,
 ) {
     val needsReconciliation get() = plan.attempts.lastOrNull()?.let { previous ->
         plan.steps.none { it.acceptedRun == previous.id }

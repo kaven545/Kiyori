@@ -4,7 +4,9 @@
 1	namespace = "com.ai.assistance.operit"
 3	versionCode = 1
 2	versionName = "0.1.0"
-1	version = 27
+1	version = AppDatabase.CURRENT_SCHEMA_VERSION,
+1	const val CURRENT_SCHEMA_VERSION: Int = 28
+1	private const val MAX_SUPPORTED_SCHEMA_VERSION = AppDatabase.CURRENT_SCHEMA_VERSION
 1	private const val FORMAT_VERSION = 1
 1	"operit_raw_snapshot_"
 8	"__type"

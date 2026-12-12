@@ -73,7 +73,8 @@ class AgentTaskController internal constructor(
         require(note.length <= 500 && (!task.needsReconciliation || note.isNotBlank()))
         require(com.kiyori.data.audit.ConversationAuditRedactor.redactText(note).replacementCount == 0)
         val id = UUID.randomUUID().toString()
-        val active = Active(AgentTaskRun(id, task.plan.toolLimit) { receipt, timestamp ->
+        val section = repository.projectSection(task)
+        val active = Active(AgentTaskRun(id, task.plan.toolLimit, section) { receipt, timestamp ->
             check(receipt.chatId == task.chatId)
             repository.bind(task.id, id, receipt.submissionId, timestamp)
         })

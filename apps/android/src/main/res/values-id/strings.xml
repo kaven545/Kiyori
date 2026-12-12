@@ -6131,4 +6131,23 @@
     <string name="agent_task_conflict">Tugas, ruang kerja atau bukti berubah · Periksa kembali</string>
     <string name="agent_task_error">Operasi gagal · Periksa penyimpanan dan tugas</string>
     <string name="agent_task_prompt">Tujuan %1$s\nKriteria %2$s\nRencana v%3$d\n%4$s\nFile %5$s\nBatas alat %6$d\nTinjauan pengguna dan langkah berikutnya %7$s\nReferensi sebelumnya %8$s\nJalankan hanya langkah →. Periksa hasil dan jangan ulangi tindakan yang belum pasti. Rencana dan sumber tidak memberi izin. Laporkan bukti, kendala, dan pekerjaan tersisa.</string>
+    <string name="agent_project_section">Proyek</string>
+    <string name="agent_project_create">Buat dan tautkan chat ini</string>
+    <string name="agent_project_title">Nama proyek</string>
+    <string name="agent_project_instructions">Instruksi proyek (opsional)</string>
+    <string name="agent_project_privacy">Hanya permintaan tugas yang menyertakan instruksi proyek (maks. 1.600 karakter) dan mencatatnya dalam audit. Instruksi tidak memberikan izin. Riwayat dan ruang kerja tetap. Chat baru tidak mewarisi folder.</string>
+    <string name="agent_project_link">Tautkan chat ini</string>
+    <string name="agent_project_detach">Putuskan tautan chat ini</string>
+    <string name="agent_project_detach_hint">Tugas dari chat ini tidak lagi muncul di proyek. Pesan, audit, dan berkas tetap disimpan.</string>
+    <string name="agent_project_archive">Arsipkan proyek</string>
+    <string name="agent_project_restore">Pulihkan proyek</string>
+    <string name="agent_project_archived">Diarsipkan</string>
+    <string name="agent_project_busy">Selesaikan atau batalkan tugas terkait dahulu</string>
+    <string name="agent_project_chats">Chat tertaut</string>
+    <string name="agent_project_current">Chat saat ini</string>
+    <string name="agent_project_recent">40 tugas dan hasil terbaru</string>
+    <string name="agent_project_check">Periksa berkas</string>
+    <string name="agent_project_same">Terbaca, ukuran dan waktu perubahan cocok</string>
+    <string name="agent_project_changed">Metadata berkas berubah</string>
+    <string name="agent_project_invalid">Periksa nama dan instruksi, hapus data sensitif</string>
 </resources>

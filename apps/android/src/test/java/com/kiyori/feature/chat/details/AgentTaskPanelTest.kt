@@ -47,6 +47,52 @@ class AgentTaskPanelTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "zh-rCN-w960dp-h600dp-land-mdpi")
+    fun projectCanBeCreatedAndArchivedInLandscapeWithoutTakingOverOrdinaryChat() {
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val controller = AgentTaskController(
+            AgentTaskRepository(db), scope, { _, _, _ -> error("unexpected run") }, { _, _ -> fail() },
+        )
+        try {
+            runBlocking { db.chatDao().insertChat(ChatEntity(id = "a", title = "项目会话")) }
+            compose.setContent {
+                KiyoriSettingsTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        AgentTaskPanel("a", controller, {}, true, { error("unexpected creation") }, { false })
+                    }
+                }
+            }
+            waitFor("协作项目")
+            compose.onNodeWithText("协作项目").performClick()
+            waitFor("创建并关联当前对话")
+            compose.onNodeWithText("创建并关联当前对话").performClick()
+            compose.onNodeWithText("项目名称").performTextInput("阅读清单")
+            compose.onNodeWithText("项目指令（可选）").performTextInput("记录作者与来源")
+            compose.onNodeWithText("保存").performScrollTo().performClick()
+            waitFor("归档项目")
+            compose.onNodeWithText("归档项目").performScrollTo().performClick()
+            waitFor("恢复项目")
+            compose.onNodeWithText("新对话").assertDoesNotExist()
+            compose.onNodeWithText("恢复项目").performScrollTo().performClick()
+            waitFor("新对话")
+            compose.onNodeWithText("项目会话").performScrollTo().assertIsDisplayed()
+            val output = File("build/outputs/agent-task-qa/project-landscape.png")
+            output.parentFile!!.mkdirs()
+            val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+            output.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+            compose.onNodeWithText("任务").performScrollTo().performClick()
+            waitFor("创建任务")
+            compose.onNodeWithText("协作项目 · 阅读清单").assertIsDisplayed()
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
     @Test fun createEditRunAndPauseAtLargeFontNeedsExplicitReconciliation() {
         org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)

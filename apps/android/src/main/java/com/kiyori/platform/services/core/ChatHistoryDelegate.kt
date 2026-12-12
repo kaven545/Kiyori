@@ -987,7 +987,8 @@ class ChatHistoryDelegate(
         group: String? = null,
         inheritGroupFromCurrent: Boolean = true,
         setAsCurrentChat: Boolean = true,
-        characterCardId: String? = null
+        characterCardId: String? = null,
+        project: com.kiyori.data.agent.AgentProject? = null,
     ): String {
         val (inputTokens, outputTokens, windowSize) = getChatStatistics()
         saveCurrentChat(
@@ -1034,7 +1035,8 @@ class ChatHistoryDelegate(
             inheritGroupFromChatId = inheritGroupFromChatId,
             characterCardName = effectiveCharacterCardName,
             characterGroupId = characterGroupId,
-            setAsCurrentChat = shouldSyncCurrentChatToGlobal
+            setAsCurrentChat = shouldSyncCurrentChatToGlobal,
+            project = project,
         )
 
         // --- 新增：检查并添加开场白（群组模式跳过） ---

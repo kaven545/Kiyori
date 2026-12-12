@@ -72,6 +72,7 @@ class RustResponsesRoomToolIntegrationTest {
     fun taskReceiptFollowsRealResponsesToolAndRoomEvidenceUntilHumanAcceptance() = withLedger { repository, db ->
         val context: Application = RuntimeEnvironment.getApplication()
         val tasks = AgentTaskRepository(db)
+        tasks.projects.create("chat", "Arithmetic", "fixture: show calculation")
         val task = tasks.create("chat", TaskDraft("compute", "42", "calculate 6*7", toolLimit = 1))
         val slots = ChatTurnAdmissionCoordinator()
         MockWebServer().use { server ->
@@ -101,7 +102,7 @@ class RustResponsesRoomToolIntegrationTest {
                 val output = StringBuilder()
                 provider.sendMessage(
                     context = context,
-                    chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = claimed.plan.next!!.text)),
+                    chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = run.projectInput(claimed.plan.next!!.text))),
                     modelParameters = emptyList(), enableThinking = true, stream = true,
                     providerRequestContext = request,
                     onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
@@ -122,6 +123,8 @@ class RustResponsesRoomToolIntegrationTest {
                 tasks.observe("chat").first { it.singleOrNull()?.phase == TaskPhase.REVIEW }.single()
             }
             assertEquals(1, server.requestCount)
+            val body = server.takeRequest().body.readUtf8()
+            assertEquals(1, Regex("fixture: show calculation").findAll(body).count())
             assertEquals(1, calls.get())
             assertEquals(1, review.plan.attempts.single().calls)
             assertTrue(db.chatContentDao().getMessageByTimestamp("chat", 40)!!.content.contains("42"))
