@@ -102,11 +102,14 @@ class McpBridge {
 
     // 请求跟踪
     private pendingRequests: Map<string, PendingToolRequest> = new Map();
-    private pendingSpawnRequests: Map<string, PendingRequest> = new Map(); // 跟踪等待启动的 spawn 请求
+    // 同一注册共享启动，但每个请求独立持有连接、回包 ID 和期限。
+    private pendingSpawnRequests: Map<string, Set<PendingRequest>> = new Map();
 
     // 请求超时(毫秒)
     private readonly REQUEST_TIMEOUT = 180000; // 180秒超时 (3分钟)
     private readonly SPAWN_TIMEOUT = 180000; // spawn命令180秒超时
+    // 每个等待者会持有 socket 并接收一次启动日志，限制单服务的回包放大。
+    private readonly MAX_SPAWN_WAITERS = 32;
 
     // 服务错误记录
     private mcpErrors: Map<string, string> = new Map();
@@ -129,29 +132,26 @@ class McpBridge {
         };
     }
 
-    private rejectPendingSpawn(serviceName: string, message: string, code: number = -32603): void {
-        const pending = this.pendingSpawnRequests.get(serviceName);
-        if (!pending) return;
-
-        const response: McpResponse = {
-            id: pending.id,
-            success: false,
-            error: {
-                code,
-                message,
-                data: this.buildSpawnLogData(serviceName)
-            }
-        };
-        pending.socket.write(JSON.stringify(response) + '\n');
+    private finishPendingSpawn(serviceName: string, response: Omit<McpResponse, 'id'>): void {
+        const requests = this.pendingSpawnRequests.get(serviceName);
+        if (!requests) return;
         this.pendingSpawnRequests.delete(serviceName);
+        for (const { socket, id } of requests) {
+            if (socket.writable) socket.write(JSON.stringify({ id, ...response }) + '\n');
+        }
+    }
+
+    private rejectPendingSpawn(serviceName: string, message: string, code: number = -32603): void {
+        if (!this.pendingSpawnRequests.has(serviceName)) return;
+        this.finishPendingSpawn(serviceName, {
+            success: false,
+            error: { code, message, data: this.buildSpawnLogData(serviceName) }
+        });
     }
 
     private resolvePendingSpawnSuccess(serviceName: string, toolCount: number): void {
-        const pending = this.pendingSpawnRequests.get(serviceName);
-        if (!pending) return;
-
-        const response: McpResponse = {
-            id: pending.id,
+        if (!this.pendingSpawnRequests.has(serviceName)) return;
+        this.finishPendingSpawn(serviceName, {
             success: true,
             result: {
                 status: "started",
@@ -160,9 +160,7 @@ class McpBridge {
                 ready: true,
                 ...this.buildSpawnLogData(serviceName)
             }
-        };
-        pending.socket.write(JSON.stringify(response) + '\n');
-        this.pendingSpawnRequests.delete(serviceName);
+        });
         console.log(`[${serviceName}] Spawn request completed successfully`);
     }
 
@@ -179,15 +177,24 @@ class McpBridge {
     private checkSpawnTimeouts(): void {
         const now = Date.now();
 
-        for (const [serviceName, request] of this.pendingSpawnRequests.entries()) {
-            const timeoutMs = request.timeoutMs ?? this.SPAWN_TIMEOUT;
-            if (now - request.timestamp > timeoutMs) {
+        for (const [serviceName, requests] of this.pendingSpawnRequests) {
+            for (const request of requests) {
+                const timeoutMs = request.timeoutMs ?? this.SPAWN_TIMEOUT;
+                if (now - request.timestamp <= timeoutMs) continue;
+                requests.delete(request);
+                if (!request.socket.writable) continue;
                 console.log(`Spawn request timeout for service: ${serviceName}`);
-                this.rejectPendingSpawn(
-                    serviceName,
-                    `Service '${serviceName}' failed to start within ${timeoutMs / 1000}s`
-                );
+                const response: McpResponse = {
+                    id: request.id, success: false,
+                    error: {
+                        code: -32603,
+                        message: `Service '${serviceName}' failed to start within ${timeoutMs / 1000}s`,
+                        data: this.buildSpawnLogData(serviceName)
+                    }
+                };
+                request.socket.write(JSON.stringify(response) + '\n');
             }
+            if (requests.size === 0) this.pendingSpawnRequests.delete(serviceName);
         }
     }
 
@@ -834,19 +841,19 @@ class McpBridge {
                         break;
                     }
 
-                    const existingPending = this.pendingSpawnRequests.get(spawnServiceName);
-                    if (existingPending) {
-                        const cancelResponse: McpResponse = {
-                            id: existingPending.id,
-                            success: false,
-                            error: {
-                                code: -32603,
-                                message: `Service '${spawnServiceName}' spawn request replaced`,
-                                data: this.buildSpawnLogData(spawnServiceName)
-                            }
-                        };
-                        existingPending.socket.write(JSON.stringify(cancelResponse) + '\n');
-                        this.pendingSpawnRequests.delete(spawnServiceName);
+                    const waiter = { id, socket, timestamp: Date.now(), timeoutMs };
+                    const starting = this.pendingSpawnRequests.get(spawnServiceName);
+                    if (starting) {
+                        if (starting.size >= this.MAX_SPAWN_WAITERS) {
+                            response = {
+                                id, success: false,
+                                error: { code: -32603, message: 'Too many pending spawn requests for this service' }
+                            };
+                            socket.write(JSON.stringify(response) + '\n');
+                        } else {
+                            starting.add(waiter);
+                        }
+                        break;
                     }
 
                     // 优先从注册表查找服务信息
@@ -892,12 +899,7 @@ class McpBridge {
                         break;
                     }
 
-                    this.pendingSpawnRequests.set(spawnServiceName, {
-                        id,
-                        socket,
-                        timestamp: Date.now(),
-                        timeoutMs
-                    });
+                    this.pendingSpawnRequests.set(spawnServiceName, new Set([waiter]));
                     break;
 
                 case 'shutdown':
@@ -1261,8 +1263,10 @@ class McpBridge {
         for (const request of this.pendingRequests.values()) {
             if (request.socket === socket) return true;
         }
-        for (const request of this.pendingSpawnRequests.values()) {
-            if (request.socket === socket) return true;
+        for (const requests of this.pendingSpawnRequests.values()) {
+            for (const request of requests) {
+                if (request.socket === socket) return true;
+            }
         }
         return false;
     }
@@ -1358,11 +1362,11 @@ class McpBridge {
                     }
 
                     // 清理此连接的待处理 spawn 请求
-                    for (const [serviceName, request] of this.pendingSpawnRequests.entries()) {
-                        if (request.socket === socket) {
-                            this.pendingSpawnRequests.delete(serviceName);
-                            console.log(`[${serviceName}] Spawn request cancelled due to client disconnect`);
+                    for (const [serviceName, requests] of this.pendingSpawnRequests) {
+                        for (const request of requests) {
+                            if (request.socket === socket) requests.delete(request);
                         }
+                        if (requests.size === 0) this.pendingSpawnRequests.delete(serviceName);
                     }
                 });
 

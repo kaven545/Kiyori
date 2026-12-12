@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
-const { once } = require('node:events');
+const { on, once } = require('node:events');
 const { createInterface } = require('node:readline');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -70,8 +70,17 @@ async function childMode() {
           socket.emit('timeout');
           return;
         }
-        for (const pending of [bridge.pendingRequests, bridge.pendingSpawnRequests]) {
+        for (const pending of [bridge.pendingRequests, ...bridge.pendingSpawnRequests.values()]) {
           for (const request of pending.values()) {
+            if (request.socket === socket && request.id === 'deadline-probe') {
+              request.timestamp -= request.timeoutMs + 1;
+              bridge.checkSpawnTimeouts();
+              return;
+            }
+            if (request.socket === socket && request.id === 'disconnect-probe') {
+              socket.once('close', () => process.send({ remaining: pending.size }));
+              return;
+            }
             if (request.socket === socket && request.id === 'helper-probe') {
               const name = 'busy-helper';
               bridge.serviceRegistry.get(name).lastUsed = Date.now();
@@ -102,7 +111,7 @@ async function withPeer(port, run) {
   };
   try {
     await once(peer, 'connect');
-    await run(peer, read);
+    await run(peer, read, lines);
   } finally {
     lines.close();
     peer.destroy();
@@ -222,7 +231,7 @@ async function verifyBridge(t) {
     }
     assert.equal(checks.length, 3);
     t.diagnostic('Bundled bridge verified on stdio, Streamable HTTP and SSE.');
-    await t.test('a connected helper cannot run tools before discovery has completed', async () => {
+    await t.test('concurrent startup shares discovery and cannot run tools before ready', async discovery => {
       const name = 'discovering';
       const entered = Promise.withResolvers();
       const release = Promise.withResolvers();
@@ -250,15 +259,41 @@ async function verifyBridge(t) {
       activeServices.add(name);
       assert.equal((await command('register', registration)).success, true);
       const starting = command('spawn', { name });
+      const waiting = [starting];
+      let overflow;
       let denied;
       try {
         await Promise.race([entered.promise, starting.then(() => assert.fail('spawn returned before discovery'))]);
+        waiting.push(command('spawn', { name }));
         assert.equal((await command('list', { name })).result.ready, false);
+        await discovery.test('a shorter deadline only settles the expiring socket', () => withPeer(port, async (peer, read) => {
+          peer.write(JSON.stringify({ command: 'spawn', id: 'deadline-probe', params: { name, timeoutMs: 15000 } }) + '\n');
+          const response = await read();
+          assert.equal(response.id, 'deadline-probe');
+          assert.equal(response.success, false);
+          assert.match(response.error.message, /within 15s/);
+        }));
+        await discovery.test('disconnection removes only its own waiter', async () => {
+          const closed = once(child, 'message', { signal: AbortSignal.timeout(5000) });
+          await withPeer(port, async (peer, read) => {
+            peer.write(JSON.stringify({ command: 'spawn', id: 'disconnect-probe', params: { name } }) + '\n' +
+              JSON.stringify({ command: 'list', id: 'barrier', params: { name } }) + '\n');
+            assert.equal((await read()).id, 'barrier');
+          });
+          assert.deepEqual((await closed)[0], { remaining: 2 });
+        });
+        while (waiting.length < 32) waiting.push(command('spawn', { name }));
+        overflow = command('spawn', { name });
         denied = await command('toolcall', { name, method: 'echo', params: { value: 'before' } });
       } finally {
         release.resolve();
-        assert.equal((await starting).success, true);
+        for (const response of await Promise.all(waiting)) {
+          assert.equal(response.success, true, response.error?.message);
+          assert.equal(response.result.ready, true);
+          assert.equal(response.result.toolCount, 1);
+        }
       }
+      assert.match((await overflow).error.message, /too many pending/i);
       assert.deepEqual(calls, []);
       assert.equal(denied.success, false);
       assert.match(denied.error.message, /not ready/i);
@@ -301,6 +336,33 @@ async function verifyBridge(t) {
       }
     });
     const local = { name: 'lifecycle', type: 'local', command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
+    await t.test('stopping during startup settles every caller against the same generation', async () => {
+      const name = 'stop-during-startup';
+      activeServices.add(name);
+      await withPeer(port, async (peer, _read, lines) => {
+        const frames = [
+          { command: 'spawn', id: 'first', params: { ...local, name } },
+          { command: 'spawn', id: 'second', params: { name } },
+          { command: 'unspawn', id: 'stop', params: { name } },
+        ];
+        // 同一帧批次触发停止，子进程无法在命令之间发布 ready。
+        const replies = [];
+        peer.write(frames.map(frame => JSON.stringify(frame) + '\n').join(''));
+        for await (const [line] of on(lines, 'line', { signal: AbortSignal.timeout(5000) })) {
+          const reply = JSON.parse(line);
+          replies.push(reply);
+          if (reply.id === 'stop') break;
+        }
+        assert.deepEqual(replies.map(reply => reply.id), ['first', 'second', 'stop']);
+        assert.equal(replies[2].success, true);
+        for (const reply of replies.slice(0, 2)) {
+          assert.equal(reply.success, false);
+          assert.match(reply.error.message, /stopped during startup/i);
+        }
+      });
+      assert.equal((await command('shutdown', { name })).success, true);
+      activeServices.delete(name);
+    });
     await t.test('unnamed calls require a unique registration even when only one helper remains active', async () => {
       const names = ['routing-a', 'routing-b'];
       const params = { method: 'echo', params: { value: 'report-count' } };
