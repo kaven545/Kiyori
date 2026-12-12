@@ -72,4 +72,12 @@
     <string name="agent_pick_hint">Solo chats de un rol sin tarea activa. Inicia tras guardar.</string>
     <string name="agent_none">Sin contenido</string>
     <string name="agent_discard_hint">Se perderán los cambios sin guardar.</string>
+    <string name="agent_overview">Resumen</string>
+    <string name="agent_sources">Fuentes</string>
+    <string name="agent_deliveries">Entregas</string>
+    <string name="agent_recent">Tareas recientes</string>
+    <string name="agent_archive_hint">Se conservan chats, tareas y archivos. Al archivar no se pueden añadir vínculos ni tareas.</string>
+    <string name="agent_unlink">Desvincular</string>
+    <string name="agent_no_workspace">Sin espacio de trabajo</string>
+    <string name="agent_change_source">La carpeta predeterminada es opcional para chats nuevos. No cambia chats ni permisos existentes.</string>
 </resources>

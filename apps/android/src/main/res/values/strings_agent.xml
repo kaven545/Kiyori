@@ -72,4 +72,12 @@
     <string name="agent_pick_hint">仅列出无活动任务的单角色对话。保存后需手动执行。</string>
     <string name="agent_none">暂无内容</string>
     <string name="agent_discard_hint">未保存的修改将丢失。</string>
+    <string name="agent_overview">概览</string>
+    <string name="agent_sources">资料</string>
+    <string name="agent_deliveries">交付文件</string>
+    <string name="agent_recent">近期任务</string>
+    <string name="agent_archive_hint">保留对话、任务和文件。归档期间不能新增关联或任务。</string>
+    <string name="agent_unlink">解除关联</string>
+    <string name="agent_no_workspace">不使用工作区</string>
+    <string name="agent_change_source">默认目录只用于明确选择它的新对话，不会更改已有对话或文件权限。</string>
 </resources>

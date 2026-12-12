@@ -72,4 +72,12 @@
     <string name="agent_pick_hint">Hanya obrolan satu peran tanpa tugas aktif. Jalankan setelah menyimpan.</string>
     <string name="agent_none">Belum ada isi</string>
     <string name="agent_discard_hint">Perubahan yang belum disimpan akan hilang.</string>
+    <string name="agent_overview">Ringkasan</string>
+    <string name="agent_sources">Sumber</string>
+    <string name="agent_deliveries">Hasil</string>
+    <string name="agent_recent">Tugas terbaru</string>
+    <string name="agent_archive_hint">Obrolan, tugas, dan berkas tetap ada. Arsip tidak menerima tautan atau tugas baru.</string>
+    <string name="agent_unlink">Putuskan tautan</string>
+    <string name="agent_no_workspace">Tanpa ruang kerja</string>
+    <string name="agent_change_source">Folder bawaan opsional untuk obrolan baru. Obrolan dan izin lama tetap sama.</string>
 </resources>

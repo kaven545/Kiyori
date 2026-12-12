@@ -72,4 +72,12 @@
     <string name="agent_pick_hint">Hanya sembang satu peranan tanpa tugas aktif. Jalankan selepas menyimpan.</string>
     <string name="agent_none">Belum ada kandungan</string>
     <string name="agent_discard_hint">Perubahan yang belum disimpan akan hilang.</string>
+    <string name="agent_overview">Ringkasan</string>
+    <string name="agent_sources">Sumber</string>
+    <string name="agent_deliveries">Hasil</string>
+    <string name="agent_recent">Tugas terkini</string>
+    <string name="agent_archive_hint">Sembang, tugas dan fail dikekalkan. Projek arkib tidak boleh menambah pautan atau tugas.</string>
+    <string name="agent_unlink">Nyahpaut</string>
+    <string name="agent_no_workspace">Tanpa ruang kerja</string>
+    <string name="agent_change_source">Direktori lalai ialah pilihan untuk sembang baharu. Sembang dan kebenaran sedia ada kekal.</string>
 </resources>

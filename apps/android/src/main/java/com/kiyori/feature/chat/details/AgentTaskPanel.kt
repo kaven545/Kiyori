@@ -88,10 +88,23 @@ internal fun AgentTaskPanel(
         }
     }.collectAsState(initial = null)
     if (showProjects && createChat != null && switchChat != null) {
-        AgentProjectPanel(
-            chatId, controller.repository, systemBackEnabled,
-            createChat, switchChat, onConversation, onBack = { showProjects = false },
-        )
+        var projectTask by rememberSaveable(chatId) { mutableStateOf<ArrayList<String>?>(null) }
+        val projectState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+        val target = projectTask
+        if (target == null) projectState.SaveableStateProvider("project") {
+            AgentProjectPanel(
+                chatId, controller.repository, systemBackEnabled,
+                createChat, switchChat, onConversation, onBack = { showProjects = false },
+                openTask = { projectTask = arrayListOf(it.id, it.chatId, it.projectId.orEmpty()) },
+            )
+        } else {
+            BackHandler(enabled = systemBackEnabled) { projectTask = null }
+            Column(Modifier.fillMaxSize()) {
+                TextButton({ projectTask = null }) { Text(stringResource(R.string.back)) }
+                AgentTaskPanel(target[1], controller, onConversation, systemBackEnabled, switchChat = switchChat,
+                    focus = TaskFocus(target[0], target[2].ifEmpty { null }, target[1] == chatId))
+            }
+        }
         return
     }
     var editing by rememberSaveable(task?.id) { mutableStateOf(false) }

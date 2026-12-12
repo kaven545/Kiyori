@@ -64,7 +64,7 @@ data class ProjectMaterial(
     val environment: String?, val digest: String, val observedAt: Long,
 )
 
-data class ProjectChatSummary(val id: String, val title: String, val workspace: String?, val workspaceEnv: String?)
+data class ProjectChatSummary(val id: String, val title: String, val workspace: String?, val workspaceEnv: String?, val updatedAt: Long = 0) : java.io.Serializable
 
 data class ProjectChatRequest(val project: AgentProject, val source: ProjectChatSummary? = null)
 
@@ -138,7 +138,7 @@ interface AgentProjectDao {
     suspend fun unlink(chatId: String, projectId: String): Int
 
     @Query("""
-        SELECT c.id, c.title, c.workspace, c.workspaceEnv FROM chats c
+        SELECT c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt FROM chats c
         JOIN agent_project_chats l ON c.id = l.chatId
         WHERE l.projectId = :projectId ORDER BY c.updatedAt DESC, c.id
     """)

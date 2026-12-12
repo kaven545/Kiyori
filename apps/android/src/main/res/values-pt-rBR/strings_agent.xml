@@ -72,4 +72,12 @@
     <string name="agent_pick_hint">Só conversas de um papel sem tarefa ativa. Inicie após guardar.</string>
     <string name="agent_none">Sem conteúdo</string>
     <string name="agent_discard_hint">As alterações não guardadas serão perdidas.</string>
+    <string name="agent_overview">Resumo</string>
+    <string name="agent_sources">Fontes</string>
+    <string name="agent_deliveries">Entregas</string>
+    <string name="agent_recent">Tarefas recentes</string>
+    <string name="agent_archive_hint">Conversas, tarefas e ficheiros ficam intactos. Projetos arquivados não aceitam associações nem tarefas novas.</string>
+    <string name="agent_unlink">Desvincular</string>
+    <string name="agent_no_workspace">Sem espaço de trabalho</string>
+    <string name="agent_change_source">A pasta predefinida é opcional para novas conversas. Conversas e permissões existentes mantêm-se.</string>
 </resources>

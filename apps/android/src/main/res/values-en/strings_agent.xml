@@ -72,4 +72,12 @@
     <string name="agent_pick_hint">Only single-role chats without an active task appear. Start separately after saving.</string>
     <string name="agent_none">Nothing here yet</string>
     <string name="agent_discard_hint">Unsaved changes will be lost.</string>
+    <string name="agent_overview">Overview</string>
+    <string name="agent_sources">Sources</string>
+    <string name="agent_deliveries">Deliverables</string>
+    <string name="agent_recent">Recent tasks</string>
+    <string name="agent_archive_hint">Chats, tasks and files stay intact. Archived projects cannot add links or tasks.</string>
+    <string name="agent_unlink">Unlink</string>
+    <string name="agent_no_workspace">No workspace</string>
+    <string name="agent_change_source">The default directory is optional for new chats. Existing chats and file permissions stay unchanged.</string>
 </resources>

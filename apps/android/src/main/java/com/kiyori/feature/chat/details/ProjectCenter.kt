@@ -186,7 +186,7 @@ internal fun NewTaskDialog(
 }
 
 @Composable
-private fun <T> CenterPage(
+internal fun <T> CenterPage(
     source: () -> Flow<List<T>>,
     state: androidx.compose.foundation.lazy.LazyListState,
     page: Int,
@@ -231,7 +231,7 @@ private fun <T> CenterPage(
     }
 }
 
-private fun TaskFilter.label() = when (this) {
+internal fun TaskFilter.label() = when (this) {
     TaskFilter.ALL -> R.string.agent_center_all
     TaskFilter.RUNNING -> R.string.agent_task_running
     TaskFilter.REVIEW -> R.string.agent_center_review

@@ -69,6 +69,8 @@ class ProjectCenterTest {
                     }
                 }
             }
+            waitFor("对话")
+            compose.onNodeWithText("对话").performClick()
             waitFor("设为项目工作区来源")
             compose.onNodeWithText("设为项目工作区来源").performScrollTo().performClick()
             waitFor("新建并使用默认工作区")
@@ -86,6 +88,30 @@ class ProjectCenterTest {
 
     private fun waitFor(text: String) {
         compose.waitUntil(timeoutMillis = 15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test fun projectTaskOpensThePersistedIdentityWithoutSelectingItsChat() = fixture { db, controller ->
+        val repo = controller.repository
+        val task = runBlocking {
+            db.chatDao().insertChat(ChatEntity("other", "资料讨论"))
+            repo.projects.create("other", "研究", "")
+            repo.create("other", TaskDraft("逐条核对", "有依据", "核对第一条"))
+        }
+        var seen: AgentTask? = null
+        compose.setContent {
+            KiyoriSettingsTheme {
+                AgentProjectPanel(null, repo, true, { error("no chat") }, { fail(); false },
+                    { fail() }, { fail() }, initialProjectId = task.projectId, openTask = { seen = it })
+            }
+        }
+        waitFor("资料")
+        compose.onNodeWithText("资料").performClick()
+        waitFor("暂无内容")
+        compose.onNodeWithText("任务").performClick()
+        waitFor("逐条核对")
+        compose.onNodeWithText("逐条核对").performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(task, seen) }
+        assertEquals(task.revision, runBlocking { db.agentTaskDao().get(task.id)!!.revision })
     }
 
     @Test fun choosingAndSavingATaskKeepsTheConversationIdle() = fixture { db, controller ->
