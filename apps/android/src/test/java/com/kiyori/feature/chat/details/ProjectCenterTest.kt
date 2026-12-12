@@ -104,8 +104,117 @@ class ProjectCenterTest {
         }
     }
 
-    private fun waitFor(text: String) {
-        compose.waitUntil(timeoutMillis = 15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitFor(text: String, partial: Boolean = false) {
+        compose.waitUntil(timeoutMillis = 15_000) {
+            compose.onAllNodesWithText(text, substring = partial).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    // 从真实项目组件进入，复用 JNI/Room 隔离回环。权限只写 Robolectric 临时应用的数据区。
+    @Test fun selectedFilesThroughApprovalReviewAndSave() {
+        com.kiyori.runtime.api.chat.llmprovider.RustResponsesRoomToolIntegrationTest().comparisonChain(
+            interaction = { controller, chat, project ->
+                val permissions = com.kiyori.runtime.tools.AIToolHandler.getInstance(RuntimeEnvironment.getApplication())
+                    .getToolPermissionSystem()
+                val names = listOf("read_file_binary", "write_file_binary")
+                val old = runBlocking { names.associateWith { permissions.getToolPermissionOverride(it) } }
+                var focus by mutableStateOf<AgentTask?>(null)
+                var disposed by mutableStateOf(false)
+                var directory by mutableStateOf<String?>(null)
+                fun click(text: String, dialog: Boolean = false) {
+                    val clickable = hasText(text) and hasClickAction() and isEnabled()
+                    val matcher = if (dialog) clickable and hasAnyAncestor(isDialog()) else clickable
+                    compose.waitUntil(timeoutMillis = 15_000) {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                        compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
+                    }
+                    val node = compose.onAllNodes(matcher)[0]
+                    if (!dialog) node.performScrollTo()
+                    node.performClick()
+                }
+                try {
+                    runBlocking {
+                        for (name in names) permissions.saveToolPermission(name, com.kiyori.feature.permissions.PermissionLevel.ALLOW)
+                    }
+                    workspaceContent {
+                        CompositionLocalProvider(LocalOpenProjectDirectory provides { directory = it }) {
+                            val task = focus
+                            if (!disposed) KiyoriSettingsTheme {
+                                if (task == null) AgentProjectPanel(chat, controller.repository, true,
+                                    { error("no chat") }, { fail(); false }, { fail() }, { fail() },
+                                    initialProjectId = project, openTask = { focus = it }, controller = controller)
+                                else AgentTaskPanel(chat, controller, {}, true, focus = TaskFocus(task.id, project, true))
+                            }
+                        }
+                    }
+                    waitFor("资料")
+                    compose.onNode(hasText("资料") and hasClickAction()).performClick()
+                    click("对照资料")
+                    click("plan-v1.md", true)
+                    click("plan-v2.md", true)
+                    click("授权并预览 · 2/2", true)
+                    waitFor("想比较什么？")
+                    compose.onNodeWithText("想比较什么？").performTextInput("有哪些变化")
+                    for (i in 0..1) {
+                        compose.onNodeWithText("起始行").performTextReplacement("2")
+                        compose.onNodeWithText("结束行").performTextReplacement("5")
+                        click(if (i == 0) "下一步 · B" else "选择任务对话", true)
+                    }
+                    click("fixture", true)
+                    click("创建任务", true)
+                    click("核对版本与内容")
+                    click("有界自主执行")
+                    compose.onNodeWithText("有界自主执行").assertIsSelected()
+                    capture("compare-consent")
+                    click("确认并执行计划")
+                    click("确定", true)
+                    compose.waitUntil(timeoutMillis = 45_000) {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                        controller.locationSession.value == null &&
+                            compose.onAllNodesWithText("执行记录（3）").fetchSemanticsNodes().isNotEmpty() &&
+                            compose.onAllNodesWithText("退回此步").fetchSemanticsNodes().isNotEmpty()
+                    }
+                    click("核对版本与内容")
+                    click("A2 · L3–3")
+                    assertTrue(compose.onAllNodesWithText("人工修订").fetchSemanticsNodes().isEmpty())
+                    capture("compare-citation")
+                    click("编辑")
+                    compose.onNode(hasSetTextAction() and hasText("延后七天")).performTextReplacement("交付日顺延一周")
+                    click("完成")
+                    waitFor("人工修订")
+                    click("验收此步")
+                    click("确定", true)
+                    waitFor("已验收")
+                    click("核对版本与内容")
+                    click("另存为 Markdown")
+                    click("预览完整正文")
+                    waitFor("中断可能留下不完整文件", partial = true)
+                    capture("compare-export")
+                    click("另存为 Markdown")
+                    click("确定", true)
+                    waitFor("上次摘要核对一致", partial = true)
+                    click("核对文件")
+                    click("打开所在目录")
+                    compose.waitUntil(timeoutMillis = 15_000) {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                        directory != null
+                    }
+                    assertTrue(java.io.File(checkNotNull(directory), "Report-v1-1.md").readText().contains("交付日顺延一周"))
+                    capture("compare-delivery")
+                } catch (failure: Throwable) {
+                    val labels = compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().mapNotNull {
+                        it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.Text) { emptyList() }
+                    }
+                    throw AssertionError("Visible controls: $labels", failure)
+                } finally {
+                    compose.runOnIdle { disposed = true }
+                    compose.waitForIdle()
+                    runBlocking {
+                        for ((name, value) in old) if (value == null) permissions.clearToolPermission(name)
+                            else permissions.saveToolPermission(name, value)
+                    }
+                }
+            })
     }
 
     @Test fun projectTaskOpensThePersistedIdentityWithoutSelectingItsChat() = fixture { db, controller ->

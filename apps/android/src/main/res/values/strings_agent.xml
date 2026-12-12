@@ -147,4 +147,21 @@
     <string name="agent_located">宿主已核对原文行</string>
     <string name="agent_locate_access">当前读取权限需要确认或已禁止，请返回逐步协作。</string>
     <string name="agent_locate_scope">仅本次前台会话。依次发送未完成的选段，逐行核对后自动起草，不匹配、切换对话、离开前台、撤权或到限即停。报告由你验收，不写文件。</string>
+    <string name="agent_report_title">资料对照报告</string>
+    <string name="agent_report_reviewed">报告已经人工审核。原文核对仅限所列版本和行段。</string>
+    <string name="agent_report_save">另存为 Markdown</string>
+    <string name="agent_report_name">文件名（以 .md 结尾）</string>
+    <string name="agent_report_preview">预览完整正文</string>
+    <string name="agent_report_privacy">将在工作区新建含引文和版本信息的明文文件，并回读核对。不会覆盖同名文件。中断可能留下不完整文件，请核对后再操作。</string>
+    <string name="agent_report_exists">名称已占用，请换一个文件名</string>
+    <string name="agent_report_pending">写入结果待核对，尚未确认交付。请检查此路径，勿重复写入。</string>
+    <string name="agent_report_verified">上次摘要核对一致</string>
+    <string name="agent_report_access">读写权限不足，请检查文件和工具权限</string>
+    <string name="agent_report_deleted">文件或目录已不存在</string>
+    <string name="agent_report_changed">文件内容、目录或版本已变化，请重新核对</string>
+    <string name="agent_report_error">无法核对报告，请检查路径与可用空间</string>
+    <string name="agent_report_local">另存需要此对话关联本地 Android 工作区</string>
+    <string name="agent_report_limit">已达到 8 份保存记录上限，请核对已有文件</string>
+    <string name="agent_report_records">文件与保存记录</string>
+    <string name="agent_report_recovered">仅确认当前内容相符，原写入结果未知</string>
 </resources>

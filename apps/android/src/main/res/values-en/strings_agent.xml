@@ -147,4 +147,21 @@
     <string name="agent_located">Source lines verified by the app</string>
     <string name="agent_locate_access">Reading requires approval or is blocked. Use step-by-step review.</string>
     <string name="agent_locate_scope">This foreground session only. Send each remaining selection, verify exact lines, then draft. Stop on mismatch, chat change, background, lost permission or limits. You review the report. No files written.</string>
+    <string name="agent_report_title">Source comparison</string>
+    <string name="agent_report_reviewed">Human-reviewed report. Source checks cover only the listed versions and lines.</string>
+    <string name="agent_report_save">Save as Markdown</string>
+    <string name="agent_report_name">File name ending in .md</string>
+    <string name="agent_report_preview">Preview full text</string>
+    <string name="agent_report_privacy">Create a plain text file with quotes and versions in the workspace and read it back. Existing files will not be overwritten. Check for partial files after interruptions.</string>
+    <string name="agent_report_exists">Name in use. Choose another file name.</string>
+    <string name="agent_report_pending">Write unconfirmed. Check this path before any further save.</string>
+    <string name="agent_report_verified">Last matching digest</string>
+    <string name="agent_report_access">Check file and tool permissions</string>
+    <string name="agent_report_deleted">File or folder no longer exists</string>
+    <string name="agent_report_changed">Content, folder or version changed. Check again.</string>
+    <string name="agent_report_error">Cannot verify report. Check path and free space.</string>
+    <string name="agent_report_local">Saving requires a local Android workspace for this chat.</string>
+    <string name="agent_report_limit">Limit of 8 save records reached. Check existing files.</string>
+    <string name="agent_report_records">Files and save history</string>
+    <string name="agent_report_recovered">Current content matches. Original write outcome unknown.</string>
 </resources>

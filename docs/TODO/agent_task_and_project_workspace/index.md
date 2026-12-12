@@ -64,6 +64,24 @@ A/B/报告隔离、未选行和项目规则哨兵。复用正式协议校验，�
 两次定位回执、报告留在人审、双击、撤权、后台变化、原件替换、空匹配、重做 A 保留 B。
 权限和生命周期用可控宿主回调驱动，不代表实际设备的系统事件。
 
+### L4 报告审核、另存与交付复核
+
+2026-12-13，补齐已验收对照报告的独立 Markdown 另存与双端交付复核。
+另存前需人工验收，完整明文预览将外来文本置入缩进代码块，校验敏感内容、绝对路径与双向控制符；
+先在 Room 登记待核对目标与预期 SHA-256，再经 `CREATE_NEW` 与 `NOFOLLOW_LINKS` 独占写入并回读核验。
+写后登记失败保留原文件与待核对记录，人工复核只确认当前摘要相符而不冒认原始写入方。
+审核截图复核中定位并修复 `ComparisonAction` 中 `SnapshotStateList` 直接比对导致未修改草稿误标「人工修订」及重复标题的问题，
+同时调整 360 dp 屏宽下的模式切换位置。
+
+`:app:testDebugUnitTest` 定向 8 类（`AgentProjectTest`、`EvidenceProtocolTest`、`EvidenceSourcesTest`、
+`ReportDeliveryTest`、`AgentTaskPanelTest`、`ProjectCenterTest`、`AgentTaskControllerTest`、
+`RustResponsesRoomToolIntegrationTest`）共 95 项全部通过，失败、错误、跳过均为 0。
+其中 `ProjectCenterTest.selectedFilesThroughApprovalReviewAndSave` 从项目资料页实点双选、编辑行段、
+选对话建任务、切至有界自主执行、展开引文、修订结论、人工验收、预览并另存 `Report-v1-1.md`、
+核对摘要并打开目录，全程核验 3 次真实 POST、隔离哨兵与原件未改，逐张复看
+`compare-consent`、`compare-citation`、`compare-export`、`compare-delivery` 四张 360 dp 宿主截图。
+真机权限窗口、真实文件系统与外部编辑器仍保留 `verification_pending`。
+
 ## Agent Workspace 2.0 云端候选
 
 起点 `563f278741341112fa7999eb2cf62c8dab162cd0`，仅写 `codex/agent-workspace-2.0-20261213`。

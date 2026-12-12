@@ -13,6 +13,9 @@ import com.kiyori.data.audit.*
 import com.kiyori.data.agent.AgentTaskRepository
 import com.kiyori.data.agent.EvidenceProtocol
 import com.kiyori.data.agent.FileApproval
+import com.kiyori.data.agent.ReportLabels
+import com.kiyori.data.agent.ReportPreview
+import com.kiyori.data.agent.hasDelivery
 import com.kiyori.data.agent.version
 import com.kiyori.platform.services.core.MessageCoordinationDelegate
 import com.kiyori.platform.services.core.MessageProcessingDelegate
@@ -273,9 +276,10 @@ class RustResponsesRoomToolIntegrationTest {
     @Test @Config(sdk = [35], application = Application::class)
     fun changedSourceAfterPostLeavesLocationUnaccepted() = comparisonChain(automatic = true, replace = true)
 
-    private fun comparisonChain(
+    internal fun comparisonChain(
         emptySides: Int = 0, automatic: Boolean = false, revoke: Boolean = false,
         background: Boolean = false, replace: Boolean = false,
+        interaction: ((AgentTaskController, String, String) -> Unit)? = null,
     ) = withLedger { repository, db ->
         val context: Application = RuntimeEnvironment.getApplication()
         val folder = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "excerpt").toFile()
@@ -372,10 +376,6 @@ class RustResponsesRoomToolIntegrationTest {
                         },
                         permitsUnattendedRead = { unattended.get() && mayRead.get() },
                     ) }, resolveComparison = { binding })
-                val target = tasks.destinations("", project.projectId, 0).first().single()
-                var task = tasks.createComparison(target, TaskDraft("有哪些变化", "核对逐字引用", "定位甲\n定位乙\n对照"),
-                    controller.comparisonPlan(chat, refs), pages)
-                assertEquals(0, server.requestCount)
                 for (i in 0..1) {
                     val spans = JSONArray()
                     if (i >= emptySides) for (n in 2..4) spans.put(JSONObject().put("startLine", n).put("endLine", n)
@@ -386,6 +386,26 @@ class RustResponsesRoomToolIntegrationTest {
                 if (emptySides == 1) server.enqueue(answerStream(2,
                     """{"version":1,"findings":[{"kind":"CHECK","a":"","b":"B2","conclusion":"请核对旧选段日期"}]}"""))
                 if (emptySides == 0) server.enqueue(answerStream(2, """{"version":1,"findings":[{"kind":"SAME","a":"A1","b":"B1","conclusion":"负责人相同"},{"kind":"CHANGE","a":"A2","b":"B2","conclusion":"延后七天"},{"kind":"CHANGE","a":"A3","b":"B3","conclusion":"新增离线帮助"}]}"""))
+                if (interaction != null) {
+                    unattended.set(true)
+                    interaction(controller, chat, project.projectId)
+                    assertEquals(3, server.requestCount)
+                    assertEquals(originals, links.map { folder.resolve(it.relativePath).readText() })
+                    val completed = tasks.recent(project.projectId).first().single()
+                    assertEquals(TaskPhase.COMPLETED, completed.phase)
+                    assertNotNull(completed.plan.comparison!!.deliveries.single().verifiedAt)
+                    for (i in 0..2) {
+                        val sent = server.takeRequest().body.readUtf8()
+                        assertTrue("OUTSIDE_" !in sent && "SENTINEL" !in sent)
+                        assertEquals(i == 0, "A_ONLY" in sent)
+                        assertEquals(i == 1, "B_ONLY" in sent)
+                    }
+                    return@withLedger
+                }
+                val target = tasks.destinations("", project.projectId, 0).first().single()
+                var task = tasks.createComparison(target, TaskDraft("有哪些变化", "核对逐字引用", "定位甲\n定位乙\n对照"),
+                    controller.comparisonPlan(chat, refs), pages)
+                assertEquals(0, server.requestCount)
                 if (automatic) {
                     val window = tasks.comparisonWindow(task, approve)
                     assertTrue(runCatching { controller.startComparison(window, "", locate = true) }.isFailure)
@@ -489,18 +509,84 @@ class RustResponsesRoomToolIntegrationTest {
                         assertEquals(listOf(2, 3, 4, 2, 3, 4), checked.quotes.map { it.first })
                         assertEquals(3, checked.findings.size)
                     }
-                    task = tasks.acceptComparison(checked, null, confirmMissing = i < emptySides)
+                    val edits = if (i != 2 || emptySides != 0) null else checked.findings.mapIndexed { index, f ->
+                        if (index != 0) f else f.copy(conclusion = "已复核 [参考](https://invalid.example) ![x](remote) ```")
+                    }
+                    task = tasks.acceptComparison(checked, edits, confirmMissing = i < emptySides)
                     assertTrue(runCatching { tasks.reject(review) }.isFailure)
                 }
                 assertEquals(TaskPhase.COMPLETED, task.phase)
                 assertEquals(3, task.plan.attempts.map { it.submissionId }.distinct().size)
                 assertEquals(3, task.plan.attempts.map { it.evidence!!.executions.single() }.distinct().size)
+                assertFalse(task.hasDelivery)
+                val report = tasks.comparisonWindow(task, approve)
+                val labels = ReportLabels("对照报告", "问题", "来源", listOf("变化", "相同", "待确认"),
+                    "选段未找到", "人工审核", "人工修订")
+                val snapshot = ReportPreview.create(report, "reviewed.md", labels)
+                assertTrue("SHA-256" in snapshot.markdown && "L2–5" in snapshot.markdown)
+                assertFalse("OUTSIDE_" in snapshot.markdown || folder.path in snapshot.markdown)
+                if (emptySides == 0) {
+                    assertTrue("人工修订" in snapshot.markdown)
+                    assertTrue("\n    已复核 [参考]" in snapshot.markdown)
+                } else assertTrue("A · 选段未找到" in snapshot.markdown)
+                val file = folder.resolve(snapshot.name)
+                val operations = mutableListOf<String>()
+                val export: FileApproval = { name, path ->
+                    check(file.path == path)
+                    operations.add(name)
+                    val allowed: suspend () -> Boolean = { true }
+                    allowed
+                }
+                assertTrue(runCatching { tasks.saveReport(snapshot) { _, _ -> { false } } }.isFailure)
+                assertFalse(file.exists())
+                val collision = ReportPreview.create(report, links.first().relativePath, labels)
+                assertTrue(runCatching { tasks.saveReport(collision, export) }.exceptionOrNull() is java.nio.file.FileAlreadyExistsException)
+                if (emptySides == 0) {
+                    val saved = controller.saveReport(snapshot, export)
+                    assertTrue(saved.hasDelivery)
+                    assertEquals(listOf("write_file_binary", "read_file_binary"), operations)
+                    assertArrayEquals(snapshot.markdown.toByteArray(), file.readBytes())
+                    val record = saved.plan.comparison!!.deliveries.single()
+                    assertNotNull(record.verifiedAt)
+                    assertNotNull(record.fileId)
+                    assertEquals(record, tasks.recent(project.projectId).first().single().plan.comparison!!.deliveries.single())
+                    assertTrue(runCatching { tasks.saveReport(snapshot, export) }.isFailure)
+                    val checked = tasks.recheckReport(saved, record, export)
+                    val stamp = file.lastModified()
+                    file.writeBytes(file.readBytes().apply { this[0] = 33 })
+                    check(file.setLastModified(stamp))
+                    assertTrue(runCatching {
+                        tasks.recheckReport(checked, checked.plan.comparison!!.deliveries.single(), export)
+                    }.isFailure)
+                } else {
+                    // 在第二次更新故障注入 SQLite 写满。原文件与待核对记录必须保留，不能自动重写。
+                    db.openHelper.writableDatabase.execSQL("CREATE TRIGGER full_registration BEFORE UPDATE ON agent_tasks " +
+                        "WHEN OLD.revision = ${task.revision + 1} BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+                    assertTrue(runCatching { tasks.saveReport(snapshot, export) }.isFailure)
+                    db.openHelper.writableDatabase.execSQL("DROP TRIGGER full_registration")
+                    assertArrayEquals(snapshot.markdown.toByteArray(), file.readBytes())
+                    val interrupted = tasks.recent(project.projectId).first().single()
+                    val pending = interrupted.plan.comparison!!.deliveries.single()
+                    assertNull(pending.verifiedAt)
+                    assertTrue(runCatching { tasks.saveReport(snapshot, export) }.isFailure)
+                    val recovered = tasks.recheckReport(interrupted, pending, export)
+                    assertNotNull(recovered.plan.comparison!!.deliveries.single().verifiedAt)
+                    assertNull(recovered.plan.comparison.deliveries.single().fileId)
+                    assertArrayEquals(snapshot.markdown.toByteArray(), file.readBytes())
+                }
                 assertEquals(3, server.requestCount)
                 assertEquals(originals, links.map { folder.resolve(it.relativePath).readText() })
             }
         } finally {
             owner.cancel()
-            owner.coroutineContext[kotlinx.coroutines.Job]?.join()
+            val ownerJob = owner.coroutineContext[kotlinx.coroutines.Job]
+            // Robolectric 主线程在 runBlocking 内不会自动派发 Main Looper，取消收尾中的 Dispatchers.Main 需要主动驱动。
+            kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                while (ownerJob?.isActive == true) {
+                    org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                    kotlinx.coroutines.delay(10)
+                }
+            }
             EnhancedAIService.releaseChatInstance(chat)
         }
     }
@@ -1006,7 +1092,13 @@ class RustResponsesRoomToolIntegrationTest {
                 val scope = historyClass.getDeclaredField("managerScope").apply { isAccessible = true }
                     .get(created) as kotlinx.coroutines.CoroutineScope
                 scope.cancel()
-                scope.coroutineContext[kotlinx.coroutines.Job]?.join()
+                val scopeJob = scope.coroutineContext[kotlinx.coroutines.Job]
+                kotlinx.coroutines.withTimeoutOrNull(10_000) {
+                    while (scopeJob?.isActive == true) {
+                        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                        kotlinx.coroutines.delay(10)
+                    }
+                }
             }
             dbField.set(null, previousDb)
             auditField.set(null, previousAudit)

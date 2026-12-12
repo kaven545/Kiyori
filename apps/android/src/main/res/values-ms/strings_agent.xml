@@ -147,4 +147,21 @@
     <string name="agent_located">Baris sumber disahkan oleh aplikasi</string>
     <string name="agent_locate_access">Bacaan perlu kelulusan atau disekat. Gunakan semakan berperingkat.</string>
     <string name="agent_locate_scope">Hanya sesi latar depan ini. Hantar pilihan yang tinggal, semak baris, kemudian draf. Berhenti jika tiada padanan, bertukar sembang, masuk latar belakang, kebenaran ditarik atau had dicapai. Anda menyemak laporan. Tiada fail ditulis.</string>
+    <string name="agent_report_title">Perbandingan sumber</string>
+    <string name="agent_report_reviewed">Laporan disemak manusia. Hanya versi dan baris tersenarai disemak.</string>
+    <string name="agent_report_save">Simpan sebagai Markdown</string>
+    <string name="agent_report_name">Nama fail berakhir dengan .md</string>
+    <string name="agent_report_preview">Pratonton teks penuh</string>
+    <string name="agent_report_privacy">Cipta dan semak fail teks biasa dengan petikan dan versi dalam ruang kerja. Fail sedia ada tidak ditulis ganti. Periksa fail tidak lengkap selepas gangguan.</string>
+    <string name="agent_report_exists">Nama digunakan. Pilih nama lain.</string>
+    <string name="agent_report_pending">Penulisan belum disahkan. Semak laluan ini sebelum menyimpan lagi.</string>
+    <string name="agent_report_verified">Padanan cincangan terakhir</string>
+    <string name="agent_report_access">Semak kebenaran fail dan alat</string>
+    <string name="agent_report_deleted">Fail atau folder tidak ditemui</string>
+    <string name="agent_report_changed">Kandungan, folder atau versi berubah. Semak lagi.</string>
+    <string name="agent_report_error">Laporan tidak dapat disahkan. Semak laluan dan ruang kosong.</string>
+    <string name="agent_report_local">Perlu ruang kerja Android setempat untuk menyimpan dalam sembang ini.</string>
+    <string name="agent_report_limit">Had 8 rekod dicapai. Semak fail sedia ada.</string>
+    <string name="agent_report_records">Fail dan sejarah simpanan</string>
+    <string name="agent_report_recovered">Kandungan semasa sepadan. Hasil asal tidak diketahui.</string>
 </resources>

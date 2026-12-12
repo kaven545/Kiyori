@@ -16,6 +16,7 @@ import com.kiyori.data.agent.ArtifactUnavailable
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskPhase
 import com.kiyori.data.agent.TaskAcceptance
+import com.kiyori.data.agent.hasDelivery
 import com.kiyori.data.agent.TaskVerification
 import com.kiyori.platform.services.core.AgentTaskController
 import com.kiyori.ui.components.KiyoriConfirmDialog
@@ -201,8 +202,8 @@ internal fun AgentTaskPanel(
                 ComparisonAction(closed, controller, true, "", null)
             }
             ExecutionPlan(closed, controller.repository, false)
-            if (closed.plan.artifactDigest != null && closed.projectId != null) {
-                WorkspaceHeading(stringResource(R.string.agent_deliveries))
+            if (closed.hasDelivery && closed.projectId != null) {
+                WorkspaceHeading(stringResource(if (closed.plan.comparison == null) R.string.agent_deliveries else R.string.agent_report_records))
                 DeliveryActions(closed, controller.repository, com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory.current)
             }
             TaskSettings(closed, null)
@@ -416,7 +417,7 @@ internal fun AgentTaskPanel(
                         ExecutionPlan(previous, controller.repository, false)
                         TaskSettings(previous, null)
                         AttemptHistory(previous)
-                        if (previous.plan.artifactDigest != null && previous.projectId != null) {
+                        if (previous.hasDelivery && previous.projectId != null) {
                             DeliveryActions(previous, controller.repository, com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory.current)
                         }
                     }

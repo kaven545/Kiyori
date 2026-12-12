@@ -62,8 +62,12 @@ internal fun ComparisonAction(
         }
     }
 
-    WorkspaceMeta(comparison.modelName + " · " + stringResource(R.string.agent_auto_remaining, task.plan.remainingAttempts, 0))
-    if (send && !locate) WorkspaceMeta(stringResource(R.string.agent_evidence_limits))
+    val stage = task.plan.next?.stage
+    if (send && preview != null && stage != EvidenceStage.REPORT && task.plan.remainingAttempts > 1) {
+        WorkspaceTabs(listOf(false, true), locate,
+            { stringResource(if (it) R.string.agent_mode_auto else R.string.agent_mode_manual) }) { locate = it }
+    }
+    if (send) WorkspaceMeta(stringResource(R.string.agent_auto_limits, TaskPolicy.COMPARISON_MINUTES, task.plan.remainingAttempts, 0))
     comparison.sources.forEachIndexed { index, version ->
         WorkspaceMeta("AB"[index] + " · " + version.relativePath + " · L" + version.first + "–" + version.last +
             " · " + version.rawSha.take(12))
@@ -78,6 +82,7 @@ internal fun ComparisonAction(
     if (!task.terminal && !task.running && !task.plan.exhausted) {
         TextButton({ perform {
             preview = null
+            locate = false
             revision = controller.repository.revisionTarget(task)
         } }, enabled = enabled && !busy) {
             Icon(Icons.Outlined.Edit, null)
@@ -100,18 +105,11 @@ internal fun ComparisonAction(
         } }, enabled = enabled && !busy) { Text(stringResource(R.string.agent_evidence_check)) }
     } else {
         val findings = remember(window) { window.findings.toMutableStateList() }
-        val edited = findings != window.findings
-        WorkspaceMeta(window.originals.joinToString(" · ") { it.rawSha.take(12) } + " · " +
-            workspaceTime(window.originals.last().observedAt))
+        // SnapshotStateList 不覆盖结构相等，需转普通列表再比对，避免未修改也被标成人工修订。
+        val edited = findings.toList() != window.findings
         if (send) {
             Text(stringResource(R.string.agent_evidence_privacy))
-            val stage = task.plan.next?.stage
-            if (stage != EvidenceStage.REPORT && task.plan.remainingAttempts > 1) {
-                WorkspaceTabs(listOf(false, true), locate,
-                    { stringResource(if (it) R.string.agent_mode_auto else R.string.agent_mode_manual) }) { locate = it }
-            }
             if (locate) {
-                WorkspaceMeta(stringResource(R.string.agent_auto_limits, TaskPolicy.COMPARISON_MINUTES, task.plan.remainingAttempts, 0))
                 Text(stringResource(R.string.agent_locate_scope))
                 task.plan.steps.forEachIndexed { i, step ->
                     WorkspaceHeading(step.text)
@@ -135,8 +133,8 @@ internal fun ComparisonAction(
                 SelectionContainer { AuditPagedText(window.pages[if (side == "A") 0 else 1].text) }
             } else window.quotes.filter { it.id.startsWith(side) }.forEach { Quote(it, window) }
         } else {
-            WorkspaceHeading(stringResource(R.string.agent_evidence_report))
-            WorkspaceMeta(task.plan.criteria)
+            WorkspaceHeading(stringResource(R.string.agent_report_title))
+            if (!review) WorkspaceMeta(task.plan.criteria)
             if (edited || comparison.edits != null) Text(stringResource(R.string.agent_human_edit),
                 color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
             for (kind in FindingKind.entries) {
@@ -148,6 +146,7 @@ internal fun ComparisonAction(
                 }
             }
         }
+        if (task.phase == TaskPhase.COMPLETED) ReportExport(window, controller, enabled && !busy)
         if (!task.terminal && !window.bothMissing) {
             val action = when {
                 locate -> R.string.agent_auto_start

@@ -147,4 +147,21 @@
     <string name="agent_located">Líneas verificadas por la aplicación</string>
     <string name="agent_locate_access">La lectura requiere permiso o está bloqueada. Usa la revisión paso a paso.</string>
     <string name="agent_locate_scope">Solo en primer plano durante esta sesión. Envía los fragmentos restantes, verifica las líneas y redacta. Se detiene al faltar coincidencias, cambiar de chat, salir, perder permisos o alcanzar límites. Revisas el informe. No escribe archivos.</string>
+    <string name="agent_report_title">Comparación de fuentes</string>
+    <string name="agent_report_reviewed">Informe revisado por una persona. Solo se comprobaron las versiones y líneas indicadas.</string>
+    <string name="agent_report_save">Guardar como Markdown</string>
+    <string name="agent_report_name">Nombre del archivo terminado en .md</string>
+    <string name="agent_report_preview">Ver texto completo</string>
+    <string name="agent_report_privacy">Se creará y verificará un archivo de texto con citas y versiones en el espacio de trabajo. No se sobrescribe. Comprueba si queda incompleto tras una interrupción.</string>
+    <string name="agent_report_exists">Nombre en uso. Elige otro.</string>
+    <string name="agent_report_pending">Escritura sin confirmar. Comprueba la ruta antes de volver a guardar.</string>
+    <string name="agent_report_verified">Última coincidencia del resumen</string>
+    <string name="agent_report_access">Comprueba los permisos de archivos y herramientas</string>
+    <string name="agent_report_deleted">El archivo o carpeta ya no existe</string>
+    <string name="agent_report_changed">Cambió el contenido, la carpeta o la versión. Verifica de nuevo.</string>
+    <string name="agent_report_error">No se puede verificar el informe. Comprueba la ruta y el espacio libre.</string>
+    <string name="agent_report_local">Para guardar se necesita un espacio local de Android para este chat.</string>
+    <string name="agent_report_limit">Límite de 8 registros alcanzado. Comprueba los archivos.</string>
+    <string name="agent_report_records">Archivos e historial</string>
+    <string name="agent_report_recovered">El contenido actual coincide. Se desconoce el resultado de la escritura original.</string>
 </resources>

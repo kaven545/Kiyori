@@ -195,6 +195,11 @@ class AgentTaskController internal constructor(
 
     suspend fun start(task: AgentTask, note: String = "") = schedule(task, note, null)
 
+    // 写入首先登记待核对记录，Room 会使详情页重新组合。授权后的 I/O 由现有宿主持有，
+    // 避免提交登记时误取消自己的写入。任何失败都不能触发第二次写入。
+    internal suspend fun saveReport(preview: com.kiyori.data.agent.ReportPreview, approve: com.kiyori.data.agent.FileApproval) =
+        inOwner { repository.saveReport(preview, approve) }
+
     internal suspend fun startComparison(window: ComparisonWindow, note: String, locate: Boolean = false) {
         val task = window.task
         val plan = checkNotNull(task.plan.comparison)

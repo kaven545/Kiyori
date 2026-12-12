@@ -147,4 +147,21 @@
     <string name="agent_located">Linhas verificadas pelo aplicativo</string>
     <string name="agent_locate_access">A leitura exige aprovação ou está bloqueada. Use a revisão passo a passo.</string>
     <string name="agent_locate_scope">Só nesta sessão em primeiro plano. Envia os trechos restantes, confere as linhas e cria um rascunho. Para sem correspondência, ao mudar de conversa, sair, perder autorização ou atingir limites. A revisão é manual. Não grava arquivos.</string>
+    <string name="agent_report_title">Comparação de fontes</string>
+    <string name="agent_report_reviewed">Relatório revisado por uma pessoa. Só foram verificadas as versões e linhas indicadas.</string>
+    <string name="agent_report_save">Salvar como Markdown</string>
+    <string name="agent_report_name">Nome do arquivo terminado em .md</string>
+    <string name="agent_report_preview">Visualizar texto completo</string>
+    <string name="agent_report_privacy">Será criado e verificado um arquivo de texto com citações e versões na área de trabalho. Não substitui arquivos. Verifique se ficou incompleto após interrupções.</string>
+    <string name="agent_report_exists">Nome em uso. Escolha outro.</string>
+    <string name="agent_report_pending">Gravação não confirmada. Confira o caminho antes de salvar novamente.</string>
+    <string name="agent_report_verified">Última correspondência do resumo</string>
+    <string name="agent_report_access">Confira as permissões de arquivos e ferramentas</string>
+    <string name="agent_report_deleted">O arquivo ou pasta não existe mais</string>
+    <string name="agent_report_changed">O conteúdo, a pasta ou a versão mudou. Verifique de novo.</string>
+    <string name="agent_report_error">Não foi possível verificar o relatório. Verifique o caminho e o espaço livre.</string>
+    <string name="agent_report_local">Para salvar é necessária uma área local do Android nesta conversa.</string>
+    <string name="agent_report_limit">Limite de 8 registros atingido. Confira os arquivos.</string>
+    <string name="agent_report_records">Arquivos e histórico</string>
+    <string name="agent_report_recovered">O conteúdo atual corresponde. O resultado da gravação original é desconhecido.</string>
 </resources>

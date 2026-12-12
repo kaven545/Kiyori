@@ -13,10 +13,12 @@ data class Finding(val kind: FindingKind, val a: String, val b: String, val conc
 data class ComparisonPlan(
     val version: Int, val sources: List<SourceVersion>, val modelStamp: String, val modelName: String,
     val edits: List<Finding>? = null,
+    val deliveries: List<ReportDelivery> = emptyList(),
 ) {
     init {
         require(version == 1 && sources.size == 2 && sources.map { it.identity }.distinct().size == 2)
         require(modelStamp.length == 64 && modelName.isNotBlank())
+        require(deliveries.size <= MAX_REPORTS && deliveries.distinctBy { it.name }.size == deliveries.size)
     }
 }
 

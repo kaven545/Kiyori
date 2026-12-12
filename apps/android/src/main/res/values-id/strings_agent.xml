@@ -147,4 +147,21 @@
     <string name="agent_located">Baris sumber diverifikasi aplikasi</string>
     <string name="agent_locate_access">Membaca perlu persetujuan atau diblokir. Gunakan tinjauan bertahap.</string>
     <string name="agent_locate_scope">Hanya sesi aktif ini. Kirim pilihan tersisa, periksa baris, lalu buat draf. Berhenti jika tidak cocok, ganti obrolan, masuk latar belakang, izin dicabut atau batas tercapai. Anda meninjau laporan. Tidak menulis berkas.</string>
+    <string name="agent_report_title">Perbandingan sumber</string>
+    <string name="agent_report_reviewed">Laporan ditinjau manusia. Pemeriksaan hanya untuk versi dan baris tercantum.</string>
+    <string name="agent_report_save">Simpan sebagai Markdown</string>
+    <string name="agent_report_name">Nama berkas berakhiran .md</string>
+    <string name="agent_report_preview">Pratinjau teks lengkap</string>
+    <string name="agent_report_privacy">Buat dan periksa berkas teks biasa berisi kutipan dan versi di ruang kerja. Tidak menimpa berkas lama. Periksa berkas parsial setelah gangguan.</string>
+    <string name="agent_report_exists">Nama sudah digunakan. Pilih nama lain.</string>
+    <string name="agent_report_pending">Penulisan belum dikonfirmasi. Periksa jalur ini sebelum menyimpan lagi.</string>
+    <string name="agent_report_verified">Terakhir cocok dengan hash</string>
+    <string name="agent_report_access">Periksa izin berkas dan alat</string>
+    <string name="agent_report_deleted">Berkas atau folder tidak ditemukan</string>
+    <string name="agent_report_changed">Isi, folder atau versi berubah. Periksa lagi.</string>
+    <string name="agent_report_error">Laporan tidak dapat diverifikasi. Periksa jalur dan ruang kosong.</string>
+    <string name="agent_report_local">Perlu ruang kerja Android lokal untuk menyimpan di obrolan ini.</string>
+    <string name="agent_report_limit">Batas 8 catatan tercapai. Periksa berkas yang ada.</string>
+    <string name="agent_report_records">Berkas dan riwayat penyimpanan</string>
+    <string name="agent_report_recovered">Isi saat ini cocok. Hasil penulisan awal tidak diketahui.</string>
 </resources>

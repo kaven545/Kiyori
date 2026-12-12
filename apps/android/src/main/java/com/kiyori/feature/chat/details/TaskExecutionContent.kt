@@ -28,7 +28,8 @@ internal fun TaskIdentity(task: AgentTask, source: WorkspaceConversation?, locat
         Text(plan.goal, style = MaterialTheme.typography.headlineSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TaskStatus(task)
-            WorkspaceMeta(stringResource(if (plan.autonomous || locating) R.string.agent_mode_auto else R.string.agent_mode_manual))
+            if (plan.comparison != null && !locating) WorkspaceMeta(plan.comparison.modelName)
+            else WorkspaceMeta(stringResource(if (plan.autonomous || locating) R.string.agent_mode_auto else R.string.agent_mode_manual))
         }
         TaskProgress(task)
     }

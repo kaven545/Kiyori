@@ -93,7 +93,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun createComparison(
         target: TaskDestination, draft: TaskDraft, comparison: ComparisonPlan, previews: List<SourcePreview>,
     ) = withContext(Dispatchers.IO) {
-        require(comparison.edits == null && previews.size == 2 && draft.lines.size == 3 &&
+        require(comparison.edits == null && comparison.deliveries.isEmpty() && previews.size == 2 && draft.lines.size == 3 &&
             draft.policy == null && draft.artifact.isEmpty())
         previews.forEach { it.recheck() }
         database.withTransaction {
@@ -128,7 +128,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     ) = withContext(Dispatchers.IO) {
         val plan = task.plan
         val old = checkNotNull(plan.comparison)
-        require(pages.size == 2 && comparison.edits == null && draft.valid && draft.goal.isNotBlank())
+        require(pages.size == 2 && comparison.edits == null && comparison.deliveries.isEmpty() && draft.valid && draft.goal.isNotBlank())
         val goal = draft.goal.trim()
         sourceCheck(com.kiyori.data.audit.ConversationAuditRedactor.redactText(goal).replacementCount == 0, SourceIssue.SENSITIVE)
         pages.forEach { it.recheck() }
@@ -621,6 +621,70 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     private fun digest(text: String) = MessageDigest.getInstance("SHA-256")
         .digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private suspend fun requireReport(task: AgentTask): ComparisonPlan {
+        requireCurrent(task)
+        requireBinding(task)
+        val plan = task.plan
+        val comparison = plan.comparison ?: throw TaskConflict()
+        if (task.phase != TaskPhase.COMPLETED || plan.next != null ||
+            plan.attempts.last().acceptance != TaskAcceptance.USER ||
+            plan.steps.last().acceptedRun != plan.attempts.last().id) throw TaskConflict()
+        requireAcceptedEvidence(task)
+        return comparison
+    }
+
+    // 先登记待核对的目标和预期摘要，再独占创建。跨文件系统与数据库不存在共同提交点。
+    // 只在用户明确重核后收尾，不因同名、取消或断电而重新写入或删除目标。
+    suspend fun saveReport(preview: ReportPreview, approve: FileApproval) = withContext(Dispatchers.IO) {
+        val task = preview.window.task
+        val comparison = database.withTransaction { requireReport(task) }
+        val target = ReportTarget(checkNotNull(task.plan.workspace), preview.name)
+        if (comparison.deliveries.size >= MAX_REPORTS) throw TaskConflict()
+        if (comparison.deliveries.any { it.name == preview.name } ||
+            comparison.sources.any { it.relativePath == preview.name }) throw java.nio.file.FileAlreadyExistsException(preview.name)
+        val write = approve("write_file_binary", target.path.toString())
+        val read = approve("read_file_binary", target.path.toString())
+        val root = target.identity()
+        preview.window.recheck()
+        sourceCheck(write() && read(), SourceIssue.ACCESS)
+        sourceCheck(target.identity() == root)
+        target.requireNew()
+        val bytes = preview.markdown.toByteArray()
+        val pending = ReportDelivery(preview.name, task.plan.attempts.last().id, task.plan.planVersion,
+            root, sha256Of(bytes), System.currentTimeMillis())
+        val reserved = database.withTransaction {
+            requireReport(task)
+            task.save(TaskPhase.COMPLETED, task.plan.copy(comparison =
+                comparison.copy(deliveries = comparison.deliveries + pending)))
+        }
+        preview.window.recheck()
+        database.withTransaction { requireReport(reserved) }
+        val fileId = target.write(bytes, root) { write() && read() }
+        sourceCheck(target.matches(pending.copy(fileId = fileId), read))
+        preview.window.recheck()
+        sourceCheck(write() && read(), SourceIssue.ACCESS)
+        verifyDelivery(reserved, pending, fileId)
+    }
+
+    suspend fun recheckReport(task: AgentTask, record: ReportDelivery, approve: FileApproval) = withContext(Dispatchers.IO) {
+        val comparison = database.withTransaction { requireReport(task) }
+        if (record !in comparison.deliveries || task.plan.planVersion != record.planVersion ||
+            task.plan.attempts.last().id != record.reportRun) throw TaskConflict()
+        val target = ReportTarget(checkNotNull(task.plan.workspace), record.name)
+        val read = approve("read_file_binary", target.path.toString())
+        sourceCheck(target.matches(record, read))
+        verifyDelivery(task, record)
+    }
+
+    private suspend fun verifyDelivery(task: AgentTask, record: ReportDelivery, fileId: String? = record.fileId) = database.withTransaction {
+        val comparison = requireReport(task)
+        if (record !in comparison.deliveries) throw TaskConflict()
+        val records = comparison.deliveries.map {
+            if (it == record) it.copy(verifiedAt = System.currentTimeMillis(), fileId = fileId) else it
+        }
+        task.save(TaskPhase.COMPLETED, task.plan.copy(comparison = comparison.copy(deliveries = records)))
+    }
 
     private fun isAndroid(env: String?) = env.isNullOrBlank() || env.equals("android", ignoreCase = true)
 

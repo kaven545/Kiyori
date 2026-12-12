@@ -25,6 +25,7 @@ import com.kiyori.data.agent.ProjectChatSummary
 import com.kiyori.data.agent.ProjectChatRequest
 import com.kiyori.data.agent.AgentTask
 import com.kiyori.data.agent.AgentTaskRepository
+import com.kiyori.data.agent.hasDelivery
 import com.kiyori.data.agent.ArtifactUnavailable
 import com.kiyori.data.agent.ProjectBusy
 import com.kiyori.data.agent.TaskConflict
@@ -424,9 +425,9 @@ internal fun AgentProjectPanel(
                                 }
                                 if (result != 0) Text(stringResource(result), style = MaterialTheme.typography.bodySmall)
                             }
-                            val deliveries = recent.orEmpty().filter { it.phase == TaskPhase.COMPLETED && it.plan.artifactDigest != null }
+                            val deliveries = recent.orEmpty().filter { it.hasDelivery }
                             if (deliveries.isNotEmpty()) item {
-                                WorkspaceHeading(stringResource(R.string.agent_deliveries))
+                                WorkspaceHeading(stringResource(R.string.agent_report_records))
                                 WorkspaceMeta(stringResource(R.string.agent_project_recent))
                             }
                             items(deliveries, key = { "delivery:" + it.id }) { task ->
@@ -554,6 +555,9 @@ internal fun ProjectTaskItem(task: AgentTask, tasks: AgentTaskRepository, title:
 internal fun DeliveryActions(task: AgentTask, tasks: AgentTaskRepository, directory: ((String) -> Unit)?) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val plan = task.plan
+        if (task.phase == TaskPhase.COMPLETED) plan.comparison?.deliveries?.asReversed()?.forEach { record ->
+            key(task.id, record.name) { ReportFile(task, record, tasks, directory) }
+        }
         if (task.phase == TaskPhase.COMPLETED && plan.artifactDigest != null) {
             Text(listOfNotNull(plan.workspace, plan.artifact).joinToString(" / "), style = MaterialTheme.typography.bodySmall)
             var result by remember(task.revision) { mutableIntStateOf(0) }
