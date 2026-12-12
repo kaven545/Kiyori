@@ -15,6 +15,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
@@ -1280,6 +1281,34 @@ class QuestionBankCoreAndToolsTest {
         } finally {
             server.stop(0)
         }
+    }
+
+    @Test
+    fun `rapid navigation publishes entries for the final folder and saved kind only`() = runBlocking {
+        QuestionBankParsers.loadDemoQuestions(db)
+        val col = db.listAllCollections().first { it.subject == "生理学" }
+        assertTrue(db.toggleFavorite(db.getCollectionOutline(col.collectionId)!!.items.first().occurrenceId))
+        val roots = db.browseLibrary("")
+        val favorites = db.browseSavedLibrary("favorite", "")
+        assertTrue(roots.isNotEmpty() && favorites.isNotEmpty())
+        workspace.openFolder("考研/子目录")
+        workspace.openManageFolder("一级/二级")
+        workspace.openSavedFolder("wrong", "考研")
+        assertTrue(workspace.navigateUpFolder())
+        assertTrue(workspace.navigateUpManageFolder())
+        workspace.openSavedFolder("favorite", "考研")
+        assertTrue(workspace.navigateUpFolder())
+        assertTrue(workspace.navigateUpManageFolder())
+        assertTrue(workspace.navigateUpSavedFolder())
+        val settled = withTimeout(5_000) {
+            workspace.state.first {
+                it.libraryEntries == roots && it.manageFolderEntries == roots && it.savedLibraryEntries == favorites
+            }
+        }
+        assertEquals("", settled.currentFolderPath)
+        assertEquals("", settled.manageFolderPath)
+        assertEquals("", settled.savedFolderPath)
+        assertEquals("favorite", settled.savedLibraryKind)
     }
 
     @Test

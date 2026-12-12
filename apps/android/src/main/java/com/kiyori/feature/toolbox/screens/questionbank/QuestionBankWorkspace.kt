@@ -371,8 +371,11 @@ class QuestionBankWorkspace internal constructor(
         _state.update { it.copy(currentFolderPath = normalized) }
         scope.launch {
             val entries = db.browseLibrary(normalized)
-            if (folderNavGen.get() == gen) {
-                _state.update { it.copy(currentFolderPath = normalized, libraryEntries = entries) }
+            // 导航同步拥有路径。异步查询只能发布列表，且每次 CAS 重试都要重新核对导航身份。
+            _state.update { current ->
+                if (folderNavGen.get() == gen && current.currentFolderPath == normalized) {
+                    current.copy(libraryEntries = entries)
+                } else current
             }
         }
     }
@@ -476,8 +479,10 @@ class QuestionBankWorkspace internal constructor(
         _state.update { it.copy(manageFolderPath = normalized) }
         scope.launch {
             val entries = db.browseLibrary(normalized)
-            if (manageFolderNavGen.get() == gen) {
-                _state.update { it.copy(manageFolderPath = normalized, manageFolderEntries = entries) }
+            _state.update { current ->
+                if (manageFolderNavGen.get() == gen && current.manageFolderPath == normalized) {
+                    current.copy(manageFolderEntries = entries)
+                } else current
             }
         }
     }
@@ -1056,9 +1061,10 @@ class QuestionBankWorkspace internal constructor(
             val wrongs = db.listStudyItems("wrong", limit = 300)
             val notes = db.listNotes(limit = 300)
             val history = db.listSessionHistory(historyFilter, limit = 100)
-            val savedKind = _state.value.savedLibraryKind
-            val savedEntries = if (savedKind.isNotBlank()) {
-                db.browseSavedLibrary(savedKind, _state.value.savedFolderPath)
+            val savedGen = savedFolderNavGen.get()
+            val saved = _state.value
+            val savedEntries = if (saved.savedLibraryKind.isNotBlank()) {
+                db.browseSavedLibrary(saved.savedLibraryKind, saved.savedFolderPath)
             } else emptyList()
             val weak = runCatching { db.getWeakPointsAnalysis() }.getOrNull()
             _state.update {
@@ -1068,7 +1074,9 @@ class QuestionBankWorkspace internal constructor(
                     notes = notes,
                     sessionHistory = history,
                     historyFilter = historyFilter,
-                    savedLibraryEntries = savedEntries,
+                    savedLibraryEntries = if (savedFolderNavGen.get() == savedGen &&
+                        it.savedLibraryKind == saved.savedLibraryKind && it.savedFolderPath == saved.savedFolderPath
+                    ) savedEntries else it.savedLibraryEntries,
                     weakPoints = weak,
                 )
             }
@@ -1086,21 +1094,18 @@ class QuestionBankWorkspace internal constructor(
         }
         scope.launch {
             val entries = db.browseSavedLibrary(kind, normalized)
-            if (savedFolderNavGen.get() == gen) {
-                _state.update {
-                    it.copy(
-                        savedLibraryKind = kind,
-                        savedFolderPath = normalized,
-                        savedLibraryEntries = entries,
-                    )
-                }
+            _state.update { current ->
+                if (savedFolderNavGen.get() == gen && current.savedLibraryKind == kind &&
+                    current.savedFolderPath == normalized
+                ) current.copy(savedLibraryEntries = entries) else current
             }
         }
     }
 
     fun navigateUpSavedFolder(): Boolean {
-        val current = _state.value.savedFolderPath
-        val kind = _state.value.savedLibraryKind
+        val saved = _state.value
+        val current = saved.savedFolderPath
+        val kind = saved.savedLibraryKind
         if (current.isEmpty() || kind.isEmpty()) return false
         val parent = current.substringBeforeLast('/', "")
         openSavedFolder(kind, parent)
