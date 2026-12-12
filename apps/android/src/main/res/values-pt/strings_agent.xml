@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">Confirmar ausência apenas nesta seleção</string>
     <string name="agent_revise_sources">Rever versões e intervalos</string>
     <string name="agent_revision_effect">Guardar descarta a revisão pendente e o relatório. Mudar a pergunta ou o modelo reinicia ambas as pesquisas. Mudar um ficheiro ou intervalo reinicia só esse lado. O histórico e o uso são mantidos.</string>
+    <string name="agent_locating">A verificar fontes e registos…</string>
+    <string name="agent_relocate_hint">Reabrir este lado e descartar o relatório. As citações válidas do outro lado, o histórico e o uso são mantidos. Nada será enviado automaticamente.</string>
+    <string name="agent_located">Linhas verificadas pela aplicação</string>
+    <string name="agent_locate_access">A leitura exige aprovação ou está bloqueada. Use a revisão passo a passo.</string>
+    <string name="agent_locate_scope">Só nesta sessão em primeiro plano. Envia os trechos restantes, verifica as linhas e cria um rascunho. Para sem correspondência, ao mudar de conversa, sair, perder autorização ou atingir limites. A revisão é manual. Não grava ficheiros.</string>
 </resources>

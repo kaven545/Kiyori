@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">Confirm no match in this selection</string>
     <string name="agent_revise_sources">Review versions and ranges</string>
     <string name="agent_revision_effect">Saving discards pending reviews and the report. A new question or model resets both searches. A changed source or range resets that side. History and usage are retained.</string>
+    <string name="agent_locating">Checking sources and receipts…</string>
+    <string name="agent_relocate_hint">Reopen this side and discard the report. Valid citations on the other side, history and usage are retained. Nothing will be sent automatically.</string>
+    <string name="agent_located">Source lines verified by the app</string>
+    <string name="agent_locate_access">Reading requires approval or is blocked. Use step-by-step review.</string>
+    <string name="agent_locate_scope">This foreground session only. Send each remaining selection, verify exact lines, then draft. Stop on mismatch, chat change, background, lost permission or limits. You review the report. No files written.</string>
 </resources>

@@ -15,9 +15,15 @@ data class TaskPolicy(
     @Required val version: Int = 1,
 ) {
     val valid get() = version == 1 && attemptLimit in 1..64 && callLimit in 1..64 && minutes in 1..20
+
+    companion object {
+        // 资料授权只在本次前台会话生效，永不编码为普通计划的 policy。
+        const val COMPARISON_ATTEMPTS = 9
+        const val COMPARISON_MINUTES = 5
+    }
 }
 
-enum class TaskAcceptance { USER, HOST_V1 }
+enum class TaskAcceptance { USER, HOST_V1, LOCATION_V1 }
 enum class TaskVerification { VERIFIED, MANUAL, FAILED, INSUFFICIENT }
 
 /**

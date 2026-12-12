@@ -48,7 +48,7 @@ Agent Workspace 2.0 的来源、草稿、进度、审核与文件提示属于用
 
 新增用户可见文案或链接时，必须同时更新本文件、`CONTEXT.md` 和对应语言资源，并说明是否为兼容标识。内部标识迁移不得混入品牌文案变更。
 
-2026-12-13 的资料对照新增选段缺侧、人工确认和版本修订说明，随八套 strings_agent 资源维护。
+2026-12-13 的资料对照新增选段缺侧、人工确认、版本修订与前台有界定位说明，随八套 strings_agent 资源维护。
 这些是 Kiyori 内部操作文案，无新增兼容标识、外部品牌或链接。
 
 默认角色直接引用现有 Kiyori drawable，WebChat favicon 复用仓库 Kiyori logo。旧 Operit 角色图片在零引用后删除，不保留并行品牌资产。Terminal 的 Ubuntu rootfs、发行版文件、`installed-rootfs/ubuntu`、内部挂载路径和互操作命名不属于产品品牌路径，继续保持稳定。活动安装标记使用 `.kiyori_installed_ok`；`.operit_installed_ok` 只作为未发布版本迁移时的一次性历史输入，验证新标记后删除，不再新写入。

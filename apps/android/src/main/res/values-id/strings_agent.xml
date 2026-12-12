@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">Konfirmasi tidak ada kecocokan di pilihan ini</string>
     <string name="agent_revise_sources">Tinjau versi dan rentang</string>
     <string name="agent_revision_effect">Menyimpan membatalkan tinjauan tertunda dan laporan. Mengubah pertanyaan atau model mengulang kedua pencarian. Mengubah sumber atau rentang hanya mengulang sisi terkait. Riwayat dan pemakaian tetap tersimpan.</string>
+    <string name="agent_locating">Memeriksa sumber dan bukti…</string>
+    <string name="agent_relocate_hint">Buka kembali sisi ini dan batalkan laporan. Kutipan valid sisi lain, riwayat dan pemakaian tetap tersimpan. Tidak dikirim otomatis.</string>
+    <string name="agent_located">Baris sumber diverifikasi aplikasi</string>
+    <string name="agent_locate_access">Membaca perlu persetujuan atau diblokir. Gunakan tinjauan bertahap.</string>
+    <string name="agent_locate_scope">Hanya sesi aktif ini. Kirim pilihan tersisa, periksa baris, lalu buat draf. Berhenti jika tidak cocok, ganti obrolan, masuk latar belakang, izin dicabut atau batas tercapai. Anda meninjau laporan. Tidak menulis berkas.</string>
 </resources>

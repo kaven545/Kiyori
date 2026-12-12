@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">선택 범위에 일치 항목 없음 확인</string>
     <string name="agent_revise_sources">버전 및 범위 다시 확인</string>
     <string name="agent_revision_effect">저장하면 검토 대기 결과와 보고서가 취소됩니다. 질문이나 모델을 바꾸면 양쪽 모두, 파일이나 범위를 바꾸면 해당 쪽만 다시 찾습니다. 기록과 사용량은 유지됩니다.</string>
+    <string name="agent_locating">원문과 실행 기록 확인 중…</string>
+    <string name="agent_relocate_hint">이쪽과 보고서를 다시 검토합니다. 다른 쪽의 유효한 인용, 기록 및 사용량은 유지되며 자동 전송되지 않습니다.</string>
+    <string name="agent_located">앱에서 원문 줄 확인됨</string>
+    <string name="agent_locate_access">읽기 권한이 필요하거나 차단되었습니다. 단계별 검토를 사용하세요.</string>
+    <string name="agent_locate_scope">이번 포그라운드 세션에서만 남은 선택 영역을 보내고 줄을 확인한 뒤 초안을 만듭니다. 불일치, 대화 변경, 백그라운드 전환, 권한 철회 또는 한도 도달 시 멈춥니다. 보고서는 직접 검토하며 파일을 쓰지 않습니다.</string>
 </resources>

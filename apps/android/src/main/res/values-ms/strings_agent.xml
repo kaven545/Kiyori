@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">Sahkan tiada padanan dalam pilihan ini</string>
     <string name="agent_revise_sources">Semak versi dan julat</string>
     <string name="agent_revision_effect">Menyimpan membatalkan semakan tertunda dan laporan. Soalan atau model baharu menetapkan semula kedua-dua carian. Perubahan fail atau julat hanya menjejaskan sisi itu. Sejarah dan penggunaan dikekalkan.</string>
+    <string name="agent_locating">Menyemak sumber dan rekod…</string>
+    <string name="agent_relocate_hint">Buka semula sisi ini dan batalkan laporan. Petikan sah sisi lain, sejarah dan penggunaan dikekalkan. Tiada penghantaran automatik.</string>
+    <string name="agent_located">Baris sumber disahkan oleh aplikasi</string>
+    <string name="agent_locate_access">Bacaan perlu kelulusan atau disekat. Gunakan semakan berperingkat.</string>
+    <string name="agent_locate_scope">Hanya sesi latar depan ini. Hantar pilihan yang tinggal, semak baris, kemudian draf. Berhenti jika tiada padanan, bertukar sembang, masuk latar belakang, kebenaran ditarik atau had dicapai. Anda menyemak laporan. Tiada fail ditulis.</string>
 </resources>

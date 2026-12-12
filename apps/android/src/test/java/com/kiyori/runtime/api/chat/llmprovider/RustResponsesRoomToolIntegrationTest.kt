@@ -262,7 +262,21 @@ class RustResponsesRoomToolIntegrationTest {
     @Test @Config(sdk = [35], application = Application::class)
     fun emptySelectionsCannotAuthorizeAReport() = comparisonChain(emptySides = 2)
 
-    private fun comparisonChain(emptySides: Int = 0) = withLedger { repository, db ->
+    @Test @Config(sdk = [35], application = Application::class)
+    fun boundedLocationStopsAtReportWithOneSessionAndNoTools() = comparisonChain(automatic = true)
+    @Test @Config(sdk = [35], application = Application::class)
+    fun emptyLocationStopsBeforeBAndRequiresExplicitReview() = comparisonChain(1, automatic = true)
+    @Test @Config(sdk = [35], application = Application::class)
+    fun revokedReadAfterSubmissionCannotAdvance() = comparisonChain(automatic = true, revoke = true)
+    @Test @Config(sdk = [35], application = Application::class)
+    fun backgroundDuringPostDoesNotReleaseAnotherSubmission() = comparisonChain(automatic = true, background = true)
+    @Test @Config(sdk = [35], application = Application::class)
+    fun changedSourceAfterPostLeavesLocationUnaccepted() = comparisonChain(automatic = true, replace = true)
+
+    private fun comparisonChain(
+        emptySides: Int = 0, automatic: Boolean = false, revoke: Boolean = false,
+        background: Boolean = false, replace: Boolean = false,
+    ) = withLedger { repository, db ->
         val context: Application = RuntimeEnvironment.getApplication()
         val folder = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "excerpt").toFile()
         val chat = "selected-" + java.util.UUID.randomUUID()
@@ -281,9 +295,12 @@ class RustResponsesRoomToolIntegrationTest {
         }
         folder.resolve("AGENT.md").writeText("RULE_SENTINEL")
         folder.resolve("hidden.md").writeText("HIDDEN_SENTINEL")
+        val mayRead = java.util.concurrent.atomic.AtomicBoolean(true)
+        val backgroundListener = java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null)
+        val unattended = java.util.concurrent.atomic.AtomicBoolean(false)
         val approve: FileApproval = { name, path ->
             check(name == "read_file_binary" && links.any { folder.resolve(it.relativePath).path == path })
-            val allowed: suspend () -> Boolean = { true }
+            val allowed: suspend () -> Boolean = { mayRead.get() }
             allowed
         }
         val pages = tasks.readPair(project, links, approve)
@@ -302,7 +319,11 @@ class RustResponsesRoomToolIntegrationTest {
                 val client = OkHttpClient.Builder().retryOnConnectionFailure(false).followRedirects(false)
                     .proxy(java.net.Proxy.NO_PROXY)
                     .addInterceptor { chain ->
-                        chain.proceed(chain.request().newBuilder().url(server.url("/v1/responses")).build())
+                        chain.proceed(chain.request().newBuilder().url(server.url("/v1/responses")).build()).also {
+                            if (revoke) mayRead.set(false)
+                            if (replace) folder.resolve(links.first().relativePath).writeText(originals.first().replace("林然", "周宁"))
+                            if (background) checkNotNull(backgroundListener.get()).invoke()
+                        }
                     }.build()
                 val config = ModelConfigManager(context)
                 config.saveModelConfig(model)
@@ -343,7 +364,14 @@ class RustResponsesRoomToolIntegrationTest {
                         tokenUsageThreshold = 0.9, chatModelConfigIdOverride = model.id, chatModelIndexOverride = 0,
                         turnOptions = ChatTurnOptions(taskRun = run))
                 }, cancel = { id, turn -> delegate.cancelMessage(id, turn) },
-                    environment = { AgentTaskController.TaskEnvironment(binding) }, resolveComparison = { binding })
+                    environment = { AgentTaskController.TaskEnvironment(binding,
+                        onBackground = { callback ->
+                            backgroundListener.set(callback)
+                            val unregister: () -> Unit = { backgroundListener.set(null) }
+                            unregister
+                        },
+                        permitsUnattendedRead = { unattended.get() && mayRead.get() },
+                    ) }, resolveComparison = { binding })
                 val target = tasks.destinations("", project.projectId, 0).first().single()
                 var task = tasks.createComparison(target, TaskDraft("有哪些变化", "核对逐字引用", "定位甲\n定位乙\n对照"),
                     controller.comparisonPlan(chat, refs), pages)
@@ -358,6 +386,59 @@ class RustResponsesRoomToolIntegrationTest {
                 if (emptySides == 1) server.enqueue(answerStream(2,
                     """{"version":1,"findings":[{"kind":"CHECK","a":"","b":"B2","conclusion":"请核对旧选段日期"}]}"""))
                 if (emptySides == 0) server.enqueue(answerStream(2, """{"version":1,"findings":[{"kind":"SAME","a":"A1","b":"B1","conclusion":"负责人相同"},{"kind":"CHANGE","a":"A2","b":"B2","conclusion":"延后七天"},{"kind":"CHANGE","a":"A3","b":"B3","conclusion":"新增离线帮助"}]}"""))
+                if (automatic) {
+                    val window = tasks.comparisonWindow(task, approve)
+                    assertTrue(runCatching { controller.startComparison(window, "", locate = true) }.isFailure)
+                    assertEquals(0, server.requestCount)
+                    unattended.set(true)
+                    controller.startComparison(window, "", locate = true)
+                    assertTrue(runCatching { controller.startComparison(window, "", locate = true) }.isFailure)
+                    withTimeout(45_000) {
+                        while (controller.locationSession.value != null) {
+                            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+                            kotlinx.coroutines.delay(10)
+                        }
+                    }
+                    val reviewed = tasks.observe(chat).first().single()
+                    assertNull(slots.activeReceipt(chat))
+                    val attempts = reviewed.plan.attempts
+                    assertEquals(1, attempts.map { it.sessionId }.distinct().size)
+                    assertTrue(attempts.all { it.directLimit == 0 && it.calls == 0 })
+                    if (emptySides > 0 || revoke || replace || background) {
+                        assertEquals(1, server.requestCount)
+                        assertEquals(8, reviewed.plan.remainingAttempts)
+                        assertTrue(reviewed.plan.steps.all { it.acceptedRun == null })
+                        assertFalse(reviewed.running)
+                        if (emptySides > 0) {
+                            assertEquals(TaskPhase.REVIEW, reviewed.phase)
+                            assertTrue(tasks.comparisonWindow(reviewed, approve).missingCurrent)
+                        }
+                        return@withLedger
+                    }
+                    assertEquals(TaskPhase.REVIEW, reviewed.phase)
+                    assertEquals(3, server.requestCount)
+                    assertEquals(6, reviewed.plan.remainingAttempts)
+                    assertEquals(3, attempts.map { it.submissionId }.distinct().size)
+                    assertEquals(listOf("LOCATION_V1", "LOCATION_V1", null), attempts.map { it.acceptance?.name })
+                    val report = tasks.comparisonWindow(reviewed, approve)
+                    assertTrue(runCatching { tasks.acceptLocated(report, attempts.last().sessionId!!) { true } }.isFailure)
+                    assertEquals(3, report.findings.size)
+                    for ((i, attempt) in attempts.withIndex()) {
+                        val body = server.takeRequest().body.readUtf8()
+                        val expected = EvidenceProtocol.request(reviewed.plan.steps[i].stage!!, reviewed.plan.goal,
+                            report.pages, report.quotes)
+                        EvidenceProtocol.verifyBody(body, expected, model.modelName, transport.isolatedCacheKey())
+                        assertEquals(com.kiyori.data.agent.sha256Of(body.toByteArray()), attempt.evidence?.wireSha)
+                        assertFalse("SENTINEL" in body || "OUTSIDE_" in body)
+                        assertEquals(i == 0, "A_ONLY" in body)
+                        assertEquals(i == 1, "B_ONLY" in body)
+                    }
+                    val reopened = tasks.reopen(reviewed, reviewed.plan.steps.first().id)
+                    assertEquals(attempts[1].id, reopened.plan.steps[1].acceptedRun)
+                    assertEquals(6, reopened.plan.remainingAttempts)
+                    assertTrue(runCatching { tasks.acceptComparison(report, null) }.isFailure)
+                    return@withLedger
+                }
                 for (i in 0..2) {
                     val window = tasks.comparisonWindow(task, approve)
                     controller.startComparison(window, "")

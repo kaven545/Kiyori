@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">Confirmar que no hay coincidencias aquí</string>
     <string name="agent_revise_sources">Revisar versiones e intervalos</string>
     <string name="agent_revision_effect">Al guardar se descartan la revisión pendiente y el informe. Cambiar la pregunta o el modelo reinicia ambas búsquedas. Cambiar un archivo o intervalo reinicia solo ese lado. Se mantienen el historial y el uso.</string>
+    <string name="agent_locating">Verificando fuentes y registros…</string>
+    <string name="agent_relocate_hint">Reabre este lado y descarta el informe. Conserva las citas válidas del otro lado, el historial y el uso. No se enviará nada automáticamente.</string>
+    <string name="agent_located">Líneas verificadas por la aplicación</string>
+    <string name="agent_locate_access">La lectura requiere permiso o está bloqueada. Usa la revisión paso a paso.</string>
+    <string name="agent_locate_scope">Solo en primer plano durante esta sesión. Envía los fragmentos restantes, verifica las líneas y redacta. Se detiene al faltar coincidencias, cambiar de chat, salir, perder permisos o alcanzar límites. Revisas el informe. No escribe archivos.</string>
 </resources>

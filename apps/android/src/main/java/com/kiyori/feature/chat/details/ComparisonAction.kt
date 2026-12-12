@@ -30,6 +30,7 @@ internal fun ComparisonAction(
     var preview by remember { mutableStateOf<ComparisonWindow?>(null) }
     var revision by remember { mutableStateOf<Triple<AgentProject, List<ProjectMaterial>, TaskDestination>?>(null) }
     var raw by remember { mutableStateOf(false) }
+    var locate by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
     var busy by remember { mutableStateOf(false) }
     var confirm by remember { mutableStateOf(false) }
@@ -49,6 +50,7 @@ internal fun ComparisonAction(
                 preview = null
                 error = when (failure) {
                     is UnsupportedTaskChat -> R.string.agent_evidence_unsupported
+                    is com.kiyori.platform.services.core.TaskToolUnavailable -> R.string.agent_locate_access
                     is TaskConflict -> R.string.agent_task_conflict
                     is IllegalArgumentException -> R.string.agent_evidence_invalid
                     else -> failure.sourceError()
@@ -61,7 +63,7 @@ internal fun ComparisonAction(
     }
 
     WorkspaceMeta(comparison.modelName + " · " + stringResource(R.string.agent_auto_remaining, task.plan.remainingAttempts, 0))
-    if (send) WorkspaceMeta(stringResource(R.string.agent_evidence_limits))
+    if (send && !locate) WorkspaceMeta(stringResource(R.string.agent_evidence_limits))
     comparison.sources.forEachIndexed { index, version ->
         WorkspaceMeta("AB"[index] + " · " + version.relativePath + " · L" + version.first + "–" + version.last +
             " · " + version.rawSha.take(12))
@@ -104,7 +106,23 @@ internal fun ComparisonAction(
         if (send) {
             Text(stringResource(R.string.agent_evidence_privacy))
             val stage = task.plan.next?.stage
-            if (stage != EvidenceStage.REPORT) {
+            if (stage != EvidenceStage.REPORT && task.plan.remainingAttempts > 1) {
+                WorkspaceTabs(listOf(false, true), locate,
+                    { stringResource(if (it) R.string.agent_mode_auto else R.string.agent_mode_manual) }) { locate = it }
+            }
+            if (locate) {
+                WorkspaceMeta(stringResource(R.string.agent_auto_limits, TaskPolicy.COMPARISON_MINUTES, task.plan.remainingAttempts, 0))
+                Text(stringResource(R.string.agent_locate_scope))
+                task.plan.steps.forEachIndexed { i, step ->
+                    WorkspaceHeading(step.text)
+                    if (i < 2) {
+                        val page = window.pages[i]
+                        WorkspaceMeta(page.version.relativePath + " · L" + page.version.first + "–" + page.version.last)
+                        if (step.acceptedRun == null) SelectionContainer { AuditPagedText(page.text) }
+                        else window.quotes.filter { it.id.startsWith("AB"[i]) }.forEach { Quote(it, window) }
+                    }
+                }
+            } else if (stage != EvidenceStage.REPORT) {
                 val index = if (stage == EvidenceStage.LOCATE_A) 0 else 1
                 SelectionContainer { AuditPagedText(window.pages[index].text) }
             } else window.quotes.forEach { Quote(it, window) }
@@ -132,6 +150,7 @@ internal fun ComparisonAction(
         }
         if (!task.terminal && !window.bothMissing) {
             val action = when {
+                locate -> R.string.agent_auto_start
                 send -> R.string.agent_evidence_send
                 window.missingCurrent -> R.string.agent_missing_ack
                 else -> R.string.agent_task_accept
@@ -143,9 +162,10 @@ internal fun ComparisonAction(
             if (confirm && enabled) KiyoriConfirmDialog(
                 title = stringResource(action),
                 message = task.plan.goal + "\n" + task.plan.next?.text + "\n" +
-                    if (send) comparison.modelName + "\n" + stringResource(R.string.agent_evidence_privacy) else task.plan.criteria,
+                    if (send) comparison.modelName + "\n" + stringResource(R.string.agent_evidence_privacy) +
+                        if (locate) "\n" + stringResource(R.string.agent_locate_scope) else "" else task.plan.criteria,
                 busy = busy, onDismiss = { confirm = false }, onConfirm = { perform {
-                    if (send) controller.startComparison(window, note) else {
+                    if (send) controller.startComparison(window, note, locate) else {
                         if (controller.comparisonPlan(task.chatId, comparison.sources) != comparison) throw TaskConflict()
                         controller.repository.acceptComparison(window, if (edited) findings.toList() else null, window.missingCurrent)
                     }

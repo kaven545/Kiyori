@@ -239,7 +239,7 @@ data class TaskCheckpoint(
     val autonomous get() = policy?.autonomous == true
     val remainingCalls get() = if (comparison != null) 0 else ((policy?.callLimit ?: Int.MAX_VALUE) -
         attempts.sumOf { maxOf(it.calls, it.reservedCalls) }).coerceAtLeast(0)
-    val remainingAttempts get() = ((policy?.attemptLimit ?: if (comparison != null) 9 else 64) - attempts.size).coerceAtLeast(0)
+    val remainingAttempts get() = ((policy?.attemptLimit ?: if (comparison != null) TaskPolicy.COMPARISON_ATTEMPTS else 64) - attempts.size).coerceAtLeast(0)
     val exhausted get() = remainingAttempts == 0 || (remainingCalls == 0 && comparison == null)
     val runLimit get() = minOf(when {
         !autonomous -> toolLimit

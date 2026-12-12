@@ -180,7 +180,9 @@ internal fun AgentTaskPanel(
             }
         }
         val displayed = task ?: list.singleOrNull()?.takeIf { focus != null }
-        if (displayed != null) TaskIdentity(displayed, source)
+        val session by controller.locationSession.collectAsState()
+        val locating = session != null && session == displayed?.plan?.attempts?.lastOrNull()?.sessionId
+        if (displayed != null) TaskIdentity(displayed, source, locating)
         if (focus != null) {
             if (!focus.current && task != null) WorkspaceMeta(stringResource(R.string.agent_center_select))
             val go: () -> Unit = {
@@ -229,7 +231,12 @@ internal fun AgentTaskPanel(
                         progress?.calls ?: run?.calls ?: 0, run?.authorizedCalls(plan) ?: plan.runLimit))
                 }
                 if (!task.running) {
-                    if (plan.comparison != null) {
+                    if (locating) {
+                        WorkspaceMeta(stringResource(R.string.agent_locating))
+                        Button(onClick = { perform { controller.stop(task, false) } }, enabled = !busy) {
+                            Text(stringResource(R.string.pause))
+                        }
+                    } else if (plan.comparison != null) {
                         if (task.needsReconciliation && task.phase != TaskPhase.REVIEW) {
                             WorkspaceMeta(stringResource(R.string.agent_task_resume_hint))
                             KiyoriOutlinedTextField(note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth(),
@@ -363,7 +370,7 @@ internal fun AgentTaskPanel(
                 val from = checkNotNull(reopen)
                 KiyoriConfirmDialog(
                     title = stringResource(R.string.agent_task_restart_step),
-                    message = stringResource(R.string.agent_task_reopen_hint),
+                    message = stringResource(if (plan.comparison != null) R.string.agent_relocate_hint else R.string.agent_task_reopen_hint),
                     destructive = false,
                     busy = busy,
                     onDismiss = { reopen = null },
@@ -465,6 +472,7 @@ internal fun AttemptHistory(task: AgentTask) {
         key(attempt.id) {
             val accepted = when (attempt.acceptance) {
                 TaskAcceptance.HOST_V1 -> R.string.agent_auto_pass
+                TaskAcceptance.LOCATION_V1 -> R.string.agent_located
                 TaskAcceptance.USER -> R.string.agent_auto_user
                 null -> attempt.verification?.label()
             }

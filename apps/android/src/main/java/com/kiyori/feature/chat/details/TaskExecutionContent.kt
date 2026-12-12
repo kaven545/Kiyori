@@ -18,7 +18,7 @@ import com.kiyori.platform.services.core.AgentTaskController
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun TaskIdentity(task: AgentTask, source: WorkspaceConversation?) {
+internal fun TaskIdentity(task: AgentTask, source: WorkspaceConversation?, locating: Boolean = false) {
     val plan = task.plan
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         source?.let { chat ->
@@ -28,7 +28,7 @@ internal fun TaskIdentity(task: AgentTask, source: WorkspaceConversation?) {
         Text(plan.goal, style = MaterialTheme.typography.headlineSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TaskStatus(task)
-            WorkspaceMeta(stringResource(if (plan.autonomous) R.string.agent_mode_auto else R.string.agent_mode_manual))
+            WorkspaceMeta(stringResource(if (plan.autonomous || locating) R.string.agent_mode_auto else R.string.agent_mode_manual))
         }
         TaskProgress(task)
     }

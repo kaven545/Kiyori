@@ -142,4 +142,9 @@
     <string name="agent_missing_ack">确认仅此选段未找到</string>
     <string name="agent_revise_sources">重新确认版本与范围</string>
     <string name="agent_revision_effect">保存会撤回待审核结果和报告。更改问题或模型需重做两侧定位，仅修改选段或文件时重做受影响的一侧。历史和已用次数保留。</string>
+    <string name="agent_locating">正在核对原文和运行回执…</string>
+    <string name="agent_relocate_hint">重新定位这一侧并撤回报告。保留另一侧的有效引文、历史与用量，不会自动发送。</string>
+    <string name="agent_located">宿主已核对原文行</string>
+    <string name="agent_locate_access">当前读取权限需要确认或已禁止，请返回逐步协作。</string>
+    <string name="agent_locate_scope">仅本次前台会话。依次发送未完成的选段，逐行核对后自动起草，不匹配、切换对话、离开前台、撤权或到限即停。报告由你验收，不写文件。</string>
 </resources>

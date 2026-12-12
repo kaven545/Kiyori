@@ -18,6 +18,8 @@ import com.kiyori.data.agent.AgentTaskRepository
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskPhase
 import com.kiyori.data.agent.TaskVerification
+import com.kiyori.data.agent.TaskPolicy
+import com.kiyori.data.agent.EvidenceStage
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.platform.lifecycle.KiyoriActivityLifecycle
 import java.util.concurrent.atomic.AtomicReference
@@ -93,12 +95,14 @@ class AgentTaskController internal constructor(
         val current: () -> Boolean = { true },
         val changes: Flow<Boolean>? = null,
         val onBackground: ((() -> Unit) -> (() -> Unit))? = null,
+        val permitsUnattendedRead: suspend () -> Boolean = { false },
     )
 
-    private inner class Session(val task: AgentTask, val env: TaskEnvironment) {
+    private inner class Session(val task: AgentTask, val env: TaskEnvironment, val locate: Boolean) {
         val id = UUID.randomUUID().toString()
         private val started = elapsed()
-        private val duration = (if (task.plan.comparison != null) 5 else checkNotNull(task.plan.policy).minutes) * 60_000L
+        private val duration = (if (task.plan.comparison != null) TaskPolicy.COMPARISON_MINUTES
+            else checkNotNull(task.plan.policy).minutes) * 60_000L
         private val stopped = AtomicReference<AgentTaskRun.Stop?>(null)
         private val jobs = mutableListOf<Job>()
         private var unregister: (() -> Unit)? = null
@@ -106,10 +110,11 @@ class AgentTaskController internal constructor(
         fun current(): Boolean {
             // 休眠期间计时协程可能还没执行，准入不能等到下一次调度才过期。
             if (elapsed() - started !in 0 until duration) interrupt(AgentTaskRun.Stop.TIMEOUT)
-            return stopped.get() == null && env.current()
+            if (!env.current()) interrupt(AgentTaskRun.Stop.CHANGED)
+            return stopped.get() == null && scheduled.get() === this
         }
 
-        suspend fun valid() = current() && env.check() && current()
+        suspend fun valid() = current() && env.check() && (!locate || env.permitsUnattendedRead()) && current()
 
         fun requestStop() {
             stopped.compareAndSet(null, AgentTaskRun.Stop.USER)
@@ -147,11 +152,13 @@ class AgentTaskController internal constructor(
             stopped.compareAndSet(null, AgentTaskRun.Stop.CHANGED)
             unregister?.invoke()
             jobs.forEach { it.cancel() }
-            scheduled.compareAndSet(this, null)
+            if (scheduled.compareAndSet(this, null) && locate) locating.compareAndSet(id, null)
         }
     }
 
     private val scheduled = AtomicReference<Session?>(null)
+    private val locating = MutableStateFlow<String?>(null)
+    val locationSession: kotlinx.coroutines.flow.StateFlow<String?> get() = locating
 
     private val live = MutableStateFlow<Map<String, Active>>(emptyMap())
 
@@ -188,28 +195,31 @@ class AgentTaskController internal constructor(
 
     suspend fun start(task: AgentTask, note: String = "") = schedule(task, note, null)
 
-    internal suspend fun startComparison(window: ComparisonWindow, note: String) {
+    internal suspend fun startComparison(window: ComparisonWindow, note: String, locate: Boolean = false) {
         val task = window.task
         val plan = checkNotNull(task.plan.comparison)
         if (window.request == null || comparisonPlan(task.chatId, plan.sources) != plan) throw TaskConflict()
         window.recheck()
-        schedule(task, note, window)
+        schedule(task, note, window, locate)
     }
 
-    private suspend fun schedule(task: AgentTask, note: String, window: ComparisonWindow?): Unit = inOwner {
+    private suspend fun schedule(task: AgentTask, note: String, window: ComparisonWindow?, locate: Boolean = false): Unit = inOwner {
         check((task.plan.comparison != null) == (window != null))
         startup.await().getOrThrow()
         require(note.length <= 500 && (!task.needsReconciliation || note.isNotBlank()))
         require(com.kiyori.data.audit.ConversationAuditRedactor.redactText(note).replacementCount == 0)
-        val session = if (task.plan.autonomous || window != null) Session(task, environment(task)) else null
+        if (locate && (window == null || task.plan.next?.stage == EvidenceStage.REPORT)) throw TaskConflict()
+        val session = if (task.plan.autonomous || window != null) Session(task, environment(task), locate) else null
         if (window != null) {
             val plan = checkNotNull(task.plan.comparison)
             val binding = checkNotNull(session?.env?.binding)
+            if (locate && !checkNotNull(session).env.permitsUnattendedRead()) throw TaskToolUnavailable()
             if (comparisonPlan(task.chatId, plan.sources) != plan ||
                 !binding.matches(checkNotNull(resolveComparison).invoke(task.chatId))) throw TaskConflict()
         }
         if (session != null && !scheduled.compareAndSet(null, session)) throw TaskConflict()
         try {
+            if (locate) locating.value = checkNotNull(session).id
             session?.monitor()
             val first = claim(task, session, window)
             scope.launch {
@@ -218,13 +228,20 @@ class AgentTaskController internal constructor(
                     var handoff = note
                     while (true) {
                         val ended = execute(current.first, current.second, handoff) ?: break
-                        if (window != null || session == null || ended.phase != TaskPhase.REVIEW ||
-                            ended.plan.attempts.last().verification != TaskVerification.VERIFIED || !session.valid()
-                        ) break
-                        val accepted = repository.acceptVerified(ended, session::current)
+                        if (session == null || ended.phase != TaskPhase.REVIEW || !session.valid()) break
+                        val accepted = if (window != null) {
+                            if (!session.locate || ended.plan.next?.stage == EvidenceStage.REPORT) break
+                            val checked = repository.continueWindow(ended, window, session.id)
+                            if (checked.missingCurrent || !session.valid()) break
+                            repository.acceptLocated(checked, session.id, session::current)
+                        } else {
+                            if (ended.plan.attempts.last().verification != TaskVerification.VERIFIED) break
+                            repository.acceptVerified(ended, session::current)
+                        }
                         if (accepted.phase != TaskPhase.READY || accepted.plan.exhausted || !session.valid()) break
                         // claim 在原 Room 写事务重读刚刚提交的修订、归属和前置证据。绝不重试旧尝试。
-                        current = claim(accepted, session)
+                        val next = window?.let { repository.continueWindow(accepted, it, session.id) }
+                        current = claim(accepted, session, next)
                         handoff = ""
                     }
                 } catch (cancelled: CancellationException) {
@@ -254,7 +271,7 @@ class AgentTaskController internal constructor(
                 isolatedInput = window?.request,
                 beforePost = if (window == null) null else ({
                     window.recheck()
-                    repository.beforeComparisonPost(task.id, id)
+                    repository.beforeComparisonPost(task.id, id, it.id)
                 }),
             )
         }
@@ -264,7 +281,7 @@ class AgentTaskController internal constructor(
         }, session)
         live.update { it + (id to active) }
         try {
-            return repository.claim(task, id, session?.id, window) to active
+            return repository.claim(task, id, session?.id, window, session?.let { it::current }) to active
         } catch (error: Exception) {
             live.update { it - id }
             throw error
@@ -331,7 +348,10 @@ class AgentTaskController internal constructor(
     suspend fun stop(task: AgentTask, cancelTask: Boolean): Unit = inOwner {
         val active = task.plan.attempts.lastOrNull()?.let { live.value[it.id] }
         val session = scheduled.get()?.takeIf { it.id == task.plan.attempts.lastOrNull()?.sessionId }
-        session?.requestStop()
+        if (session?.locate == true && !task.running) {
+            session.interrupt(AgentTaskRun.Stop.USER)
+            if (!cancelTask) return@inOwner
+        } else session?.requestStop()
         if (task.running) {
             if (active == null) throw TaskConflict()
             active.run.stop(AgentTaskRun.Stop.USER)
@@ -390,6 +410,9 @@ class AgentTaskController internal constructor(
                 val preferences = com.ai.assistance.operit.data.preferences.ApiPreferences.getInstance(context)
                 val visible = preferences.toolPromptVisibilityFlow.first()
                 val usesCalculator = task.plan.steps.any { it.acceptedRun == null && it.calculation != null }
+                val sourceAccess = if (task.plan.comparison == null) null else
+                    AIToolHandler.getInstance(context).getToolPermissionSystem()
+                val readPermission = sourceAccess?.observeTaskPermission("read_file_binary")
                 val permissions = if (usesCalculator) AIToolHandler.getInstance(context)
                     .observeTaskPermission("calculate") else kotlinx.coroutines.flow.flowOf(true)
                 val roleTools = binding.card.toolAccessConfig.normalized()
@@ -408,8 +431,10 @@ class AgentTaskController internal constructor(
                 TaskEnvironment(
                     binding = binding,
                     current = ::selected,
+                    permitsUnattendedRead = { sourceAccess?.permitsAutomaticExecution("read_file_binary") == true },
                     check = {
                         binding.matches(delegate.resolveTaskBinding(task.chatId)) &&
+                            (readPermission == null || readPermission.first() && !preferences.disableStreamOutputFlow.first()) &&
                             !WaifuPreferences.getInstance(context).enableWaifuModeFlow.first() &&
                             (!usesCalculator || preferences.enableToolsFlow.first() &&
                                 preferences.toolPromptVisibilityFlow.first() == visible && permissions.first())
@@ -417,6 +442,9 @@ class AgentTaskController internal constructor(
                     changes = merge(
                         core.currentChatId.map { it == task.chatId },
                         core.chatHistories.map { selected() },
+                        readPermission ?: kotlinx.coroutines.flow.flowOf(true),
+                        preferences.disableStreamOutputFlow.map { readPermission == null || !it },
+                        WaifuPreferences.getInstance(context).enableWaifuModeFlow.map { !it },
                         permissions,
                         preferences.enableToolsFlow.map { !usesCalculator || it },
                         preferences.toolPromptVisibilityFlow.map { !usesCalculator || it == visible },
