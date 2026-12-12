@@ -26,8 +26,10 @@ static PROVIDER: LazyLock<Regex> = LazyLock::new(|| {
     .expect("constant provider regex")
 });
 static THINK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?s)<[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>(.*?)</[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>")
-        .expect("constant reasoning regex")
+    Regex::new(
+        r"(?s)<[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>(.*?)</[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>",
+    )
+    .expect("constant reasoning regex")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +98,7 @@ pub(super) fn compile_value(
         let text = text
             .as_object_mut()
             .ok_or(RequestCompileError::InvalidField)?;
-        text.insert("format".into(), format);
+        text.entry("format").or_insert(format);
     }
     if let Some(effort) = object
         .get("reasoning_effort")

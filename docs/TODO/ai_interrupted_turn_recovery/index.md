@@ -479,6 +479,18 @@ AJ 已推送为 `8933917279002f634b0daf25385b4ab5ff667ad7`。2026-12-12 从 GitH
 在下方本地矩阵实际验证，不能用主机结果替代。下一步核对 Responses 新旧字段合并与
 流式解码资源释放。
 
+### AK · 保留显式 Responses 输出格式
+
+A 至 AJ 交接检查点为 `5c2e9987d270fda6fe80649d5aaf0003fc2c63fb`。原别名转换无条件插入 format，
+导致显式严格 schema 被旧 response_format 覆盖。共享夹具和真实 Java JNI 均复现输出
+只剩 json_object。现在按字段是否存在补充，保留整个 text.format 和同级 verbosity。
+只提供旧字段时沿用原转换，不改变其他模型控制和缓存规则。
+
+2026-12-12 Rust 工作区 152 项、Clippy、四个主机 Java JNI 程序及该文件 rustfmt 通过。
+新增共享用例与 Java 的独立、统一编译入口均检查优先级。固定 rustfmt 同时规范了该模块
+原正则换行，表达式未改。全仓格式检查仍报告未改动的 kiyori_search/src/tests.rs:184。
+本地运行请求共享夹具、真实 Provider 构造及 JNI 联测，复查同时配置两字段的旧模板输出。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。

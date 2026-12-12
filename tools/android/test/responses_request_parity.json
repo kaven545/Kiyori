@@ -91,6 +91,36 @@
       }
     },
     {
+      "name": "explicit_text_format_wins_over_chat_alias",
+      "source": {
+        "response_format": {"type": "json_object"},
+        "text": {
+          "verbosity": "low",
+          "format": {
+            "type": "json_schema",
+            "name": "native_shape",
+            "strict": true,
+            "schema": {"type": "object", "properties": {}, "additionalProperties": false}
+          }
+        },
+        "messages": []
+      },
+      "plain": false,
+      "kotlin": true,
+      "expected": {
+        "text": {
+          "verbosity": "low",
+          "format": {
+            "type": "json_schema",
+            "name": "native_shape",
+            "strict": true,
+            "schema": {"type": "object", "properties": {}, "additionalProperties": false}
+          }
+        },
+        "input": []
+      }
+    },
+    {
       "name": "existing_effort_and_both_limits",
       "source": {
         "max_tokens": 9,

@@ -102,6 +102,16 @@ public final class KiyoriResponsesCore {
             """;
         String chat = "{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"中文😀\\u0000尾\"}],\"temperature\":1}";
         String unified = compileModelRequest(chat, configuration);
+        String formatted = """
+            {"model":"gpt-6.1-sol","stream":true,"messages":[],"response_format":{"type":"json_object"},
+             "text":{"verbosity":"low","format":{"type":"json_schema","name":"native_shape","strict":true,
+               "schema":{"type":"object","properties":{},"additionalProperties":false}}}}
+            """;
+        for (String wire : new String[]{compileRequest(formatted, false), compileModelRequest(formatted, configuration)}) {
+            require(wire.contains("native_shape") && wire.contains("\"strict\":true") && wire.contains("\"verbosity\":\"low\""),
+                    "Legacy alias overwrote explicit Responses format");
+            require(!wire.contains("response_format") && !wire.contains("json_object"), "Chat alias leaked to Responses");
+        }
         require(unified.contains("中文😀\\u0000尾") && unified.contains("\"effort\":\"max\""), "Unified compiler lost content or model intent");
         require(!unified.contains("temperature") && !unified.contains("background"), "Compatible identity gained unsupported fields");
         String official = compileModelRequest(chat, configuration.replace("compatible", "openai"));
