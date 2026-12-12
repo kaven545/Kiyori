@@ -2617,7 +2617,9 @@ class ChatHistoryManager private constructor(private val context: Context) {
         characterGroupId: String? = null,
         setAsCurrentChat: Boolean = true,
         project: com.kiyori.data.agent.AgentProject? = null,
+        projectWorkspace: com.kiyori.data.agent.ProjectChatSummary? = null,
     ): ChatHistory {
+        require(projectWorkspace == null || project != null)
         val dateTime = LocalDateTime.now()
         val formattedTime =
             "${dateTime.hour}:${
@@ -2640,6 +2642,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 inputTokens = 0,
                 outputTokens = 0,
                 group = finalGroup,
+                workspace = projectWorkspace?.workspace,
+                workspaceEnv = projectWorkspace?.workspaceEnv,
                 characterCardName = characterCardName, // 使用传入的角色卡名称，如果为null则不绑定
                 characterGroupId = characterGroupId // 绑定群组角色卡ID（可选）
             )
@@ -2660,9 +2664,11 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         .toEpochMilli(),
             )
         ) {
+            val projects = project?.let { com.kiyori.data.agent.AgentProjectRepository(database) }
+            if (projectWorkspace != null) checkNotNull(projects).confirmWorkspace(checkNotNull(project), projectWorkspace)
             chatDao.insertChat(chatEntity)
             // 与创建和审计同事务。项目已归档或已编辑时不留下空的游离会话。
-            if (project != null) com.kiyori.data.agent.AgentProjectRepository(database).link(newHistory.id, project)
+            if (project != null) checkNotNull(projects).link(newHistory.id, project)
         }
 
         // 设置为当前聊天

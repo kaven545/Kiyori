@@ -12,6 +12,9 @@ import com.kiyori.feature.chat.details.TaskFocus
 import com.kiyori.feature.chat.screens.mainChatViewModel
 import com.kiyori.ui.components.LocalIsCurrentScreen
 
+/** 用户明确选择项目中的 Android 目录后，仍由 Shell 持有文件管理器。 */
+internal val LocalOpenProjectDirectory = androidx.compose.runtime.staticCompositionLocalOf<((String) -> Unit)?> { null }
+
 @Composable
 private fun projectBackEnabled() = LocalIsCurrentScreen.current && LocalKiyoriAiHostSystemBackEnabled.current
 

@@ -33,6 +33,7 @@ import com.kiyori.data.agent.AgentTaskRow
 import com.kiyori.data.agent.AgentProject
 import com.kiyori.data.agent.AgentProjectChat
 import com.kiyori.data.agent.AgentProjectDao
+import com.kiyori.data.agent.ProjectMaterial
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -54,6 +55,7 @@ import com.kiyori.data.agent.AgentProjectDao
         AgentTaskRow::class,
         AgentProject::class,
         AgentProjectChat::class,
+        ProjectMaterial::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -707,6 +709,25 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        internal val MIGRATION_28_29 = object : Migration(28, 29) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 旧项目没有默认值。资料依附原会话关联，解绑只清除引用，不触碰外部文件。
+                db.execSQL("ALTER TABLE agent_projects ADD COLUMN workspaceSource TEXT")
+                db.execSQL(
+                    """CREATE TABLE agent_project_materials (
+                        chatId TEXT NOT NULL, relativePath TEXT NOT NULL, projectId TEXT NOT NULL,
+                        workspace TEXT NOT NULL, environment TEXT, digest TEXT NOT NULL, observedAt INTEGER NOT NULL,
+                        PRIMARY KEY(chatId, relativePath),
+                        FOREIGN KEY(chatId) REFERENCES agent_project_chats(chatId) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(projectId) REFERENCES agent_projects(projectId) ON UPDATE NO ACTION ON DELETE NO ACTION
+                    )"""
+                )
+                db.execSQL("CREATE INDEX index_agent_project_materials_projectId_observedAt ON agent_project_materials(projectId, observedAt)")
+                db.execSQL("CREATE INDEX index_agent_tasks_updatedAt_taskId ON agent_tasks(updatedAt DESC, taskId ASC)")
+                db.execSQL("CREATE INDEX index_agent_projects_archived_updatedAt_projectId ON agent_projects(archived ASC, updatedAt DESC, projectId ASC)")
+            }
+        }
+
         internal val MIGRATION_27_28 = object : Migration(27, 28) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
@@ -830,7 +851,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 28
+        const val CURRENT_SCHEMA_VERSION: Int = 29
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -859,7 +880,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_24_25,
             MIGRATION_25_26,
             MIGRATION_26_27,
-            MIGRATION_27_28
+            MIGRATION_27_28,
+            MIGRATION_28_29
         )
 
         /**
@@ -888,9 +910,15 @@ abstract class AppDatabase : RoomDatabase() {
                 db.query("SELECT COUNT(*) FROM `messages`").use { it.moveToFirst() }
                 // 同版文件即使保留了 Room 身份记录也可能丢表，替换正式库前验证任务及关联。
                 db.query("SELECT taskId, checkpoint, projectId FROM agent_tasks LIMIT 0").use { it.moveToFirst() }
-                db.query("SELECT projectId, revision FROM agent_projects LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT projectId, revision, workspaceSource FROM agent_projects LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT chatId, projectId FROM agent_project_chats LIMIT 0").use { it.moveToFirst() }
-                for (table in listOf("agent_tasks", "agent_project_chats")) {
+                db.query("SELECT chatId, projectId, workspace, environment, relativePath, digest, observedAt FROM agent_project_materials LIMIT 0")
+                    .use { it.moveToFirst() }
+                db.query("""SELECT 1 FROM agent_project_materials m JOIN agent_project_chats l
+                    ON l.chatId = m.chatId WHERE l.projectId <> m.projectId LIMIT 1""").use {
+                    require(!it.moveToFirst()) { "Backup contains an invalid project material owner" }
+                }
+                for (table in listOf("agent_tasks", "agent_project_chats", "agent_project_materials")) {
                     db.query("PRAGMA foreign_key_check($table)").use { cursor ->
                         require(!cursor.moveToFirst()) { "Backup contains an invalid reference in $table" }
                     }

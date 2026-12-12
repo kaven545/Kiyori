@@ -358,14 +358,79 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     private fun isAndroid(env: String?) = env.isNullOrBlank() || env.equals("android", ignoreCase = true)
 
+    /** 文件观察与数据库写入不共享锁。只保存观察时的元数据指纹，事务内再核对归属。 */
+    suspend fun attachMaterial(project: AgentProject, source: ProjectChatSummary, path: String) = withContext(Dispatchers.IO) {
+        require(path.length in 1..240 && path == path.trim() &&
+            com.kiyori.data.audit.ConversationAuditRedactor.redactText(path).replacementCount == 0)
+        val root = database.withTransaction { projects.requireSource(project, source) }
+        val signature = inspectArtifact(root, source.workspaceEnv, path)
+        val material = ProjectMaterial(source.id, path, project.projectId, root, source.workspaceEnv,
+            signature, System.currentTimeMillis())
+        database.withTransaction {
+            projects.requireSource(project, source)
+            val links = database.agentProjectDao()
+            if (links.material(source.id, path) != null || links.materialCount(project.projectId) >= 40) throw TaskConflict()
+            links.addMaterial(material)
+        }
+        material
+    }
+
+    private suspend fun requireMaterial(material: ProjectMaterial) = database.withTransaction {
+        val links = database.agentProjectDao()
+        val chat = database.chatDao().getChatById(material.chatId) ?: throw TaskConflict()
+        if (chat.workspace != material.workspace || chat.workspaceEnv != material.environment ||
+            links.forChat(material.chatId)?.projectId != material.projectId ||
+            links.material(material.chatId, material.relativePath) != material
+        ) throw TaskConflict()
+    }
+
+    suspend fun materialMatches(material: ProjectMaterial): Boolean = withContext(Dispatchers.IO) {
+        requireMaterial(material)
+        val actual = inspectArtifact(material.workspace, material.environment, material.relativePath)
+        requireMaterial(material)
+        actual == material.digest
+    }
+
+    suspend fun materialDirectory(material: ProjectMaterial): String = withContext(Dispatchers.IO) {
+        materialMatches(material)
+        checkNotNull(File(material.workspace, material.relativePath).parent)
+    }
+
+    suspend fun deliveryMatches(task: AgentTask): Boolean = withContext(Dispatchers.IO) {
+        val plan = task.plan
+        if (task.phase != TaskPhase.COMPLETED || plan.artifactDigest == null || task.projectId == null) throw TaskConflict()
+        suspend fun checkSource() = database.withTransaction {
+            requireCurrent(task)
+            val source = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
+            if (database.agentProjectDao().forChat(task.chatId)?.projectId != task.projectId ||
+                source.workspace != plan.workspace || source.workspaceEnv != plan.environment
+            ) throw TaskConflict()
+        }
+        checkSource()
+        val actual = verifyArtifact(plan)
+        checkSource()
+        actual == plan.artifactDigest
+    }
+
+    suspend fun deliveryDirectory(task: AgentTask): String {
+        deliveryMatches(task)
+        return checkNotNull(File(checkNotNull(task.plan.workspace), checkNotNull(task.plan.artifact)).parent)
+    }
+
+    internal fun verifyArtifact(plan: TaskCheckpoint): String =
+        inspectArtifact(plan.workspace, plan.environment, checkNotNull(plan.artifact))
+
     /** 只查看用户填写的本地相对路径的元数据，不经模型回复发现文件，不读取正文。 */
-    internal fun verifyArtifact(plan: TaskCheckpoint): String {
-        if (!isAndroid(plan.environment)) throw ArtifactUnavailable()
+    private fun inspectArtifact(workspace: String?, environment: String?, relative: String): String {
+        if (!isAndroid(environment) || workspace == null) throw ArtifactUnavailable()
         try {
-            val root = File(checkNotNull(plan.workspace)).canonicalFile
-            val relative = checkNotNull(plan.artifact)
+            val root = File(workspace)
+            if (!root.isAbsolute || root.parentFile == null || root.toPath().toRealPath() != root.toPath() ||
+                relative.split('/').any { it.isEmpty() || it == "." }) throw ArtifactUnavailable()
+            com.kiyori.platform.storage.ArtifactPathRules.resolveRelative("/artifacts", relative)
             val file = File(root, relative)
-            if (!root.isDirectory || file.canonicalFile != file || !file.toPath().startsWith(root.toPath())) {
+            if (!root.isDirectory || file.canonicalFile != file || !file.toPath().startsWith(root.toPath()) ||
+                file.toPath().toRealPath() != file.toPath()) {
                 throw ArtifactUnavailable()
             }
             val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
@@ -374,6 +439,8 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         } catch (_: java.io.IOException) {
             throw ArtifactUnavailable()
         } catch (_: SecurityException) {
+            throw ArtifactUnavailable()
+        } catch (_: IllegalArgumentException) {
             throw ArtifactUnavailable()
         }
     }

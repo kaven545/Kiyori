@@ -941,6 +941,9 @@ fun KiyoriApp(
         CompositionLocalProvider(
             com.kiyori.integration.ai.navigation.LocalChatOpenRequest provides chatOpenRequest,
             com.kiyori.integration.ai.navigation.LocalConsumeChatOpenRequest provides onChatOpenHandled,
+            com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory provides { path ->
+                updateShellState(shellState.openFileManager(path, "android"))
+            },
             LocalAppNavigationModel provides navigationModel,
             com.kiyori.ui.components.LocalKiyoriDrawerNetworkStatus provides
                 com.kiyori.ui.components.KiyoriDrawerNetworkStatus(isNetworkAvailable, networkType),

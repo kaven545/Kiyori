@@ -40,7 +40,7 @@ internal fun AgentTaskPanel(
     controller: AgentTaskController,
     onConversation: () -> Unit,
     systemBackEnabled: Boolean,
-    createChat: (suspend (com.kiyori.data.agent.AgentProject) -> String)? = null,
+    createChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
     switchChat: (suspend (String) -> Boolean)? = null,
     focus: TaskFocus? = null,
 ) {

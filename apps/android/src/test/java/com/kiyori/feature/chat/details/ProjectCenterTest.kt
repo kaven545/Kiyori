@@ -50,6 +50,40 @@ class ProjectCenterTest {
         }
     }
 
+    @Test
+    @Config(qualifiers = "zh-rCN-w960dp-h600dp-land-mdpi")
+    fun workspaceChoiceDoesNotCreateChatUntilExplicitConfirmation() = fixture { db, controller ->
+        val dir = java.nio.file.Files.createTempDirectory("kiyori-project-test").toFile()
+        try {
+            val repo = controller.repository
+            val project = runBlocking {
+                db.chatDao().insertChat(ChatEntity("source", "参考会话", workspace = dir.path))
+                repo.projects.create("source", "测试项目", "")
+            }
+            val requests = java.util.concurrent.CopyOnWriteArrayList<ProjectChatRequest>()
+            compose.setContent {
+                KiyoriSettingsTheme {
+                    Surface(Modifier.fillMaxSize()) {
+                        AgentProjectPanel("source", repo, true, { requests.add(it); "created" },
+                            { true }, { fail() }, { fail() }, initialProjectId = project.projectId)
+                    }
+                }
+            }
+            waitFor("设为项目工作区来源")
+            compose.onNodeWithText("设为项目工作区来源").performScrollTo().performClick()
+            waitFor("新建并使用默认工作区")
+            compose.onNodeWithText("新建并使用默认工作区").performScrollTo().performClick()
+            compose.onNodeWithText("将新对话绑定", substring = true).assertExists()
+            assertTrue(requests.isEmpty())
+            compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(com.ai.assistance.operit.R.string.confirm))
+                .performClick()
+            compose.waitUntil(10_000) { requests.isNotEmpty() }
+            assertEquals(dir.path, requests.single().source?.workspace)
+        } finally {
+            assertTrue(dir.delete())
+        }
+    }
+
     private fun waitFor(text: String) {
         compose.waitUntil(timeoutMillis = 15_000) { compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
     }

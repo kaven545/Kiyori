@@ -45,4 +45,15 @@
     <string name="agent_center_new">Proyek kosong baru</string>
     <string name="agent_step_edit">Edit dan urutkan langkah</string>
     <string name="agent_step_label">Langkah %1$d</string>
+    <string name="agent_workspace_default">Gunakan sebagai sumber ruang kerja</string>
+    <string name="agent_workspace_use">Obrolan baru dengan ruang kerja default</string>
+    <string name="agent_workspace_clear">Hapus sumber ruang kerja</string>
+    <string name="agent_workspace_hint">Obrolan baru akan berbagi berkas di folder Android ini. Obrolan lama dan izin berkas tidak berubah.</string>
+    <string name="agent_workspace_gone">Pilih obrolan tertaut dengan ruang kerja Android.</string>
+    <string name="agent_materials">Berkas dan materi</string>
+    <string name="agent_material_add">Tautkan berkas</string>
+    <string name="agent_material_path">Jalur relatif dalam ruang kerja</string>
+    <string name="agent_material_info">Maksimal 40 tautan. Hanya sumber dan metadata yang dicatat. Isi tidak dibaca atau dikirim ke model. Melepas tautan obrolan tidak menghapus berkas.</string>
+    <string name="agent_material_remove">Lepas tautan dan simpan berkas</string>
+    <string name="agent_material_directory">Buka folder induk</string>
 </resources>

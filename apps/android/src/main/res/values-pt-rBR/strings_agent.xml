@@ -45,4 +45,15 @@
     <string name="agent_center_new">Novo projeto vazio</string>
     <string name="agent_step_edit">Editar e ordenar etapas</string>
     <string name="agent_step_label">Etapa %1$d</string>
+    <string name="agent_workspace_default">Usar como origem da área de trabalho</string>
+    <string name="agent_workspace_use">Nova conversa com área de trabalho padrão</string>
+    <string name="agent_workspace_clear">Remover origem da área de trabalho</string>
+    <string name="agent_workspace_hint">A nova conversa compartilhará arquivos desta pasta Android. Conversas existentes e permissões não mudam.</string>
+    <string name="agent_workspace_gone">Escolha uma conversa vinculada com área de trabalho Android.</string>
+    <string name="agent_materials">Arquivos e materiais</string>
+    <string name="agent_material_add">Vincular arquivo</string>
+    <string name="agent_material_path">Caminho relativo na área de trabalho</string>
+    <string name="agent_material_info">Até 40 vínculos. Apenas a origem e os metadados observados são registrados. O conteúdo não é lido nem enviado ao modelo. Desvincular a conversa preserva os arquivos.</string>
+    <string name="agent_material_remove">Desvincular e manter arquivo</string>
+    <string name="agent_material_directory">Abrir pasta do arquivo</string>
 </resources>

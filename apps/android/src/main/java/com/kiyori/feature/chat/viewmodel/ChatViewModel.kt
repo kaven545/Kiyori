@@ -258,9 +258,10 @@ class ChatViewModel(
 
     private lateinit var mainChatCore: ChatServiceCore
     internal val agentTasks get() = mainChatCore.agentTasks
-    internal suspend fun createProjectChat(project: com.kiyori.data.agent.AgentProject): String =
+    internal suspend fun createProjectChat(request: com.kiyori.data.agent.ProjectChatRequest): String =
         chatHistoryDelegate.createNewChatAndReturnId(
-            inheritGroupFromCurrent = false, setAsCurrentChat = false, project = project,
+            inheritGroupFromCurrent = false, setAsCurrentChat = false, project = request.project,
+            projectWorkspace = request.source,
         )
 
     // 切换会话会使旧 detailsChatId 的 Composable 离开组合，选择操作必须由 ViewModel 持有。

@@ -45,4 +45,15 @@
     <string name="agent_center_new">Nuevo proyecto vacío</string>
     <string name="agent_step_edit">Editar y ordenar pasos</string>
     <string name="agent_step_label">Paso %1$d</string>
+    <string name="agent_workspace_default">Usar como origen del espacio</string>
+    <string name="agent_workspace_use">Nuevo chat con el espacio predeterminado</string>
+    <string name="agent_workspace_clear">Quitar origen del espacio</string>
+    <string name="agent_workspace_hint">El nuevo chat compartirá los archivos de esta carpeta de Android. Se mantienen los chats existentes y sus permisos.</string>
+    <string name="agent_workspace_gone">Elige un chat vinculado con espacio de Android.</string>
+    <string name="agent_materials">Archivos y materiales</string>
+    <string name="agent_material_add">Vincular archivo</string>
+    <string name="agent_material_path">Ruta relativa en el espacio</string>
+    <string name="agent_material_info">Hasta 40 enlaces. Solo se guardan el origen y los metadatos observados. El contenido no se lee ni se envía al modelo. Al desvincular el chat se conservan los archivos.</string>
+    <string name="agent_material_remove">Desvincular y conservar archivo</string>
+    <string name="agent_material_directory">Abrir carpeta contenedora</string>
 </resources>

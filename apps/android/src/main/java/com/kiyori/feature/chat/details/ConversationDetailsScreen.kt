@@ -132,7 +132,7 @@ fun ConversationDetailsScreen(
     systemBackEnabled: Boolean = true,
     taskChatId: String? = null,
     taskController: com.kiyori.platform.services.core.AgentTaskController? = null,
-    createProjectChat: (suspend (com.kiyori.data.agent.AgentProject) -> String)? = null,
+    createProjectChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
     switchProjectChat: (suspend (String) -> Boolean)? = null,
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }

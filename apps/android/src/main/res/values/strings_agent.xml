@@ -45,4 +45,15 @@
     <string name="agent_center_new">新建空项目</string>
     <string name="agent_step_edit">逐步编辑与排序</string>
     <string name="agent_step_label">步骤 %1$d</string>
+    <string name="agent_workspace_default">设为项目工作区来源</string>
+    <string name="agent_workspace_use">新建并使用默认工作区</string>
+    <string name="agent_workspace_clear">清除工作区来源</string>
+    <string name="agent_workspace_hint">将新对话绑定到下方 Android 目录。对话共享该目录的文件。此操作不会改动已有对话或授予文件权限。</string>
+    <string name="agent_workspace_gone">来源对话未关联或没有可用的 Android 目录，请重新选择。</string>
+    <string name="agent_materials">文件与资料</string>
+    <string name="agent_material_add">关联资料</string>
+    <string name="agent_material_path">工作区内的相对路径</string>
+    <string name="agent_material_info">最多 40 项。仅记录来源和当时的文件元数据，不读取正文或发送给模型。解绑对话会移除资料引用，保留文件。</string>
+    <string name="agent_material_remove">移除引用，保留文件</string>
+    <string name="agent_material_directory">打开所在目录</string>
 </resources>

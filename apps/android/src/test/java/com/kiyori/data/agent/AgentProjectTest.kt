@@ -96,6 +96,58 @@ class AgentProjectTest {
         assertTrue(tasks.detail(ready.id, "blue", null).first()!!.terminal)
     }
 
+    @Test fun materialsBelongToOneMembershipAndNeverMoveOrDeleteFiles() = fixture { db, tasks ->
+        val projects = tasks.projects
+        val a = projects.create("red", "Red", "")
+        val b = projects.create("blue", "Blue", "")
+        val chat = projects.chats(a.projectId).first().single()
+        val file = File(folder.root, "note.txt").apply { writeText("first") }
+        assertTrue(runCatching { tasks.attachMaterial(b, chat, file.name) }.exceptionOrNull() is TaskConflict)
+        for (invalid in listOf("../note.txt", "/note.txt", "file://note.txt", "empty.txt", "A\\note.txt")) {
+            assertTrue(runCatching { tasks.attachMaterial(a, chat, invalid) }.isFailure)
+        }
+        val material = tasks.attachMaterial(a, chat, file.name)
+        assertTrue(tasks.materialMatches(material))
+        assertEquals(folder.root.path, tasks.materialDirectory(material))
+        assertEquals(listOf(material), projects.materials(a.projectId).first())
+        assertTrue(projects.materials(b.projectId).first().isEmpty())
+        assertFalse("note.txt" in tasks.projectSection(tasks.create("red", draft)))
+        tasks.stop(tasks.observe("red").first().single(), true)
+        file.appendText(" modified")
+        assertFalse(tasks.materialMatches(material))
+        projects.removeMaterial(a, material)
+        assertTrue(file.isFile)
+        val relinked = tasks.attachMaterial(a, chat, file.name)
+        db.openHelper.writableDatabase.execSQL("UPDATE chats SET workspaceEnv='ssh' WHERE id='red'")
+        assertTrue(runCatching { tasks.materialMatches(relinked) }.isFailure)
+        assertTrue(runCatching { tasks.attachMaterial(a, chat, file.name) }.isFailure)
+        projects.detach("red", a)
+        projects.link("red", b)
+        assertTrue(runCatching { tasks.materialDirectory(relinked) }.exceptionOrNull() is TaskConflict)
+        assertTrue(projects.materials(a.projectId).first().isEmpty())
+        assertTrue(projects.materials(b.projectId).first().isEmpty())
+        assertTrue(file.exists())
+    }
+
+    @Test fun defaultSourceMustStayLinkedAndMatchReviewedPath() = fixture { db, tasks ->
+        val projects = tasks.projects
+        val project = projects.create("red", "red", "")
+        val chat = projects.chats(project.projectId).first().single()
+        val other = projects.create("blue", "blue", "")
+        assertTrue(runCatching { projects.setWorkspaceSource(other, chat) }.exceptionOrNull() is TaskConflict)
+        val updated = projects.setWorkspaceSource(project, chat)
+        assertEquals(chat.id, updated.workspaceSource)
+        assertEquals(chat.workspace, projects.confirmWorkspace(updated, chat))
+        val pending = tasks.create("red", draft)
+        assertTrue(runCatching { projects.setWorkspaceSource(updated, null) }.exceptionOrNull() is ProjectBusy)
+        tasks.stop(pending, true)
+        db.openHelper.writableDatabase.execSQL("UPDATE chats SET workspace=NULL WHERE id='red'")
+        assertTrue(runCatching { projects.confirmWorkspace(updated, chat) }.isFailure)
+        projects.detach("red", updated)
+        assertTrue(runCatching { projects.confirmWorkspace(updated, chat) }.isFailure)
+        assertNull(projects.setWorkspaceSource(updated, null).workspaceSource)
+    }
+
     @Test fun projectAndChatAreCreatedAtomicallyAndStaleCreationLeavesNoOrphans() = runBlocking {
         org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
         val context: Application = RuntimeEnvironment.getApplication()
@@ -109,9 +161,21 @@ class AgentProjectTest {
             assertEquals(project, repo.membership(fresh.id).first())
             assertEquals(setOf(initial.id, fresh.id), repo.chats(project.projectId).first().map { it.id }.toSet())
             assertNull(fresh.workspace)
+            chats.updateChatWorkspace(initial.id, folder.root.path, null)
+            val source = repo.chats(project.projectId).first().single { it.id == initial.id }
+            val configured = repo.setWorkspaceSource(project, source)
+            val explicit = chats.createNewChat(project = configured, projectWorkspace = source, setAsCurrentChat = false)
+            assertEquals(folder.root.path, explicit.workspace)
+            assertEquals(folder.root.path, db.chatDao().getChatById(explicit.id)?.workspace)
+            assertNull(db.chatDao().getChatById(fresh.id)?.workspace)
+            assertNull(chats.createNewChat(project = configured, setAsCurrentChat = false).workspace)
+            val count = db.chatDao().getTotalChatCount()
+            assertTrue(runCatching { chats.createNewChat(project = configured,
+                projectWorkspace = source.copy(workspace = "different"), setAsCurrentChat = false) }.isFailure)
+            assertEquals(count, db.chatDao().getTotalChatCount())
             val before = db.chatDao().getTotalChatCount()
-            repo.change(project, archived = true)
-            val stale = runCatching { chats.createNewChat(project = project, setAsCurrentChat = false) }
+            repo.change(configured, archived = true)
+            val stale = runCatching { chats.createNewChat(project = configured, setAsCurrentChat = false) }
             assertTrue(stale.exceptionOrNull() is TaskConflict)
             assertEquals(before, db.chatDao().getTotalChatCount())
         }
@@ -139,11 +203,16 @@ class AgentProjectTest {
         val done = tasks.accept(review)
         assertEquals(done, tasks.recent(red.projectId).first().single())
         assertEquals(done.plan.artifactDigest, tasks.verifyArtifact(done.plan))
+        assertEquals(folder.root.path, tasks.deliveryDirectory(done))
+        assertTrue(tasks.deliveryMatches(done))
         file.appendText(" updated")
         assertNotEquals(done.plan.artifactDigest, tasks.verifyArtifact(done.plan))
+        assertFalse(tasks.deliveryMatches(done))
         projects.detach("red", red)
         assertTrue(file.isFile)
         projects.link("red", blue)
+        assertTrue(runCatching { tasks.deliveryMatches(done) }.exceptionOrNull() is TaskConflict)
+        assertTrue(runCatching { tasks.deliveryDirectory(done) }.exceptionOrNull() is TaskConflict)
         assertTrue(tasks.recent(red.projectId).first().isEmpty())
         assertTrue(tasks.recent(blue.projectId).first().isEmpty())
         assertEquals(done, tasks.observe("red").first().single())
@@ -179,6 +248,7 @@ class AgentProjectTest {
         val task = tasks.create("red", draft)
         val row = checkNotNull(db.agentTaskDao().get(task.id))
         val sql = db.openHelper.writableDatabase
+        sql.execSQL("DROP TABLE agent_project_materials")
         sql.execSQL("DROP TABLE agent_project_chats")
         sql.execSQL("DROP TABLE agent_projects")
         sql.execSQL("DROP TABLE agent_tasks")
@@ -188,10 +258,14 @@ class AgentProjectTest {
             arrayOf<Any>(row.taskId, row.chatId, row.revision, row.phase, row.checkpoint, row.updatedAt),
         )
         AppDatabase.MIGRATION_27_28.migrate(sql)
+        sql.execSQL("INSERT INTO agent_projects VALUES('old', 'Old', '', 1, 0, 1234)")
+        AppDatabase.MIGRATION_28_29.migrate(sql)
+        assertNull(tasks.projects.project("old").first()!!.workspaceSource)
+        assertTrue(tasks.projects.materials("old").first().isEmpty())
         assertEquals(task, tasks.observe("red").first().single())
         assertNull(tasks.projects.membership("red").first())
         assertTrue(runCatching { tasks.projects.create("red", "new", "") }.exceptionOrNull() is ProjectBusy)
-        assertTrue(tasks.projects.observe().first().isEmpty())
+        assertEquals("old", tasks.projects.observe().first().single().projectId)
     }
 
     @Test fun stagedBackupPreflightMigratesOnlyTheCopyAndAcceptsCurrentSchema() = runBlocking {
@@ -213,6 +287,7 @@ class AgentProjectTest {
                 val sql = db.openHelper.writableDatabase
                 assertEquals(AppDatabase.CURRENT_SCHEMA_VERSION, sql.version)
                 // 从独立临时库还原变更前的结构，不触碰正式库或单例。
+                sql.execSQL("DROP TABLE agent_project_materials")
                 sql.execSQL("DROP TABLE agent_project_chats")
                 sql.execSQL("DROP TABLE agent_projects")
                 sql.execSQL("DROP TABLE agent_tasks")
@@ -223,7 +298,7 @@ class AgentProjectTest {
             RoomDatabaseRestoreManager.validateStagedSqliteDatabase(context, file)
             assertArrayEquals(oldBytes, file.readBytes())
             withDatabase { db ->
-                assertEquals(28, db.openHelper.writableDatabase.version)
+                assertEquals(29, db.openHelper.writableDatabase.version)
                 assertEquals("kept", db.chatDao().getChatById("old")?.title)
                 val tasks = AgentTaskRepository(db)
                 val project = tasks.projects.create("old", "linked", "")

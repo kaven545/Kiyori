@@ -17,7 +17,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
-@Entity(tableName = "agent_projects")
+@Entity(tableName = "agent_projects", indices = [
+    Index(value = ["archived", "updatedAt", "projectId"], orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.ASC]),
+])
 data class AgentProject(
     @PrimaryKey val projectId: String,
     val title: String,
@@ -25,6 +27,7 @@ data class AgentProject(
     val revision: Long,
     val archived: Boolean,
     val updatedAt: Long,
+    val workspaceSource: String? = null,
 ) {
     /** 只在本项目的显式任务请求中投影。用带来源的引用保留普通用户消息的权限级别。 */
     internal fun requestSection(): String {
@@ -46,7 +49,35 @@ data class AgentProject(
 )
 data class AgentProjectChat(@PrimaryKey val chatId: String, val projectId: String)
 
+@Entity(
+    tableName = "agent_project_materials",
+    primaryKeys = ["chatId", "relativePath"],
+    foreignKeys = [
+        ForeignKey(entity = AgentProjectChat::class, parentColumns = ["chatId"], childColumns = ["chatId"],
+            onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = AgentProject::class, parentColumns = ["projectId"], childColumns = ["projectId"]),
+    ],
+    indices = [Index("projectId", "observedAt")],
+)
+data class ProjectMaterial(
+    val chatId: String, val relativePath: String, val projectId: String, val workspace: String,
+    val environment: String?, val digest: String, val observedAt: Long,
+)
+
 data class ProjectChatSummary(val id: String, val title: String, val workspace: String?, val workspaceEnv: String?)
+
+data class ProjectChatRequest(val project: AgentProject, val source: ProjectChatSummary? = null)
+
+internal fun ProjectChatSummary.localWorkspace(): String {
+    val path = workspace ?: throw ArtifactUnavailable()
+    if (!workspaceEnv.isNullOrBlank() && !workspaceEnv.equals("android", true)) throw ArtifactUnavailable()
+    val file = java.io.File(path)
+    if (path.any { it.isISOControl() } || !file.isAbsolute || file.parentFile == null ||
+        file.toPath().normalize() != file.toPath() || file.path != path ||
+        ConversationAuditRedactor.redactText(path).replacementCount > 0
+    ) throw ArtifactUnavailable()
+    return path
+}
 
 data class ProjectSummary(
     val projectId: String, val title: String, val updatedAt: Long, val chats: Int, val pending: Int,
@@ -64,6 +95,19 @@ interface AgentProjectDao {
     @Insert suspend fun insert(project: AgentProject)
     @Insert suspend fun link(link: AgentProjectChat)
     @Update suspend fun update(project: AgentProject): Int
+    @Insert suspend fun addMaterial(material: ProjectMaterial)
+    @androidx.room.Delete suspend fun removeMaterial(material: ProjectMaterial): Int
+
+    @Query("SELECT * FROM agent_project_materials WHERE chatId = :chatId AND relativePath = :path")
+    suspend fun material(chatId: String, path: String): ProjectMaterial?
+
+    @Query("""SELECT m.* FROM agent_project_materials m JOIN agent_project_chats l
+        ON l.chatId = m.chatId AND l.projectId = m.projectId WHERE m.projectId = :projectId
+        ORDER BY m.observedAt DESC, m.chatId, m.relativePath LIMIT 40""")
+    fun materials(projectId: String): Flow<List<ProjectMaterial>>
+
+    @Query("SELECT COUNT(*) FROM agent_project_materials WHERE projectId = :projectId")
+    suspend fun materialCount(projectId: String): Int
 
     @Query("SELECT * FROM agent_projects ORDER BY archived, updatedAt DESC, projectId")
     fun observe(): Flow<List<AgentProject>>
@@ -123,6 +167,7 @@ internal class AgentProjectRepository(private val db: AppDatabase) {
     fun page(query: String, archived: Boolean, page: Int) =
         dao.page(query.trim(), archived, CENTER_PAGE_SIZE + 1, pageOffset(page))
     fun membership(chatId: String) = dao.observeMembership(chatId)
+    fun materials(projectId: String) = dao.materials(projectId)
     fun chats(projectId: String) = dao.chats(projectId)
 
     private fun validate(title: String, instructions: String) {
@@ -143,6 +188,38 @@ internal class AgentProjectRepository(private val db: AppDatabase) {
 
     private suspend fun requireCurrent(project: AgentProject) {
         if (dao.get(project.projectId) != project) throw TaskConflict()
+    }
+
+    internal suspend fun requireSource(project: AgentProject, source: ProjectChatSummary): String {
+        requireCurrent(project)
+        if (project.archived || dao.forChat(source.id) != project) throw TaskConflict()
+        val chat = db.chatDao().getChatById(source.id) ?: throw TaskConflict()
+        if (chat.workspace != source.workspace || chat.workspaceEnv != source.workspaceEnv) throw TaskConflict()
+        return source.localWorkspace()
+    }
+
+    suspend fun setWorkspaceSource(project: AgentProject, source: ProjectChatSummary?) = db.withTransaction {
+        requireCurrent(project)
+        if (project.archived) throw TaskConflict()
+        if (dao.hasOpenTasks(project.projectId)) throw ProjectBusy()
+        if (source != null) requireSource(project, source)
+        val updated = project.copy(workspaceSource = source?.id, revision = project.revision + 1,
+            updatedAt = System.currentTimeMillis())
+        check(dao.update(updated) == 1)
+        updated
+    }
+
+    // 调用方必须在创建并关联新对话的原写事务内再次核对，不能信任确认弹窗打开时的路径。
+    internal suspend fun confirmWorkspace(project: AgentProject, source: ProjectChatSummary): String {
+        if (source.id != project.workspaceSource) throw TaskConflict()
+        return requireSource(project, source)
+    }
+
+    suspend fun removeMaterial(project: AgentProject, material: ProjectMaterial) = db.withTransaction {
+        requireCurrent(project)
+        if (project.archived || material.projectId != project.projectId ||
+            dao.material(material.chatId, material.relativePath) != material) throw TaskConflict()
+        check(dao.removeMaterial(material) == 1)
     }
 
     suspend fun link(chatId: String, project: AgentProject) = db.withTransaction {

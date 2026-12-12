@@ -19,7 +19,8 @@ import kotlinx.serialization.Serializable
         entity = ChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"],
         onDelete = ForeignKey.CASCADE,
     )],
-    indices = [Index("chatId", "updatedAt"), Index("projectId", "updatedAt")],
+    indices = [Index("chatId", "updatedAt"), Index("projectId", "updatedAt"),
+        Index(value = ["updatedAt", "taskId"], orders = [Index.Order.DESC, Index.Order.ASC])],
 )
 data class AgentTaskRow(
     @PrimaryKey val taskId: String,
