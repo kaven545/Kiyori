@@ -64,16 +64,29 @@ $mapping = 'build/android/app/outputs/mapping/nightly/mapping.txt'
 .\.venv\Scripts\python.exe -B ci/script/check_android_r8.py --apk $optimizedApk --mapping $mapping --apkanalyzer (Get-Command apkanalyzer.bat).Source
 ```
 
-入口按字节核对 mapping 正文的 SHA-256 和映射 ID，再匹配 DEX 中的 release 模式 R8 标记。
+入口流式校验两段证据。完整正文的 SHA-256 必须与 `pg_map_hash` 相同，原始 R8 正文的
+SHA-256 必须以 `pg_map_id` 开头，且该 ID 必须匹配 DEX 中的 release 模式 R8 标记。
+固定工具链在 R8 之后可追加 L8 脱糖映射和 Compose 堆栈映射。L8 分隔空行属于追加段，
+Compose 从 `ComposeStackTrace -> $$compose:` 开始。检查器只识别这两种结构及其顺序，
+不从正文任意位置试探截断点。合并映射的完整哈希可以与原始 ID 不同。
+Compose 堆栈收集告警仍需单独记录，配对成功不能证明所有调用点都可还原。
 直接读取未反混淆的 DEX，逐项检查 Responses、搜索、记忆、Anima 的静态 native 方法和
 Observer 回调的真实描述符。缺失、重命名、重载歧义和签名改变均失败。输出归档摘要和 ID，
 不输出 mapping 正文。若工具链更换映射格式，先复核实际产物，不能跳过配对检查。
 这项检查不验证签名、ELF、反射全覆盖或设备行为，仍须分别取证。
 
+重审可选类规则时用固定依赖的 `javap -p -c` 核对调用点。PDFBox 的 JPX 解码器和 Commons
+Compress 的 Zstandard 输入流均先探测可用性，当前包不能据此宣称支持这些格式。
+Markwon 的 `StrikeHandler` 在缺少可选 CommonMark 删除线扩展时使用系统 Span，
+SSHD 的 `ExceptionUtils.peelException` 在 Android 跳过两种 JMX 异常。
+规则限定到这五个类。若新增直接使用、改变阅读模块重定位或更换依赖，须重新核对可达路径。
+
 核对 R8 诊断、缺失类、QuickJS 公开方法名与参数个数、序列化、动态资源、启动和中断恢复。
 确认以上结果和映射 ID 后，去掉参数重新执行 `.\gradlew.bat :app:assembleNightly --no-daemon --console=plain`，
 核验普通文件名及非优化任务图。两种构建共享变体目录，记录每次实际哈希，禁止按时间挑选 APK。
 Nightly 不能直接覆盖不同证书签名的现有安装，设备测试遵循安装合同。
+Nightly 最终绑定名为 `debug` 的签名配置。若本地为 Debug 构建类型指定了已有发布签名，
+两者的证书可能不同。分别从对应密钥库取得证书摘要，以独立锚点核对实包。
 
 ## 设备与回滚
 

@@ -82,11 +82,13 @@ npm --prefix extensions/toolpkg_wasm_demo run pack:toolpkg
 .\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
 ```
 
-根聚合任务覆盖全部十三个 Android 模块。`--continue` 收集独立任务的失败，不改变通过条件。
+根聚合任务的 Android 模块以 `settings.gradle.kts` 和实际任务图为准。
+核对报告时分别计入 `:reader:book`、`:reader:rhino` 与 `:webtoapp:shell` 等嵌套模块。
+`--continue` 收集独立任务的失败，不改变通过条件。
 AndroidTest 编译没有在设备执行 instrumentation。检查实际 XML 的测试、失败、错误、跳过数量
 及各模块 Lint 报告；`:app:lintDebug` 单独通过不能代表全仓通过。
 
-`tools/shower` 是独立辅助工程，不在上述十三个模块中。涉及其源码或工具链时，在主构建结束后串行执行：
+`tools/shower` 是独立辅助工程，不在主构建的聚合任务中。涉及其源码或工具链时，在主构建结束后串行执行：
 
 ```powershell
 .\gradlew.bat -p tools/shower testDebugUnitTest lintDebug assembleDebug --no-daemon --console=plain

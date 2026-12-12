@@ -85,6 +85,17 @@
 # Apache commons compress
 -dontwarn org.apache.commons.compress.archivers.sevenz.**
 
+# 仅对已核对字节码中有能力探测的可选分支放行。依赖变化时重新检查调用点。
+# PDFBox JPXFilter 先 Class.forName，缺失时抛 MissingImageReaderException。
+-dontwarn com.gemalto.jp2.JP2Decoder
+# CompressorStreamFactory 构造输入流前检查 ZstdUtils.isZstdCompressionAvailable。
+-dontwarn com.github.luben.zstd.ZstdInputStream
+# 阅读模块只内嵌表格扩展。StrikeHandler 探测不到删除线扩展时使用 Android Span。
+-dontwarn io.legado.embedded.commonmark.ext.gfm.strikethrough.Strikethrough
+# SSHD ExceptionUtils.peelException 在 OsUtils.isAndroid 分支跳过 JMX。
+-dontwarn javax.management.MBeanException
+-dontwarn javax.management.ReflectionException
+
 # xmlbeans
 -dontwarn org.apache.xmlbeans.**
 

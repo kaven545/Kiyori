@@ -7,6 +7,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+from typing import BinaryIO
 import zipfile
 
 from check_message_processing_dex import _run_apkanalyzer
@@ -63,8 +64,68 @@ JNI_METHODS = {
 CALLBACKS = {OBSERVER: {"onProgress": "(III)V", "onPerformance": "(IJJJ)V"}}
 
 
+_L8 = b"# L8 Desugaring Mapping\n"
+_COMPOSE = b"ComposeStackTrace -> $$compose:\n"
+_BOUNDARIES = (b"\n\n" + _L8, b"\n" + _COMPOSE)
+
+
+def _check_appended_mapping(source: BinaryIO) -> None:
+    """Only accept the L8 and Compose sections emitted by the pinned Android toolchain."""
+    line = source.readline(65536)
+    if line == b"\n":
+        if source.readline(65536) != _L8:
+            raise ValueError("Invalid L8 header")
+        classes = 0
+        while (line := source.readline(65536)) and line != _COMPOSE:
+            if not line.endswith(b"\n"):
+                raise ValueError("Incomplete L8 mapping")
+            if line.startswith(b"j$.") and b" -> " in line and line.endswith(b":\n"):
+                classes += 1
+            elif not classes or not line.startswith((b"    ", b'# {"')):
+                raise ValueError("Unexpected L8 mapping entry")
+        if not classes:
+            raise ValueError("Empty L8 mapping")
+        if not line:
+            return
+    if line != _COMPOSE:
+        raise ValueError("Invalid Compose mapping header")
+    entries = 0
+    while line := source.readline(65536):
+        if not line.startswith(b"    ") or not line.endswith(b"\n") or b" -> " not in line:
+            raise ValueError("Unexpected Compose mapping entry")
+        entries += 1
+    if not entries:
+        raise ValueError("Empty Compose mapping")
+
+
+def _mapping_hashes(source: BinaryIO) -> tuple[str, str]:
+    # DEX 保留合并前的 R8 ID。AGP 追加 L8 和 Compose 时重算整份正文的 pg_map_hash。
+    # 单次流式散列保留分隔行可能跨块的末尾字节，原始正文包含其末尾换行。
+    digest = hashlib.sha256()
+    overlap = max(map(len, _BOUNDARIES)) - 1
+    tail = b""
+    for chunk in iter(lambda: source.read(1024 * 1024), b""):
+        data = tail + chunk
+        offsets = [data.find(marker) for marker in _BOUNDARIES]
+        start = min((offset for offset in offsets if offset >= 0), default=-1)
+        if start >= 0:
+            suffix = source.tell() - len(data) + start + 1
+            digest.update(data[:start + 1])
+            raw = digest.hexdigest()
+            digest.update(data[start + 1:])
+            for remaining in iter(lambda: source.read(1024 * 1024), b""):
+                digest.update(remaining)
+            source.seek(suffix)
+            _check_appended_mapping(source)
+            return raw, digest.hexdigest()
+        digest.update(data[:-overlap])
+        tail = data[-overlap:]
+    digest.update(tail)
+    return digest.hexdigest(), digest.hexdigest()
+
+
 def mapping_id(mapping: Path) -> str:
-    """Hash the body after R8's hash header without loading a release mapping into memory."""
+    """Verify the complete file body and the original R8 mapping bound to the DEX."""
     with mapping.open("rb") as source:
         headers = {}
         for _ in range(64):
@@ -83,12 +144,10 @@ def mapping_id(mapping: Path) -> str:
         identifier = headers.get("pg_map_id", "")
         if not re.fullmatch("[a-f0-9]{7,64}", identifier):
             raise ValueError("Invalid R8 mapping ID")
-        digest = hashlib.sha256()
-        for chunk in iter(lambda: source.read(1024 * 1024), b""):
-            digest.update(chunk)
-        if (digest.digest() == hashlib.sha256(b"").digest()
-                or headers.get("pg_map_hash") != "SHA-256 " + digest.hexdigest()
-                or not digest.hexdigest().startswith(identifier)):
+        raw, complete = _mapping_hashes(source)
+        if (raw == hashlib.sha256(b"").hexdigest()
+                or headers.get("pg_map_hash") != "SHA-256 " + complete
+                or not raw.startswith(identifier)):
             raise ValueError("R8 mapping hash mismatch or empty mapping")
         return identifier
 

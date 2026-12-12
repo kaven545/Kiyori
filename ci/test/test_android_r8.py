@@ -42,6 +42,34 @@ class AndroidR8Test(unittest.TestCase):
                 self.mapping.write_bytes(data)
                 r8.mapping_id(self.mapping)
 
+    def test_final_hash_covers_compose_and_l8_while_id_stays_bound_to_r8(self):
+        # 分隔行跨越读取块边界。L8 的空行不属于原始 R8，Compose 前不额外加空行。
+        raw = b"a" * (1024 * 1024 - 9) + b" -> b:\n"
+        l8 = b"\n# L8 Desugaring Mapping\nj$.util.Stream -> j$.util.Stream:\n"
+        compose = b"ComposeStackTrace -> $$compose:\n    1:1:void app.render():1 -> m$1\n"
+        identifier = hashlib.sha256(raw).hexdigest()
+
+        def build(body, expected=identifier):
+            digest = hashlib.sha256(body).hexdigest()
+            return f"# compiler: R8\n# pg_map_id: {expected}\n# pg_map_hash: SHA-256 {digest}\n".encode() + body
+
+        for suffix in (l8, compose, l8 + compose):
+            with self.subTest(suffix=suffix):
+                self.mapping.write_bytes(build(raw + suffix))
+                self.assertEqual(r8.mapping_id(self.mapping), identifier)
+        full = raw + l8 + compose
+        for broken in (
+                build(full).replace(b"app.render", b"app.change"),
+                build(full.replace(b" -> b:", b" -> c:")),
+                build(full, hashlib.sha256(full).hexdigest()),
+                build(raw + l8 + l8), build(raw + compose + compose),
+                build(raw + b"\n# L8 Desugaring Mapping\n"),
+                build(raw + b"ComposeStackTrace -> $$compose:\n"),
+                build(full + b"unrelated.Other -> x:\n")):
+            with self.assertRaises(ValueError):
+                self.mapping.write_bytes(broken)
+                r8.mapping_id(self.mapping)
+
     def test_marker_must_belong_to_release_dex_and_match_the_mapping(self):
         magic = b"dex\n039\0"
         marker = b'~~R8{"backend":"dex","compilation-mode":"release","pg-map-id":"abcdef0"}\0'
