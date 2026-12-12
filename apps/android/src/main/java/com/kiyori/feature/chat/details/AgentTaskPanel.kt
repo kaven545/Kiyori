@@ -99,6 +99,8 @@ internal fun AgentTaskPanel(
     var error by remember { mutableIntStateOf(0) }
     var confirm by remember(task?.id, task?.revision) { mutableStateOf<TaskPhase?>(null) }
     var authorize by remember(task?.id, task?.revision) { mutableStateOf(false) }
+    var delegate by remember(task?.id, task?.revision) { mutableStateOf(false) }
+    val activeReview by controller.reviewing.collectAsState()
     var reopen by remember(task?.id, task?.revision) { mutableStateOf<String?>(null) }
     var review by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.TaskReview?>(null) }
     var proposed by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.PlanSuggestion?>(null) }
@@ -130,7 +132,7 @@ internal fun AgentTaskPanel(
                 AgentTaskController.reportFailure("update", failure)
                 error = when (failure) {
                     is ArtifactUnavailable -> R.string.agent_task_missing
-                    is com.kiyori.platform.services.core.TaskToolUnavailable -> R.string.agent_task_denied
+                    is com.kiyori.platform.services.core.TaskToolUnavailable -> R.string.agent_auto_unavailable
                     is TaskConflict -> R.string.agent_task_conflict
                     is IllegalArgumentException -> R.string.agent_task_limits
                     else -> R.string.agent_task_error
@@ -139,6 +141,7 @@ internal fun AgentTaskPanel(
                 busy = false
                 confirm = null
                 authorize = false
+                delegate = false
                 reopen = null
             }
         }
@@ -192,6 +195,7 @@ internal fun AgentTaskPanel(
         } else {
             val plan = task.plan
             val run = plan.attempts.lastOrNull()
+            val reviewing = activeReview == task.id
             val progress = controller.progress(task)?.collectAsState()?.value
             Text(plan.goal, style = MaterialTheme.typography.titleLarge)
             Text(plan.criteria, style = MaterialTheme.typography.bodyMedium)
@@ -233,7 +237,7 @@ internal fun AgentTaskPanel(
                 }
                 if (step.acceptedRun != null && !task.running && !plan.exhausted) {
                     val receipt = plan.attempts.firstOrNull { it.id == step.acceptedRun }
-                    TextButton(onClick = { reopen = step.id }, enabled = !busy) {
+                    TextButton(onClick = { reopen = step.id }, enabled = !busy && !reviewing) {
                         Text(stringResource(R.string.agent_task_reopen, index + 1, receipt?.timestamp?.toString().orEmpty()))
                     }
                 }
@@ -248,7 +252,27 @@ internal fun AgentTaskPanel(
             }
             if (!task.running) {
                 if (task.phase == TaskPhase.REVIEW) {
+                    run?.advice?.let { ReviewReceipt(it, reviewing) }
+                    if (reviewing) TextButton(onClick = { controller.cancelReview(task) }, enabled = !busy) {
+                        Text(stringResource(R.string.agent_review_stop))
+                    }
                     review?.let { evidence ->
+                        evidence.reviewInput?.let { preview ->
+                            OutlinedButton(onClick = { delegate = true },
+                                enabled = !busy && activeReview == null && focus?.current != false) {
+                                Text(stringResource(R.string.agent_review_action))
+                            }
+                            if (delegate && systemBackEnabled && focus?.current != false) {
+                                KiyoriConfirmDialog(
+                                    title = stringResource(R.string.agent_review_action),
+                                    message = stringResource(R.string.agent_review_notice),
+                                    extraContent = { Text(preview, style = MaterialTheme.typography.bodySmall) },
+                                    busy = busy,
+                                    onDismiss = { delegate = false },
+                                    onConfirm = { perform { controller.delegate(task, preview) } },
+                                )
+                            }
+                        }
                         if (plan.autonomous) Text(stringResource(evidence.verification.label()),
                             color = if (evidence.verification == TaskVerification.FAILED) MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant)
@@ -267,14 +291,14 @@ internal fun AgentTaskPanel(
                                     Text(suggestion.reason)
                                     suggestion.pending.forEachIndexed { i, step -> Text("${i + 1}. $step") }
                                     OutlinedButton(
-                                        onClick = { proposed = suggestion; confirm = TaskPhase.REVIEW }, enabled = !busy,
+                                        onClick = { proposed = suggestion; confirm = TaskPhase.REVIEW }, enabled = !busy && !reviewing,
                                     ) { Text(stringResource(R.string.agent_task_adopt)) }
                                 }
                             }
                         }
                     }
                     Text(stringResource(R.string.agent_task_review_hint))
-                    Button(onClick = { proposed = null; confirm = TaskPhase.REVIEW }, enabled = !busy) {
+                    Button(onClick = { proposed = null; confirm = TaskPhase.REVIEW }, enabled = !busy && !reviewing) {
                         Text(stringResource(R.string.agent_task_accept))
                     }
                 } else if (plan.exhausted) {
@@ -297,7 +321,7 @@ internal fun AgentTaskPanel(
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (focus == null) TextButton(onClick = onConversation) { Text(stringResource(R.string.conversation_audit_tab_conversation)) }
                 if (!task.running) {
-                    TextButton(onClick = { error = 0; editing = true }, enabled = !busy) { Text(stringResource(R.string.edit)) }
+                    TextButton(onClick = { error = 0; editing = true }, enabled = !busy && !reviewing) { Text(stringResource(R.string.edit)) }
                 } else if (task.phase == TaskPhase.RUNNING) {
                     TextButton(onClick = { perform { controller.stop(task, false) } }, enabled = !busy) {
                         Text(stringResource(R.string.pause))
@@ -506,6 +530,30 @@ internal fun AttemptHistory(task: AgentTask) {
             Text(if (attempt.reportedInput != null && attempt.reportedOutput != null)
                 stringResource(R.string.agent_task_reported, attempt.reportedInput, attempt.reportedOutput)
             else stringResource(R.string.agent_task_usage_missing), style = MaterialTheme.typography.labelSmall)
+            if (task.phase != TaskPhase.REVIEW || attempt.id != attempts.last().id) {
+                attempt.advice?.let { ReviewReceipt(it, false) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReviewReceipt(advice: com.kiyori.data.agent.TaskAdvice, active: Boolean) {
+    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.MEDIUM) }
+    OutlinedCard(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(stringResource(R.string.agent_review_title), style = MaterialTheme.typography.titleSmall)
+            Text(listOfNotNull(format.format(Date(advice.startedAt)), advice.endedAt?.let { format.format(Date(it)) },
+                advice.scopeId?.removePrefix("subtask_")?.take(8)).joinToString(" · "),
+                style = MaterialTheme.typography.bodySmall)
+            Text(stringResource(when (advice.reason) {
+                "MODEL_FINISHED" -> R.string.agent_review_done
+                "CANCELLED" -> R.string.agent_review_stopped
+                "TIMEOUT" -> R.string.agent_review_timeout
+                null -> if (active) R.string.agent_review_live else R.string.agent_review_unknown
+                else -> R.string.agent_review_failed
+            }))
+            advice.text?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
         }
     }
 }

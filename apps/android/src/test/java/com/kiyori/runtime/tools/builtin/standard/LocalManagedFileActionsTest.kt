@@ -57,6 +57,51 @@ class LocalManagedFileActionsTest {
     }
     @get:Rule val folder = TemporaryFolder()
     private val root get() = folder.root.toPath()
+
+    @Test fun readFileDigestMustBeAnExplicitAndroidOnlyRequest() {
+        val args = listOf("path" to "/storage/emulated/0/Download/report.pdf", "environment" to "android", "digest_only" to "sha256")
+        fun tool(parameters: List<Pair<String, String>>) = com.ai.assistance.operit.data.model.AITool("read_file",
+            parameters.map { com.ai.assistance.operit.data.model.ToolParameter(it.first, it.second) })
+        assertEquals(args[0].second, requireDigestPath(tool(args)))
+        for (invalid in listOf(args.drop(1), args - args[1], args + args.first(), args + ("direct_image" to "true"),
+            args + ("intent" to "send"), args.dropLast(1) + ("digest_only" to "md5"),
+            args.drop(1) + ("path" to "/storage/../private")) +
+            listOf("linux", "ssh", "root", "repo:test", "network:smb").map { args - args[1] + ("environment" to it) }
+        ) assertThrows(IllegalArgumentException::class.java) { requireDigestPath(tool(invalid)) }
+        for (all in listOf(com.kiyori.runtime.config.SystemToolPrompts.getAIAllCategoriesCn(),
+            com.kiyori.runtime.config.SystemToolPrompts.getAIAllCategoriesEn())) {
+            val read = all.flatMap { it.tools }.single { it.name == "read_file" }
+            assertFalse(checkNotNull(read.parametersStructured).single { it.name == "digest_only" }.required)
+        }
+    }
+
+    @Test fun artifactDigestReadsBoundedBytesAndNeverPublishesChangedOrCancelledContent() {
+        val folder = Files.createDirectory(root.resolve("output"))
+        val file = Files.write(folder.resolve("report"), ByteArray(150000) { it.toByte() })
+        val expected = java.security.MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))
+            .joinToString("") { "%02x".format(it) }
+        assertEquals(expected, artifactDigest(folder, file) {})
+        assertThrows(IllegalArgumentException::class.java) { artifactDigest(folder, root.resolve("other")) {} }
+        assertThrows(IllegalArgumentException::class.java) { artifactDigest(folder, folder) {} }
+        val huge = folder.resolve("large")
+        java.io.RandomAccessFile(huge.toFile(), "rw").use { it.setLength(64L * 1024 * 1024 + 1) }
+        assertThrows(IllegalArgumentException::class.java) { artifactDigest(folder, huge) {} }
+        val link = Files.createSymbolicLink(folder.resolve("link"), file)
+        assertThrows(IllegalArgumentException::class.java) { artifactDigest(folder, link) {} }
+        var reads = 0
+        assertThrows(kotlinx.coroutines.CancellationException::class.java) {
+            artifactDigest(folder, file) { if (++reads == 2) throw kotlinx.coroutines.CancellationException() }
+        }
+        var modified = false
+        assertThrows(IllegalStateException::class.java) {
+            artifactDigest(folder, file) {
+                if (!modified) {
+                    modified = true
+                    Files.setLastModifiedTime(file, java.nio.file.attribute.FileTime.fromMillis(1000))
+                }
+            }
+        }
+    }
     private val commit: (Path, Path) -> Unit = { from, to -> Files.move(from, to) }
     private fun attributes(directory: Boolean = true, key: String? = "inode", modified: Long = 10,
         created: Long = modified, size: Long = 0): java.nio.file.attribute.BasicFileAttributes =

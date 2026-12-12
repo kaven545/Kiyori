@@ -828,6 +828,11 @@ object ToolExecutionManager {
         subtaskExecution: SubtaskExecutionState? = null,
         taskRun: AgentTaskRun? = null,
     ): List<ToolResult> = coroutineScope {
+        // 只读审查连代理解析、包激活与扩展拦截都不能进入。
+        if (subtaskExecution?.reviewOnly == true) {
+            subtaskExecution.stop(SubtaskExecutionState.Reason.PERMISSION_DENIED, "Review cannot execute tools")
+            throw IllegalStateException(subtaskExecution.stopMessage())
+        }
         val normalizedInvocations = normalizeProviderInvocations(invocations)
         // 在登记、插件 Hook 和包激活之前收窄整个批次，拒绝混入的代理、委派、重复调用或越权参数。
         if (taskRun?.autonomous == true) {

@@ -56,4 +56,15 @@
     <string name="agent_material_info">最多 40 项。仅记录来源和当时的文件元数据，不读取正文或发送给模型。解绑对话会移除资料引用，保留文件。</string>
     <string name="agent_material_remove">移除引用，保留文件</string>
     <string name="agent_material_directory">打开所在目录</string>
+    <string name="agent_review_action">委派只读审查</string>
+    <string name="agent_review_notice">仅将下列内容交给当前模型独立审查。最多 1 次请求，90 秒，工具权限为零。可能额外计费，建议须人工核对。</string>
+    <string name="agent_review_title">只读审查 · 1 次请求上限 · 0 个工具</string>
+    <string name="agent_review_live">正在审查，取消任务会停止审查</string>
+    <string name="agent_review_unknown">审查结果未知，不会重发</string>
+    <string name="agent_review_failed">未取得有效审查建议</string>
+    <string name="agent_review_timeout">审查超时</string>
+    <string name="agent_review_stopped">审查已停止</string>
+    <string name="agent_review_done">模型建议，仍需人工验收</string>
+    <string name="agent_review_stop">停止审查</string>
+    <string name="agent_auto_unavailable">算式需要 Responses 模型和原生工具调用。请检查工具开关、角色可见性和 calculate 权限。</string>
 </resources>

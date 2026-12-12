@@ -25,6 +25,16 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE)
 class SubtaskExecutionStateTest {
+    @Test fun readOnlyReviewNeverAdmitsToolsOrRecursiveDelegation() {
+        val state = SubtaskExecutionState(1).apply { restrictToReview() }
+        assertTrue(state.reviewOnly)
+        assertFalse(state.tryStartTool())
+        val outcome = JSONObject(requireNotNull(state.takeOutcomeJson()))
+        assertEquals("permission_denied", outcome.getString("reason"))
+        assertEquals(0, outcome.getInt("executedToolCount"))
+        assertEquals(0, outcome.getJSONArray("tools").length())
+    }
+
     @Test
     fun `subtask policy rejects budgets outside the supported range`() {
         for (maximum in listOf(0, -1, 65, 999_999)) {

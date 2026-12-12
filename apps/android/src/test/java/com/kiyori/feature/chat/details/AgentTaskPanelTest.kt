@@ -41,6 +41,52 @@ import org.robolectric.annotation.GraphicsMode
 class AgentTaskPanelTest {
     @get:Rule val compose = createComposeRule()
 
+    @Test fun reviewRequiresConfirmationAndLeavesAcceptanceToTheUser() {
+        org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
+        val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
+            .allowMainThreadQueries().build()
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        val repo = AgentTaskRepository(db)
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val controller = AgentTaskController(repo, scope, { _, _, _ -> error("no submit") }, { _, _ -> fail() },
+            reviewer = { _, _, gate ->
+                gate()
+                calls.incrementAndGet()
+                val state = com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState(1).apply { restrictToReview() }
+                state.stop(com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState.Reason.MODEL_FINISHED,
+                    finalText = "请核对来源")
+                checkNotNull(state.takeOutcomeJson())
+            })
+        try {
+            runBlocking {
+                db.chatDao().insertChat(ChatEntity(id = "a", title = "test"))
+                val task = repo.create("a", com.kiyori.data.agent.TaskDraft("准备文档", "核实数据", "查对表格"))
+                repo.claim(task, "run")
+                repo.bind(task.id, "run", "receipt", 7)
+                val reply = com.ai.assistance.operit.data.model.ChatMessage("ai", "文档预览", timestamp = 7, completedAt = 8)
+                db.messageDao().insertMessage(com.ai.assistance.operit.data.model.MessageEntity.fromChatMessage("a", reply, 1))
+                repo.finish(task.id, "run", com.kiyori.runtime.chat.AgentTaskRun.Progress(), reply, "COMPLETED")
+            }
+            compose.setContent {
+                KiyoriSettingsTheme { Surface(Modifier.fillMaxSize()) { AgentTaskPanel("a", controller, {}, true) } }
+            }
+            waitFor("委派只读审查")
+            compose.onNodeWithText("委派只读审查").performScrollTo().performClick()
+            compose.onNodeWithText("文档预览", substring = true).performScrollTo().assertIsDisplayed()
+            assertEquals(0, calls.get())
+            compose.onNodeWithText(RuntimeEnvironment.getApplication().getString(com.ai.assistance.operit.R.string.confirm))
+                .performClick()
+            waitFor("请核对来源")
+            compose.onNodeWithText("请核对来源").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("委派只读审查").assertDoesNotExist()
+            assertEquals(1, calls.get())
+            assertEquals("REVIEW", runBlocking { db.agentTaskDao().active("a")?.phase })
+        } finally {
+            scope.cancel()
+            db.close()
+        }
+    }
+
     @Test fun automaticPlanPreviewsAuthorityAndDoesNotSubmitUntilConfirmed() {
         org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)

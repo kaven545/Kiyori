@@ -6,8 +6,27 @@ import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolResult
 import com.kiyori.runtime.tools.builtin.ToolGetter
 import com.kiyori.runtime.tools.builtin.standard.NetworkFileSystemTools
+import com.kiyori.runtime.tools.builtin.standard.artifactDigest
+import com.kiyori.runtime.tools.builtin.standard.requireDigestPath
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.last
 import kotlinx.coroutines.flow.flow
+
+internal suspend fun readArtifactDigest(tool: AITool, root: () -> String): ToolResult =
+    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        try {
+            val path = java.nio.file.Paths.get(requireDigestPath(tool))
+            val base = java.nio.file.Paths.get(root())
+            val sha = artifactDigest(base, path) { ensureActive() }
+            check(base == java.nio.file.Paths.get(root()))
+            ToolResult(tool.name, true, StringResultData("SHA-256: $sha"))
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            ToolResult(tool.name, false, StringResultData(""),
+                "SHA-256 unavailable for this Android artifact (${error.javaClass.simpleName})")
+        }
+    }
 
 internal fun ToolRegistrationContext.registerFileSystemTools() {
     handler.registerTool(
@@ -56,9 +75,16 @@ internal fun ToolRegistrationContext.registerFileSystemTools() {
                 val path = tool.parameters.find { it.name == "path" }?.value ?: ""
                 val environment = tool.parameters.find { it.name == "environment" }?.value
                 val envInfo = formatEnvInfo(environment)
-                s(R.string.toolreg_read_file_desc, path, envInfo)
+                s(R.string.toolreg_read_file_desc, path, envInfo) +
+                    if (tool.parameters.any { it.name == "digest_only" }) " · SHA-256" else ""
             },
-            executor = { tool -> NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().readFile(tool) }
+            executor = { tool ->
+                // 摘要仍需 read_file 的原授权。显式请求失败时绝不能退回正文、媒体识别或网络读取。
+                if (tool.parameters.any { it.name == "digest_only" }) {
+                    val chat = ArtifactStorageAccess.currentChatId()
+                    readArtifactDigest(tool) { ArtifactStorageAccess.root(context, "android", chat) }
+                } else NetworkFileSystemTools.executeIfNetwork(context, tool) ?: fileSystemTools().readFile(tool)
+            }
     )
 
     // 按行号范围读取文件内容

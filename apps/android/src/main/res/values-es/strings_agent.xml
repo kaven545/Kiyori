@@ -56,4 +56,15 @@
     <string name="agent_material_info">Hasta 40 enlaces. Solo se guardan el origen y los metadatos observados. El contenido no se lee ni se envía al modelo. Al desvincular el chat se conservan los archivos.</string>
     <string name="agent_material_remove">Desvincular y conservar archivo</string>
     <string name="agent_material_directory">Abrir carpeta contenedora</string>
+    <string name="agent_review_action">Solicitar revisión de solo lectura</string>
+    <string name="agent_review_notice">Enviar solo el contenido de abajo al modelo actual. Una solicitud, 90 segundos, sin herramientas. Puede tener coste adicional. Comprueba el consejo.</string>
+    <string name="agent_review_title">Revisión de solo lectura · máx. 1 solicitud · 0 herramientas</string>
+    <string name="agent_review_live">Revisión en curso. Cancelar la tarea detiene la revisión</string>
+    <string name="agent_review_unknown">Resultado desconocido. No se reenviará</string>
+    <string name="agent_review_failed">No se recibió una revisión válida</string>
+    <string name="agent_review_timeout">Se agotó el tiempo de revisión</string>
+    <string name="agent_review_stopped">Revisión detenida</string>
+    <string name="agent_review_done">Consejo del modelo. Requiere aceptación manual</string>
+    <string name="agent_review_stop">Detener revisión</string>
+    <string name="agent_auto_unavailable">Usa un modelo Responses con llamadas nativas. Revisa las herramientas, la visibilidad del rol y el permiso de calculate.</string>
 </resources>

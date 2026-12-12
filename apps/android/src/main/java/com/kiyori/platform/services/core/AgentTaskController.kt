@@ -47,7 +47,17 @@ class AgentTaskController internal constructor(
     private val cancel: (String, Long) -> Unit,
     private val environment: suspend (AgentTask) -> TaskEnvironment = { TaskEnvironment() },
     private val elapsed: () -> Long = android.os.SystemClock::elapsedRealtime,
+    reviewer: ReviewCall = { _, _, _ -> throw UnsupportedTaskChat() },
 ) {
+    private val advice = TaskAdviceOwner(repository, scope, elapsed, reviewer)
+    internal val reviewing: kotlinx.coroutines.flow.StateFlow<String?> get() = advice.active
+    internal fun cancelReview(task: AgentTask) = advice.cancel(task)
+
+    internal suspend fun delegate(task: AgentTask, preview: String): Unit = inOwner {
+        startup.await().getOrThrow()
+        advice.start(task, preview, environment(task))
+    }
+
     private class Active(val run: AgentTaskRun, val session: Session?) {
         @Volatile var receipt: ChatTurnSubmissionReceipt? = null
     }
@@ -281,6 +291,7 @@ class AgentTaskController internal constructor(
         }
         try {
             repository.stop(task, cancelTask)
+            if (cancelTask) advice.cancel(task)
         } finally {
             if (task.running) active?.receipt?.let { cancel(task.chatId, it.turnId) }
         }
@@ -318,6 +329,7 @@ class AgentTaskController internal constructor(
                 }
             },
             cancel = { chatId, turnId -> core.getMessageProcessingDelegate().cancelMessage(chatId, turnId) },
+            reviewer = TaskAdviceOwner.host(context),
             environment = { task ->
                 val delegate = core.getMessageCoordinationDelegate()
                 val binding = delegate.resolveTaskBinding(task.chatId)
@@ -326,7 +338,11 @@ class AgentTaskController internal constructor(
                 val usesCalculator = task.plan.steps.any { it.acceptedRun == null && it.calculation != null }
                 val permissions = if (usesCalculator) AIToolHandler.getInstance(context)
                     .observeTaskPermission("calculate") else kotlinx.coroutines.flow.flowOf(true)
-                if (usesCalculator && (!preferences.enableToolsFlow.first() || !permissions.first())) {
+                val roleTools = binding.card.toolAccessConfig.normalized()
+                if (usesCalculator && (!preferences.enableToolsFlow.first() || !permissions.first() ||
+                        !binding.model.enableToolCall || visible["calculate"] == false ||
+                        (roleTools.enabled && "calculate" !in roleTools.allowedBuiltinTools) ||
+                        binding.model.apiProtocol != com.ai.assistance.operit.data.model.ApiProtocol.OPENAI_RESPONSES)) {
                     throw TaskToolUnavailable()
                 }
                 fun selected() = core.currentChatId.value == task.chatId &&

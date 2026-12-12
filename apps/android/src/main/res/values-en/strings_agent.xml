@@ -56,4 +56,15 @@
     <string name="agent_material_info">Up to 40 links. Only the source and observed file metadata are recorded. Contents are never read or sent to the model. Unlinking the chat removes links and keeps files.</string>
     <string name="agent_material_remove">Unlink and keep file</string>
     <string name="agent_material_directory">Open containing folder</string>
+    <string name="agent_review_action">Request read-only review</string>
+    <string name="agent_review_notice">Send only the content below to the current model for review. One request, 90 seconds, no tools. Extra charges may apply. Check advice yourself.</string>
+    <string name="agent_review_title">Read-only review · 1 request max · 0 tools</string>
+    <string name="agent_review_live">Review in progress. Cancelling the task stops the review</string>
+    <string name="agent_review_unknown">Review outcome unknown. Will not resend</string>
+    <string name="agent_review_failed">No valid review received</string>
+    <string name="agent_review_timeout">Review timed out</string>
+    <string name="agent_review_stopped">Review stopped</string>
+    <string name="agent_review_done">Model advice. Manual acceptance required</string>
+    <string name="agent_review_stop">Stop review</string>
+    <string name="agent_auto_unavailable">Use a Responses model with native tool calls. Check tool settings, role visibility and calculate permission.</string>
 </resources>

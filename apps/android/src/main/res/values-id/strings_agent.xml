@@ -56,4 +56,15 @@
     <string name="agent_material_info">Maksimal 40 tautan. Hanya sumber dan metadata yang dicatat. Isi tidak dibaca atau dikirim ke model. Melepas tautan obrolan tidak menghapus berkas.</string>
     <string name="agent_material_remove">Lepas tautan dan simpan berkas</string>
     <string name="agent_material_directory">Buka folder induk</string>
+    <string name="agent_review_action">Minta tinjauan baca-saja</string>
+    <string name="agent_review_notice">Hanya kirim isi berikut ke model saat ini. Satu permintaan, 90 detik, tanpa alat. Biaya tambahan mungkin berlaku. Periksa saran sendiri.</string>
+    <string name="agent_review_title">Tinjauan baca-saja · maks. 1 permintaan · 0 alat</string>
+    <string name="agent_review_live">Sedang meninjau. Pembatalan tugas menghentikan tinjauan</string>
+    <string name="agent_review_unknown">Hasil tidak diketahui. Tidak akan dikirim ulang</string>
+    <string name="agent_review_failed">Tidak ada tinjauan yang valid</string>
+    <string name="agent_review_timeout">Waktu tinjauan habis</string>
+    <string name="agent_review_stopped">Tinjauan dihentikan</string>
+    <string name="agent_review_done">Saran model. Perlu penerimaan manual</string>
+    <string name="agent_review_stop">Hentikan tinjauan</string>
+    <string name="agent_auto_unavailable">Gunakan model Responses dengan pemanggilan alat asli. Periksa alat, visibilitas peran, dan izin calculate.</string>
 </resources>

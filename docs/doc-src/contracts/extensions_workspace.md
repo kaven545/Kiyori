@@ -241,6 +241,10 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 
 ## 工作区
 
+- 对现有 `read_file` 显式传入 `digest_only=sha256`、绝对 `path`、`environment=android`，仅返回
+  SHA-256。原工具权限、可见性及执行账本继续适用。限 Android 产物根内不超过 64 MiB 的普通文件，
+  按块取消，前后核对路径、文件身份、长度、时间及根绑定。禁止链接、额外参数与跨环境读取。
+  不通过时返回失败，不读取媒体或返回正文。摘要只代表一次观察，不能单独验收文件或证明创建者。
 - 本地预览仅绑定 loopback，工作区切换/启停轮换会话令牌；授权使用同端口宿主拦截或同源闭包附加的
   `X-Kiyori-Workspace-Token`，不再以跨端口 Cookie 授权。摄像头、麦克风等 WebView 设备权限不静默授予。
 - `/api/proxy` 对每跳目标验证地址并绑定实际连接 DNS，跨源剥离凭据，不借用全局浏览器 Cookie。

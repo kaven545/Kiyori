@@ -89,7 +89,8 @@ class RustResponsesRoomToolIntegrationTest {
                 val body = events().replace("6*7", expression).replace("response-chain", "response-$index")
                 server.enqueue(MockResponse().setHeader("Content-Type", "text/event-stream").setBody(body))
             }
-            val provider = LocalProvider(server.url("/v1/responses").toString(), RepositoryOpenAIResponsesExecutionPersistence(repository))
+            val provider = LocalProvider(server.url("/v1/responses").toString(), RepositoryOpenAIResponsesExecutionPersistence(repository),
+                useProductionPayload = true)
             val permission = mock<ToolPermissionSystem>()
             val handler = mock<AIToolHandler>()
             val packages = mock<PackageManager>()
@@ -112,14 +113,21 @@ class RustResponsesRoomToolIntegrationTest {
                 val time = 40L + number
                 run.beforeProvider(admission.receipt, time)
                 val request = ProviderRequestContext.create("chat", time, 0).copy(taskRun = run)
-                val offered = run.restrictTools(listOf(ToolPrompt("calculate", "math"), ToolPrompt("write_file", "write")))
+                val discovered = run.discoverTaskTools(english = number == 1, fullExposure = true) { true }
+                val offered = run.restrictTools(discovered)
                 assertEquals(listOf("calculate"), offered?.map { it.name })
+                run.verifyBoundary(hop = 0)
                 val output = StringBuilder()
                 provider.sendMessage(
                     context = context, chatHistory = listOf(PromptTurn(kind = PromptTurnKind.USER, content = claimed.plan.next!!.text)),
                     modelParameters = emptyList(), enableThinking = true, stream = true, providerRequestContext = request, availableTools = offered,
                     onTokensUpdated = { _, _, _ -> }, onNonFatalError = {}, enableRetry = false,
                 ).collect { output.append(it) }
+                val payload = JSONObject(server.takeRequest().body.readUtf8())
+                val tools = payload.getJSONArray("tools")
+                assertEquals(1, tools.length())
+                assertEquals("calculate", tools.getJSONObject(0).getString("name"))
+                assertTrue(tools.getJSONObject(0).getJSONObject("parameters").getJSONObject("properties").has("expression"))
                 val result = ToolExecutionManager.executeInvocations(
                     ToolExecutionManager.extractToolInvocations(output.toString()), context, handler, packages,
                     object : StreamCollector<String> { override suspend fun emit(value: String) {} },
@@ -584,6 +592,26 @@ class RustResponsesRoomToolIntegrationTest {
         repository.registerToolInvocation(rawInvocation(call, arguments)).invocation
 
     @Test
+    fun reviewRoleBlocksToolBatchBeforePermissionHooksPackageActivationAndLedgerWrites() = withLedger { _, database ->
+        val context: Application = RuntimeEnvironment.getApplication()
+        val handler = mock<AIToolHandler>()
+        val packages = mock<PackageManager>()
+        val collector = object : StreamCollector<String> { override suspend fun emit(value: String) = error("unexpected") }
+        for (name in listOf("write_file", "subagent:run", "use_package", "read_file")) {
+            val state = com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState(1).apply { restrictToReview() }
+            val invocation = ToolInvocation(AITool(name), "", IntRange.EMPTY, "p", "review", "r")
+            val failure = runCatching {
+                ToolExecutionManager.executeInvocations(listOf(invocation), context, handler, packages, collector,
+                    callerChatId = "chat", subtaskExecution = state)
+            }.exceptionOrNull()
+            assertTrue(failure is IllegalStateException)
+            assertEquals("permission_denied", org.json.JSONObject(checkNotNull(state.takeOutcomeJson())).getString("reason"))
+            assertNull(database.toolInvocationLedgerDao().getInvocation("p", "r", "review"))
+        }
+        org.mockito.Mockito.verifyNoInteractions(handler, packages)
+    }
+
+    @Test
     fun handlerResultCommitFailureRemainsUnknownWithoutPublishingSuccessOrExecutingAgain() = withLedger { repository, database ->
         val context: Application = RuntimeEnvironment.getApplication()
         val handler = mock<AIToolHandler>()
@@ -674,7 +702,8 @@ class RustResponsesRoomToolIntegrationTest {
         }
     }
 
-    private class LocalProvider(endpoint: String, private val persistence: OpenAIResponsesExecutionPersistence) : OpenAIProvider(
+    private class LocalProvider(endpoint: String, private val persistence: OpenAIResponsesExecutionPersistence,
+        private val useProductionPayload: Boolean = false) : OpenAIProvider(
         apiEndpoint = endpoint, apiKeyProvider = SingleApiKeyProvider("loopback-fixture"), modelName = "gpt-5.6-sol",
         client = OkHttpClient.Builder().retryOnConnectionFailure(false).build(),
         providerType = ApiProviderType.OPENAI_RESPONSES, endpointProtocol = ApiProtocol.OPENAI_RESPONSES, enableToolCall = true,
@@ -685,6 +714,9 @@ class RustResponsesRoomToolIntegrationTest {
         internal override fun createResponsesExecutionPersistence(context: Context) = persistence
         override fun createRequestBody(context: Context, chatHistory: List<PromptTurn>, modelParameters: List<ModelParameter<*>>,
             enableThinking: Boolean, stream: Boolean, availableTools: List<ToolPrompt>?, preserveThinkInHistory: Boolean): RequestBody {
+            if (useProductionPayload) return super.createRequestBody(
+                context, chatHistory, modelParameters, enableThinking, stream, availableTools, preserveThinkInHistory,
+            )
             val input = JSONObject().put("model", modelName).put("stream", stream).put("background", true).put("store", false)
                 .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", chatHistory.single().content)))
             return OpenAIResponsesPayloadAdapter.toResponsesRequest(input).toString().toRequestBody("application/json".toMediaType())

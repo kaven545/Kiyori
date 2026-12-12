@@ -56,4 +56,15 @@
     <string name="agent_material_info">최대 40개까지 원본과 확인 당시의 메타데이터만 기록합니다. 내용을 읽거나 모델에 보내지 않습니다. 대화를 해제하면 연결만 삭제되고 파일은 유지됩니다.</string>
     <string name="agent_material_remove">파일을 유지하고 연결 해제</string>
     <string name="agent_material_directory">포함된 폴더 열기</string>
+    <string name="agent_review_action">읽기 전용 검토 요청</string>
+    <string name="agent_review_notice">아래 내용만 현재 모델에 보냅니다. 요청 1회, 90초, 도구 없음. 추가 요금이 발생할 수 있습니다. 조언을 직접 확인하세요.</string>
+    <string name="agent_review_title">읽기 전용 검토 · 최대 1회 · 도구 0개</string>
+    <string name="agent_review_live">검토 중입니다. 작업 취소 시 검토가 중지됩니다</string>
+    <string name="agent_review_unknown">검토 결과 알 수 없음. 재전송하지 않음</string>
+    <string name="agent_review_failed">유효한 검토가 없습니다</string>
+    <string name="agent_review_timeout">검토 시간 초과</string>
+    <string name="agent_review_stopped">검토 중지됨</string>
+    <string name="agent_review_done">모델 의견입니다. 직접 승인해야 합니다</string>
+    <string name="agent_review_stop">검토 중지</string>
+    <string name="agent_auto_unavailable">기본 도구 호출이 켜진 Responses 모델을 사용하세요. 도구 설정, 역할 표시 여부, calculate 권한을 확인하세요.</string>
 </resources>

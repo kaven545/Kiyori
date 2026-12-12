@@ -56,4 +56,15 @@
     <string name="agent_material_info">Até 40 vínculos. Apenas a origem e os metadados observados são registrados. O conteúdo não é lido nem enviado ao modelo. Desvincular a conversa preserva os arquivos.</string>
     <string name="agent_material_remove">Desvincular e manter arquivo</string>
     <string name="agent_material_directory">Abrir pasta do arquivo</string>
+    <string name="agent_review_action">Solicitar revisão somente leitura</string>
+    <string name="agent_review_notice">Enviar apenas o conteúdo abaixo ao modelo atual. Um pedido, 90 segundos, sem ferramentas. Pode haver custo extra. Confira a sugestão.</string>
+    <string name="agent_review_title">Revisão somente leitura · máx. 1 pedido · 0 ferramentas</string>
+    <string name="agent_review_live">Em revisão. Cancelar a tarefa interrompe a revisão</string>
+    <string name="agent_review_unknown">Resultado desconhecido. Não será reenviado</string>
+    <string name="agent_review_failed">Nenhuma revisão válida recebida</string>
+    <string name="agent_review_timeout">Tempo de revisão esgotado</string>
+    <string name="agent_review_stopped">Revisão interrompida</string>
+    <string name="agent_review_done">Sugestão do modelo. Requer aceitação manual</string>
+    <string name="agent_review_stop">Interromper revisão</string>
+    <string name="agent_auto_unavailable">Use um modelo Responses com chamadas nativas. Verifique as ferramentas, a visibilidade do perfil e a permissão de calculate.</string>
 </resources>

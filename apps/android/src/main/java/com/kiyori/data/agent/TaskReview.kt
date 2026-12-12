@@ -8,8 +8,22 @@ internal data class TaskReview(
     val reportedOutput: Long?,
     val suggestion: PlanSuggestion?,
     val verification: TaskVerification = TaskVerification.MANUAL,
+    val reviewInput: String? = null,
 ) {
     companion object {
+        // 预览和实际发送共用同一份完整输入。过长、携带内联资源或已知凭据的内容不委派。
+        fun reviewInput(plan: TaskCheckpoint, reply: String): String? {
+            val attempt = plan.attempts.lastOrNull() ?: return null
+            if (plan.policy != null || attempt.advice != null || attempt.evidence == null ||
+                reply.isBlank() || reply.length > 4000) return null
+            val step = plan.next ?: return null
+            val fields = listOf(plan.goal, plan.criteria, step.text, reply)
+            if (fields.any { '<' in it || '>' in it || "data:" in it || "![" in it ||
+                    ConversationAuditRedactor.redactText(it).replacementCount != 0 }) return null
+            return org.json.JSONObject().put("goal", plan.goal).put("criteria", plan.criteria)
+                .put("step", step.text).put("reply", reply).toString()
+        }
+
         fun from(message: MessageEntity, plan: TaskCheckpoint): TaskReview {
             val complete = message.providerRequestCount > 0 &&
                 message.providerUsageRequestCount == message.providerRequestCount

@@ -56,4 +56,15 @@
     <string name="agent_material_info">Sehingga 40 pautan. Hanya sumber dan metadata direkodkan. Kandungan tidak dibaca atau dihantar kepada model. Fail kekal apabila sembang dinyahpaut.</string>
     <string name="agent_material_remove">Nyahpaut dan kekalkan fail</string>
     <string name="agent_material_directory">Buka folder induk</string>
+    <string name="agent_review_action">Minta semakan baca sahaja</string>
+    <string name="agent_review_notice">Hantar kandungan berikut sahaja kepada model semasa. Satu permintaan, 90 saat, tanpa alat. Caj tambahan mungkin dikenakan. Semak nasihat sendiri.</string>
+    <string name="agent_review_title">Semakan baca sahaja · maks. 1 permintaan · 0 alat</string>
+    <string name="agent_review_live">Semakan sedang berjalan. Pembatalan tugas menghentikannya</string>
+    <string name="agent_review_unknown">Keputusan tidak diketahui. Tidak akan dihantar semula</string>
+    <string name="agent_review_failed">Tiada semakan sah diterima</string>
+    <string name="agent_review_timeout">Masa semakan tamat</string>
+    <string name="agent_review_stopped">Semakan dihentikan</string>
+    <string name="agent_review_done">Nasihat model. Perlu penerimaan manual</string>
+    <string name="agent_review_stop">Hentikan semakan</string>
+    <string name="agent_auto_unavailable">Gunakan model Responses dengan panggilan alat asli. Periksa tetapan alat, keterlihatan peranan dan izin calculate.</string>
 </resources>

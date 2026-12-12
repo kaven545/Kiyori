@@ -110,6 +110,8 @@ object SystemToolPrompts {
                 name = "read_file",
                 description = "Read the content of a file. For image files (jpg, jpeg, png, gif, bmp), it automatically extracts text using OCR.",
                 parametersStructured = listOf(
+                    ToolParameterSchema(name = "digest_only", type = "string", required = false,
+                        description = "Optional sha256: return only the file digest. Supply only path, environment=android and digest_only=sha256. Regular files up to 64 MiB under the Android get_artifact_paths root. No media or text extraction."),
                     ToolParameterSchema(
                         name = "path",
                         type = "string",
@@ -264,6 +266,8 @@ object SystemToolPrompts {
                 name = "read_file",
                 description = "读取文件内容。对于图片文件(jpg, jpeg, png, gif, bmp)，自动使用OCR提取文本。",
                 parametersStructured = listOf(
+                    ToolParameterSchema(name = "digest_only", type = "string", required = false,
+                        description = "可选 sha256，仅返回文件摘要。只能传 path、environment=android 和 digest_only=sha256。限 get_artifact_paths 的 Android 产物目录内不超过 64 MiB 的普通文件，不提取媒体或正文。"),
                     ToolParameterSchema(name = "path", type = "string", description = "文件路径", required = true),
                     ToolParameterSchema(
                         name = "environment",
@@ -718,6 +722,11 @@ object SystemToolPrompts {
         }
     }
 
+    // 复用内部注册表的唯一原生参数定义。仅明确授权的任务会声明它，普通聊天目录保持不变。
+    internal fun taskCalculator(useEnglish: Boolean): ToolPrompt =
+        (if (useEnglish) internalToolCategoriesEn else internalToolCategoriesCn)
+            .asSequence().flatMap { it.tools }.single { it.name == "calculate" }
+
     fun getManageableToolPrompts(
         useEnglish: Boolean,
         toolOrder: List<String> = emptyList()
@@ -728,7 +737,10 @@ object SystemToolPrompts {
             listOf(basicToolsCn, fileSystemToolsCn, httpToolsCn, memoryToolsCn)
         }
 
-        val result = baseCategories
+        val calculator = taskCalculator(useEnglish)
+        val result = (baseCategories + SystemToolPromptCategory(
+            categoryName = if (useEnglish) "Bounded tasks" else "有界任务", tools = listOf(calculator),
+        ))
             .flatMap { category ->
                 category.tools.map { tool ->
                     ManageableToolPrompt(

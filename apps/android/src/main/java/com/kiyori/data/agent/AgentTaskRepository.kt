@@ -175,7 +175,12 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         } else {
             requireCurrent(task)
             check(!task.terminal && cancel)
-            task.save(TaskPhase.CANCELLED)
+            val last = task.plan.attempts.lastOrNull()
+            val advice = last?.advice
+            val plan = if (advice != null && advice.endedAt == null) {
+                task.plan.record(last.copy(advice = advice.copy(endedAt = System.currentTimeMillis(), reason = "CANCELLED")))
+            } else task.plan
+            task.save(TaskPhase.CANCELLED, plan)
         }
     }
 
@@ -259,8 +264,36 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         check(task.phase == TaskPhase.REVIEW)
         val saved = requireEvidence(task.chatId, task.plan.attempts.last())
         TaskReview.from(saved, task.plan).copy(
+            reviewInput = TaskReview.reviewInput(task.plan, saved.content),
             verification = verifyCheck(task.plan, checkNotNull(task.plan.next), task.plan.attempts.last(), saved.content),
         )
+    }
+
+    suspend fun beginAdvice(task: AgentTask, preview: String) = database.withTransaction {
+        if (review(task).reviewInput != preview) throw TaskConflict()
+        requireAcceptedEvidence(task)
+        val attempt = task.plan.attempts.last().copy(advice = TaskAdvice(System.currentTimeMillis()))
+        task.save(TaskPhase.REVIEW, task.plan.record(attempt))
+    }
+
+    suspend fun checkAdvice(task: AgentTask) = database.withTransaction {
+        requireCurrent(task)
+        requireBinding(task)
+        requireAcceptedEvidence(task)
+        val attempt = task.plan.attempts.last()
+        requireEvidence(task.chatId, attempt)
+        if (task.phase != TaskPhase.REVIEW || attempt.advice?.version != 1 ||
+            attempt.advice.endedAt != null) throw TaskConflict()
+    }
+
+    suspend fun endAdvice(task: AgentTask, reason: String, text: String?, scopeId: String?) = database.withTransaction {
+        requireCurrent(task)
+        val last = task.plan.attempts.last()
+        val advice = last.advice ?: throw TaskConflict()
+        if (task.phase != TaskPhase.REVIEW || advice.endedAt != null) throw TaskConflict()
+        if (reason == "MODEL_FINISHED") checkAdvice(task)
+        val result = advice.copy(endedAt = System.currentTimeMillis(), reason = reason, text = text, scopeId = scopeId)
+        task.save(TaskPhase.REVIEW, task.plan.record(last.copy(advice = result)))
     }
 
     private suspend fun verifyCheck(

@@ -27,6 +27,13 @@ class AgentTaskRun internal constructor(
     internal val autonomous get() = bounds != null
     @Volatile private var calculationOffered = false
 
+    internal fun discoverTaskTools(english: Boolean, fullExposure: Boolean, allowed: (String) -> Boolean): List<ToolPrompt> {
+        if (!fullExposure || bounds?.expression == null || progress.value.calls != 0 || !allowed("calculate")) {
+            return emptyList()
+        }
+        return listOf(com.kiyori.runtime.config.SystemToolPrompts.taskCalculator(english))
+    }
+
     internal fun restrictTools(tools: List<ToolPrompt>?): List<ToolPrompt>? {
         if (bounds == null) return tools
         val offered = tools?.filter { it.name == "calculate" && bounds.expression != null && progress.value.calls == 0 }
@@ -47,6 +54,7 @@ class AgentTaskRun internal constructor(
     internal suspend fun verifyBoundary(model: ModelConfigData? = null, hop: Int? = null) {
         val policy = bounds ?: return
         if (hop != null && hop !in 0..1) stop(Stop.BUDGET)
+        if (hop == 0 && policy.expression != null && !calculationOffered) stop(Stop.SCOPE)
         if (model != null && model != policy.model) stop(Stop.CHANGED)
         if (progress.value.stop == null && (!policy.check() || !policy.current())) stop(Stop.CHANGED)
         check(progress.value.stop == null)

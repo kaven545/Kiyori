@@ -31,6 +31,13 @@ class SubtaskExecutionState(
     private var executedToolCount = 0
     private var nextRecordId = 0
     private val records = mutableListOf<JSONObject>()
+    @Volatile internal var reviewOnly = false
+        private set
+
+    internal fun restrictToReview() = synchronized(lock) {
+        check(executedToolCount == 0 && terminal == null)
+        reviewOnly = true
+    }
 
     init {
         require(maxToolCalls in 1..64) { "subtaskMaxToolCalls must be an integer from 1 through 64" }
@@ -45,6 +52,10 @@ class SubtaskExecutionState(
     /** Called after permission and parameter validation, immediately before a model-selected tool. */
     fun tryStartTool(): Boolean = synchronized(lock) {
         if (terminal != null) return@synchronized false
+        if (reviewOnly) {
+            terminal = TerminalState(Reason.PERMISSION_DENIED, "Review cannot execute tools", "")
+            return@synchronized false
+        }
         if (executedToolCount == maxToolCalls) {
             terminal = TerminalState(
                 Reason.TOOL_BUDGET_EXHAUSTED,

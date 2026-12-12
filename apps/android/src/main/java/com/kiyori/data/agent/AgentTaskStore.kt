@@ -151,9 +151,21 @@ data class TaskAttempt(
     val reportedInput: Long? = null,
     val reportedOutput: Long? = null,
     val directLimit: Int? = null,
+    val advice: TaskAdvice? = null,
 ) {
     fun authorizedCalls(plan: TaskCheckpoint) = directLimit ?: plan.toolLimit
 }
+
+/** 仅保存本次人工授权的子审查。未收到终态表示结果未知，不能再领一次。 */
+@Serializable
+data class TaskAdvice(
+    val startedAt: Long,
+    val endedAt: Long? = null,
+    val reason: String? = null,
+    val scopeId: String? = null,
+    val text: String? = null,
+    @kotlinx.serialization.Required val version: Int = 1,
+)
 
 @Serializable
 data class TaskCheckpoint(

@@ -93,13 +93,42 @@ internal fun inspectManagedTree(root: Path, checkActive: () -> Unit = {}): Manag
     return ManagedSnapshot(ordered, digest.digest().joinToString("") { "%02x".format(it) })
 }
 
-internal fun managedSha256(path: Path, checkActive: () -> Unit = {}): String {
+internal fun requireDigestPath(tool: AITool): String {
+    val args = tool.parameters.associate { it.name to it.value }
+    require(tool.name == "read_file" && tool.parameters.size == 3 && args.size == 3 &&
+        args["environment"] == "android" && args["digest_only"] == "sha256")
+    val path = requireNotNull(args["path"])
+    require(PathValidator.validateAndroidPath(path, tool.name) == null &&
+        com.kiyori.platform.storage.ArtifactPathRules.normalizeAbsolute(path) == path)
+    return path
+}
+
+internal fun artifactDigest(root: Path, file: Path, checkActive: () -> Unit): String {
+    require(root.isAbsolute && root.parent != null && file != root && file.startsWith(root) &&
+        root.toRealPath() == root && file.toRealPath() == file)
+    val result = managedSha256(file, checkActive, 64L * 1024 * 1024)
+    checkActive()
+    check(file.toRealPath() == file)
+    return result
+}
+
+internal fun managedSha256(path: Path, checkActive: () -> Unit = {}, maxBytes: Long = Long.MAX_VALUE): String {
     val before = Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS)
     require(before.isRegularFile) { "SHA-256 仅适用于普通文件" }
+    require(before.size() <= maxBytes)
     val digest = MessageDigest.getInstance("SHA-256")
     Files.newInputStream(path, READ, NOFOLLOW_LINKS).use { input ->
         val buffer = ByteArray(64 * 1024)
-        while (true) { checkActive(); val count = input.read(buffer); if (count < 0) break; digest.update(buffer, 0, count) }
+        var bytes = 0L
+        while (true) {
+            checkActive()
+            val count = input.read(buffer)
+            if (count < 0) break
+            bytes += count
+            check(bytes <= before.size())
+            digest.update(buffer, 0, count)
+        }
+        check(bytes == before.size())
     }
     check(sameEntry(before, Files.readAttributes(path, BasicFileAttributes::class.java, NOFOLLOW_LINKS))) { "计算期间文件发生变化" }
     return digest.digest().joinToString("") { "%02x".format(it) }

@@ -63,6 +63,128 @@ class AgentTaskControllerTest {
 
     private fun reply(time: Long) = ChatMessage("ai", "I finished", timestamp = time, completedAt = time + 1)
 
+    private suspend fun waiting(db: AppDatabase, repo: AgentTaskRepository, content: String = "I finished"): AgentTask {
+        val task = repo.create("chat", draft)
+        repo.claim(task, "parent")
+        repo.bind(task.id, "parent", "submission", 7)
+        val message = reply(7).copy(content = content)
+        db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", message, 1))
+        return repo.finish(task.id, "parent", AgentTaskRun.Progress(), message, "COMPLETED")
+    }
+
+    @Test fun readOnlyReviewUsesOneClaimAndCannotAcceptTheParentOrResubmit() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        val prompt = checkNotNull(repo.review(task).reviewInput)
+        assertTrue(prompt.contains("I finished"))
+        assertFalse(prompt.contains(checkNotNull(task.plan.workspace)))
+        val calls = java.util.concurrent.atomic.AtomicInteger()
+        val controller = AgentTaskController(repo, this, { _, _, _ -> error("no parent submission") },
+            { _, _ -> error("no global cancel") }, reviewer = { input, _, gate ->
+                gate()
+                assertEquals(prompt, input)
+                calls.incrementAndGet()
+                val state = com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState(1).apply { restrictToReview() }
+                state.stop(com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState.Reason.MODEL_FINISHED,
+                    finalText = "Accepted by model")
+                checkNotNull(state.takeOutcomeJson())
+            })
+        assertTrue(runCatching { controller.delegate(task, "changed") }.isFailure)
+        val results = List(2) { async { runCatching { controller.delegate(task, prompt) } } }.awaitAll()
+        assertEquals(1, results.count { it.isSuccess })
+        val ended = repo.observe("chat").first { it.first().plan.attempts.single().advice?.endedAt != null }.first()
+        val advice = checkNotNull(ended.plan.attempts.single().advice)
+        assertEquals("Accepted by model", advice.text)
+        assertTrue(checkNotNull(advice.scopeId).startsWith("subtask_"))
+        assertEquals(TaskPhase.REVIEW, ended.phase)
+        assertNull(ended.plan.steps.first().acceptedRun)
+        assertTrue(runCatching { controller.delegate(ended, prompt) }.isFailure)
+        assertEquals(1, calls.get())
+        assertEquals(TaskPhase.READY, repo.accept(ended).phase)
+    }
+
+    @Test fun parentCancellationInterruptsReadOnlyReviewAndRejectsLateResult() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        val sending = CompletableDeferred<Unit>()
+        val interrupted = CompletableDeferred<Unit>()
+        val controller = AgentTaskController(repo, this, { _, _, _ -> error("unexpected") }, { _, _ -> fail() },
+            reviewer = { _, _, _ ->
+                sending.complete(Unit)
+                try { kotlinx.coroutines.awaitCancellation() } finally { interrupted.complete(Unit) }
+            })
+        controller.delegate(task, checkNotNull(repo.review(task).reviewInput))
+        sending.await()
+        val claimed = repo.awaitPhase(TaskPhase.REVIEW)
+        assertNull(repo.review(claimed).reviewInput)
+        controller.stop(claimed, true)
+        interrupted.await()
+        val cancelled = repo.awaitPhase(TaskPhase.CANCELLED)
+        assertEquals("CANCELLED", cancelled.plan.attempts.single().advice?.reason)
+        assertTrue(runCatching { repo.endAdvice(claimed, "MODEL_FINISHED", "late", "fake") }.isFailure)
+    }
+
+    @Test fun reviewRejectsCredentials() = fixture { db, repo ->
+        val task = waiting(db, repo, "access_token=" + "example")
+        assertNull(repo.review(task).reviewInput)
+        assertTrue(runCatching { repo.beginAdvice(task, "send") }.isFailure)
+    }
+
+    @Test fun reviewTimeoutUsesElapsedTimeAndDoesNotRetry() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        var now = 0L
+        val controller = AgentTaskController(repo, this, { _, _, _ -> error("unexpected") }, { _, _ -> fail() },
+            elapsed = { now }, reviewer = { _, _, gate -> now += 90_001L; gate(); error("deadline") })
+        controller.delegate(task, checkNotNull(repo.review(task).reviewInput))
+        val ended = repo.observe("chat").first { it.first().plan.attempts.single().advice?.endedAt != null }.first()
+        assertEquals("TIMEOUT", ended.plan.attempts.single().advice?.reason)
+        assertNull(repo.review(ended).reviewInput)
+    }
+
+    @Test fun unknownChildIsNotResentAfterRestartAndManualDecisionStillWorks() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        val input = checkNotNull(repo.review(task).reviewInput)
+        val claimed = repo.beginAdvice(task, input)
+        val restarted = AgentTaskController(repo, this, { _, _, _ -> error("unexpected") }, { _, _ -> fail() })
+        assertEquals(claimed, restarted.observe("chat").first().single())
+        assertNull(restarted.reviewing.value)
+        assertNull(repo.review(claimed).reviewInput)
+        assertTrue(runCatching { restarted.delegate(claimed, input) }.isFailure)
+        assertEquals(TaskPhase.READY, repo.accept(claimed).phase)
+    }
+
+    @Test fun reviewCannotImportToolActivityAsAdvice() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        val controller = AgentTaskController(repo, this, { _, _, _ -> error("unexpected") }, { _, _ -> fail() },
+            reviewer = { _, _, _ ->
+                val state = com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState(1)
+                assertTrue(state.tryStartTool())
+                state.stop(com.kiyori.runtime.api.chat.enhance.SubtaskExecutionState.Reason.MODEL_FINISHED, finalText = "success")
+                checkNotNull(state.takeOutcomeJson())
+            })
+        controller.delegate(task, checkNotNull(repo.review(task).reviewInput))
+        val ended = repo.observe("chat").first { it.first().plan.attempts.single().advice?.endedAt != null }.first()
+        assertEquals("FAILED", ended.plan.attempts.single().advice?.reason)
+        assertNull(ended.plan.attempts.single().advice?.text)
+        assertEquals(TaskPhase.REVIEW, ended.phase)
+    }
+
+    @Test fun reviewStopsOnRevocationWithoutCancellingTheParent() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        val valid = kotlinx.coroutines.flow.MutableStateFlow(true)
+        val sending = CompletableDeferred<Unit>()
+        val controller = AgentTaskController(repo, this, { _, _, _ -> error("unexpected") }, { _, _ -> fail() },
+            environment = { AgentTaskController.TaskEnvironment(changes = valid) },
+            reviewer = { _, _, _ ->
+                sending.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            })
+        controller.delegate(task, checkNotNull(repo.review(task).reviewInput))
+        sending.await()
+        valid.value = false
+        val ended = repo.observe("chat").first { it.first().plan.attempts.single().advice?.endedAt != null }.first()
+        assertEquals("CANCELLED", ended.plan.attempts.single().advice?.reason)
+        assertEquals(TaskPhase.REVIEW, ended.phase)
+    }
+
     @Test fun proposalIsOnlyAppliedFromTheExactReviewedReplyAndNeverChangesAuthority() = fixture { db, repo ->
         val initial = repo.create("chat", draft)
         repo.claim(initial, "r")
@@ -458,6 +580,23 @@ class AgentTaskControllerTest {
         assertEquals(TaskPolicy(), json.decodeFromString<TaskPolicy>(encoded))
         assertTrue(encoded.contains("\"autonomous\":true"))
         assertFalse(TaskPolicy(version = 2).valid)
+    }
+
+    @Test fun calculationDiscoveryRequiresTaskScopeVisibilityAndAFullToolProvider() = runBlocking {
+        val prompts = com.kiyori.runtime.config.SystemToolPrompts
+        for (english in listOf(true, false)) {
+            val chat = if (english) prompts.getAIAllCategoriesEn() else prompts.getAIAllCategoriesCn()
+            assertTrue(chat.flatMap { it.tools }.none { it.name == "calculate" })
+            assertEquals(1, prompts.getManageableToolPrompts(english).count { it.name == "calculate" })
+            val bounds = AgentTaskRun.Bounds("6*7", null, null, null, { true }, { true })
+            val run = AgentTaskRun("run", 1, bounds = bounds) { _, _ -> }
+            assertTrue(run.discoverTaskTools(english, false) { true }.isEmpty())
+            assertTrue(run.discoverTaskTools(english, true) { false }.isEmpty())
+            assertEquals("calculate", run.discoverTaskTools(english, true) { it == "calculate" }.single().name)
+            run.restrictTools(emptyList())
+            assertTrue(runCatching { run.verifyBoundary(hop = 0) }.isFailure)
+            assertEquals(AgentTaskRun.Stop.SCOPE, run.progress.value.stop)
+        }
     }
 
     @Test fun unofferedOrForeignCalculationsAndExtraProviderHopsAreRejected() = runBlocking {
