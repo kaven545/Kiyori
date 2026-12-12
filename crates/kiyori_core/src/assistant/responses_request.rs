@@ -281,6 +281,11 @@ fn append_message(
     plain: bool,
     input: &mut Vec<Value>,
 ) -> Result<(), RequestCompileError> {
+    // Chat 历史可能用 JSON null 表示没有 assistant 正文。只跳过消息投影，
+    // 外层仍须编译工具调用并核对结果，字符串 "null" 仍是原始正文。
+    if role == "assistant" && message.get("content").is_some_and(Value::is_null) {
+        return Ok(());
+    }
     let content = convert_content(message.get("content"))?;
     if role == "assistant"
         && let Value::Array(parts) = content

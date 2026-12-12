@@ -491,6 +491,17 @@ A 至 AJ 交接检查点为 `5c2e9987d270fda6fe80649d5aaf0003fc2c63fb`。原别�
 原正则换行，表达式未改。全仓格式检查仍报告未改动的 kiyori_search/src/tests.rs:184。
 本地运行请求共享夹具、真实 Provider 构造及 JNI 联测，复查同时配置两字段的旧模板输出。
 
+### AL · 空 assistant 占位不产生虚构正文
+
+AK 已推送为 `aea8daa30ffd5bde6fec95ad005247069f65698e`。Android Chat 源中空 assistant 可用 JSONObject.NULL
+表示，旧转换对所有角色生成字符串 null。共享回归中一条真实字符串和两个 JSON 空值
+变成三条正文。已将 assistant 空值在消息投影处排除，保留工具登记与闭合检查，不变更
+用户 null 及工具输出 null 的原合同。不清理或改写已存历史。
+
+2026-12-12 共享夹具与 Java JNI 修复前均失败，修复后 Rust 工作区 152 项、Clippy、
+四个主机 JNI 程序、定向 rustfmt 通过。覆盖普通与 plain 转换、统一编译及缺工具结果报错。
+待本地核对首包前取消、历史恢复与空正文工具轮次，检查实际请求及对应上下文估算。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。

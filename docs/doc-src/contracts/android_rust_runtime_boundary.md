@@ -35,6 +35,8 @@ Rust 不能从路径 DTO、流候选、工具名称或 JNI 调用推导权限，
 Responses 编译同时收到 Chat 旧字段与显式参数时，`max_output_tokens` 和 `text.format`
 分别优先于 `max_tokens` 和 `response_format`。仅缺少对应字段时才由旧字段补充，
 旧键不进入结果，保留原有格式对象整体及同级选项。独立转换和统一请求编译共用该规则。
+Chat 历史转换为 Responses 时，assistant 的 JSON null 正文不生成 message 项。
+字符串 `"null"` 是真实文本。工具调用和结果仍须逐项闭合，用户及工具的 null 转换不变。
 同一 Responses 流的成功投影、失败事件落盘与历史恢复共用一份用量快照。已知计数和
 details 指标取最后一次非 null 上报，保留明确零及无效值。未知扩展仅保留最近一份
 usage 对象携带的字段，合并结果按 JSON 字节限制在 4 MiB。提交前不得替换已确认快照。

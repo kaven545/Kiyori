@@ -102,6 +102,18 @@ public final class KiyoriResponsesCore {
             """;
         String chat = "{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"中文😀\\u0000尾\"}],\"temperature\":1}";
         String unified = compileModelRequest(chat, configuration);
+        String placeholder = """
+            {"model":"gpt-6.1-sol","stream":true,"messages":[
+              {"role":"assistant","content":null},{"role":"user","content":"continue"}]}
+            """;
+        for (String wire : new String[]{compileRequest(placeholder, false), compileRequest(placeholder, true),
+                compileModelRequest(placeholder, configuration)}) {
+            require(!wire.contains("\"assistant\"") && wire.contains("\"continue\""), "Null assistant became text");
+        }
+        rejects("""
+            {"messages":[{"role":"assistant","content":null,
+              "tool_calls":[{"id":"missing","function":{"name":"lookup","arguments":"{}"}}]}]}
+            """, "MISSING_TOOL_RESULT");
         String formatted = """
             {"model":"gpt-6.1-sol","stream":true,"messages":[],"response_format":{"type":"json_object"},
              "text":{"verbosity":"low","format":{"type":"json_schema","name":"native_shape","strict":true,
