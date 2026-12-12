@@ -94,6 +94,8 @@ internal data class LlmProviderErrorLogSummary(
 }
 
 internal object LlmLogPrivacy {
+    private val diagnosticRoles = listOf("system", "developer", "user", "assistant", "tool", "function", "model")
+
     private val secretPatterns =
         listOf(
             Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+""") to "Bearer <redacted>",
@@ -188,8 +190,12 @@ internal object LlmLogPrivacy {
     private fun collectRoleCounts(root: JSONObject): Map<String, Int> {
         val counts = linkedMapOf<String, Int>()
 
-        fun addRole(rawRole: String?) {
-            val role = rawRole?.trim()?.lowercase()?.takeIf(String::isNotEmpty) ?: return
+        fun addRole(rawRole: Any?) {
+            if (rawRole == null || rawRole === JSONObject.NULL) return
+            val name = (rawRole as? String)?.trim()
+            if (name != null && name.isEmpty()) return
+            // 只记录固定标签。自定义角色、对象和数组可能含有用户内容。
+            val role = diagnosticRoles.firstOrNull { it.equals(name, ignoreCase = true) } ?: "other"
             counts[role] = counts.getOrDefault(role, 0) + 1
         }
 
@@ -197,7 +203,7 @@ internal object LlmLogPrivacy {
             if (array == null) return
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
-                addRole(item.optString("role", ""))
+                addRole(item.opt("role"))
             }
         }
 

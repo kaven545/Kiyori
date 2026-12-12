@@ -89,6 +89,31 @@ class LlmLogPrivacyTest {
     }
 
     @Test
+    fun diagnosticsNeverEchoCustomOrStructuredRoles() {
+        val body =
+            """
+            {
+              "messages": [{"role":"private-marker\nforged"}, {"role":{"key":"private-object"}}],
+              "input": [{"role":" User "}, {"role":""}, {"role":null}, {"type":"function_call"}],
+              "contents": [{"role":"MODEL"}, {"role":"function"}, {"role":["private-array"]}]
+            }
+            """.trimIndent()
+        val summary = LlmLogPrivacy.summarizeRequestBody(body.toRequestBody())
+        assertEquals(LlmRequestSummaryStatus.PARSED_JSON, summary.status)
+        assertFalse(summary.format().contains("private-"))
+        assertFalse(summary.format().contains('\n'))
+        assertEquals(mapOf("other" to 3, "user" to 1, "model" to 1, "function" to 1), summary.roleCounts)
+    }
+
+    @Test
+    fun customRoleCardinalityCannotGrowTheDiagnosticMap() {
+        val messages = (1..2048).joinToString(",") { """{"role":"custom-$it"}""" }
+        val summary = LlmLogPrivacy.summarizeRequestBody("""{"messages":[$messages]}""".toRequestBody())
+        assertEquals(1, summary.roleCounts.size)
+        assertEquals(2048, summary.roleCounts["other"])
+    }
+
+    @Test
     fun chatCompletionsSummaryCountsRolesAndToolsWithoutContent() {
         val sensitivePrompt = "private-user-message"
         val sensitiveSystem = "private-system-instruction"
