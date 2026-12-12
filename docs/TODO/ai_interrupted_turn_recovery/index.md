@@ -468,6 +468,17 @@ AI 已推送为 `b7d1fa26ca64b6c7dbb7b29b524a0df67390de25`。原 bridge 以服�
 核对回包 ID、就绪与未提前派发。另测启动中 unspawn 两个请求全部失败。待 Android 并行会话
 实测连接取消与重启，回滚时将 TypeScript、测试及 Android 资产一起还原。
 
+### A 至 AJ 阶段核对与后续优先级
+
+AJ 已推送为 `8933917279002f634b0daf25385b4ab5ff667ad7`。2026-12-12 从 GitHub 读回 38 个提交，
+逐一核对为单父链，基线至该提交共 55 个差异文件，Git blob 逐项一致。main 仍在基线。
+主机把 48 份真实 Kotlin 源和测试一起编译，启用 -Xcheck:jni，11 个测试类共 64 项通过。
+在上次 46 项基础上增加审计摘要、工具协调器与 LLM 诊断。27 份改动的 kt/kts 通过 PSI
+语法检查，13 份改动的 Rust 文件定向格式检查通过。Python 五组 57 项再次通过。
+本次组合复验没有加载完整应用，Provider、Room 数据库、MCPBridgeClient 和构建接线仍须
+在下方本地矩阵实际验证，不能用主机结果替代。下一步核对 Responses 新旧字段合并与
+流式解码资源释放。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
@@ -480,6 +491,11 @@ I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的�
    C 至 E 在独立本地回环复现同号多连接、跨包 UTF-8、注册替换和重启竞态，再检查日志。
    F、G 独立检查断流原始字节、写入回执、末次快照、进程恢复及 JNI 制品版本一致性。
    H 对比实际模型编译夹具和 v2 摘要，I 核对上层不重复加行号。
+   J 至 M 与 S 至 W 核对断线、工具分段、序号冲突、精确用量、4 MiB 边界和跨语言重放。
+   N、O、X 至 Z、AI、AJ 检查短连接、闲置、旧进程迟到事件、多服务误派发和启动超额。
+   P、Q 对比默认和优化 Nightly，R 核对 UTF-16 窗口与文档分段。
+   AA 至 AE 检查授权身份、旧账本回填、时钟回拨、审计与完整摘要一致性。
+   AF 至 AH 复核双工或一次性请求、持久 POST、日志标签与异常传播。
 3. 云端仅按固定提交取得相关源文件及完整 Rust 工作区，按 Git blob 校验。GitHub 接口能够读取
    固定终端提交，未完整克隆。P 取得固定 SDK 的平台和两组工具，后续宿主编译也使用该平台类路径。
    无完整开发配置、NDK、Gradle 缓存及固定预编译输入，
@@ -546,7 +562,7 @@ npm run build:webchat
 . .\tools\android\activate.ps1
 & $py -B tools/android/check_environment.py
 .\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --tests "*ToolInvocation*" --no-daemon --console=plain
-.\gradlew.bat :app:testDebugUnitTest --tests "*OpenAIProvider*" --tests "*OpenAIUsageObservationTest" --tests "*ServerSentEventReaderTest" --tests "*MCPManagerTest" --no-daemon --console=plain
+.\gradlew.bat :app:testDebugUnitTest --tests "*OpenAIProvider*" --tests "*OpenAIUsageObservationTest" --tests "*ServerSentEventReaderTest" --tests "*MCPManagerTest" --tests "*LlmLogPrivacyTest" --tests "*ConversationAuditHasherTest" --no-daemon --console=plain
 .\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
 .\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
 $optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
