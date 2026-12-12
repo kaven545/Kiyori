@@ -1,6 +1,7 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import okhttp3.RequestBody
 import okio.Buffer
 import org.json.JSONArray
@@ -103,23 +104,32 @@ internal object LlmLogPrivacy {
             Regex("""(?i)(https?://[^\s?#]+)\?[^\s#]+""") to "\$1?[omitted]",
         )
 
+    private inline fun <T> diagnosticOrNull(read: () -> T): T? = try {
+        read()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
+
     fun summarizeRequestBody(requestBody: RequestBody): LlmRequestLogSummary {
-        val declaredLength = runCatching { requestBody.contentLength() }.getOrDefault(-1L)
         val bytes =
-            runCatching {
+            diagnosticOrNull {
+                // 日志不能消费唯一一次写入，也不能在真实双工连接外启动写入协程。
+                if (requestBody.isOneShot() || requestBody.isDuplex()) return@diagnosticOrNull null
                 val buffer = Buffer()
                 requestBody.writeTo(buffer)
                 buffer.readByteArray()
-            }.getOrNull()
+            }
                 ?: return LlmRequestLogSummary(
-                    bodyBytes = declaredLength,
+                    bodyBytes = diagnosticOrNull { requestBody.contentLength() } ?: -1L,
                     requestDigest = null,
                     roleCounts = emptyMap(),
                     toolCount = null,
                     status = LlmRequestSummaryStatus.UNAVAILABLE,
                 )
 
-        val parsed = runCatching { JSONObject(bytes.toString(Charsets.UTF_8)) }.getOrNull()
+        val parsed = diagnosticOrNull { JSONObject(bytes.toString(Charsets.UTF_8)) }
             ?: return LlmRequestLogSummary(
                 bodyBytes = bytes.size.toLong(),
                 requestDigest = digest(bytes),

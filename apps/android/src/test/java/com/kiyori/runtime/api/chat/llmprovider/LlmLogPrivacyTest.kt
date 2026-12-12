@@ -1,14 +1,61 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
+import java.io.IOException
+import java.util.concurrent.CancellationException
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okio.BufferedSink
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LlmLogPrivacyTest {
+    private class CountingBody(
+        private val oneShot: Boolean = false,
+        private val duplex: Boolean = false,
+        private val failure: Exception? = null,
+    ) : RequestBody() {
+        var writes = 0
+        override fun contentType() = null
+        override fun contentLength() = 2L
+        override fun isOneShot() = oneShot
+        override fun isDuplex() = duplex
+        override fun writeTo(sink: BufferedSink) {
+            writes++
+            if (failure != null) throw failure
+            sink.writeUtf8("{}")
+        }
+    }
+
+    @Test
+    fun loggingNeverConsumesOneShotOrDuplexBodies() {
+        for (body in listOf(CountingBody(oneShot = true), CountingBody(duplex = true))) {
+            val summary = LlmLogPrivacy.summarizeRequestBody(body)
+            assertEquals(0, body.writes)
+            assertEquals(2L, summary.bodyBytes)
+            assertNull(summary.requestDigest)
+            assertEquals(LlmRequestSummaryStatus.UNAVAILABLE, summary.status)
+            assertTrue(summary.roleCounts.isEmpty())
+            assertNull(summary.toolCount)
+        }
+    }
+
+    @Test
+    fun diagnosticIoFailureIsUnavailableButCancellationRetainsItsOwner() {
+        val failed = LlmLogPrivacy.summarizeRequestBody(CountingBody(failure = IOException("private-marker")))
+        assertEquals(LlmRequestSummaryStatus.UNAVAILABLE, failed.status)
+        assertFalse(failed.format().contains("private-marker"))
+        val cancellation = CancellationException("fixture")
+        assertSame(cancellation, assertThrows(CancellationException::class.java) {
+            LlmLogPrivacy.summarizeRequestBody(CountingBody(failure = cancellation))
+        })
+    }
+
     @Test
     fun chatCompletionsSummaryCountsRolesAndToolsWithoutContent() {
         val sensitivePrompt = "private-user-message"

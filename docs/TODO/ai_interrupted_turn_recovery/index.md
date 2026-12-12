@@ -411,6 +411,17 @@ AD 已推送为 `5f07699a04dbfb71fa81ff1253d94903699f06ab`。ProviderExecutionRe
 真实 repository 和 manager 两份文件做 Kotlin PSI 语法检查。两者未完成 AGP 类型检查，
 请独立检查生成的 Room DAO 和工具权限到 handler 的链路，并复验旧行和重复事件。
 
+### AF · 请求诊断不能消费实际发送权
+
+AE 已推送为 `e6320d3ddd9919a27288435f638dab8e1e850823`。LlmLogPrivacy.summarizeRequestBody 对所有 RequestBody
+执行 writeTo，导致一次性或双工请求在网络发送前就被消费；runCatching 还吞掉取消。
+诊断现在跳过这两种请求的写入，保留可取的声明长度。普通读取失败仍只报告 unavailable，
+原取消对象继续传给 owner，不把严重运行时错误伪装为缺失诊断。
+
+2026-12-12 主机按固定 OkHttp、Okio 编译并运行 LlmLogPrivacyTest，7 项中 2 项先失败，
+修复后 7 项通过。无真实网络和凭据。当前正式 Responses JSON 使用可重复写入的请求体；
+持久请求指纹另有独立入口，需继续统一。本地检查各 Provider 追踪与取消时的请求次数。
+
 ### 本地独立审查与验收清单
 
 I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
