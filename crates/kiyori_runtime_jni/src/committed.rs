@@ -1,4 +1,5 @@
 //! Room 唯一 writer 的提交回执门控。句柄是单调编号，不向 JVM 暴露 Rust 指针。
+use super::jni_call;
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jint, jlong, jstring};
@@ -95,7 +96,10 @@ fn update_json(update: ResponseUpdate) -> Value {
     })
 }
 
-fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
+fn with_stream<T>(
+    id: i64,
+    run: impl FnOnce(&mut CommittedResponsesStream) -> Result<T, String>,
+) -> Result<T, String> {
     let session = sessions()
         .lock()
         .map_err(|_| "RESPONSES_JNI_REGISTRY_POISONED")?
@@ -106,6 +110,18 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
         .lock()
         .map_err(|_| "RESPONSES_JNI_SESSION_POISONED")?;
     let stream = guard.as_mut().ok_or("RESPONSES_JNI_SESSION_CLOSED")?;
+    let result = run(stream);
+    if result.is_err() {
+        stream.abandon();
+    }
+    result
+}
+
+fn apply_action(
+    stream: &mut CommittedResponsesStream,
+    operation: i32,
+    payload: &str,
+) -> Result<String, String> {
     let result = match operation {
         0 => (|| {
             let identity = stream.prepare(payload).map_err(|error| error.to_string())?;
@@ -166,31 +182,7 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
         4 => Ok(json!({"messageState": stream.committed_projection().snapshot()})),
         _ => Err("RESPONSES_JNI_INVALID_OPERATION".into()),
     };
-    if result.is_err() {
-        stream.abandon();
-    }
     result.map(|value| value.to_string())
-}
-
-fn jni_call<T: Default>(
-    env: &mut JNIEnv,
-    action: impl FnOnce(&mut JNIEnv) -> Result<T, String>,
-) -> T {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| action(env)));
-    match result {
-        Ok(Ok(value)) => value,
-        result => {
-            if !env.exception_check().unwrap_or(true) {
-                let message = match result {
-                    Ok(Err(error)) => error,
-                    Err(_) => "RESPONSES_JNI_PANIC".into(),
-                    Ok(Ok(_)) => unreachable!(),
-                };
-                let _ = env.throw_new("java/lang/IllegalStateException", message);
-            }
-            T::default()
-        }
-    }
 }
 
 #[unsafe(no_mangle)]
@@ -213,8 +205,14 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_committed
     operation: jint,
     payload: JString,
 ) -> jstring {
-    super::run_json(&mut env, payload, |payload| {
-        action(handle, operation, payload)
+    jni_call(&mut env, |env| {
+        // 字符串转换也是本次动作的一部分。转换失败不能让旧候选在下一次调用重新确认。
+        // 只持有目标会话锁，不在 JNI 分配和复制期间占用全局注册表。
+        with_stream(handle, |stream| {
+            let source = super::read_json(env, &payload)?;
+            let json = apply_action(stream, operation, &source)?;
+            super::write_json(env, json)
+        })
     })
 }
 
@@ -230,6 +228,10 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_closeComm
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
+        with_stream(id, |stream| apply_action(stream, operation, payload))
+    }
+
     #[test]
     fn replay_ack_has_constant_size_and_the_same_validation_as_snapshot_replay() {
         let legacy = open("restore".into()).unwrap();

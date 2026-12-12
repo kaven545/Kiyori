@@ -62,8 +62,37 @@ public final class KiyoriResponsesCore {
         require(transition(completed, "claim").contains("\"decision\":\"reuse\""), "Late owner result lost");
     }
 
+    private static void verifyRejectedBridgeInput(String badReceipt, String expectedCode) {
+        long handle = openCommittedStream("rejected-input");
+        try {
+            String created = "{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"r\"}}";
+            String candidate = committedStreamAction(handle, 0, created);
+            String receipt = candidate.substring(0, candidate.length() - 1) + ",\"duplicate\":false}";
+            try {
+                committedStreamAction(handle, 1, badReceipt);
+                throw new AssertionError("Bad JNI receipt accepted");
+            } catch (IllegalStateException expected) {
+                require(expectedCode.equals(expected.getMessage()), "Unexpected receipt diagnostic: " + expected.getMessage());
+            }
+            try {
+                committedStreamAction(handle, 1, receipt);
+                throw new AssertionError("Failed JNI input left a confirmable candidate");
+            } catch (IllegalStateException expected) {
+                require("RESPONSES_COMMIT_CLOSED".equals(expected.getMessage()), "Candidate was not abandoned");
+            }
+            require(committedStreamAction(handle, 4, "").contains("\"lastAppliedSequence\":-1"),
+                    "Rejected receipt advanced the cursor");
+        } finally {
+            closeCommittedStream(handle);
+        }
+    }
+
     public static void main(String[] args) {
         System.load(Path.of(args[0]).toAbsolutePath().toString());
+        verifyRejectedBridgeInput("{}", "RESPONSES_JNI_INVALID_RECEIPT");
+        verifyRejectedBridgeInput(null, "RESPONSES_JNI_INVALID_STRING");
+        verifyRejectedBridgeInput(String.valueOf('\uD800'), "RESPONSES_JNI_INVALID_STRING");
+        verifyRejectedBridgeInput(" ".repeat(16 * 1024 * 1024 + 1), "RESPONSES_REQUEST_LIMIT");
         String usage = projectUsage("""
             {"input_tokens":"1e2","input_tokens_details":{"cached_tokens":60,"cache_write_tokens":20},
              "output_tokens":15,"output_tokens_details":{"reasoning_tokens":12}}

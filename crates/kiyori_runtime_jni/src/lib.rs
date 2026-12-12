@@ -134,13 +134,24 @@ fn run_json(
     source: JString,
     operation: impl FnOnce(&str) -> Result<String, String>,
 ) -> jstring {
-    run_operation(env, |env| {
-        let source = read_string(env, &source, 16 * 1024 * 1024)?;
-        if source.len() > 16 * 1024 * 1024 {
-            return Err("RESPONSES_REQUEST_LIMIT".into());
-        }
-        operation(&source)
-    })
+    run_operation(env, |env| operation(&read_json(env, &source)?))
+}
+
+fn read_json(env: &mut JNIEnv, source: &JString) -> Result<String, String> {
+    let source = read_string(env, source, 16 * 1024 * 1024)?;
+    if source.len() > 16 * 1024 * 1024 {
+        return Err("RESPONSES_REQUEST_LIMIT".into());
+    }
+    Ok(source)
+}
+
+fn write_json(env: &mut JNIEnv, json: String) -> Result<jstring, String> {
+    if json.len() > 16 * 1024 * 1024 {
+        return Err("RESPONSES_REQUEST_LIMIT".into());
+    }
+    env.new_string(json)
+        .map(|value| value.into_raw())
+        .map_err(|_| "RESPONSES_JNI_INVALID_STRING".into())
 }
 
 #[unsafe(no_mangle)]
@@ -172,21 +183,19 @@ fn run_operation(
     env: &mut JNIEnv,
     operation: impl FnOnce(&mut JNIEnv) -> Result<String, String>,
 ) -> jstring {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(
-        || -> Result<String, String> {
-            // 核心错误仅含稳定机器标识，不包含历史正文或凭据。
-            let json = operation(env)?;
-            if json.len() > 16 * 1024 * 1024 {
-                return Err("RESPONSES_REQUEST_LIMIT".into());
-            }
-            Ok(json)
-        },
-    ));
+    jni_call(env, |env| {
+        let json = operation(env)?;
+        write_json(env, json)
+    })
+}
+
+fn jni_call<T: Default>(
+    env: &mut JNIEnv,
+    action: impl FnOnce(&mut JNIEnv) -> Result<T, String>,
+) -> T {
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| action(env)));
     match result {
-        Ok(Ok(json)) => env
-            .new_string(json)
-            .map(|value| value.into_raw())
-            .unwrap_or(std::ptr::null_mut()),
+        Ok(Ok(value)) => value,
         result => {
             // JNI 自身已有 pending exception 时保留它，避免覆盖 OOM/非法参数。
             if !env.exception_check().unwrap_or(true) {
@@ -197,7 +206,7 @@ fn run_operation(
                 };
                 let _ = env.throw_new("java/lang/IllegalStateException", message);
             }
-            std::ptr::null_mut()
+            T::default()
         }
     }
 }
