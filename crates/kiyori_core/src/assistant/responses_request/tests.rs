@@ -24,6 +24,38 @@ fn shared_kotlin_request_fixtures_preserve_history_and_wire_parameters() {
 }
 
 #[test]
+fn reasoning_expansion_stops_at_the_item_budget_before_decoding_the_next_tag() {
+    let encoded =
+        STANDARD_PAD_INDIFFERENT.encode(br#"{"reasoning_id":"rs_1","encrypted_content":"opaque"}"#);
+    let tag = format!(r#"<meta provider="openai:responses_reasoning">{encoded}</meta>"#);
+    let mut input = vec![Value::Null; MAX_ITEMS - 1];
+    let message = json!({"content":format!("{tag}{tag}")});
+    assert_eq!(
+        append_reasoning_metadata(&message, &mut input),
+        Err(RequestCompileError::Limit)
+    );
+    assert_eq!(input.len(), MAX_ITEMS);
+    assert_eq!(input.last().unwrap()["id"], "rs_1");
+    let invalid = json!({"content":r#"<meta provider="openai:responses_reasoning">!</meta>"#});
+    assert_eq!(
+        append_reasoning_metadata(&invalid, &mut input),
+        Err(RequestCompileError::Limit)
+    );
+    input.clear();
+    assert_eq!(
+        append_reasoning_metadata(&invalid, &mut input),
+        Err(RequestCompileError::InvalidReasoningMetadata)
+    );
+    let content = tag.repeat(MAX_ITEMS) + invalid["content"].as_str().unwrap();
+    let source = json!({"messages":[{"role":"assistant","content":content}]}).to_string();
+    assert!(source.len() < MAX_REQUEST_BYTES);
+    assert_eq!(
+        compile_request(&source, false),
+        Err(RequestCompileError::Limit)
+    );
+}
+
+#[test]
 fn extension_text_never_replays_reasoning_metadata_as_visible_content() {
     let encoded =
         STANDARD_PAD_INDIFFERENT.encode(br#"{"reasoning_id":"rs_1","encrypted_content":"opaque"}"#);

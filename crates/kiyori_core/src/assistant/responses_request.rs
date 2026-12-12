@@ -467,45 +467,41 @@ pub(super) fn canonical_json(value: &Value) -> String {
     out
 }
 
-fn metadata_ranges(value: &str) -> Result<Vec<(usize, usize, &str)>, RequestCompileError> {
-    let mut ranges = Vec::new();
+fn metadata_ranges(value: &str) -> impl Iterator<Item = (usize, usize, &str)> {
     // 与原 tempered regex 一致：新 opening tag 取代尚未闭合的 opening，只提取最内层。
     // 使用线性扫描，避免历史含大量嵌套标签时产生回溯或误删外层正文。
     let mut opening: Option<regex::Match<'_>> = None;
-    for boundary in META_BOUNDARY.find_iter(value) {
-        if boundary.as_str().starts_with("</") {
-            let Some(start) = opening.take() else {
-                continue;
-            };
-            let Some(provider) = PROVIDER.captures(start.as_str()) else {
-                continue;
-            };
-            if provider[1].eq_ignore_ascii_case(REASONING_PROVIDER) {
-                ranges.push((
+    META_BOUNDARY.find_iter(value).filter_map(move |boundary| {
+        if !boundary.as_str().starts_with("</") {
+            opening = Some(boundary);
+            return None;
+        }
+        let start = opening.take()?;
+        let provider = PROVIDER.captures(start.as_str())?;
+        provider[1]
+            .eq_ignore_ascii_case(REASONING_PROVIDER)
+            .then(|| {
+                (
                     start.start(),
                     boundary.end(),
                     value[start.end()..boundary.start()].trim(),
-                ));
-            }
-        } else {
-            opening = Some(boundary);
-        }
-    }
-    Ok(ranges)
+                )
+            })
+    })
 }
 pub(super) fn strip_metadata(value: &str) -> Result<String, RequestCompileError> {
-    let ranges = metadata_ranges(value)?;
-    if ranges.is_empty() {
-        return Ok(value.to_owned());
-    }
     let mut result = String::new();
     let mut cursor = 0;
-    for (start, end, _) in ranges {
+    for (start, end, _) in metadata_ranges(value) {
         result.push_str(&value[cursor..start]);
         cursor = end;
     }
+    if cursor == 0 {
+        return Ok(value.to_owned());
+    }
     result.push_str(&value[cursor..]);
-    Ok(result.trim_end().to_owned())
+    result.truncate(result.trim_end().len());
+    Ok(result)
 }
 fn append_reasoning_metadata(
     message: &Value,
@@ -514,6 +510,9 @@ fn append_reasoning_metadata(
     let content = message.get("content");
     let texts: Vec<&str> = match content {
         Some(Value::String(text)) => vec![text],
+        Some(Value::Array(parts)) if parts.len() > MAX_ITEMS => {
+            return Err(RequestCompileError::Limit);
+        }
         Some(Value::Array(parts)) => parts
             .iter()
             .map(|part| text(part, "text"))
@@ -521,7 +520,11 @@ fn append_reasoning_metadata(
         _ => Vec::new(),
     };
     for source in texts {
-        for (_, _, encoded) in metadata_ranges(source)? {
+        for (_, _, encoded) in metadata_ranges(source) {
+            // 一个片段可以展开为许多 reasoning 项，不能等整条历史解码完才检查。
+            if input.len() >= MAX_ITEMS {
+                return Err(RequestCompileError::Limit);
+            }
             let encoded: String = encoded
                 .chars()
                 .filter(|c| !c.is_ascii_whitespace())
