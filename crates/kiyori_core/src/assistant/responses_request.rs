@@ -342,12 +342,6 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
             let mut converted = Vec::new();
             for part in parts {
                 match text(part, "type")? {
-                    "text" | "input_text" | "output_text" => {
-                        let value = strip_metadata(text(part, "text")?)?;
-                        if !value.is_empty() {
-                            converted.push(json!({"type":"input_text","text":value}));
-                        }
-                    }
                     "image_url" | "input_image" => {
                         let nested = part.get("image_url").filter(|v| v.is_object());
                         let url = if text(part, "type")? == "input_image" {
@@ -391,7 +385,8 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
                         return Err(RequestCompileError::VideoUnsupported);
                     }
                     _ => {
-                        let value = text(part, "text")?;
+                        // 标准和扩展文本最终都是 input_text，不能把已提取的加密推理重复写入正文。
+                        let value = strip_metadata(text(part, "text")?)?;
                         if !value.is_empty() {
                             converted.push(json!({"type":"input_text","text":value}));
                         }

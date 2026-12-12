@@ -24,6 +24,34 @@ fn shared_kotlin_request_fixtures_preserve_history_and_wire_parameters() {
 }
 
 #[test]
+fn extension_text_never_replays_reasoning_metadata_as_visible_content() {
+    let encoded =
+        STANDARD_PAD_INDIFFERENT.encode(br#"{"reasoning_id":"rs_1","encrypted_content":"opaque"}"#);
+    let tag = format!(r#"<meta provider="openai:responses_reasoning">{encoded}</meta>"#);
+    let other = "<meta provider='other'>保留</meta>";
+    for plain in [false, true] {
+        for kind in ["text", "input_text", "output_text", "extension", ""] {
+            let source = json!({"messages":[{"role":"assistant","content":[
+                {"type":kind, "text":format!("答案{tag}{other}")}
+            ]}]});
+            let wire = compile_request(&source.to_string(), plain).unwrap();
+            assert!(!wire.contains(&encoded), "kind={kind} plain={plain}");
+            let request: Value = serde_json::from_str(&wire).unwrap();
+            let items = request["input"].as_array().unwrap();
+            assert_eq!(items.len(), if plain { 1 } else { 2 });
+            if !plain {
+                assert_eq!(items[0]["type"], "reasoning");
+                assert_eq!(items[0]["encrypted_content"], "opaque");
+            }
+            assert_eq!(
+                items.last().unwrap()["content"],
+                json!([{"type":"input_text", "text":format!("答案{other}")}])
+            );
+        }
+    }
+}
+
+#[test]
 fn numeric_identity_is_exact_and_resource_limits_fail_before_submission() {
     assert_eq!(
         canonical_json(&json!({"\u{e000}":1,"\u{10000}":2})),

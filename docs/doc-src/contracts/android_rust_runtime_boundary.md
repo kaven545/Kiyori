@@ -37,6 +37,9 @@ Responses 编译同时收到 Chat 旧字段与显式参数时，`max_output_toke
 旧键不进入结果，保留原有格式对象整体及同级选项。独立转换和统一请求编译共用该规则。
 Chat 历史转换为 Responses 时，assistant 的 JSON null 正文不生成 message 项。
 字符串 `"null"` 是真实文本。工具调用和结果仍须逐项闭合，用户及工具的 null 转换不变。
+转成 input_text 的标准及扩展文本片段共用同一元数据清理逻辑。识别出的
+`openai:responses_reasoning` 标签不能进入可见正文。是否产生独立 reasoning 项
+仍依照原有回放模式决定，其他 provider 的标签按原文保留。
 同一 Responses 流的成功投影、失败事件落盘与历史恢复共用一份用量快照。已知计数和
 details 指标取最后一次非 null 上报，保留明确零及无效值。未知扩展仅保留最近一份
 usage 对象携带的字段，合并结果按 JSON 字节限制在 4 MiB。提交前不得替换已确认快照。
