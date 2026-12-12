@@ -22,8 +22,11 @@ function server() {
     : { tools: [{ name: 'echo', description: 'Local audit echo', inputSchema: { type: 'object', properties: { value: { type: 'string' } } } }], nextCursor: 'second' });
   const pair = Promise.withResolvers();
   const waiting = new Set();
+  let callCount = 0;
   instance.setRequestHandler(CallToolRequestSchema, async request => {
     const value = request.params.arguments?.value ?? '';
+    callCount++;
+    if (value === 'report-count') return { content: [{ type: 'text', text: String(callCount) }] };
     if (value === 'wait-for-stop') await new Promise(() => {});
     if (value === 'pair-a' || value === 'pair-b') {
       // 两个真实请求都已到达同一 helper 后才放行，不依赖进程调度或 sleep。
@@ -298,6 +301,39 @@ async function verifyBridge(t) {
       }
     });
     const local = { name: 'lifecycle', type: 'local', command: process.execPath, args: [__filename, '--stdio'], cwd: temporary };
+    await t.test('unnamed calls require a unique registration even when only one helper remains active', async () => {
+      const names = ['routing-a', 'routing-b'];
+      const params = { method: 'echo', params: { value: 'report-count' } };
+      const spawnNamed = async name => {
+        activeServices.add(name);
+        assert.equal((await command('spawn', { ...local, name })).success, true);
+      };
+      try {
+        await spawnNamed(names[0]);
+        assert.equal((await command('toolcall', params)).result.content[0].text, '1');
+        const invalid = [];
+        for (const name of [null, '', '  ', false, 0, {}]) {
+          invalid.push(await command('toolcall', { ...params, name }));
+        }
+        await spawnNamed(names[1]);
+        invalid.push(await command('toolcall', params));
+        const first = await command('toolcall', { ...params, name: names[0] });
+        assert.equal((await command('unspawn', { name: names[0] })).success, true);
+        invalid.push(await command('toolcall', params));
+        const second = await command('toolcall', { ...params, name: names[1] });
+        assert.equal(first.result.content[0].text, '2');
+        assert.equal(second.result.content[0].text, '1');
+        for (const result of invalid) {
+          assert.equal(result.success, false);
+          assert.equal(result.error.code, -32602);
+        }
+      } finally {
+        for (const name of names) {
+          await command('shutdown', { name });
+          activeServices.delete(name);
+        }
+      }
+    });
     await t.test('unused ready helper expires and a restarted helper owns a fresh idle period', async () => {
       const name = 'unused-helper';
       activeServices.add(name);

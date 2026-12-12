@@ -1162,17 +1162,17 @@ class McpBridge {
         const { id, params } = command;
         const { method, params: methodParams, name: requestedServiceName } = params || {};
 
-        // 确定使用哪个服务
-        const serviceName = requestedServiceName || (this.serviceHelpers.keys().next().value);
-
-        if (!serviceName) {
-            console.error(`Cannot handle tool call: No service specified and no default available`);
+        // 旧客户端可省略唯一注册的服务名。闲置、重启或连接顺序不能替调用方选择服务。
+        const serviceName = requestedServiceName === undefined && this.serviceRegistry.size === 1
+            ? this.serviceRegistry.keys().next().value
+            : requestedServiceName;
+        if (typeof serviceName !== 'string' || serviceName.trim().length === 0) {
             const response: McpResponse = {
                 id,
                 success: false,
                 error: {
                     code: -32602,
-                    message: 'No service specified and no default available'
+                    message: 'A non-blank service name is required unless exactly one service is registered'
                 }
             };
             socket.write(JSON.stringify(response) + '\n');
