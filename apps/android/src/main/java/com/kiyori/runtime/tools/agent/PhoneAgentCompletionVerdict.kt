@@ -7,7 +7,7 @@ import java.io.IOException
 import java.io.StringReader
 
 /** 独立观察核验，不接受自由文本或模型自称完成代替证据。 */
-internal data class PhoneAgentCompletionVerdict private constructor(
+internal class PhoneAgentCompletionVerdict private constructor(
     val verified: Boolean,
     val evidence: String,
     private val valid: Boolean,

@@ -20,6 +20,7 @@ import com.kiyori.data.agent.TaskDraft
 import com.kiyori.data.agent.TaskPhase
 import com.kiyori.platform.services.core.AgentTaskController
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
@@ -228,7 +229,7 @@ internal fun AgentTaskPanel(
                 } else {
                     if (task.needsReconciliation) {
                         Text(stringResource(R.string.agent_task_resume_hint))
-                        OutlinedTextField(
+                        KiyoriOutlinedTextField(
                             note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth(),
                             label = { Text(stringResource(R.string.agent_task_handoff)) }, enabled = !busy,
                         )
@@ -315,15 +316,15 @@ private fun TaskEditor(task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, o
     var limit by rememberSaveable { mutableStateOf((plan?.toolLimit ?: 12).toString()) }
     val draft = TaskDraft(goal, criteria, pending, artifact, limit.toIntOrNull() ?: 0)
     Text(stringResource(R.string.agent_task_limits), style = MaterialTheme.typography.bodySmall)
-    OutlinedTextField(goal, { if (it.length <= 1200) goal = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
+    KiyoriOutlinedTextField(goal, { if (it.length <= 1200) goal = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
         label = { Text(stringResource(R.string.agent_task_goal)) }, maxLines = 4)
-    OutlinedTextField(criteria, { if (it.length <= 800) criteria = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
+    KiyoriOutlinedTextField(criteria, { if (it.length <= 800) criteria = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
         label = { Text(stringResource(R.string.agent_task_criteria)) }, maxLines = 4)
-    OutlinedTextField(pending, { if (it.length <= 2400) pending = it }, Modifier.fillMaxWidth(), enabled = !busy,
+    KiyoriOutlinedTextField(pending, { if (it.length <= 2400) pending = it }, Modifier.fillMaxWidth(), enabled = !busy,
         label = { Text(stringResource(R.string.agent_task_plan)) }, minLines = 3, maxLines = 10)
-    OutlinedTextField(artifact, { if (it.length <= 240) artifact = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
+    KiyoriOutlinedTextField(artifact, { if (it.length <= 240) artifact = it }, Modifier.fillMaxWidth(), enabled = !busy && !locked,
         label = { Text(stringResource(R.string.agent_task_artifact)) }, singleLine = true)
-    OutlinedTextField(limit, { if (it.length <= 2) limit = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+    KiyoriOutlinedTextField(limit, { if (it.length <= 2) limit = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
         label = { Text(stringResource(R.string.agent_task_budget)) })
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

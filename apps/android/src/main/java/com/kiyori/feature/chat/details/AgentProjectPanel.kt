@@ -20,6 +20,7 @@ import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskPhase
 import com.kiyori.platform.services.core.AgentTaskController
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriOutlinedTextField
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -224,13 +225,13 @@ private fun ProjectEditor(project: AgentProject?, busy: Boolean, onSave: (String
     val stale = originalRevision != project?.revision
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 title, { if (it.length <= 80) title = it }, Modifier.fillMaxWidth(),
                 singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.agent_project_title)) },
             )
         }
         item {
-            OutlinedTextField(
+            KiyoriOutlinedTextField(
                 instructions, { if (it.length <= 1600) instructions = it }, Modifier.fillMaxWidth(),
                 minLines = 3, maxLines = 8, enabled = !busy,
                 label = { Text(stringResource(R.string.agent_project_instructions)) },
