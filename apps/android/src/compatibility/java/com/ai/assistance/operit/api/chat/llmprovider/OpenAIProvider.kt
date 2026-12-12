@@ -2969,6 +2969,10 @@ open class OpenAIProvider(
                 } catch (limit: ServerSentEventLimitException) {
                     checkCancellation(context, session)
                     throw OpenAIResponsesEventProcessingException("Responses event exceeds data limit", limit)
+                } catch (invalid: java.nio.charset.CharacterCodingException) {
+                    checkCancellation(context, session)
+                    if (responsesPersistenceSession == null) throw invalid
+                    throw OpenAIResponsesEventProcessingException("Responses event is not valid UTF-8", invalid)
                 } catch (timeout: java.io.InterruptedIOException) {
                     checkCancellation(context, session)
                     // finish_reason 已确认生成成功；只为可选 usage 尾块等待一个有限窗口。
@@ -3330,7 +3334,7 @@ open class OpenAIProvider(
                                 streamingState = streamingState,
                             )
                                 processStreamingResponse(
-                                    reader = responseBody.charStream().buffered(),
+                                    reader = ServerSentEventReader.strictUtf8(responseBody.byteStream()),
                                     emitter = emitter,
                                     onTokensUpdated = onTokensUpdated,
                                     context = context,

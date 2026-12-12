@@ -1,8 +1,11 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
 import java.io.BufferedReader
+import java.io.ByteArrayInputStream
 import java.io.EOFException
 import java.io.StringReader
+import java.nio.charset.CharacterCodingException
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -10,6 +13,44 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class ServerSentEventReaderTest {
+    @Test fun corruptedUtf8NeverRewritesACommittedToolOrReleasesItsPrefix() {
+        val prefix = "\uFEFFdata: 中文🙂\uFFFD\n\ndata: {\"arguments\":\""
+        val suffix = "\"}\n\ndata: later\n\n"
+        val malformed = listOf(
+            byteArrayOf(0xff.toByte()),
+            byteArrayOf(0xc0.toByte(), 0xaf.toByte()),
+            byteArrayOf(0xed.toByte(), 0xa0.toByte(), 0x80.toByte()),
+            byteArrayOf(0xf0.toByte(), 0x9f.toByte()),
+        )
+        for (bad in malformed) {
+            for (tail in listOf(suffix, "")) {
+                val bytes = prefix.toByteArray() + bad + tail.toByteArray()
+                bytes.toResponseBody().use { body ->
+                    val reader = ServerSentEventReader(ServerSentEventReader.strictUtf8(body.byteStream()), 4096)
+                    assertEquals("中文🙂\uFFFD", reader.readData())
+                    val error = assertThrows(CharacterCodingException::class.java) { reader.readData() }
+                    assertSame(error, runCatching { reader.readData() }.exceptionOrNull())
+                }
+            }
+        }
+    }
+
+    @Test fun strictUtf8SurvivesEveryByteBoundaryAndPreservesClosedFramesBeforeErrors() {
+        val first = "中🙂".repeat(2048)
+        val bytes = ("\uFEFFdata: $first\r\n\r\ndata: {\"type\":\"response.completed\"}").toByteArray() +
+            byteArrayOf(0xff.toByte())
+        for (chunk in listOf(1, 2, 3, 5, 8191, 8192)) {
+            val stream = object : ByteArrayInputStream(bytes) {
+                override fun read(b: ByteArray, off: Int, len: Int) = super.read(b, off, minOf(len, chunk))
+            }
+            ServerSentEventReader.strictUtf8(stream).use { reader ->
+                val events = ServerSentEventReader(reader)
+                assertEquals(first, events.readData())
+                assertThrows(CharacterCodingException::class.java) { events.readData() }
+            }
+        }
+    }
+
     @Test fun budgetIsPerEventAndCountsOnlyJoinedUtf8Data() {
         val value = "Aé中😀\n "
         val limit = value.toByteArray(Charsets.UTF_8).size
@@ -27,6 +68,16 @@ class ServerSentEventReaderTest {
         assertEquals("", ServerSentEventReader("data\n\n".reader().buffered(), 0).readData())
         assertThrows(ServerSentEventLimitException::class.java) {
             ServerSentEventReader("data: x\ndata".reader().buffered(), 1).readData()
+        }
+    }
+
+    @Test fun strictUtf8PreservesCleanTailAndNormalEof() {
+        val text = "🙂中文".repeat(8192)
+        ServerSentEventReader.strictUtf8("data: $text".byteInputStream()).use { reader ->
+            val events = ServerSentEventReader(reader)
+            assertEquals(text, events.readData())
+            assertNull(events.readData())
+            assertNull(events.readData())
         }
     }
 

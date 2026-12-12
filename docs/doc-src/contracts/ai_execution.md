@@ -340,6 +340,9 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 - SSE 的完整 `data` 行在后续分块读取异常时先交付，随后仍传播原始 IO 异常；缓冲尾部 JSON
   也被截断时保留传输原因。只有真实 `response.completed` 可以判为完成，缺终态仍保留未知
   结果语义。明确 `failed/incomplete/cancelled/error` 及本地协议处理错误不得统一包装成提交未知。
+- 持久 Responses 从字节流严格解码 UTF-8。非法编码、过长编码、代理码点和正常 EOF 前的
+  不完整码点均按协议错误处理。错误前已闭合的帧按原顺序提交，损坏帧和它的前缀不得交付，
+  不以替换字符修补数据。合法编码的 U+FFFD 是原文。此规则同时适用于 POST 和同一响应的 GET。
 - 流退出前补写原始正文的最后一个审计 delta/revision，再生成工具闭合投影；审计故障保留
   `RECORDING_INTERRUPTED` 和日志，不能替换 Provider 的真实失败或阻止独立的聊天正文保存。
   对话标题在截长前剥离思考及私有 `<meta>`；attempt 分别记录思考/可见字符与已知 response ID。

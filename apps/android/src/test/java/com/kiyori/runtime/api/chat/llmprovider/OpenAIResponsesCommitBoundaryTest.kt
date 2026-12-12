@@ -56,6 +56,33 @@ class OpenAIResponsesCommitBoundaryTest {
     }
 
     @Test
+    fun badWireBytesCannotAdvanceTheLastConfirmedSequence() = runBlocking {
+        val created = payload(1).toString()
+        val terminal = payload(2, "response.completed").toString()
+        val bytes = "data: $created\r\n\r\ndata: $terminal".toByteArray() +
+            byteArrayOf(0xff.toByte()) + "\n\n".toByteArray()
+        val live = state()
+        var writes = 0
+        ServerSentEventReader.strictUtf8(bytes.inputStream()).use { stream ->
+            val reader = ServerSentEventReader(stream, OpenAIResponsesExecutionState.MAX_EVENT_BYTES)
+            try {
+                while (true) {
+                    val raw = reader.readData() ?: throw AssertionError("Malformed terminal reached EOF")
+                    live.commitRawEvent(raw) { event, _ ->
+                        writes++
+                        assertEquals(created, event.payloadJson)
+                        ProviderEventAppendOutcome.Appended(stored(event))
+                    }
+                }
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                assertEquals(1, writes)
+                assertEquals(1L, live.lastAppliedSequence)
+                assertFalse(live.isTerminal)
+            }
+        }
+    }
+
+    @Test
     fun sseLimitAndNativeLimitAgreeOnExactPayloadAndFirstExtraByte() = runBlocking {
         val body = """{"type":"response.created","sequence_number":1,"response":{"id":"r"},"note":"中😀"}"""
         val limit = OpenAIResponsesExecutionState.MAX_EVENT_BYTES

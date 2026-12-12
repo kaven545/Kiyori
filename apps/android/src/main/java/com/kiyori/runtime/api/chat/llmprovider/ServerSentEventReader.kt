@@ -2,6 +2,11 @@ package com.kiyori.runtime.api.chat.llmprovider
 
 import java.io.BufferedReader
 import java.io.IOException
+import java.io.InputStream
+import java.io.Reader
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CharacterCodingException
 
 internal class ServerSentEventLimitException(limit: Int) :
     IllegalStateException("SSE data exceeds $limit UTF-8 bytes")
@@ -32,6 +37,10 @@ internal class ServerSentEventReader @JvmOverloads constructor(
         while (true) {
             val next = try {
                 reader.read()
+            } catch (failure: CharacterCodingException) {
+                // 不能把错误字节前碰巧完整的 JSON 当成可提交的尾帧。
+                pendingReadFailure = failure
+                throw failure
             } catch (failure: IOException) {
                 // 与干净 EOF 一样先交付缓冲尾行，再传播同一个异常。成功终态仍由 Provider 校验。
                 pendingReadFailure = failure
@@ -98,7 +107,53 @@ internal class ServerSentEventReader @JvmOverloads constructor(
         data.append(char)
     }
 
-    private companion object {
-        const val DATA = "data"
+    companion object {
+        private const val DATA = "data"
+
+        fun strictUtf8(input: InputStream): BufferedReader = StrictSseUtf8Reader(input).buffered()
     }
+}
+
+/**
+ * 只用于持久 Responses。对同一批字节先交付错误位置之前的字符，使已闭合事件不受
+ * TCP 分片影响。普通 charStream 会替换非法字节，直接使用 REPORT 的 InputStreamReader
+ * 又可能在批量读取抛错时丢失同批中更早的事件。
+ */
+private class StrictSseUtf8Reader(private val input: InputStream) : Reader() {
+    private val decoder = Charsets.UTF_8.newDecoder()
+    private val bytes = ByteBuffer.allocate(8192).apply { limit(0) }
+    private var atEnd = false
+    private var pendingChar: Char? = null
+
+    override fun read(target: CharArray, offset: Int, length: Int): Int {
+        if (length == 0) return 0
+        pendingChar?.let {
+            target[offset] = it
+            pendingChar = null
+            return 1
+        }
+        if (length == 1) {
+            // UTF-8 解码器需要同时输出一对代理项。
+            val pair = CharArray(2)
+            val count = read(pair, 0, 2)
+            if (count < 0) return -1
+            target[offset] = pair[0]
+            if (count == 2) pendingChar = pair[1]
+            return 1
+        }
+        val output = CharBuffer.wrap(target, offset, length)
+        while (true) {
+            val result = decoder.decode(bytes, output, atEnd)
+            val produced = output.position() - offset
+            if (produced > 0) return produced
+            if (result.isError) result.throwException()
+            if (atEnd) return -1
+            bytes.compact()
+            val count = input.read(bytes.array(), bytes.position(), bytes.remaining())
+            if (count < 0) atEnd = true else bytes.position(bytes.position() + count)
+            bytes.flip()
+        }
+    }
+
+    override fun close() = input.close()
 }
