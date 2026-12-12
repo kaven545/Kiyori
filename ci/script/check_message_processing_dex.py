@@ -118,8 +118,11 @@ def audit(apk: Path, apkanalyzer: Path) -> dict[str, object]:
         packages_output,
         "collectAssistantResponseStream",
     )
+    # sendUserMessage delegates to the receipt-owning submitUserMessage. Require the
+    # unique launch job there, independent of Kotlin's synthetic numeric suffix.
+    submit_job = _discover_top_level_continuation(packages_output, "submitUserMessage$sendJob")
     continuation_limits = {
-        f"{DELEGATE_CLASS}$sendUserMessage$sendJob$1": 64,
+        submit_job: 64,
         f"{DELEGATE_CLASS}$executeSendUserMessageTurn$1": 128,
         collector_continuation: 128,
     }

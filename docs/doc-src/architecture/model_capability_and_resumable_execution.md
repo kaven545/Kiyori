@@ -150,6 +150,12 @@ Error 同时写入 `finalInputStateAfterSend`，运行态 cleanup 完成后再�
 16 现场的 `SIGABRT / Unexpected instruction: unused-e6` tombstone，不是新的业务错误处理
 分支，也不改变 at-most-once 或同一 `response_id` 续接合同。
 
+普通发送和任务回合都由 `submitUserMessage` 创建启动 Job。用
+`ci/script/check_message_processing_dex.py --apk <Debug APK> --apkanalyzer <apkanalyzer> --json`
+检查已打包的 DEX。审计按 `submitUserMessage$sendJob$<序号>` 查找唯一的顶层协程，
+缺失或歧义均失败。启动 Job 最多 64 个寄存器，执行和收集协程各 128 个，执行方法大小上限
+100000。该检查无法替代目标系统上的 ART 实测。
+
 完整 exchange 保存：
 
 ```text

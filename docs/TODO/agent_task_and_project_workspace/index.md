@@ -98,6 +98,71 @@ Room 28 → 29 新增可空来源对话 ID、资料引用表与时间排序索�
 本地回环服务器核对收到的唯一函数和 expression 参数。两步仍使用原槽位、模拟授权和最终消息写入。
 末轮 13 类 153 项无失败、错误和跳过，AndroidTest 编译、正式准备、架构及文档检查通过。
 
+### 综合验证与交付
+
+2026-12-12 至 13 日，Windows 受管工具链启用 HostTests，实际 WSL 为 Ubuntu-26.04。
+基于 `26a67b029` 完成全仓矩阵，首轮 29 分 39 秒。核对变更行发现 6 条 PluralsCandidate，
+修正数量文字，保留原占位符、Lint 基线和规则。复核 8 种语言的 5 组格式，覆盖 0、1、12、64。
+最终 Android 源码子树为 `aca4faba049be0a2dd025418a5e4ec5632d6bb23`。
+
+```powershell
+. .\tools\android\activate.ps1 -HostTests
+$env:KIYORI_PTY_WSL_DISTRO='Ubuntu-26.04'
+.\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
+.\.venv\Scripts\python.exe -B -m unittest discover -s ci/test -p 'test_*.py'
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
+```
+
+- 两轮各 1672 份 XML，10882 项中 10860 通过、22 跳过，失败与错误均为 0。
+  末轮 18 分 24 秒，874 个 Gradle 任务中执行 41 个、833 个为最新。app 两轮执行各 6124 项，
+  WebToApp 17 项首轮执行。末轮复用 WebToApp、buildSrc 40 项、终端 92 项、阅读 2876 项、
+  Nightmare 1733 项。跳过分布为 app 14、阅读 1、Nightmare 7，含账号、联网、模型包、
+  文件系统与办公环境限制。AndroidTest Kotlin / Java 编译通过，末轮复用，无设备执行。
+- 末轮 15 份 Lint XML 共 5292 个 Warning、164 个 Hint，0 Error、0 Fatal，变更行无新增告警。
+  既有弃用提示和基线中已匹配不到的 15 条记录未调整。Python 初轮 566 项，
+  补充发送审计回归后 568 项中 558 通过、10 跳过，无失败。
+  正式准备、架构边界检查通过。远端 CI 另行核对，未以本地测试代替。
+
+```powershell
+$apk='build/android/app/outputs/apk/debug/app-debug.apk'
+$cert='d6c7f39104454f2ce8842d45cc2d1b9247999a87fbbe0e0b69692571dc44fd1e'
+.\.venv\Scripts\python.exe -B tools/android/audit_android.py $apk --expected-certificate-sha256 $cert
+.\.venv\Scripts\python.exe -B ci/script/check_message_processing_dex.py --apk $apk --apkanalyzer "$env:ANDROID_HOME/cmdline-tools/23.0/bin/apkanalyzer.bat" --json
+```
+
+- 12 月 13 日 00:08:51（北京时间）生成 Debug APK，2 分 22 秒。429 项执行 43 项、缓存 1 项、
+  最新 385 项。561416458 字节，SHA-256 为
+  `cd5e150e718eed154f9a20753c91bf4f54ff07926644a7c55850a81074d67303`。
+  首次误用 SDK 默认调试证书，按构建签名配置及两份已登记历史包的同一证书重新核对。
+  V2 签名、`com.kiyori`、0.1.0 / 1、唯一启动页 `com.ai.assistance.operit.ui.main.MainActivity`、
+  仅 arm64-v8a、ZIP 与 88 个本地库的 16 KiB 对齐均通过。
+- 在 50 份 DEX 核实 15 个目标类各一份，含数据库及两个 DAO 实现。核对 28 个 JNI 方法、
+  2 个回调签名、102 个 JS 暴露方法，以及 14 个 ToolPkg 与 3 个桥接文件。未构建 Release。
+- 发送审计首次查找旧 `sendUserMessage` 启动类失败。以源码和实际 DEX 定位到
+  `submitUserMessage`，只接受唯一顶层启动 Job。新增正反例先失败后通过。原限制下复测
+  启动、执行和收集分别使用 36/64、34/128、37/128 个寄存器，执行方法大小 29411/100000。
+  审计脚本与文档更新后 Android 源码树未变。
+
+### 设备人工验收清单
+
+以下均为 `verification_pending`。由用户选择一台 arm64-v8a 测试机和隔离资料，记录系统版本、
+OEM、安装的提交与 APK SHA-256。仅使用自行授权的测试模型。先保留同签名旧包，用「设置 →
+更多功能 → 存储与路径 → 日志与自动备份 → 管理数据库备份」立即备份，另存测试工作区。
+
+| 操作 | 预期结果 |
+| --- | --- |
+| 同签名覆盖升级，打开旧任务、聊天和项目 | 原资料可读，旧任务保持协作，无自动发送、迁移清库或目录覆盖 |
+| AI 抽屉打开项目与任务，建空项目，再关联已有对话 | 建项目不增加对话。返回原聊天，草稿和滚动位置保留。横屏、大字体、深色及键盘下操作均可达 |
+| 用已关联的 Android 目录作来源，分别普通新建和确认使用默认工作区，关联一个临时文件 | 只有确认创建的对话使用来源。核对文件、打开所在目录、修改和删除文件均反映真实状态，移除引用不删除文件 |
+| 选择 Responses 原生工具，允许显示 calculate，确认两行 6*7=42 与 7+8=15 | 先核对第一步的真实工具回执，通过后才领取第二步。关闭详情再从全局任务进入，无重复提交，显示两条验收 |
+| 将第一行预期改成 41，另测隐藏工具、拒绝权限、暂停、切换对话、退后台及强制结束进程 | 错值需人工核对。其他情形不再自动领取下一步。重启后未知执行不会自动重发，核对原对话和文件后再决定是否继续 |
+| 协作模式待验收时委派只读审查，另测停止审查、取消父任务、过期后返回 | 未确认不发送，工具调用为零，建议不能验收。单独停止保留父任务。取消或失效不因迟到结果推进 |
+| 未结束任务期间尝试归档、改指令及解绑，再结束任务重试 | 运行绑定受保护，结束后允许受支持的操作。解绑不会把旧交付记录转给另一项目 |
+
+失败时先停止新请求，记录任务阶段、运行时间与对应对话。查看「对话详情 → 时间线 / 原始事件」
+和「工具箱 → 应用运行日志」，导出前核对隐私。取消本地操作不会撤回外部副作用。需要回退时保留
+现场副本，在隔离环境用匹配版本旧包恢复升级前备份，禁止用旧包直接打开 v29 数据库。
+
 ### README 变更说明
 
 - 目标读者：从概览进入任务的单角色对话用户。

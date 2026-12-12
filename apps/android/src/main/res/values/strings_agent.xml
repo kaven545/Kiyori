@@ -25,7 +25,7 @@
     <string name="agent_auto_finished">回合结束</string>
     <string name="agent_auto_busy">对话正在处理其他请求</string>
     <string name="agent_auto_directive">仅允许一次原生调用 %1$s。</string>
-    <string name="agent_auto_totals">累计报告 · 输入 %1$d，输出 %2$d Token</string>
+    <string name="agent_auto_totals">累计报告的 Token · 输入 %1$d · 输出 %2$d</string>
     <string name="agent_auto_usage_unknown">累计 Token 未知，部分回合用量不完整</string>
     <string name="agent_center">项目与任务</string>
     <string name="agent_center_projects">项目</string>
