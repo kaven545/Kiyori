@@ -917,6 +917,11 @@ class OpenAIResponsesSubmissionFaultInjectionTest {
                 val createdExecution = executionCaptor.firstValue
                 assertEquals(ProviderExecutionStatus.SUBMITTING.name, createdExecution.status)
                 assertEquals("local-502", createdExecution.localExecutionId)
+                // 固定 JSON 请求体的完整 SHA-256 不能被日志的短摘要替换。
+                assertEquals(
+                    "75c465196940a5c79ec90bb2f2bd271a5d8ecce0a60800daa4ff93e7b201cac6",
+                    createdExecution.requestFingerprint,
+                )
                 val createdMessageState = messageStateCaptor.firstValue
                 assertEquals(
                     ProviderExecutionStatus.SUBMITTING.name,

@@ -202,6 +202,12 @@ interface ProviderExecutionDao {
             )
         }
 
+        // 重复回执也会进入会话审计。先绑定身份，但允许较早的序号携带当前消息快照。
+        nextMessageState.requireOwner(execution)
+        require(nextMessageState.remoteResponseId == event.remoteResponseId) {
+            "Message provider state remoteResponseId must match the event"
+        }
+
         if (event.sequenceNumber <= execution.lastAppliedSequence) {
             val existing =
                 getEvent(event.remoteResponseId, event.sequenceNumber)
@@ -233,12 +239,6 @@ interface ProviderExecutionDao {
             )
         }
 
-        require(nextMessageState.latestExecutionId == event.localExecutionId) {
-            "Message provider state must belong to ${event.localExecutionId}"
-        }
-        require(nextMessageState.remoteResponseId == event.remoteResponseId) {
-            "Message provider state remoteResponseId must match the event"
-        }
         require(nextMessageState.lastAppliedSequence == event.sequenceNumber) {
             "Message provider state cursor must match the event sequence"
         }

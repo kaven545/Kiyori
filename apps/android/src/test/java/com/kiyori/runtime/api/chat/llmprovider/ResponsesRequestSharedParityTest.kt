@@ -37,7 +37,7 @@ class ResponsesRequestSharedParityTest {
             assertEquals("Source mutated: ${case.getString("name")}", original, source.toString())
             checked++
         }
-        assertEquals("Shared parity case coverage changed", 31, checked)
+        assertEquals("Shared parity case coverage changed", 33, checked)
     }
 
     @Test

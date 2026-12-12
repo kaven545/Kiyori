@@ -64,4 +64,26 @@ data class MessageProviderStateEntity(
         require(createdAt > 0L) { "createdAt must be positive" }
         require(updatedAt >= createdAt) { "updatedAt cannot precede createdAt" }
     }
+
+    // 复合主键决定写到哪条消息，外键只保证 execution 存在，不能证明两者对应。
+    internal fun requireOwner(execution: ProviderExecutionEntity) {
+        require(latestExecutionId == execution.localExecutionId) {
+            "Message provider state must reference the execution"
+        }
+        require(chatId == execution.chatId) {
+            "Message provider state chatId must match the execution"
+        }
+        require(messageTimestamp == execution.messageTimestamp) {
+            "Message provider state messageTimestamp must match the execution"
+        }
+        require(variantIndex == execution.variantIndex) {
+            "Message provider state variantIndex must match the execution"
+        }
+        require(provider == execution.provider) {
+            "Message provider state provider must match the execution"
+        }
+        require(modelName == execution.modelName) {
+            "Message provider state modelName must match the execution"
+        }
+    }
 }

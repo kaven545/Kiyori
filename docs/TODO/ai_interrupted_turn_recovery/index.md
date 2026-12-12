@@ -2,10 +2,790 @@
 fork: https://github.com/Kiyori-CN/Kiyori
 upstream: https://github.com/AAswordman/Operit
 status: verification_pending
-observed_at: 2026-09-03 Asia/Shanghai
+observed_at: 2026-12-12 Asia/Shanghai
 ---
 
 # AI 中断后会话损坏：根因、回合收口与恢复方案
+
+## 2026-12-12 本地主分支合并验收
+
+从 `main / a1eb534bc` 合入 `codex/engineering-maturity-20261212 / 5cc4b645f` 的 54 个提交。
+先核对差异与固定终端子模块，再验证 Rust/JNI、MCP、Android 单测和测试源码编译，
+串行构建并独立审计 Debug APK。推送前核对候选树，确认远端主分支包含源提交后
+才删除仍指向该提交的分支。以下云端交接记录保留当时的范围及证据。
+
+- Windows 主机验证通过。Rust 工作区 161 项、四组 `-Xcheck:jni`、MCP 重建与回环 19 项、
+  R8 检查器 5 项、`:buildSrc:test` 40 项通过。MCP 重建产物与候选一致。
+- `:app:testDebugUnitTest` 首轮失败 3 项。分支新增两个共享样例后，将逐例比对的总数更新为 33。
+  面板测试启用原生绘图以创建矢量图标缓存，并按统一脱敏器的 `<redacted>` 标记核对完整剪贴板文本。
+  两组定向复测 6 项通过。应用全量复验 6,040 项通过、14 项条件跳过、零失败及错误。
+  Debug AndroidTest 的 Kotlin 与 Java 均编译通过。
+- `:app:assembleDebug` 成功。按原有项目签名证书核对 `audit_android.py`，主包 V2 单签名、
+  88 个 ARM64 原生库、ZIP/ELF 16 KB 与 JNI 检查通过。另核对生产清单 56 项及三份 MCP 资源。
+  Debug APK 为 546,745,407 字节，SHA-256 为
+  `556c9878870b391a4edff44ba6e115793ca1b01901a341d16b20207eb2b8155d`。
+- 设备端 Room 事务与交互、真实供应商、优化 Nightly 和 Release 保持独立验收，本次未执行。
+
+## 2026-12-12 云端运行时专项与本地交接
+
+状态为 `verification_pending`。开发分支 `codex/engineering-maturity-20261212`，
+起点为 `main` 的 `a1eb534bceae279cc0c6d672680f9b3fef71ac99`，终端固定在
+`bbf95230005c3e11ac142d7b9b5be4639db49f04`。分支仅供复核，不合并、不发布。
+
+先用真实提交会话复现工具参数快照冲突，再核对取消、恢复及 JNI 句柄隔离，
+以离线分帧、故障注入和连续长流验证提交边界。每包单独提交，按依赖逆序 revert。
+不改变产品版本、Room 表、工具权限或模型重试政策。长期行为见
+[Android Rust 合同](../../doc-src/contracts/android_rust_runtime_boundary.md)。
+
+### A · Responses 工具参数与持久快照
+
+基线工具组允许等价 JSON 重排，`execution_projection.rs` 的文本前缀规则却在
+`function_call_arguments.done` 抛出 `Protocol(TextConflict)`。已让函数参数快照调用
+`responses_tools.rs` 的原比较器。通过真实 prepare、confirm、重放验证稀疏下标、
+Unicode 及大整数原文，冲突时检查游标和候选。回执由夹具模拟，未运行 Room。
+
+2026-12-12 在 Rust 1.100.0 上运行 `cargo test --locked --workspace --features kiyori_core/anima-tokenizer`，
+基线 126 项通过，新增回归先复现 1 项失败，修复后 128 项通过。全工作区同特性
+`cargo clippy --locked --workspace --all-targets --features kiyori_core/anima-tokenizer -- -D warnings`
+及改动文件 rustfmt 通过。`cargo fmt --all -- --check` 仍报告未改动的
+`responses_request.rs` 和 `kiyori_search/src/tests.rs` 两处既有格式差异。
+
+### B · 工具领取、拒绝和取消
+
+A 已推送为 `26d47ec3682920a1551d3d46eba3212db83a8566`。
+基线 `tool_invocation.rs` 忽略 APPROVED 后同代际的拒绝，且未领取的取消进入
+CANCELLING 或 UNKNOWN 也能写成 COMPLETED。两项 Rust 回归均先失败，Java 通过
+真实 JNI 复现拒绝后仍能领取。现在仅领取前接受撤销，未领取不能写执行结果。
+保留已领取的迟到回执、既有终态及旧账本读取规则。需在 Room 验证拒绝与领取的事务顺序、
+旧行 startedAt 缺失及进程重启。不能由宿主模拟回执推断真机并发已通过。
+
+2026-12-12 同 A 命令 130 项通过，Clippy 通过。`cargo build --locked -p kiyori_search_jni -p kiyori_runtime_jni`
+后，Linux OpenJDK 21 的 `java -Xcheck:jni` 运行 `KiyoriResponsesCore.java` 通过，
+仅代表宿主补充检查，固定 Windows 工具链仍待验收。
+
+### C · MCP 会话隔离与 UTF-8 分帧
+
+B 已推送为 `99a2a8f1b83e515b562159fe749e6cb0431610d4`。
+原 bridge 用客户端 ID 索引进程全局请求表，两个 socket 同 ID 并发时 B 收到 A 的结果。
+逐块解码另使跨包 emoji 变成替换字符。两项均在原 Android bundle 与本地 stdio 服务复现。
+`tools/mcp_bridge/index.ts` 改用独立 IPC ID 和 helper 身份核对，按连接解码。
+修改 `bridge.test.cjs`，按锁文件重建 Android `bridge/index.js`，helper 与许可证哈希未变。
+契约见[扩展与工作区](../../doc-src/contracts/extensions_workspace.md#mcp)。
+
+2026-12-12 使用宿主 Node 24 / npm 11 补充验证，未改工具链。先执行
+`npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund` 和
+`npm --prefix tools/mcp_bridge test`，基线三份资产与 Git blob 一致。修复后同一 test
+完成锁定 TypeScript 编译、打包及 6 项回环测试。仍需固定 Node 工具链复建和 Android 取消验证。
+
+### D · MCP 停止、重置与重启
+
+C 已推送为 `8ee937f83c6e15e0ad115494b2fb81abb30da97a`。
+基线 unspawn 删除注册后延迟 100 ms 回填，立即查询看不到注册，reset 清空等待表后
+工具请求超时。旧 helper 的退出也能删除同名新进程。沿用 C 的文件和测试入口，显式撤销
+进程身份和重启定时器，分别处理保留注册、注销和更换配置。已派发工具返回结果未知，
+不借此重新执行。2026-12-12 重建后 9 项通过，含立即重启、配置替换、reset 与在途调用。
+设备上仍需验证后台停止、真实进程退出、断线重连和插件缓存，不能将停止视为远端已取消。
+
+### E · MCP 目录与诊断
+
+D 已推送为 `b6fde3a2b3cfab7e2fc46f94f1fedc25fe9ffa70`。
+原全量 list 直接展开注册对象，回环测试在响应中读到合成私有标记。
+按 `MCPBridgeClient.getServiceInfo` 的读取范围保留目录信息，排除私有启动和连接配置，
+从主动连接日志移除端点，JSON 坏帧使用固定错误。未对第三方服务自行产生的日志作安全承诺。
+2026-12-12 C 的构建、回环入口 10 项通过，资产同步。外部自定义消费者若曾从 list 读取
+配置需单独核对，禁止用真实凭据测试。C 至 E 回滚时 TypeScript 和资产必须一起还原。
+
+### F · 可重复的 SSE 与中断恢复验证
+
+E 已推送为 `57cf1a207e5709f3ec8cf892e21365addf142bca`。
+`crates/kiyori_core/tests/responses_recovery.rs` 用实际 Rust SSE 解码器驱动提交会话，
+遍历带 BOM、多行 data、中文和工具参数的每个字节切点。分别在六个事件模拟回执丢失、
+事务已提交和未提交两种历史，核对恢复后不重复发布。长流注入 4096 个正文 delta、
+每 31 个序号一次重复交付和中途重建。夹具不发 HTTP，也不授予任何重试或执行权限。
+2026-12-12 A 的全量 Rust 命令 133 项通过，Clippy、定向 rustfmt 与 JVM Responses JNI 通过。
+可单独运行 `cargo test --locked -p kiyori_core --test responses_recovery`。
+
+### G · 减少恢复时的 JNI 快照复制
+
+F 已推送为 `122c86b8940963e6347cbcb35edb5c0debf616b1`。
+`OpenAIResponsesExecutionState.restore` 原来逐事件接收、解析再丢弃累积快照。
+`committed.rs` 新增操作 5，`KiyoriCommittedResponsesStream` 通过它重放每条事件，
+末尾读取一次快照再核对身份和游标。原操作 3 仍可用。仅减少恢复返回数据，
+不推断设备延迟或 Rust 内部投影成本。宿主与 JNI 必须一起构建、回滚。
+
+2026-12-12 Rust 134 项、Clippy 和 Responses Java JNI 通过。对照 129 条事件的操作 3/5，
+逐条确认返回固定 `{}`、末次快照相同且拒绝重复回执。用 Kotlin 2.4.21、仓库锁定的
+org.json 和 JUnit 在 Linux 独立编译两份 JNI 适配源码与 `KiyoriCommittedResponsesStreamTest`，
+通过 2 项，覆盖 8 会话及错误回执。未通过 Gradle 编译应用，新增
+`OpenAIResponsesCommitBoundaryTest` 恢复用例仍待本地运行，需覆盖截断账本和中间摘要损坏。
+
+### H · Prompt Cache v2 分配
+
+G 已推送为 `456cf4b0d12703f56172cd9d864f34e36390ea22`。
+`prompt_cache.rs` 原先逐键和值临时序列化，再拼接完整工具与前缀。改为共用字节写入逻辑，
+工具直接送入摘要，前缀只保留一次，维持原 v2 顺序。新增基线固定摘要和非有限数拒绝回归。
+2026-12-12 宿主 debug 独立计数仅覆盖一次 key 调用，输入预先构造，按新增测试的 256 个
+工具、1 MiB system 和 1 MiB user，alloc/realloc 合计从 4150 次降至 517 次，
+累计申请从 12019060 降至 3162244 字节。计数不代表峰值、耗时、真机收益或供应商命中。
+A 的 Rust 命令 135 项、Clippy、定向 rustfmt 与 Responses Java JNI 通过。
+
+### I · 搜索 JNI 验收漂移
+
+H 已推送为 `7354473271068bca1313d94e266f90894748930f`。
+2026-12-12 补跑四个宿主 Java 入口时，搜索夹具报 `context contract drift`，旧断言仍期待无
+行号正文，和生产 `ContextPreview.push_numbered_line`、Rust 精确预览用例不一致。
+仅更新 `KiyoriNativeSearch.java` 的逐字断言，增加零上下文、CRLF、无尾换行、跨组与
+补充平面字符验证。重新运行四个 `java -Xcheck:jni` 入口全部通过。没有加载真实模型，
+没有变更搜索生产输出。Android 存储权限和映射路径仍待设备验收。
+
+### J · Responses 分段用量与故障恢复
+
+首版验收清单为 `c2ce9df11136790969329282b54008754aa76f64`。
+原 writer 整体覆盖 usage，失败终态的输入 null 丢失已确认的输入 100 与缓存 72。
+Kotlin 宿主 JNI 回归先失败。现在 `responses.rs` 复用 `usage.rs` 的按字段规则，
+`committed_responses.rs` 和 `execution_projection.rs` 只共享只读结果，不复制未变的 usage。
+成功、失败、重放均测试，覆盖无效值、零、扩展字段及拆分超限。旧事件回执仍按原文校验。
+
+2026-12-12 使用 A 的测试入口通过 137 项、Clippy、定向 rustfmt 和 Responses Java JNI。
+G 的 Kotlin/JNI 入口通过 3 项。本地按下方清单另查历史事件重建前后的 usageJson 差异，
+验证 Room、UI 统计与同一 HTTP 请求的真实报告一致。不能将同一快照再次累加。
+
+### K · 同一 Responses 快照的输出身份
+
+J 已推送为 `5f213fa25e315c705255c0ed625ab1e42c6c1e02`。
+修复前四项回归均失败。终态重复消息被折成一项仍可生成含工具的候选，参数事件可在另一
+下标复用正文 ID，空 delta 允许分段在拒答和正文间切换。现在 `responses.rs` 和
+`execution_projection.rs` 在合并前定位整份快照，冻结已有位置并检查重复。
+writer 用一次有序索引替代每个 item 遍历历史，重复 delta 不再分配相同身份键。
+
+2026-12-12 使用 A 的入口通过 143 项、Clippy、定向 rustfmt 与 Responses Java JNI。
+新增测试包含满 1024 项反序定位、过滤后位置碰撞及非终态不提前发布。
+本地需重放中转过滤和旧异常记录，确认遇到重复身份停止恢复，原消息可读，
+不将协议错误解释为重新执行工具的授权。
+
+### L · 过滤后的工具位置与迟到的 item ID
+
+K 已推送为 `36710e3f31e3aacf21f335e0281bac888bdab0d3`。
+两条提交会话用例修复前分别出现工具下标从 1 变成 0、已知调用 7 与正文 0 冲突。
+`responses_tools.rs` 登记非终态工具身份，`responses.rs` 和 `execution_projection.rs`
+独立按 item 与调用身份交叉核对。新增缺参、遗漏、过滤反序及迟到 ID 回归。
+预览本身不提供可执行参数，只有预览而无完整后续观测的中转会被拒绝。
+
+2026-12-12 使用 A 的入口通过 147 项、Clippy、定向 rustfmt、Responses Java JNI，
+G 的 Kotlin/JNI 入口通过 3 项。本地重点检查多工具响应顺序、旧事件恢复及服务端省略
+output 的情形。回滚时先撤销后续依赖本包的改动。
+
+### M · 并行工具长流的内存预算
+
+L 已推送为 `24001907e125457a52efadf9dff3f7878a7e4cbc`。
+每片 delta 过去都重建相同的身份、名称与两个索引键，再遍历全部调用求和。
+`responses_tools.rs` 改为仅登记新身份并用当前调用的前后字节差更新组预算。
+同目录测试覆盖 128 路交错、逐步与全量求和比对、相同快照、4 MiB 临界值及超限关闭。
+
+2026-12-12 使用 A 的入口通过 149 项、Clippy、定向 rustfmt 与 Responses Java JNI。
+宿主 debug 分配计数器在预建 128 份事件上轮流送入 16384 个「中」字 delta，
+只统计 arguments 调用区间，收尾逐一检查参数原值。alloc/realloc 由 82688 次降到 768 次，
+累计申请字节从 416512 降至 145152。该计数不含 JSON 解析、JNI 或 Room，
+不能推断真机延迟和峰值。设备仍需检查多工具长回合的内存与取消。
+
+### N · MCP 等待中的连接
+
+M 已推送为 `d336f6cec5cab946fd3e9d47c953db7ca89a5244`。
+Android 读取超时、Node 工具请求和默认启动超时均为 180 秒，但 bridge 在 120 秒无收发
+就结束连接。使用真实 bundle、TCP 和 stdio 子进程，在派发完成的同一事件循环注入 timeout，
+修复前 spawn、toolcall 两项均提前收到 EOF。现在仅在该连接没有等待中的命令时回收，
+下一条 list 回包后再次注入，确认空闲连接确实关闭。没有改变请求超时和重试策略。
+
+2026-12-12 同 C 的源码、资产和验证入口，锁定 TypeScript 编译、打包及 12 项通过。
+此处只注入事件，未实等 120 秒。本地另测 120 至 180 秒间真实返回、超时、取消、
+断开后迟到响应及服务无输出的场景；不得把超时视为允许重发的证据。
+
+### O · Android MCP 连接回包校验
+
+N 已推送为 `fa1aed00ccb0d0f70f664aab721016f500716482`。
+宿主连接原先直接交付下一行 JSON。真实 TCP 测试中，上一条命令的重复成功回包、
+缺失 ID 的回包都被错误接受。将 `MCPBridgeConnection` 原类同包独立成文件，
+由 `MCPBridge.kt` 注入原 AppLogger 关闭错误处理，保留原互斥锁和连接寿命。
+读写两侧严格校验编号，协议异常关闭连接。既有无 ID 低层测试仍可用。
+
+2026-12-12 Kotlin 2.4.21、coroutines 1.11.0、JUnit 4.13.2、宿主 JDK 21 实编连接类与
+`MCPBridgeConnectionTest`。新增错包用例修复前 2 项失败，修复后 9 项连续运行五次全通过，
+含迟到、类型、错误响应、超时单发和取消后服务端 EOF。完整 `MCPBridge.kt` 依赖 Android，
+未随宿主类编译。按下方 Gradle 的 `*MCPBridge*` 入口复查接线，确认旧调用者没有手工传入
+数字 ID，检查部署过的旧 bridge 是否原样回传 UUID，并做设备复用与取消验证。
+
+### P · R8 映射和真实 DEX 联合验收
+
+O 已推送为 `8249f4b5a0caa0319fe38d39fab201a7b513b15a`。
+现有实包审计以 ELF 导出和 DEX 类名检查 JNI，不能验证优化后的 native 声明、
+参数类型及回调。新增 `ci/script/check_android_r8.py`，复用既有 apkanalyzer 调用，
+配对 mapping 与 DEX 标记并逐一验证描述符。新增 `ci/test/test_android_r8.py`
+交叉核对原 ELF 导出清单并覆盖错包、坏摘要、跨块标记、类型、重载和方法修饰符。
+命令见 [Android 构建验证](../../doc-src/dev-core/android_validation.md#r8-与-jni-的独立检查)。
+
+2026-12-12 依据官方仓库摘要核对平台 37.2、Build Tools 37.0.0 和命令行工具 23.0。
+Kotlin 2.4.21 / JVM 17 目标实编五个生产 JNI 桥接类，独立运行 Build Tools 所带 R8
+和 apkanalyzer，未运行 AGP。带项目规则及 AndroidX annotation 1.9.1 的真实 consumer
+规则时，DEX 归档的 28 个 JNI 方法和两个回调通过。隔离实验中省略 consumer 规则，
+Observer 被重命名，入口按预期拒绝 generate 签名漂移；混用两次 mapping 也被拒绝。
+未删除生产依赖或规则。Python 的 R8 和 Android 审计两组共 21 项通过。
+本地必须用完整 APK 复验，独立归档不包含实际应用、签名或原生库。
+
+### Q · 仅限 Nightly 的优化构建入口
+
+P 已推送为 `b4f73c55c7cf5ca27e780b5fdd3ec15842d096f6`。
+`buildSrc` 的 `NightlyOptimization` 将显式开关和独立文件名绑定；`apps/android/build.gradle.kts`
+只接入 Nightly，保持默认优化、资源、签名、版本及其余变体。QuickJS 的
+`KiyoriQuickJsEngine.resolveMethod` 按公开名称和参数个数反射，app 的显式 keep 却仍指向旧包。
+校正 `proguard-rules.pro` 到实际 `JsEngine$JsToolCallInterface`，保留现有 @Keep。
+未发现已发布包失败证据。未新增忽略告警，也未改工作流。
+
+2026-12-12 以 Kotlin 2.4.21、JVM 17 目标单独编译策略及 JUnit 用例，3 项通过。
+新规则下重跑 P 的独立 R8 归档通过，未包含 QuickJS 类。P 的 Python 测试由既有
+`ci/test` 发现，策略测试由原 `:buildSrc:test` 发现，未执行 Actions。固定 Gradle、
+AGP、完整运行时依赖图、设备及实包均待本地验证，出现问题先移除开关并复建普通 Nightly。
+
+### R · 记忆文档切片的工作内存
+
+Q 已推送为 `9892df601b586fd272405f52c5c61b74cb474bee`。回读确认截至 Q 的 18 个远端提交
+父链连续，34 个差异文件的 blob 与审查副本相同，main 仍为起点。另独立实编
+`ToolExecutionLifecycleTest` 通过既有 5 项，未据此推断完整执行账本已验收。
+
+原 `memory.rs` 复制整篇 UTF-16 再切片，JSON 输出再次构造 Value 树。现改为滚动窗口和
+直接序列化区间，输出仍按原 Kotlin UTF-16 偏移。新增 140 组边界与全量参考比对、
+重叠上限及 `KiyoriMemoryCore.java` 跨 JNI 代理对、标点和超限校验。
+
+2026-12-12 使用 A 的入口通过 151 项、Clippy、定向 rustfmt、Responses 和记忆 Java JNI。
+预建 200 万个 ASCII 字符，宿主 debug 单次 plan_document_json 的 alloc/realloc
+从 3688 次降至 20 次，累计申请从 9616717 降至 134480 字节，1220 个区间的结果摘要一致。
+中文、emoji、混合标点另作对照。未计 JNI 转码、Kotlin 切片或设备峰值。
+本地检查知识导入时的正文拼接、引用位置、空白片段以及超限错误，禁止用真实私有文档做夹具。
+
+### S · 事件原文与 writer 回执一致
+
+R 已推送为 `923a210a039d32bb5b2ce97956fe049f53dafd65`。
+OpenAIProvider 原来先 trim 再通过 JSONObject 重写 SSE data。实测重排了键、空白和
+数字拼写，原文回执测试失败。改由原文进入 Rust 协议校验、Room 事件和审计输入；
+对照核实 repository 按原文求摘要，DAO 同时比对摘要与文本。旧记录按原存储文本重放，
+若旧版归一化记录与上游重复帧拼写不同会安全拒绝，禁止回退到宽松等价。
+本地重点复查同序号重传、旧库恢复、前后空白、多行 UTF-8 及超限时的错误归属。
+
+2026-12-12 用固定 Kotlin 编译器、项目真实源文件、Android 平台编译类路径、主机 JNI 与
+JUnitCore 运行 OpenAIResponsesCommitBoundaryTest 和 ServerSentEventReaderTest，修改前
+新增用例使 14 项中 1 项失败，修复后 14 项通过。G 的恢复测试已在主机执行。
+写入回调按测试夹具独立计算回执，未启动 Room，未编译完整 OpenAIProvider 或运行 Android 测试。
+
+### T · SSE 逐字符过滤及断流对照
+
+S 已推送为 `3ac60d744eba7722e6539823b44066fbc53c372e`。
+旧读取器先复制每一行，再切出字段追加到事件。改为只保留字段匹配进度和当前事件 data。
+混合 BOM、各换行、空 data、错拼字段、中文及 emoji，遍历 UTF-16 截断位置并分别注入
+干净 EOF 与 IOException，核对尾行和原异常对象。主机 JUnitCore 的 ServerSentEventReaderTest
+在修改前后均为 7 项通过。共享入口影响 OpenAI、Gemini、Anthropic，需本地分别回放终态和断流。
+
+2026-12-12 主机 ThreadMXBean 在构造 reader 后对单次 readData 计数。2 MiB 注释的累计
+申请由 6816784 降至 352 字节，十万行心跳由 10401936 降至 104 字节，十万行 abc 数据由
+27182328 降至 1579952 字节，输出长度和摘要各自相同。未测设备分配、耗时或进程峰值。
+
+### U · 持久事件在读取阶段执行原字节预算
+
+T 已推送为 `d5343fc63b061d640ecec7f6c8ecdcf626e5fcdc`。
+原先 4 MiB 检查发生在整段事件构造、JSONObject 解析和 JNI 转码之后。读取器现对持久
+Responses 直接按 UTF-8 计费，代理对、空 data、拼接换行均纳入，超限停止且不交付前缀。
+Provider 重查取消后映射到协议错误，避免按传输故障续接。其他端点保持原额度。
+本地需检查大图片事件、超限状态写入、取消竞态，以及无自动重提或 GET 循环。
+
+2026-12-12 主机 JNI 与 JUnitCore 运行 S 中两组及 OpenAIResponsesExecutionStateDeltaTest，
+共 21 项通过。精确 4 MiB 原文通过双层校验，额外 1 字节在两层分别被拒绝。
+初次夹具缺失 created 的嵌套 response，已按真实协议补齐，同时确保小数序号测试只改变数字。
+尚未执行完整应用编译和网络端到端测试。
+
+### V · 按写入确认交付精确的累计计数
+
+U 已推送为 `8ef663c0fc0d34cab00fb9f6b8dee1c8725aef51`。
+J 已修复快照，JNI 确认结果仍只提供正文、工具与失败标记。现在由 Rust 按已提交原文
+解析累计用量，回执带可选 usage DTO；普通 delta 不重复解析，重复回执不发布。
+用显式 null 撤销失效投影，精确小数不会在 Android 端被先舍入成整数。
+本包仅扩展返回值，Android 消费端需跟进；恢复重放不产生观测副作用。
+
+2026-12-12 KiyoriCommittedResponsesStreamTest 扩展后旧实现 5 项中 3 项失败，修复后
+全部通过，覆盖分段、重复、恢复后空用量终态、失败带分桶及非法精确小数。
+Rust 工作区 151 项、Clippy、主机 Responses Java JNI、定向 rustfmt 通过。
+本地须同步安装本提交及其后续消费端对应的 Android JNI，不能混用旧 so。
+
+### W · Android 消费用量与兼容端点失败顺序
+
+V 已推送为 `224f28b6afcefc16e03ac5bd480ddcb359ddcc20`。
+OpenAIProvider 先前只读取末帧局部用量，兼容路径的顶层 error 还会短路计数。
+持久路径只消费 V 的确认投影；兼容流在身份检查后先观察 usage，再沿用原错误解析。
+本包依赖 V，回滚时先撤本包再撤 V。重点检查取消时旧 owner 不更新、大数字的精度、
+分桶覆盖、已报告输出后的估算抑制和失败用量只记一次。
+
+2026-12-12 主机提交边界、delta、SSE 共 22 项通过，包含进度、重复及失败的累计用量。
+真实 OpenAIProvider 与 OpenAIProviderUsageStreamingRegressionTest 做了 Kotlin PSI 语法检查，
+未完成应用类型检查。新增两项 MockWebServer 兼容流回归待本地执行；一并运行
+OpenAIResponsesSubmissionFaultInjectionTest 与 OpenAIUsageObservationTest，复查真机统计面板。
+
+### X · MCP helper 闲置回收与请求所有权
+
+W 已推送为 `391dbf7d62afe3685f735ae35a80a704b4ac5621`。
+仅访问服务详情或调用工具才更新 lastUsed，导致单纯 spawn 的进程长期残留，重启还能继承过期时间。
+现在以本次启动、就绪、复用、调用及匹配回执更新活动；回收扫描按 helper 排除在途工具，
+同时排除等待启动的服务。保留既有五分钟阈值、请求时限及 unspawn 后缓存语义。
+
+2026-12-12 在测试子进程调整单服务活动时间触发生产回收入口，旧包复现未回收及启动被中断。
+重新编译 TypeScript 并同步 Android 资产，npm 测试共 14 项通过，含三种实际回环传输。
+本地按固定 Node 重建后核对资产，并在真实宿主检查闲置、重启、长启动取消以及连接池回收。
+
+### Y · 工具发现完成前禁止派发
+
+X 已推送为 `ee5993db2fc8ff88923e10bbecc86e5a22683914`。
+原 bridge 只检查进程存在，网络握手后工具目录仍在加载时，真实 HTTP 夹具收到了提前调用。
+改为校验当前 helper 的 IPC 连接、注册身份及 ready；收到关闭通知即撤销就绪状态，
+清理未使用的伪就绪入口。仍用原错误结构回复，不等待就绪后暗中补发。
+
+2026-12-12 使用 SDK 服务阻塞 listTools，旧包实际执行 before，修复后仅显式的 after 抵达。
+重新打包 Android 资产，npm 测试 15 项通过。本地检查宿主缓存的连接标志在重启和闲置后
+能否随失败失效，以及下一次用户显式调用的重新连接；不能自动重试第一次调用。
+
+### Z · MCP Android 连接缓存失效与显式重连
+
+Y 已推送为 `9622d4bb69c681a8213beebb1f224e2d41d29345`。
+Android 原错误识别不包含 bridge 的 not active、not ready 和 helper 停止；
+isConnected 仍为 true 时后续调用会持续跳过连接准备。新增结构化 bridgeState，
+兼容旧 bridge 的完整错误，并复用工具调用和列表请求的失效判定。失败命令原样返回，不重发。
+回滚时可先撤本包，旧宿主仍能读取原 code/message。
+
+2026-12-12 重建并比对 Android bundle，Node 15 项、主机连接和错误判定 JUnit 11 项通过。
+MCPBridgeClient 与 MCPBridgeClientTest 通过 Kotlin PSI 语法检查，未编译 Android 调用层；
+本地运行两组连接测试及客户端测试，特别验证首次结果不变、显式第二次调用重新检查身份、
+普通工具失败不被错认成生命周期错误。
+
+### A 至 Z 阶段核对与后续优先级
+
+Z 已推送为 `18a1eb781d239c7a38daa181eb39a040f2ed28ae`。2026-12-12 读回分支与基线比较，
+27 个单父提交连续，45 个差异文件逐项核对 Git blob 一致，main 仍是本节记录的基线。
+按下方入口组合复验 Rust 151 项、Clippy、四个主机 Java JNI 程序、Kotlin/JVM 46 项、
+Python 五组 57 项、打包 MCP 15 项全部通过。Kotlin 数量包含响应提交、重放、delta、SSE、
+工具生命周期、连接、错误分类和 Nightly 策略，不包含完整应用及 Mockito 测试。
+18 份 Kotlin 与 Gradle Kotlin 源做了 PSI 语法检查；此结果不能替代类型检查或 AGP 配置。
+已改 Rust 文件定向格式检查通过，全仓格式检查仍有 A 记录的两处基线差异。
+下一步优先核对工具授权回调与账本中实际调用的一致性、时钟变化及多服务调用路由。
+
+### AA · 授权和执行回调的不可变身份
+
+A 至 Z 交接检查点为 `c2c72e66993ae5c37214e7a6f0f9b79992ff8e58`。
+KiyoriToolInvocationCoordinator 原来只比对三个主键字段，传给 Rust 的快照来自当前行，
+回调上的工具名、参数与本地 execution 即使不同也会被忽略。实测错误执行 ID 仍能通过批准。
+现核对登记后规范化身份，保留原操作 ID 算法、代际与 attempt 决策；状态不要求静态相等。
+本地复查旧记录补齐后使用新回执，以及并发授权、重复领取、恢复后迟到结果。
+
+2026-12-12 新增 KiyoriToolInvocationCoordinatorTest，使用真实实体、生产 Kotlin 协调器和
+主机 JNI，修复前 2 项中 1 项失败，修复后 2 项通过。包含仅差 1 的大整数参数、独立参数摘要、
+工具名、执行 ID、等价重排登记、重复领取和未知结果后的正确代际。Room 事务仍待本地验证。
+
+### AB · 工具账本的时间顺序
+
+AA 已推送为 `ed8278d93ac39e2d9e0b7023e86995914d719003`。
+旧实现仅给 updatedAt 保留上次更新时间下界，设备墙钟回拨后 startedAt 可早于批准，
+completedAt 可早于领取。读取旧的非规范化参数还会把完成时间改成检查时间。
+共享行内时间下界，只在实际进入终态时写完成时间；不改表、不反推历史间隔或跨行顺序。
+
+2026-12-12 AA 主机入口下两条新增回归先失败，修复后共 4 项通过，覆盖领取、完成、拒绝、
+取消确认、重复完成及旧行检查。待本地以 Room 实库复验同一行重读、迁移和设备时钟回拨。
+
+### AC · 流式事件和工具身份摘要分配
+
+AB 已推送为 `430d5457ada131c12931c88a2fa20847b0f0b463`。
+Rust 事件和工具账本原来按每个摘要字节建立格式化字符串再拼接。改为直接向一份预分配
+字符串写小写十六进制，保持原 SHA-256 输入、输出与操作 ID 前缀。新增独立固定向量
+覆盖规范化参数、operation ID 与包含中文、emoji、NUL、换行且摘要带前导零的文本。
+
+2026-12-12 Rust 工作区 152 项、Clippy、Responses Java JNI、协调器 JUnit 4 项与定向
+rustfmt 通过。主机调试版同一批 8192 个进度事件 prepare 加 confirm，分配及重分配次数
+450560 降至 172032，累计申请字节 14916522 降至 12426154，末次摘要相同。
+未计 JVM 和 Room。原离线恢复回归仍用独立格式化实现逐事件核对摘要；本地复查旧库回放。
+
+### AD · 对话审计摘要的兼容性与分配
+
+AC 已推送为 `aa6e27e249147ceb598290b2fe83bb121c59e7c5`。云端环境重启后先按远端父版本核对五个文件，
+再提交并验证分支。恢复固定 Rust 1.100.0 后又复验工作区 152 项、Clippy 和四组主机 Java JNI。
+原 ConversationAuditHasher 每个字段为计算长度编码一次，拼成整条事件后再次编码，
+并为每个摘要字节构造 Formatter。改为每字段只编码一次，逐段更新独立摘要实例，
+复用 Kotlin 标准十六进制编码。独立向量覆盖 256 种字节、中文、emoji、NUL、换行和原有链序。
+
+2026-12-12 原实现与新实现分别运行 ConversationAuditHasherTest，均为 2 项通过。
+主机 JDK 21 预热后 ThreadMXBean 测量 4096 次，四引用事件的累计申请量从 194894000
+降至 43384832 字节，短 payload 从 80039480 降至 4849664 字节，输出摘要逐组一致。
+未测设备峰值或速度。本地用历史脱敏样本对比审计导出、重放和 seal 校验，禁止重写旧链。
+
+### AE · Android 账本与审计复用字节摘要
+
+AD 已推送为 `5f07699a04dbfb71fa81ff1253d94903699f06ab`。ProviderExecutionRepository 与 ToolExecutionManager
+各自保留逐字节 Formatter。三处调用改用 AD 的现有入口，旧行摘要仍核对存储原文。
+新增同一大整数与 Unicode 参数在 Android 摘要、Rust 规范化回执和旧行补齐之间的对照，
+旧原文带错摘要仍拒绝。
+
+2026-12-12 主机 ConversationAuditHasherTest、KiyoriToolInvocationCoordinatorTest 共 7 项通过，
+真实 repository 和 manager 两份文件做 Kotlin PSI 语法检查。两者未完成 AGP 类型检查，
+请独立检查生成的 Room DAO 和工具权限到 handler 的链路，并复验旧行和重复事件。
+
+### AF · 请求诊断不能消费实际发送权
+
+AE 已推送为 `e6320d3ddd9919a27288435f638dab8e1e850823`。LlmLogPrivacy.summarizeRequestBody 对所有 RequestBody
+执行 writeTo，导致一次性或双工请求在网络发送前就被消费；runCatching 还吞掉取消。
+诊断现在跳过这两种请求的写入，保留可取的声明长度。普通读取失败仍只报告 unavailable，
+原取消对象继续传给 owner，不把严重运行时错误伪装为缺失诊断。
+
+2026-12-12 主机按固定 OkHttp、Okio 编译并运行 LlmLogPrivacyTest，7 项中 2 项先失败，
+修复后 7 项通过。无真实网络和凭据。当前正式 Responses JSON 使用可重复写入的请求体；
+持久请求指纹另有独立入口，需继续统一。本地检查各 Provider 追踪与取消时的请求次数。
+
+### AG · 持久请求指纹与诊断共用一次读取
+
+AF 已推送为 `8234b6886883a82c434daf9ae6724aafcb6d5a1c`。持久 POST 原来为账本和日志分别调用 writeTo，
+各自构建完整 Buffer 和字节数组。改为读取一次，在原始 Okio 缓冲上计算完整 SHA-256，
+再解析结构，日志只保留原 16 位短摘要。不可重复写入或读取失败在创建执行前拒绝，
+不改变模型请求、授权与重试策略。本改动减少一次完整请求读取，仍需一次 JSON 解析。
+
+2026-12-12 主机 LlmLogPrivacyTest 共 9 项通过，包含写入次数、跨段 UTF-8、完整指纹、
+日志边界、一次性和双工拒绝及失败原因。OpenAIProvider 与 502 故障注入用例仅做 Kotlin PSI
+语法检查，后者增加固定请求体完整摘要断言。待本地核对仅一次 POST、账本完整指纹和
+传输短摘要，确认断线续接 GET 不携带旧 POST 的结构。
+
+### AH · 诊断角色只记录固定标签
+
+AG 已推送为 `d4da7290d51835ca7648c19595c91948b09a16a9`。诊断把任意 role 转为字符串并用原文作键和日志标签。
+测试复现带换行的自定义角色进入日志，2048 个不同角色生成 2048 个键。改为读取原类型，
+仅保留七个固定协议角色，其他非空值合并为 other。保留缺失、空白、null 的忽略语义。
+跨 messages、input、contents 统一处理，网络请求和指纹不变。
+
+2026-12-12 主机 LlmLogPrivacyTest 新增两项修复前均失败，修复后 11 项全过。待本地
+AGP 及设备日志核对自定义角色只剩 other 计数，使用旧标签筛选日志的工具需相应调整。
+
+### AI · 消除多服务默认派发歧义
+
+AH 已推送为 `db517400162802fced10a9b6be7942cadb1d6ce1`。原 toolcall 在 name 省略或为假值时取首个活跃进程。
+两个同名 echo 工具的 stdio 实进程复现第一个服务收到 7 次调用，预期仅 2 次。改为只允许
+单注册时省略，明确给出的目标原样匹配，歧义或类型错误在 IPC 派发前失败。即使一个服务
+闲置也不能隐式切换。MCPBridgeClient 已携带服务名，旧 MCPBridge 无名入口在多服务时
+需迁移到明确指定服务的调用。
+
+2026-12-12 npm --prefix tools/mcp_bridge test 重新编译和打包，16 项通过，bundle 与
+Android index.js 逐字节一致。逐进程计数证实拒绝路径没有工具副作用。待设备验证多插件、
+闲置回收、同名工具和旧客户端的明确错误反馈。
+
+### AJ · 并发启动请求各自结算
+
+AI 已推送为 `b7d1fa26ca64b6c7dbb7b29b524a0df67390de25`。原 bridge 以服务名保存唯一的待启动请求，后到的请求
+覆盖并拒绝先到者。真实 HTTP 工具发现和启动中停止两条路径都复现了 spawn request replaced。
+现在按服务登记等待集合，先撤销整组再分发成功或终止。超时按请求清理，断开按连接清理。
+同一服务限 32 个等待者以约束日志回包放大，第 33 个明确失败。配置变更仍走原注销路径。
+
+2026-12-12 npm --prefix tools/mcp_bridge test 重建并通过 19 项，Android 资产与 bundle
+逐字节一致。阻塞真实工具发现期间注入单请求到期、短连接断开、32 个有效等待者和超额请求，
+核对回包 ID、就绪与未提前派发。另测启动中 unspawn 两个请求全部失败。待 Android 并行会话
+实测连接取消与重启，回滚时将 TypeScript、测试及 Android 资产一起还原。
+
+### A 至 AJ 阶段核对与后续优先级
+
+AJ 已推送为 `8933917279002f634b0daf25385b4ab5ff667ad7`。2026-12-12 从 GitHub 读回 38 个提交，
+逐一核对为单父链，基线至该提交共 55 个差异文件，Git blob 逐项一致。main 仍在基线。
+主机把 48 份真实 Kotlin 源和测试一起编译，启用 -Xcheck:jni，11 个测试类共 64 项通过。
+在上次 46 项基础上增加审计摘要、工具协调器与 LLM 诊断。27 份改动的 kt/kts 通过 PSI
+语法检查，13 份改动的 Rust 文件定向格式检查通过。Python 五组 57 项再次通过。
+本次组合复验没有加载完整应用，Provider、Room 数据库、MCPBridgeClient 和构建接线仍须
+在下方本地矩阵实际验证，不能用主机结果替代。下一步核对 Responses 新旧字段合并与
+流式解码资源释放。
+
+### AK · 保留显式 Responses 输出格式
+
+A 至 AJ 交接检查点为 `5c2e9987d270fda6fe80649d5aaf0003fc2c63fb`。原别名转换无条件插入 format，
+导致显式严格 schema 被旧 response_format 覆盖。共享夹具和真实 Java JNI 均复现输出
+只剩 json_object。现在按字段是否存在补充，保留整个 text.format 和同级 verbosity。
+只提供旧字段时沿用原转换，不改变其他模型控制和缓存规则。
+
+2026-12-12 Rust 工作区 152 项、Clippy、四个主机 Java JNI 程序及该文件 rustfmt 通过。
+新增共享用例与 Java 的独立、统一编译入口均检查优先级。固定 rustfmt 同时规范了该模块
+原正则换行，表达式未改。全仓格式检查仍报告未改动的 kiyori_search/src/tests.rs:184。
+本地运行请求共享夹具、真实 Provider 构造及 JNI 联测，复查同时配置两字段的旧模板输出。
+
+### AL · 空 assistant 占位不产生虚构正文
+
+AK 已推送为 `aea8daa30ffd5bde6fec95ad005247069f65698e`。Android Chat 源中空 assistant 可用 JSONObject.NULL
+表示，旧转换对所有角色生成字符串 null。共享回归中一条真实字符串和两个 JSON 空值
+变成三条正文。已将 assistant 空值在消息投影处排除，保留工具登记与闭合检查，不变更
+用户 null 及工具输出 null 的原合同。不清理或改写已存历史。
+
+2026-12-12 共享夹具与 Java JNI 修复前均失败，修复后 Rust 工作区 152 项、Clippy、
+四个主机 JNI 程序、定向 rustfmt 通过。覆盖普通与 plain 转换、统一编译及缺工具结果报错。
+待本地核对首包前取消、历史恢复与空正文工具轮次，检查实际请求及对应上下文估算。
+
+### AM · 扩展文本不得携带推理元数据正文
+
+AL 已推送为 `ae73a660bf60ddafc2efbbac0216475e0cf45b1d`。扩展片段的 text 会转为 input_text，
+但先前绕过标准文本的标签清理。回归复现同一加密元数据既进入独立 reasoning 又原样出现
+在正文。合并转换分支，保留普通扩展文本及其他 provider 标签，不更改图片、音频或视频处理。
+
+2026-12-12 新增回归修复前在 extension 失败，修复后普通与 plain 模式各五种文本输入通过。
+Rust 工作区 153 项、Clippy、四个主机 Java JNI 程序和两个改动文件 rustfmt 通过。
+待本地核对多模态历史与推理开关，确认旧自定义片段中已识别的标签不再作为可见文本发送。
+
+### AN · 逐项约束推理历史展开
+
+AM 已推送为 `0af0961ac5eeae6c07e5aa7c8e9994704bccb154`。原来先收集全部标签位置并解码整条消息，
+仅在消息处理完后检查历史项数。边界测试复现只剩一个位置时仍加入两项。
+现按需扫描，保留原最内层标签语义，在下一项解码前检查 16384 项总预算，并在建立
+片段索引前检查数组长度。清理末尾空白也不再复制整个已清理字符串。
+
+2026-12-12 Rust 工作区 154 项、Clippy、四个主机 JNI 程序和定向格式检查通过。
+追加公开编译入口压力断言后定向通过，单条消息含 16384 枚可解码标签和一个损坏尾项，
+在请求字节预算内按项数拒绝，预算内坏标签仍返回元数据错误。待设备验证超限错误展示。
+
+### AO · 减少大历史编译的中间副本
+
+AN 已推送为 `511a9e575c3fda434cadacb77a7eb47245d3da45`。关闭思考预处理即使没有匹配标签也复制整段文本，
+已转换的 content 还通过 json! 按引用再次序列化。改为未改变时借用，确有清理时才替换，
+将转换结果直接移入消息。仍须持有解析后的源历史和输出，不宣称整条链路零复制。
+
+2026-12-12 约 1 MB 中文及 emoji 夹具的地址断言修改前失败，修复后验证扫描、原地预处理
+和独立消息构造复用指定缓冲。共享请求、缓存和图文分组等 Rust 工作区 155 项通过，
+Clippy、四个主机 JNI 程序、改动文件格式检查通过。实机峰值内存与耗时待本地测量。
+
+### AP · 持久 SSE 严格解码 UTF-8
+
+AO 已推送为 `6973ad6d6a0421b67ba98546f9a5d3da312e82bf`。OkHttp charStream 遇到损坏字节会替换成字符，
+实测损坏的参数仍交付。持久 POST 和续接 GET 改为按块严格解码，先交付坏字节前已闭合的
+事件，编码错误不能沿用 IO 缓冲尾行。Provider 先复核取消，再以协议错误停止。
+仅作用于持久路径，声明其他字符集的非 UTF-8 中转需单独复核，普通兼容流未更换解码器。
+
+2026-12-12 用真实 OkHttp ResponseBody 复现后，主机组合编译 48 个 Kotlin 文件，
+11 个测试类共 68 项通过。覆盖合法替换字符、单字节至 8192 字节分片、截断、非法代理、
+前一帧与坏终态同批到达。真实 JNI 与模拟写入回执验证游标只到 1，终态未发布。
+OpenAIProvider 仅通过 PSI，需在本地验证协议错误落库、取消竞态及无额外 POST 或 GET。
+
+### AQ · 码点中途断流保留原异常
+
+AP 已推送为 `de49508bd3651d21c3a2ff36e5e58fcd14a88bf1`。在合法 JSON 尾部只读到表情第一个字节后注入
+EOFException，AP 会交付该字节之前碰巧可解析的前缀。现在检测解码缓冲是否有未消费字节，
+中途中断时抛出同一传输异常，不把损坏前缀交付终态判断。字符边界中断仍交付有效尾行。
+
+2026-12-12 主机 ServerSentEventReaderTest 新增回归在第一个字节处先失败，修复后共
+13 项通过，逐一覆盖四字节字符前后及内部的五个切点，含前一帧交付和连续读取异常身份。
+本地需在真实 HTTP 分块中检查有游标时只续接同一响应，无游标时不重发 POST。
+
+### AR · Rust SSE 结束判定与缓冲释放
+
+AQ 已推送为 `8e85ce39484fe46301bac7c91a3449e3910d1062`。离线 Rust 解码器在无换行 EOF 未应用首个 BOM
+规则，且关闭时 clear 仍保留大帧内存和最后 ID。两项回归分别复现 BOM 误判与关闭后
+仍持有 ID。统一 UTF-8 和首行处理，关闭时丢弃所有载荷，仅保留重试建议。
+
+2026-12-12 Rust 工作区 157 项、Clippy、四个主机 JNI 程序及定向 rustfmt 通过。
+覆盖 512 KiB 未完成帧、非法编码结束、首个与后续 BOM、截断字节和重复关闭。
+这是 Rust 分帧器及离线组合链路的行为，Android 实际读取仍按 AP 和 AQ 单独验收。
+
+### AS · 复用 Rust SSE 短行缓冲
+
+AR 已推送为 `a1be4ebae778c514d58698868759a5a1539aa957`。原实现每行移出缓冲后直接丢弃，常规心跳和
+短 delta 也反复申请。现在只保留容量不超过 16 KiB 的行，长行及时归还。预留 data
+换行字节，复用上次 ID 存储，无 data 的事件块清空类型时不再持有大分配。
+
+2026-12-12 新增 10000 轮心跳、ID 与 data 组合测试，原实现未保留短行缓冲。
+修复后验证地址和容量不变，512 KiB 空事件类型结束后两处容量均为零。
+Rust 工作区 158 项、Clippy、四个主机 Java JNI 程序、定向格式检查通过。未测设备性能。
+
+### AT · JNI 输入输出错误与候选确认共用会话边界
+
+AS 已推送为 `e279ad8ae5421e22913179330693fa37eb8a97c2`。旧 JNI 在取得会话前转换输入，
+无效字符串绕过 abandon。真实 JVM 先传 null 回执再传合法回执，原候选仍能被确认。
+现在只在定位句柄时持有注册表锁，单会话锁覆盖输入校验、动作与输出转换。
+复用统一 JSON 限制和 JVM 异常处理，不改 JNI 签名或操作码。已关闭句柄先报关闭错误。
+
+2026-12-12 Java -Xcheck:jni 覆盖缺字段、null、孤立代理项和超限输入，均保留原错误，
+后续确认被拒且最后游标仍为 -1。Rust 工作区 158 项、Clippy、四个主机 JNI 程序、
+定向 rustfmt 通过。未制造真实 JVM 内存耗尽。待本地检查 arm64 重建、并发 close 与跨会话隔离。
+
+### AU · 并发 JNI 句柄与出站故障注入
+
+AT 已推送为 `2465e33db4a0c5550c81004699a6482469744f97`。增加独立并发证据。真实 Java JNI 用 8 线程、
+32 轮屏障让 256 个流共享同样的远端 ID、序号与正文，交错正常确认、错会话回执、
+无效输入和旧句柄访问。Rust 在会话内注入出站失败，验证确认前丢弃、确认后保留游标，
+另在单个动作阻塞时核对 close 先撤销查找、等待完成且不阻塞其他会话。
+
+2026-12-12 并发 Java -Xcheck:jni 程序独立连续运行三次通过。Rust 工作区 160 项、
+Clippy、四个主机 Java JNI 程序及定向格式检查通过。注入异常不等同于系统内存耗尽。
+Android 真机需核对进程重建与多会话同时取消，逐个比对 Room 事件和最后可见投影。
+
+### A 至 AU 阶段核对与后续优先级
+
+AU 已推送为 `0ac2fbf54b447d9d9b6137a30fc59a361a0c209b`。2026-12-12 从 GitHub 逐项核对 50 个提交
+的唯一父提交，历史从本节基线连续，62 个差异文件的 Git blob 均与验证副本一致。
+main 仍为原基线。至此交接正文已逐个记录全部 50 个 SHA，可与下方按提交先后排列的日志比对。
+
+AT 后重新加载主机 JNI，Kotlin/JVM 11 个测试类共 69 项通过。Rust 160 项、Clippy、
+四个 Java JNI 程序、已改 19 个 Rust 文件格式、Python 57 项、27 份 Kotlin/Gradle 脚本
+PSI 通过。MCP 上次随 AJ 重新打包后 19 项通过。全仓 rustfmt 当前仅报告未改动的
+`crates/kiyori_search/src/tests.rs:184`。下一步优先核对文件工具取消在读取返回时的边界。
+
+### AV · 搜索阻塞读取返回时先核对取消
+
+A 至 AU 交接检查点为 `313d33dd2688b906385fd64f6e525fb394502c3c`。原来 fill_buf 返回后可复制和匹配已取消的
+新行，且把取消包装成路径读取失败。注入取消并返回命中行时，原读取器报告成功，
+上层也返回错误分类。文件打开、二进制探测与普通扫描现都在消费返回值前复核取消。
+不改变文件授权、遍历规则、预览或匹配上限，不承诺打断内核中的阻塞调用。
+
+2026-12-12 两项回归先失败，修复后覆盖数据、EOF、迟到 I/O 异常，未复制新字节。
+Rust 工作区 161 项、Clippy、四个主机 Java JNI 程序、cargo fmt --all -- --check 通过。
+本次按固定 rustfmt 规范了同一测试模块原有断言换行，至此两处基线格式差异均已消除。
+待设备核对大文件与映射目录中止延迟、协程取消和连续搜索。
+
+### AW · 搜索 JNI 在转换请求前检查取消
+
+AV 已推送为 `2368d988c8dc0152b17c0e352c3bd732d7762b7d`。取消句柄已生效时仍先读取全部路径与模式，
+真实 JNI 复现无效路径掩盖已知取消。将核心信号检查复用到 JNI 请求转换过程，
+同步调用仍有独立信号，已关闭句柄继续拒绝，不复用另一搜索的状态。
+
+2026-12-12 Java -Xcheck:jni 新增取消后 null 路径及 1024 个模式最后一个含孤立代理
+的回归，活跃句柄仍拒绝非法输入，随后正常搜索通过。Rust 工作区 161 项、Clippy、
+四个主机 JNI 程序、全工作区格式检查通过。待本地复核协程停止与批量搜索实际响应。
+
+### AX · Provider 事件写入与重复回执的消息归属
+
+AW 已推送为 `1db361a2411032b86ad725d3e46caaab9b5d3157`。创建执行时检查六项身份，追加事件却允许同一执行搭配错误的
+消息、供应商或模型，重复分支还会提前返回，外层审计请求随之使用错误归属。将已有六项
+约束收敛到 MessageProviderStateEntity.requireOwner，追加与重复回执均核对执行身份及远端 ID。
+旧序号可携带当前快照。未改表结构、索引或重放序号。
+
+2026-12-12 Kotlin 2.4.21 与 JUnitCore 主机探针调用真实 DAO 默认事务方法，代理 Room
+生成的 SQL 入口。修复前错误会话被接受，修复后首次与重放各七种错配均拒绝，合法首次
+与重放通过，连同 ProviderExecutionSequenceTest 共 3 项通过。探针仅在 work 下使用。
+四份 Kotlin 变更通过 PSI。提交的 ProviderExecutionDaoAndroidTest 使用真实内存 Room，
+仍待本地编译和运行，需检查异常回滚、消息、事件、游标及外层会话审计归属。
+
+下一包先用同一消息的两个 hop 验证旧执行迟到事件是否覆盖新执行的 latestExecutionId。
+本包只验证入参和执行行的对应关系。另查系统时钟回拨对时间字段、落库及重开的影响，
+先复现再修改。新云端环境从本专项分支尖端读取，不能依赖原 work 探针或部分检出。
+
+### 本地独立审查与验收清单
+
+I 已推送为 `2b9f8d614366876d032bec042be37964b9ecd529`。每个工作包的提交记录在后一节。
+交接文档不能包含自身提交哈希，最终 SHA 以本次取回的远端分支尖端为准。若用户另给出
+交付 SHA，先比对；若不同，先分离新增提交的来源。以下命令在独立检出目录的仓库根执行。
+
+1. 取回基线和候选，逐个审查 `git show <sha>`，确认父链、精确文件、生成物与源代码同步。
+   先审查再整改，禁止自动合并。对比后续 main 在同一状态机、JNI、MCP 和构建文件的差异。
+2. A、B 重点核对精确大整数、授权撤销顺序、零 attempt、旧行补齐及取消结果未知。
+   C 至 E 在独立本地回环复现同号多连接、跨包 UTF-8、注册替换和重启竞态，再检查日志。
+   F、G 独立检查断流原始字节、写入回执、末次快照、进程恢复及 JNI 制品版本一致性。
+   H 对比实际模型编译夹具和 v2 摘要，I 核对上层不重复加行号。
+   J 至 M 与 S 至 W 核对断线、工具分段、序号冲突、精确用量、4 MiB 边界和跨语言重放。
+   N、O、X 至 Z、AI、AJ 检查短连接、闲置、旧进程迟到事件、多服务误派发和启动超额。
+   P、Q 对比默认和优化 Nightly，R 核对 UTF-16 窗口与文档分段。
+   AA 至 AE 检查授权身份、旧账本回填、时钟回拨、审计与完整摘要一致性。
+   AF 至 AH 复核双工或一次性请求、持久 POST、日志标签与异常传播。
+   AK 至 AO 对照共享请求夹具、严格 schema、空值、加密推理、多模态和超限拒绝。
+   AP 至 AS 同时审查 Android 严格 UTF-8、网络中断与 Rust 离线 EOF 不同交付语义。
+   AT、AU 重点验证输入损坏、回包失败时的游标、并发 close 及跨会话回执拒绝。
+   AV、AW 用大文件和取消句柄复查读取、转换及错误分类。AX 复核多会话和多模型错配。
+   在获准的隔离设备执行下列 Room 专项，检查真实事务，不以语法通过代替。
+3. 云端仅按固定提交取得相关源文件及完整 Rust 工作区，按 Git blob 校验。GitHub 接口能够读取
+   固定终端提交，未完整克隆。P 取得固定 SDK 的平台和两组工具，后续宿主编译也使用该平台类路径。
+   无完整开发配置、NDK、Gradle 缓存及固定预编译输入，
+   `apps/android/libs` 在 Git 树中仅有占位文件。按[构建指南](../../doc-src/dev-core/BUILDING.md)
+   准备 libs、models、subpack、jniLibs 四份归档、M9 播放器、办公引擎和 Nightmare 固定来源，
+   核对工具链和摘要。不要使用宿主 .so 替代 Android 库，不清理本地私有输入。
+
+```powershell
+$base = 'a1eb534bceae279cc0c6d672680f9b3fef71ac99'
+$branch = 'codex/engineering-maturity-20261212'
+git fetch origin main $branch
+$tip = git rev-parse "origin/$branch"
+git log --reverse --format="%H %s" "$base..$tip"
+git diff --check "$base..$tip"
+git diff --name-status "$base..$tip"
+git log --oneline "$base..origin/main"
+git status --short --branch
+if ((git rev-parse HEAD) -ne $tip) { throw 'Use a separate checkout at the reviewed tip' }
+if (git status --porcelain --ignore-submodules=none) { throw 'Preserve existing changes before verification' }
+git submodule update --init --recursive -- libraries/terminal
+git submodule status -- libraries/terminal
+```
+
+确认当前 HEAD 为已审查候选，工作区干净，gitlink 与本节起点一致。脚本均逐条检查退出码。
+本分支不使用 `--require-main`，该参数留给以后实际 main 的正式检查。云端缺完整候选树，
+未运行全仓门禁、完整 Python、文档目录、WebChat 及 fresh clone。2026-12-12 项目虚拟环境
+Python 3.12 补充运行 `ci.test.test_android_audit`、`test_android_build_mode`、`test_android_export`
+和 `test_documentation` 四组共 52 项通过。P 增加 `test_android_r8` 后五组共 57 项通过，
+截至 Z 的六份变更文档通过 `style_issues`。全仓格式检查若仅报告
+`crates/kiyori_core/src/assistant/responses_request.rs` 与 `crates/kiyori_search/src/tests.rs`，
+先对比基线与工具链，不自动修改其他文件。
+
+```powershell
+. .\tools\android\activate.ps1 -HostTests
+$py = '.\.venv\Scripts\python.exe'
+& $py -B tools/android/check_environment.py --host-tests
+& $py -B ci/script/check_fresh_clone.py --repository .
+& $py -B ci/script/check_formal_readiness.py --repository .
+& $py -B ci/script/check_architecture_boundaries.py --repository .
+& $py -B ci/script/check_documentation.py --repository . --base $base
+& $py -B -m unittest discover -s ci/test -p 'test_*.py'
+& $py -B ci/script/normalize_lint_baseline.py --check
+cargo test --locked --workspace --features kiyori_core/anima-tokenizer
+cargo clippy --locked --workspace --all-targets --features kiyori_core/anima-tokenizer -- -D warnings
+cargo fmt --all -- --check
+cargo build --locked -p kiyori_search_jni -p kiyori_runtime_jni
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_runtime/com/kiyori/platform/ai/KiyoriResponsesCore.java target/debug/kiyori_runtime_jni.dll
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_runtime/com/kiyori/platform/memory/KiyoriMemoryCore.java target/debug/kiyori_runtime_jni.dll
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_runtime/com/kiyori/platform/anima/AnimaTokenizerBridge.java target/debug/kiyori_runtime_jni.dll
+& "$env:JAVA_HOME/bin/java.exe" -Xcheck:jni tools/android/test/jni_search/com/kiyori/platform/search/KiyoriNativeSearch.java target/debug/kiyori_search_jni.dll
+npm --prefix tools/mcp_bridge ci --ignore-scripts --no-audit --no-fund
+npm --prefix tools/mcp_bridge test
+git diff --exit-code -- apps/android/src/main/assets/bridge
+npm --prefix apps/web-chat run typecheck
+npm run build:webchat
+```
+
+所有 Android Gradle 单测、instrumentation 编译及执行、全模块 Lint、Release 和 Debug 均未在
+云端运行。按[完整矩阵](../../doc-src/dev-core/QUALITY_VALIDATION.md)准备输入后串行运行。
+先看定向用例，再看全部测试 XML、跳过数与各模块 Lint 报告。编译 instrumentation 后，
+实际设备运行需用户选择隔离设备和测试账号，单独授权安装，不自动覆盖旧安装。
+
+```powershell
+. .\tools\android\activate.ps1
+& $py -B tools/android/check_environment.py
+.\gradlew.bat :app:testDebugUnitTest --tests "*KiyoriCommittedResponsesStreamTest" --tests "*OpenAIResponses*" --tests "*Responses*ParityTest" --tests "*MCPBridge*" --tests "*ToolExecution*" --tests "*ToolInvocation*" --no-daemon --console=plain
+.\gradlew.bat :app:testDebugUnitTest --tests "*OpenAIProvider*" --tests "*OpenAIUsageObservationTest" --tests "*ServerSentEventReaderTest" --tests "*MCPManagerTest" --tests "*LlmLogPrivacyTest" --tests "*ConversationAuditHasherTest" --no-daemon --console=plain
+.\gradlew.bat :buildSrc:test testDebugUnitTest compileDebugAndroidTestKotlin compileDebugAndroidTestJavaWithJavac lintDebug --continue --stacktrace --no-build-cache --no-daemon --console=plain
+# 仅限用户已授权的隔离设备
+.\gradlew.bat :app:connectedDebugAndroidTest "-Pandroid.testInstrumentationRunnerArguments.class=com.kiyori.data.dao.ProviderExecutionDaoAndroidTest" --no-daemon --console=plain
+.\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
+$optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
+$mapping = 'build/android/app/outputs/mapping/nightly/mapping.txt'
+& $py -B ci/script/check_android_r8.py --apk $optimizedApk --mapping $mapping --apkanalyzer (Get-Command apkanalyzer.bat).Source
+.\gradlew.bat :app:assembleNightly --no-daemon --console=plain
+.\gradlew.bat :app:assembleRelease --no-daemon --console=plain
+.\gradlew.bat :app:assembleDebug --no-daemon --console=plain
+$apk = 'build/android/app/outputs/apk/debug/app-debug.apk'
+& $py -B tools/android/check_android_mode.py $apk
+& $py -B tools/android/export_android.py
+apksigner verify --verbose --print-certs $apk
+zipalign -c -P 16 -v 4 $apk
+Get-FileHash -Algorithm SHA256 $apk
+$report = "work/android-audit-$(Get-Date -Format yyyyMMdd-HHmmss).json"
+& $py -B tools/android/audit_android.py $apk --expected-certificate-sha256 $trustedCertificateSha256 --report $report
+```
+
+签名锚点 `$trustedCertificateSha256` 从本地已知可信公钥或历史证书独立取得。核对
+`com.kiyori`、版本 0.1.0 / 1、唯一 launcher、V2、arm64、JNI、16 KB、辅助 APK 和 runtime。
+Release 分开查 non-debuggable、签名状态及实际包内容，不套用 Debug 审计。默认关闭 R8 与
+资源裁剪，普通 Release 通过不能代替优化验证。对照现有 native 保留规则与动态反射入口，
+在单独候选上验证 mapping、缺失类、启动和工具恢复，出现问题不得把开关带入正式版本。
+
+用户参与验收使用不含真实资料的测试会话，分别覆盖真实供应商断流、取消、重启续接、
+权限撤销和并行工具、中文及 emoji、MCP 插件停启、文件搜索、旧数据升级与回退。
+确认同一副作用不重发，未确认结果不宣称成功，记录脱敏证据。代码回滚在审查分支按
+`git revert <sha>` 从新到旧，处理共享 TODO 冲突时保留证据。代码回滚不能撤销外部副作用
+或恢复设备数据。不得强推、直接更新 main 或未经授权合并发布。
 
 ## 2026-11-16 环境诊断对话复核与标准 Shell 修复
 
@@ -72,6 +852,8 @@ Debug APK 和候选提交审查后提交推送。非目标为更改用户模型�
 <details>
 <summary>本页导航</summary>
 
+- [2026-12-12 本地主分支合并验收](#2026-12-12-本地主分支合并验收)
+- [2026-12-12 云端运行时专项与本地交接](#2026-12-12-云端运行时专项与本地交接)
 - [2026-11-16 环境诊断对话复核与标准 Shell 修复](#2026-11-16-环境诊断对话复核与标准-shell-修复)
 - [Astra 复发断流与实际中转对照（2026-09-14 第二轮）](#astra-复发断流与实际中转对照2026-09-14-第二轮)
 - [Responses 断流与尾事件保留（2026-09-14）](#responses-断流与尾事件保留2026-09-14)

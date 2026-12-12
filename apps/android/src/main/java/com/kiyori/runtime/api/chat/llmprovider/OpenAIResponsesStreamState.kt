@@ -50,13 +50,17 @@ internal class OpenAIResponsesExecutionState private constructor(
         append: suspend (OpenAIResponsesStreamEvent, OpenAIResponsesExecutionState) -> ProviderEventAppendOutcome,
     ): Boolean = commitProjectedEvent(payload, append).appended
 
-    /** 写失败/取消/unknown 后关闭候选；只能从唯一 writer 的真实账本重建，不能盲目重试。 */
     suspend fun commitProjectedEvent(
         payload: JSONObject,
         append: suspend (OpenAIResponsesStreamEvent, OpenAIResponsesExecutionState) -> ProviderEventAppendOutcome,
+    ): OpenAIResponsesCommittedEvent = commitRawEvent(payload.toString(), append)
+
+    /** 传入 SSE 拼接后的 data 原文；写失败、取消或结果未知时只能从唯一 writer 的账本重建。 */
+    suspend fun commitRawEvent(
+        raw: String,
+        append: suspend (OpenAIResponsesStreamEvent, OpenAIResponsesExecutionState) -> ProviderEventAppendOutcome,
     ): OpenAIResponsesCommittedEvent = commitMutex.withLock {
         val stream = checkNotNull(stream) { "A pending message snapshot cannot own a provider stream" }
-        val raw = payload.toString()
         try {
             val prepared = try { stream.prepare(raw) } catch (error: IllegalStateException) {
                 throw OpenAIResponsesProtocolException(error.message ?: "RESPONSES_INVALID_EVENT")
@@ -98,6 +102,9 @@ internal class OpenAIResponsesExecutionState private constructor(
     )
 
     companion object {
+        // 与 CommittedResponsesStream.prepare 的单条原文预算一致，不限制其他端点。
+        const val MAX_EVENT_BYTES = 4 * 1024 * 1024
+
         private fun receipt(event: ProviderExecutionEventEntity): JSONObject = JSONObject()
             .put("localExecutionId", event.localExecutionId).put("responseId", event.remoteResponseId)
             .put("sequenceNumber", event.sequenceNumber).put("eventType", event.eventType)
@@ -121,9 +128,11 @@ internal class OpenAIResponsesExecutionState private constructor(
                 execution.messageTimestamp, execution.variantIndex, execution.hopOrdinal),
                 execution.provider, execution.modelName, execution.createdAt)
             return try {
+                val stream = checkNotNull(state.stream)
                 for (event in events) {
-                    state.snapshot = checkNotNull(state.stream).replay(event.payloadJson, receipt(event)).getJSONObject("messageState")
+                    stream.replayEvent(event.payloadJson, receipt(event))
                 }
+                state.snapshot = stream.snapshot()
                 require(state.remoteResponseId == execution.remoteResponseId && state.lastAppliedSequence == execution.lastAppliedSequence) {
                     "Responses recovered ledger does not match the execution cursor"
                 }

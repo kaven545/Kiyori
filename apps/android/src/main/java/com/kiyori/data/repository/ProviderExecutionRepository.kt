@@ -15,9 +15,9 @@ import com.ai.assistance.operit.data.model.ProviderExecutionStatus
 import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
 import com.ai.assistance.operit.data.model.ToolInvocationStatus
 import com.kiyori.data.audit.ConversationAuditEventRequest
+import com.kiyori.data.audit.ConversationAuditHasher
 import com.kiyori.data.audit.ConversationAuditPayloadInput
 import com.kiyori.data.audit.ConversationAuditRepository
-import java.security.MessageDigest
 import org.json.JSONObject
 
 /**
@@ -37,24 +37,7 @@ class ProviderExecutionRepository private constructor(
         execution: ProviderExecutionEntity,
         initialMessageState: MessageProviderStateEntity,
     ) {
-        require(initialMessageState.latestExecutionId == execution.localExecutionId) {
-            "Initial message state must reference ${execution.localExecutionId}"
-        }
-        require(initialMessageState.chatId == execution.chatId) {
-            "Initial message state chatId must match the execution"
-        }
-        require(initialMessageState.messageTimestamp == execution.messageTimestamp) {
-            "Initial message state messageTimestamp must match the execution"
-        }
-        require(initialMessageState.variantIndex == execution.variantIndex) {
-            "Initial message state variantIndex must match the execution"
-        }
-        require(initialMessageState.provider == execution.provider) {
-            "Initial message state provider must match the execution"
-        }
-        require(initialMessageState.modelName == execution.modelName) {
-            "Initial message state modelName must match the execution"
-        }
+        initialMessageState.requireOwner(execution)
         require(initialMessageState.remoteResponseId == null) {
             "A newly compiled execution cannot already own a remote response"
         }
@@ -121,7 +104,7 @@ class ProviderExecutionRepository private constructor(
                 sequenceNumber = sequenceNumber,
                 eventType = eventType,
                 payloadJson = payloadJson,
-                payloadSha256 = sha256(payloadJson),
+                payloadSha256 = ConversationAuditHasher.sha256(payloadJson),
                 receivedAt = receivedAt,
             )
         val status = ProviderExecutionStatus.valueOf(nextMessageState.status)
@@ -353,7 +336,9 @@ class ProviderExecutionRepository private constructor(
         // 旧账本保持原主键与结果。只补协调元数据，绝不生成另一份执行事实。
         val hydrated = existing?.let { row ->
             if (row.operationId.isEmpty()) {
-                require(row.argumentsSha256 == sha256(row.argumentsJson)) { "TOOL_INVOCATION_INVALID_SNAPSHOT" }
+                require(row.argumentsSha256 == ConversationAuditHasher.sha256(row.argumentsJson)) {
+                    "TOOL_INVOCATION_INVALID_SNAPSHOT"
+                }
                 KiyoriToolInvocationCoordinator.register(row.copy(
                     resourceIdentity = incoming.resourceIdentity,
                     authorizationGeneration = "legacy",
@@ -397,12 +382,6 @@ class ProviderExecutionRepository private constructor(
         }
         result
     }
-
-    private fun sha256(value: String): String =
-        MessageDigest
-            .getInstance("SHA-256")
-            .digest(value.toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte) }
 
     private fun auditCompleteness(
         status: ProviderExecutionStatus,

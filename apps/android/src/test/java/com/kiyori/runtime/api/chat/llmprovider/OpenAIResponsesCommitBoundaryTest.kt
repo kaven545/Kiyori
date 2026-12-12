@@ -1,6 +1,7 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
 import com.ai.assistance.operit.data.dao.ProviderEventAppendOutcome
+import com.ai.assistance.operit.data.model.ProviderExecutionEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEventEntity
 import java.security.MessageDigest
 import kotlinx.coroutines.CompletableDeferred
@@ -9,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -27,6 +29,144 @@ class OpenAIResponsesCommitBoundaryTest {
         payloadSha256 = MessageDigest.getInstance("SHA-256").digest(event.payloadJson.toByteArray(Charsets.UTF_8))
             .joinToString("") { "%02x".format(it) }, receivedAt = 1L,
     )
+
+    @Test
+    fun committedCountsMatchWriterSnapshotAndDoNotRepeatOnDuplicates() = runBlocking {
+        val live = state()
+        val created = """{"type":"response.created","sequence_number":1,"response":{"id":"r","usage":{"input_tokens":80,"input_tokens_details":{"cached_tokens":41}}}}"""
+        val progress = """{"type":"response.in_progress","sequence_number":2,"response":{"id":"r","usage":{"output_tokens":9}}}"""
+        val failed = """{"type":"response.failed","sequence_number":3,"response":{"id":"r","usage":{"output_tokens":11}}}"""
+        lateinit var saved: ProviderExecutionEventEntity
+        suspend fun commit(raw: String) = live.commitRawEvent(raw) { event, candidate ->
+            assertEquals(80, JSONObject(requireNotNull(candidate.usageJson)).getInt("input_tokens"))
+            saved = stored(event)
+            ProviderEventAppendOutcome.Appended(saved)
+        }.projection
+        assertEquals(41, commit(created).getJSONObject("usage").getInt("cachedInputTokens"))
+        assertEquals(9, commit(progress).getJSONObject("usage").getInt("outputTokens"))
+        val duplicate = live.commitRawEvent(progress) { _, _ -> ProviderEventAppendOutcome.Duplicate(saved) }
+        assertFalse(duplicate.projection.has("usage"))
+        val terminal = commit(failed)
+        assertTrue(terminal.getBoolean("generationFailed"))
+        val counts = terminal.getJSONObject("usage")
+        assertEquals(41, counts.getInt("cachedInputTokens"))
+        assertEquals(80, counts.getInt("totalInputTokens"))
+        assertEquals(11, counts.getInt("outputTokens"))
+        assertEquals(11, JSONObject(requireNotNull(live.usageJson)).getInt("output_tokens"))
+    }
+
+    @Test
+    fun badWireBytesCannotAdvanceTheLastConfirmedSequence() = runBlocking {
+        val created = payload(1).toString()
+        val terminal = payload(2, "response.completed").toString()
+        val bytes = "data: $created\r\n\r\ndata: $terminal".toByteArray() +
+            byteArrayOf(0xff.toByte()) + "\n\n".toByteArray()
+        val live = state()
+        var writes = 0
+        ServerSentEventReader.strictUtf8(bytes.inputStream()).use { stream ->
+            val reader = ServerSentEventReader(stream, OpenAIResponsesExecutionState.MAX_EVENT_BYTES)
+            try {
+                while (true) {
+                    val raw = reader.readData() ?: throw AssertionError("Malformed terminal reached EOF")
+                    live.commitRawEvent(raw) { event, _ ->
+                        writes++
+                        assertEquals(created, event.payloadJson)
+                        ProviderEventAppendOutcome.Appended(stored(event))
+                    }
+                }
+            } catch (_: java.nio.charset.CharacterCodingException) {
+                assertEquals(1, writes)
+                assertEquals(1L, live.lastAppliedSequence)
+                assertFalse(live.isTerminal)
+            }
+        }
+    }
+
+    @Test
+    fun sseLimitAndNativeLimitAgreeOnExactPayloadAndFirstExtraByte() = runBlocking {
+        val body = """{"type":"response.created","sequence_number":1,"response":{"id":"r"},"note":"中😀"}"""
+        val limit = OpenAIResponsesExecutionState.MAX_EVENT_BYTES
+        val exact = body + " ".repeat(limit - body.toByteArray(Charsets.UTF_8).size)
+        val reader = ServerSentEventReader("data: $exact\n\ndata: $exact \n\n".reader().buffered(), limit)
+        val raw = requireNotNull(reader.readData())
+        assertTrue(state().commitRawEvent(raw) { event, _ ->
+            ProviderEventAppendOutcome.Appended(stored(event))
+        }.appended)
+        assertThrows(ServerSentEventLimitException::class.java) { reader.readData() }
+        try {
+            state().commitRawEvent("$raw ") { _, _ -> throw AssertionError("Oversized event reached writer") }
+            throw AssertionError("Native limit did not match reader limit")
+        } catch (_: OpenAIResponsesProtocolException) { }
+    }
+
+    @Test
+    fun writerBindsTheJoinedSseDataBeforeJsonNormalization() = runBlocking {
+        val first = """ {"type":"response.created", "sequence_number":1, """
+        val last = """  "response":{"id":"r","metadata":{"trace":"中😀","value":1.200e+2}}}  """
+        val reader = ServerSentEventReader("data: $first\r\ndata: $last\r\n\r\n".reader().buffered(3))
+        val raw = requireNotNull(reader.readData())
+        assertEquals("$first\n$last", raw)
+        val live = state()
+        lateinit var saved: ProviderExecutionEventEntity
+        val result = live.commitRawEvent(raw) { event, _ ->
+            assertEquals(raw, event.payloadJson)
+            saved = stored(event)
+            ProviderEventAppendOutcome.Appended(saved)
+        }
+        assertTrue(result.appended)
+        try {
+            live.commitRawEvent(raw.trim()) { _, _ -> ProviderEventAppendOutcome.Duplicate(saved) }
+            throw AssertionError("A different representation matched the original receipt")
+        } catch (_: IllegalArgumentException) { }
+        assertEquals(1L, live.lastAppliedSequence)
+    }
+
+    @Test
+    fun decimalSequenceCannotBecomeAnIntegerBeforeProtocolValidation() = runBlocking {
+        val raw = """{"type":"response.created","sequence_number":1.0,"response":{"id":"r"}}"""
+        try {
+            state().commitRawEvent(raw) { _, _ -> throw AssertionError("Decimal sequence reached writer") }
+            throw AssertionError("Decimal sequence accepted")
+        } catch (_: OpenAIResponsesProtocolException) { }
+    }
+
+    @Test
+    fun recoveryValidatesEveryReceiptAndChecksFinalCursorBeforeContinuing() = runBlocking {
+        val history = mutableListOf<ProviderExecutionEventEntity>()
+        val live = state()
+        for (sequence in 0L..64L) {
+            val raw = if (sequence == 0L) payload(sequence) else {
+                payload(sequence, "response.output_text.delta")
+                    .put("item_id", "m").put("output_index", 0).put("content_index", 0).put("delta", "中😀")
+            }
+            live.commitEvent(raw) { event, _ ->
+                ProviderEventAppendOutcome.Appended(stored(event).also(history::add))
+            }
+        }
+        val execution = ProviderExecutionEntity(
+            localExecutionId = "execution", chatId = "chat", messageTimestamp = 1L,
+            variantIndex = 0, hopOrdinal = 0, provider = "OPENAI", modelName = "fixture",
+            transportKind = "RESPONSES", requestFingerprint = "fixture", status = "IN_PROGRESS",
+            remoteResponseId = "r", lastAppliedSequence = 64L, createdAt = 1L, updatedAt = 2L,
+        )
+        val corrupt = history.toMutableList()
+        corrupt[32] = corrupt[32].copy(payloadSha256 = "0".repeat(64))
+        assertThrows(IllegalStateException::class.java) {
+            OpenAIResponsesExecutionState.restore(execution, corrupt)
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            OpenAIResponsesExecutionState.restore(execution, history.dropLast(1))
+        }
+        OpenAIResponsesExecutionState.restore(execution, history).use { restored ->
+            assertEquals(live.toMessageProviderState(2L), restored.toMessageProviderState(2L))
+            val next = payload(65, "response.output_text.delta")
+                .put("item_id", "m").put("output_index", 0).put("content_index", 0).put("delta", "next")
+            val result = restored.commitProjectedEvent(next) { event, _ ->
+                ProviderEventAppendOutcome.Appended(stored(event))
+            }
+            assertEquals("next", result.projection.getJSONObject("update").getString("textDelta"))
+        }
+    }
 
     @Test
     fun candidateDoesNotAdvanceUntilWriterReturnsAndFailureRetainsCommittedState() = runBlocking {

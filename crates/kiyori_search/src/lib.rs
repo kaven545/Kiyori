@@ -22,7 +22,8 @@ impl SearchCancellation {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    fn check(&self) -> Result<(), String> {
+    /// 宿主转换请求与核心扫描使用同一取消信号和诊断。
+    pub fn check(&self) -> Result<(), String> {
         if self.0.load(Ordering::Relaxed) {
             Err("code search cancelled".into())
         } else {
@@ -99,12 +100,11 @@ pub fn search_with_cancellation(
             continue;
         }
         // 同一打开句柄用于二进制判断与搜索，避免重新打开造成的替换竞态。
-        let file = File::open(path)
-            .map_err(|error| format!("failed to open {}: {error}", path.display()))?;
+        let opened = File::open(path);
+        cancellation.check()?;
+        let file = opened.map_err(|error| format!("failed to open {}: {error}", path.display()))?;
         let mut reader = BufReader::with_capacity(32 * 1024, file);
-        let prefix = reader
-            .fill_buf()
-            .map_err(|error| format!("failed to read {}: {error}", path.display()))?;
+        let prefix = read_segment(path, &mut reader, cancellation)?;
         if prefix.contains(&0) {
             continue;
         }
@@ -243,16 +243,28 @@ fn path_matches(
     include_globs.is_none_or(|globs| globs.is_match(relative) || globs.is_match(path))
 }
 
+/// 阻塞读取期间可能已取消。先核对信号，再处理返回的字节、EOF 或 I/O 错误。
+fn read_segment<'a>(
+    path: &Path,
+    reader: &'a mut impl BufRead,
+    cancellation: &SearchCancellation,
+) -> Result<&'a [u8], String> {
+    cancellation.check()?;
+    let result = reader.fill_buf();
+    cancellation.check()?;
+    result.map_err(|error| format!("failed to read {}: {error}", path.display()))
+}
+
 /// 从 fill_buf 分段读取；单行超过明确上限就失败，不能静默截断后继续匹配。
 fn read_line(
+    path: &Path,
     reader: &mut impl BufRead,
     bytes: &mut Vec<u8>,
     cancellation: &SearchCancellation,
 ) -> Result<bool, String> {
     bytes.clear();
     loop {
-        cancellation.check()?;
-        let available = reader.fill_buf().map_err(|error| error.to_string())?;
+        let available = read_segment(path, reader, cancellation)?;
         if available.is_empty() {
             return Ok(!bytes.is_empty());
         }
@@ -260,7 +272,8 @@ fn read_line(
         let count = newline.unwrap_or(available.len());
         if bytes.len().saturating_add(count) > MAX_LINE_BYTES {
             return Err(format!(
-                "search line exceeds {MAX_LINE_BYTES} bytes; no partial result was returned"
+                "failed to read {}: search line exceeds {MAX_LINE_BYTES} bytes; no partial result was returned",
+                path.display()
             ));
         }
         bytes.extend_from_slice(&available[..count]);
@@ -288,9 +301,7 @@ fn search_reader(
     let mut first_match_line = 0;
     let mut first_preview = String::new();
     let mut digest = Vec::with_capacity(5);
-    while read_line(reader, bytes, cancellation)
-        .map_err(|error| format!("failed to read {}: {error}", path.display()))?
-    {
+    while read_line(path, reader, bytes, cancellation)? {
         line_number += 1;
         let text = String::from_utf8_lossy(bytes);
         let text = text.trim_end_matches('\r');

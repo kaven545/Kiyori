@@ -19,9 +19,11 @@ internal class KiyoriCommittedResponsesStream(localExecutionId: String) : AutoCl
     @Synchronized
     fun finish() { invoke(2, "") }
 
+    /** 每条事件仍单独校验原文与回执。恢复结束后统一读取 snapshot，避免传回全部中间前缀。 */
     @Synchronized
-    fun replay(payload: String, receipt: JSONObject): JSONObject =
-        invoke(3, JSONObject().put("payloadJson", payload).put("receipt", receipt).toString())
+    fun replayEvent(payload: String, receipt: JSONObject) {
+        invoke(5, JSONObject().put("payloadJson", payload).put("receipt", receipt).toString())
+    }
 
     @Synchronized
     fun snapshot(): JSONObject = invoke(4, "").getJSONObject("messageState")

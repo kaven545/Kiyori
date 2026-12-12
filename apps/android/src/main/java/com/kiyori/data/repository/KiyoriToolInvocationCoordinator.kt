@@ -29,8 +29,14 @@ internal object KiyoriToolInvocationCoordinator {
 
     fun transition(current: ToolInvocationLedgerEntity, callback: ToolInvocationLedgerEntity,
         action: Action, now: Long, payload: String? = null): Receipt {
-        require(current.provider == callback.provider && current.remoteResponseId == callback.remoteResponseId &&
-            current.callId == callback.callId) { "TOOL_INVOCATION_IDENTITY_CONFLICT" }
+        // 回调必须来自登记后返回的规范化行。operationId 不包含工具名和参数；
+        // 状态、时间与结果则可能因并发领取或恢复而变化，交由原状态机判定。
+        require(
+            current.provider == callback.provider && current.remoteResponseId == callback.remoteResponseId &&
+                current.callId == callback.callId && current.localExecutionId == callback.localExecutionId &&
+                current.toolName == callback.toolName && current.argumentsSha256 == callback.argumentsSha256 &&
+                current.argumentsJson == callback.argumentsJson
+        ) { "TOOL_INVOCATION_IDENTITY_CONFLICT" }
         val input = JSONObject().put("action", action.wire).put("snapshot", snapshot(current))
             .put("operationId", callback.operationId).put("resourceIdentity", callback.resourceIdentity)
             .put("generation", callback.authorizationGeneration).put("attempt", callback.executionAttempt)
@@ -38,10 +44,16 @@ internal object KiyoriToolInvocationCoordinator {
         val result = decode(KiyoriResponsesCore.coordinateToolInvocation(input.toString()), current)
         if (result.invocation == current) return result
         val row = result.invocation
+        // 设备墙钟可在授权、执行和回执之间回拨。账本按同一行的已提交时间保持因果顺序。
+        val transitionAt = maxOf(now, current.updatedAt, current.startedAt ?: current.createdAt)
+        val enteredTerminal = row.status != current.status && when (result.decision) {
+            Decision.REUSE, Decision.FAILED, Decision.DENIED, Decision.CANCELLED -> true
+            else -> false
+        }
         return result.copy(invocation = row.copy(
-            updatedAt = maxOf(now, current.updatedAt),
-            startedAt = if (result.decision == Decision.EXECUTE) maxOf(now, current.createdAt) else current.startedAt,
-            completedAt = if (row.status in setOf("COMPLETED", "FAILED", "DENIED", "CANCELLED")) maxOf(now, current.createdAt) else current.completedAt,
+            updatedAt = transitionAt,
+            startedAt = if (result.decision == Decision.EXECUTE) transitionAt else current.startedAt,
+            completedAt = if (enteredTerminal) transitionAt else current.completedAt,
         ))
     }
 

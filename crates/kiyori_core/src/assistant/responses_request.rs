@@ -2,6 +2,7 @@
 use base64::{Engine, engine::general_purpose::STANDARD_PAD_INDIFFERENT};
 use regex::Regex;
 use serde_json::{Value, json};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::sync::LazyLock;
@@ -26,8 +27,10 @@ static PROVIDER: LazyLock<Regex> = LazyLock::new(|| {
     .expect("constant provider regex")
 });
 static THINK: LazyLock<Regex> = LazyLock::new(|| {
-    Regex::new(r"(?s)<[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>(.*?)</[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>")
-        .expect("constant reasoning regex")
+    Regex::new(
+        r"(?s)<[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>(.*?)</[Tt][Hh][Ii][Nn][Kk](?:[Ii][Nn][Gg])?>",
+    )
+    .expect("constant reasoning regex")
 });
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +99,7 @@ pub(super) fn compile_value(
         let text = text
             .as_object_mut()
             .ok_or(RequestCompileError::InvalidField)?;
-        text.insert("format".into(), format);
+        text.entry("format").or_insert(format);
     }
     if let Some(effort) = object
         .get("reasoning_effort")
@@ -273,12 +276,24 @@ fn compile_history(messages: &[Value], plain: bool) -> Result<Vec<Value>, Reques
     Ok(input)
 }
 
+// json! 对表达式按引用序列化。已转换的长正文和图片数组应直接转移所有权。
+fn input_message(role: &str, content: Value) -> Value {
+    let mut message = json!({"type":"message","role":role});
+    message["content"] = content;
+    message
+}
+
 fn append_message(
     message: &Value,
     role: &str,
     plain: bool,
     input: &mut Vec<Value>,
 ) -> Result<(), RequestCompileError> {
+    // Chat 历史可能用 JSON null 表示没有 assistant 正文。只跳过消息投影，
+    // 外层仍须编译工具调用并核对结果，字符串 "null" 仍是原始正文。
+    if role == "assistant" && message.get("content").is_some_and(Value::is_null) {
+        return Ok(());
+    }
     let content = convert_content(message.get("content"))?;
     if role == "assistant"
         && let Value::Array(parts) = content
@@ -292,9 +307,10 @@ fn append_message(
                 "assistant"
             };
             if next != current && !group.is_empty() {
-                input.push(
-                    json!({"type":"message","role":current,"content":std::mem::take(&mut group)}),
-                );
+                input.push(input_message(
+                    current,
+                    Value::Array(std::mem::take(&mut group)),
+                ));
             }
             current = next;
             if current == "user" && group.is_empty() {
@@ -303,7 +319,7 @@ fn append_message(
             group.push(part);
         }
         if !group.is_empty() {
-            input.push(json!({"type":"message","role":current,"content":group}));
+            input.push(input_message(current, Value::Array(group)));
         }
         return Ok(());
     }
@@ -318,7 +334,7 @@ fn append_message(
         } else {
             role
         };
-        input.push(json!({"type":"message","role":role,"content":content}));
+        input.push(input_message(role, content));
     }
     Ok(())
 }
@@ -327,7 +343,7 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
     match content {
         None => Ok(json!("")),
         Some(Value::Null) => Ok(json!("null")),
-        Some(Value::String(value)) => Ok(json!(strip_metadata(value)?)),
+        Some(Value::String(value)) => Ok(Value::String(strip_metadata(value).into_owned())),
         Some(Value::Array(parts)) => {
             if parts.len() > MAX_ITEMS {
                 return Err(RequestCompileError::Limit);
@@ -335,12 +351,6 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
             let mut converted = Vec::new();
             for part in parts {
                 match text(part, "type")? {
-                    "text" | "input_text" | "output_text" => {
-                        let value = strip_metadata(text(part, "text")?)?;
-                        if !value.is_empty() {
-                            converted.push(json!({"type":"input_text","text":value}));
-                        }
-                    }
                     "image_url" | "input_image" => {
                         let nested = part.get("image_url").filter(|v| v.is_object());
                         let url = if text(part, "type")? == "input_image" {
@@ -384,9 +394,12 @@ fn convert_content(content: Option<&Value>) -> Result<Value, RequestCompileError
                         return Err(RequestCompileError::VideoUnsupported);
                     }
                     _ => {
-                        let value = text(part, "text")?;
+                        // 标准和扩展文本最终都是 input_text，不能把已提取的加密推理重复写入正文。
+                        let value = strip_metadata(text(part, "text")?);
                         if !value.is_empty() {
-                            converted.push(json!({"type":"input_text","text":value}));
+                            let mut part = json!({"type":"input_text"});
+                            part["text"] = Value::String(value.into_owned());
+                            converted.push(part);
                         }
                     }
                 }
@@ -465,45 +478,47 @@ pub(super) fn canonical_json(value: &Value) -> String {
     out
 }
 
-fn metadata_ranges(value: &str) -> Result<Vec<(usize, usize, &str)>, RequestCompileError> {
-    let mut ranges = Vec::new();
+fn metadata_ranges(value: &str) -> impl Iterator<Item = (usize, usize, &str)> {
     // 与原 tempered regex 一致：新 opening tag 取代尚未闭合的 opening，只提取最内层。
     // 使用线性扫描，避免历史含大量嵌套标签时产生回溯或误删外层正文。
     let mut opening: Option<regex::Match<'_>> = None;
-    for boundary in META_BOUNDARY.find_iter(value) {
-        if boundary.as_str().starts_with("</") {
-            let Some(start) = opening.take() else {
-                continue;
-            };
-            let Some(provider) = PROVIDER.captures(start.as_str()) else {
-                continue;
-            };
-            if provider[1].eq_ignore_ascii_case(REASONING_PROVIDER) {
-                ranges.push((
+    META_BOUNDARY.find_iter(value).filter_map(move |boundary| {
+        if !boundary.as_str().starts_with("</") {
+            opening = Some(boundary);
+            return None;
+        }
+        let start = opening.take()?;
+        let provider = PROVIDER.captures(start.as_str())?;
+        provider[1]
+            .eq_ignore_ascii_case(REASONING_PROVIDER)
+            .then(|| {
+                (
                     start.start(),
                     boundary.end(),
                     value[start.end()..boundary.start()].trim(),
-                ));
-            }
-        } else {
-            opening = Some(boundary);
-        }
-    }
-    Ok(ranges)
+                )
+            })
+    })
 }
-pub(super) fn strip_metadata(value: &str) -> Result<String, RequestCompileError> {
-    let ranges = metadata_ranges(value)?;
-    if ranges.is_empty() {
-        return Ok(value.to_owned());
-    }
+fn strip_metadata(value: &str) -> Cow<'_, str> {
     let mut result = String::new();
     let mut cursor = 0;
-    for (start, end, _) in ranges {
+    for (start, end, _) in metadata_ranges(value) {
         result.push_str(&value[cursor..start]);
         cursor = end;
     }
+    if cursor == 0 {
+        return Cow::Borrowed(value);
+    }
     result.push_str(&value[cursor..]);
-    Ok(result.trim_end().to_owned())
+    result.truncate(result.trim_end().len());
+    Cow::Owned(result)
+}
+
+pub(super) fn strip_metadata_in_place(value: &mut String) {
+    if let Cow::Owned(cleaned) = strip_metadata(value) {
+        *value = cleaned;
+    }
 }
 fn append_reasoning_metadata(
     message: &Value,
@@ -512,6 +527,9 @@ fn append_reasoning_metadata(
     let content = message.get("content");
     let texts: Vec<&str> = match content {
         Some(Value::String(text)) => vec![text],
+        Some(Value::Array(parts)) if parts.len() > MAX_ITEMS => {
+            return Err(RequestCompileError::Limit);
+        }
         Some(Value::Array(parts)) => parts
             .iter()
             .map(|part| text(part, "text"))
@@ -519,7 +537,11 @@ fn append_reasoning_metadata(
         _ => Vec::new(),
     };
     for source in texts {
-        for (_, _, encoded) in metadata_ranges(source)? {
+        for (_, _, encoded) in metadata_ranges(source) {
+            // 一个片段可以展开为许多 reasoning 项，不能等整条历史解码完才检查。
+            if input.len() >= MAX_ITEMS {
+                return Err(RequestCompileError::Limit);
+            }
             let encoded: String = encoded
                 .chars()
                 .filter(|c| !c.is_ascii_whitespace())

@@ -32,6 +32,17 @@ public final class KiyoriNativeSearch {
             String failure = cancellableSearch(cancelled, sample);
             require(failure.contains("\"error\":\"code search cancelled\"")
                     && failure.contains("\"blocks\":[]"), "cancellation returned results: " + failure);
+            // 取消在 JNI 编组前已可见，不应继续读取路径、模式数组或分配大字符串。
+            String ignored = searchCancellableJson(cancelled, null, null, null, false, true, 1, 100);
+            require(failure.equals(ignored), "cancelled handle still parsed the path");
+            String[] invalid = new String[1024];
+            java.util.Arrays.fill(invalid, "needle");
+            invalid[invalid.length - 1] = String.valueOf('\uD800');
+            String rejected = searchCancellableJson(cancelled, sample.toString(), invalid, "*", false, true, 1, 100);
+            require(failure.equals(rejected), "cancelled handle still parsed pattern strings");
+            String active = searchCancellableJson(current, sample.toString(), invalid, "*", false, true, 1, 100);
+            require(active.contains("invalid UTF-16 surrogate") && active.contains("\"blocks\":[]"),
+                    "active handle skipped pattern validation");
             require(expected.equals(cancellableSearch(current, sample)), "another handle affected the result");
         } finally {
             closeSearchCancellation(cancelled);
@@ -60,10 +71,12 @@ public final class KiyoriNativeSearch {
             require(literal.contains("\"success\":true"), "literal call failed: " + literal);
             require(literal.contains("\"firstMatchLine\":2"), "literal parameter ignored");
             require(literal.contains("\"matchCount\":1"), "wrong match count");
-            require(literal.contains("\"matchContext\":\"before\\nneedle[1]\\nneedle1\""), "context contract drift");
+            require(literal.contains("\"matchContext\":\"     1| before\\n     2|>needle[1]\\n     3| needle1\""),
+                    "literal context lost original line numbers or match markers");
 
             String regex = searchJson(sample.toString(), new String[]{"needle[1]"}, "*", false, false, 0, 100);
             require(regex.contains("\"firstMatchLine\":3"), "regex parameter drift");
+            require(regex.contains("\"matchContext\":\"     3|>needle1\""), "zero-context preview renumbered match");
             String missing = searchJson(root.resolve("missing").toString(), new String[]{"needle"}, "*", false, false, 1, 100);
             require(missing.contains("\"success\":false") && missing.contains("\"blocks\":[]"), "missing path swallowed");
             String invalid = searchJson(sample.toString(), new String[]{"["}, "*", false, false, 1, 100);
@@ -87,7 +100,12 @@ public final class KiyoriNativeSearch {
             String loneSurrogate = searchJson(sample.toString(), new String[]{"bad" + '\uD800'}, "*", false, true, 0, 100);
             require(loneSurrogate.contains("\"success\":false"), "lone UTF-16 surrogate silently replaced");
             verifyCancellation(sample, literal);
-            System.out.println("Kiyori actual JNI search: existing 12 scenarios and cancellation lifecycle passed");
+            Files.writeString(sample, "中😀\r\nx\r\ny\r\n中😀");
+            String separated = searchJson(sample.toString(), new String[]{"中😀"}, "*", false, true, 0, 100);
+            require(separated.contains("\"matchCount\":2"), "CRLF or unterminated last line lost");
+            require(separated.contains("\"matchContext\":\"     1|>中😀\\n--\\n     4|>中😀\""),
+                    "separated matches lost Unicode, original line numbers or group boundary");
+            System.out.println("Kiyori actual JNI search: numbered previews, limits, encoding and cancellation passed");
         } finally {
             Files.deleteIfExists(sample);
             Files.delete(root);

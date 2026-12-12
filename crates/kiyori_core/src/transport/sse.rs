@@ -3,6 +3,7 @@ use std::fmt;
 
 pub const MAX_BUFFER_BYTES: usize = 1024 * 1024;
 const MAX_ID_BYTES: usize = 4096;
+const MAX_REUSABLE_LINE_BYTES: usize = 16 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SseEvent {
@@ -85,8 +86,7 @@ impl SseDecoder {
         }
         let result = self.push_inner(byte);
         if result.is_err() {
-            self.discard();
-            self.closed = true;
+            self.close();
         }
         result
     }
@@ -109,18 +109,34 @@ impl SseDecoder {
         Ok(None)
     }
 
+    fn line_text(bytes: &[u8], first_line: bool) -> Result<&str, SseError> {
+        let line = std::str::from_utf8(bytes).map_err(|_| SseError::InvalidUtf8)?;
+        // EOF 与换行符采用相同的 BOM 规则，不能跳过损坏的 UTF-8。
+        Ok(if first_line {
+            line.strip_prefix('\u{feff}').unwrap_or(line)
+        } else {
+            line
+        })
+    }
+
     fn end_line(&mut self) -> Result<Option<SseEvent>, SseError> {
-        let bytes = std::mem::take(&mut self.line);
-        let mut line = std::str::from_utf8(&bytes).map_err(|_| SseError::InvalidUtf8)?;
-        if self.first_line {
-            // 仅忽略流开头的一个 BOM，正文及后续 BOM 保留。
-            line = line.strip_prefix('\u{feff}').unwrap_or(line);
-            self.first_line = false;
+        // 先移出再解析，行内容转入 data 时不能被预算重复计算。
+        let mut bytes = std::mem::take(&mut self.line);
+        let line = Self::line_text(&bytes, self.first_line)?;
+        self.first_line = false;
+        let result = self.process_line(line);
+        if bytes.capacity() <= MAX_REUSABLE_LINE_BYTES {
+            bytes.clear();
+            self.line = bytes;
         }
+        result
+    }
+
+    fn process_line(&mut self, line: &str) -> Result<Option<SseEvent>, SseError> {
         if line.is_empty() {
             self.pending_block = false;
             if self.data.is_empty() {
-                self.event_type.clear();
+                self.event_type = String::new();
                 return Ok(None);
             }
             // 每个 data 字段都追加 LF；空 data 字段也派发空事件。
@@ -147,6 +163,7 @@ impl SseDecoder {
                 if self.buffered_bytes() + value.len() + 1 > MAX_BUFFER_BYTES {
                     return Err(SseError::BufferLimit);
                 }
+                self.data.reserve(value.len() + 1);
                 self.data.push_str(value);
                 self.data.push('\n');
             }
@@ -159,7 +176,8 @@ impl SseDecoder {
                 if value.len() > MAX_ID_BYTES {
                     return Err(SseError::IdentityLimit);
                 }
-                self.last_event_id = value.to_owned();
+                self.last_event_id.clear();
+                self.last_event_id.push_str(value);
             }
             "retry" if !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit()) => {
                 // 超过本机计时范围不使用建议，不能 wrap 到零变为忙循环。
@@ -175,32 +193,31 @@ impl SseDecoder {
     fn buffered_bytes(&self) -> usize {
         self.line.len() + self.data.len() + self.event_type.len() + self.last_event_id.len()
     }
-    fn discard(&mut self) {
-        self.line.clear();
-        self.data.clear();
-        self.event_type.clear();
-        self.pending_block = false;
+    fn close(&mut self) {
+        // 关闭后永不重用，立即归还大帧缓冲，只保留可查询的重试建议。
+        *self = Self {
+            retry_millis: self.retry_millis,
+            closed: true,
+            ..Self::new()
+        };
     }
     pub fn finish(&mut self) -> Result<SseEnd, SseError> {
         if self.closed {
             return Err(SseError::Closed);
         }
         // 不执行 end_line：EOF 不能伪造终止空行，也不能投影成完整工具参数。
-        if std::str::from_utf8(&self.line).is_err() {
-            self.discard();
-            self.closed = true;
-            return Err(SseError::InvalidUtf8);
-        }
-        let incomplete = self.pending_block
-            || !self.data.is_empty()
-            || (!self.line.is_empty() && !self.line.starts_with(b":"));
-        self.discard();
-        self.closed = true;
-        Ok(if incomplete {
-            SseEnd::IncompleteEvent
-        } else {
-            SseEnd::AtBoundary
-        })
+        let end = Self::line_text(&self.line, self.first_line).map(|tail| {
+            if self.pending_block
+                || !self.data.is_empty()
+                || (!tail.is_empty() && !tail.starts_with(':'))
+            {
+                SseEnd::IncompleteEvent
+            } else {
+                SseEnd::AtBoundary
+            }
+        });
+        self.close();
+        end
     }
 }
 

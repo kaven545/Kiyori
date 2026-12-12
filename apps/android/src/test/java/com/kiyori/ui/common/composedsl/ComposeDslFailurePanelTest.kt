@@ -34,10 +34,13 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import org.robolectric.annotation.LooperMode
 
+// 面板的矢量图标在 draw 时需要真实的位图缓存，默认图形模拟会在布局断言前返回空位图。
 @RunWith(RobolectricTestRunner::class)
 @Config(manifest = Config.NONE, sdk = [28], application = Application::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 @LooperMode(LooperMode.Mode.PAUSED)
 class ComposeDslFailurePanelTest {
     private val failure = "Cannot resolve module ./configuration.ui\nAuthorization: Bearer private-value\n" +
@@ -55,7 +58,7 @@ class ComposeDslFailurePanelTest {
             val copied = panel.clipboard.entry!!.clipData.getItemAt(0).text.toString()
             assertTrue(copied.contains("frame 300: complete diagnostic"))
             assertFalse(copied.contains("private-value"))
-            assertTrue(copied.contains("[redacted]"))
+            assertEquals(failure.replace("Bearer private-value", "<redacted>"), copied)
             panel.click("Show diagnostic")
             panel.layout()
             panel.scroll(200f)

@@ -1,5 +1,6 @@
 //! 唯一 writer 的可重建消息快照。规则属于共享核心，快照本身不证明事务或授予工具执行权。
-use super::responses::{ResponseProtocolError as Error, missing_suffix};
+use super::responses::{ResponseProtocolError as Error, missing_suffix, snapshot_indices};
+use super::responses_tools::arguments_update;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::io;
@@ -17,7 +18,7 @@ impl io::Write for CountingWriter {
     }
 }
 
-fn serialized_json_len(value: &Value) -> Result<usize, Error> {
+pub(super) fn serialized_json_len(value: &Value) -> Result<usize, Error> {
     let mut counter = CountingWriter(0);
     serde_json::to_writer(&mut counter, value).map_err(|_| Error::InvalidField)?;
     Ok(counter.0)
@@ -40,7 +41,8 @@ pub struct ExecutionProjection {
     // 未变化的 item 共享只读数据；单个 delta 只复制它所属的 item，不复制整段输出。
     items: BTreeMap<u32, Arc<OutputItem>>,
     item_bytes: usize,
-    usage: Option<Value>,
+    usage: Option<Arc<Value>>,
+    usage_updated: bool,
     error_code: Option<String>,
     error_message: Option<String>,
 }
@@ -55,6 +57,7 @@ impl Default for ExecutionProjection {
             items: BTreeMap::new(),
             item_bytes: 0,
             usage: None,
+            usage_updated: false,
             error_code: None,
             error_message: None,
         }
@@ -68,8 +71,11 @@ impl ExecutionProjection {
         event: &Value,
         response_id: &str,
         sequence: u64,
+        usage: Option<Arc<Value>>,
     ) -> Result<Self, Error> {
         let mut next = self.clone();
+        next.usage = usage;
+        next.usage_updated = event["response"]["usage"].is_object();
         next.response_id = Some(response_id.to_owned());
         next.sequence = Some(sequence);
         let kind = text(event, "type")?;
@@ -80,29 +86,34 @@ impl ExecutionProjection {
             }
             if let Some(output) = response.get("output").filter(|value| !value.is_null()) {
                 let output = output.as_array().ok_or(Error::InvalidField)?;
-                if output.len() > MAX_ITEMS {
-                    return Err(Error::Limit);
+                // 只索引上一份不可变投影，避免对快照的每一项线性扫描整段历史。
+                let mut known = BTreeMap::new();
+                let mut calls = BTreeMap::new();
+                for (&index, item) in &self.items {
+                    if let Some(id) = item.value.get("id").and_then(Value::as_str)
+                        && known.insert(id, index).is_some()
+                    {
+                        return Err(Error::IdentityConflict);
+                    }
+                    if item.value["type"] == "function_call"
+                        && let Some(id) = item
+                            .value
+                            .get("call_id")
+                            .and_then(Value::as_str)
+                            .filter(|id| !id.is_empty())
+                        && calls.insert(id, index).is_some()
+                    {
+                        return Err(Error::IdentityConflict);
+                    }
                 }
-                for (index, item) in output.iter().enumerate() {
-                    // 中转可过滤终态 output；已建立的 item 身份优先于快照数组位置。
-                    let output = item
-                        .get("id")
-                        .and_then(Value::as_str)
-                        .and_then(|id| {
-                            next.items.iter().find_map(|(index, item)| {
-                                (item.value.get("id").and_then(Value::as_str) == Some(id))
-                                    .then_some(*index)
-                            })
-                        })
-                        .unwrap_or(index as u32);
-                    next.merge_item(output, item)?;
+                let indices = snapshot_indices(
+                    output,
+                    |id| known.get(id).copied(),
+                    |id| calls.get(id).copied(),
+                )?;
+                for (index, item) in indices.into_iter().zip(output) {
+                    next.merge_item(index, item)?;
                 }
-            }
-            if let Some(usage) = response.get("usage").filter(|value| !value.is_null()) {
-                if !usage.is_object() {
-                    return Err(Error::InvalidField);
-                }
-                next.usage = Some(usage.clone());
             }
         }
         match kind {
@@ -124,7 +135,11 @@ impl ExecutionProjection {
                         "delta"
                     },
                 )?;
-                item["arguments"] = json!(merge_text(existing, incoming, kind.ends_with(".done"))?);
+                item["arguments"] = if kind.ends_with(".done") {
+                    argument_snapshot(existing, incoming)?
+                } else {
+                    Value::String(merge_text(existing, incoming, false)?)
+                };
                 next.put_item(output, item)?;
             }
             "response.output_text.delta"
@@ -253,6 +268,19 @@ impl ExecutionProjection {
         )
     }
 
+    /// 无新观测的普通 delta 不重复投影。终态也交付恢复期间已经确认的累计用量。
+    /// None 表示没有更新，显式 JSON null 表示当前计数不足以继续采用旧投影。
+    pub fn usage_update(&self) -> Option<Value> {
+        if !self.usage_updated && !self.is_terminal() {
+            return None;
+        }
+        let usage = self.usage.as_deref()?;
+        if usage.as_object()?.is_empty() {
+            return None;
+        }
+        Some(super::usage::parse_usage(usage).map_or(Value::Null, |counts| counts.snapshot()))
+    }
+
     /// 只给宿主事务构造 message_provider_states；快照不包含授权或成功执行的声明。
     pub fn snapshot(&self) -> Value {
         json!({
@@ -261,7 +289,7 @@ impl ExecutionProjection {
             "status": self.status, "isTerminal": self.is_terminal(),
             "terminalEventType": self.terminal_event,
             "outputItems": self.items.values().map(|item| &item.value).collect::<Vec<_>>(),
-            "usage": self.usage, "lastErrorCode": self.error_code, "lastErrorMessage": self.error_message,
+            "usage": self.usage.as_deref(), "lastErrorCode": self.error_code, "lastErrorMessage": self.error_message,
         })
     }
 
@@ -315,13 +343,17 @@ impl ExecutionProjection {
         // item/response 快照可以只包含已知前缀；不能抹掉已经确认并落盘的后续 delta。
         if let Some(previous) = existing.get("arguments").filter(|value| !value.is_null()) {
             let previous = previous.as_str().ok_or(Error::InvalidField)?;
-            let value = match merged.get("arguments").filter(|value| !value.is_null()) {
-                None => previous.to_owned(),
+            merged["arguments"] = match merged.get("arguments").filter(|value| !value.is_null()) {
+                None => Value::String(previous.to_owned()),
                 Some(value) => {
-                    merge_text(previous, value.as_str().ok_or(Error::InvalidField)?, true)?
+                    let incoming = value.as_str().ok_or(Error::InvalidField)?;
+                    if existing.get("type").and_then(Value::as_str) == Some("function_call") {
+                        argument_snapshot(previous, incoming)?
+                    } else {
+                        Value::String(merge_text(previous, incoming, true)?)
+                    }
                 }
             };
-            merged["arguments"] = json!(value);
         }
         for field in ["content", "summary"] {
             if let Some(previous) = existing.get(field).filter(|value| !value.is_null()) {
@@ -414,6 +446,15 @@ fn bind_field(target: &mut Value, field: &str, incoming: Option<&Value>) -> Resu
     target[field] = json!(value);
     Ok(())
 }
+// 与工具组共用精确 JSON 比较。等价快照沿用已收集原文，不能把普通正文也按 JSON 合并。
+fn argument_snapshot(previous: &str, incoming: &str) -> Result<Value, Error> {
+    Ok(Value::String(
+        arguments_update(previous, incoming)?
+            .unwrap_or(previous)
+            .to_owned(),
+    ))
+}
+
 fn merge_text(previous: &str, incoming: &str, snapshot: bool) -> Result<String, Error> {
     let suffix = if snapshot {
         missing_suffix(previous, incoming)?
@@ -590,13 +631,13 @@ mod tests {
     fn sparse_parts_snapshots_metadata_and_refusals_remain_exact() {
         let base = ExecutionProjection::default();
         let item = json!({"type":"response.output_item.added","output_index":2,"item":{"type":"reasoning","id":"thought","encrypted_content":"opaque","summary":[]}});
-        let state = base.advance(&item, "r", 0).unwrap();
+        let state = base.advance(&item, "r", 0, None).unwrap();
         let summary = json!({"type":"response.reasoning_summary_text.delta","output_index":2,"item_id":"thought","summary_index":1,"delta":"分析"});
-        let state = state.advance(&summary, "r", 1).unwrap();
+        let state = state.advance(&summary, "r", 1, None).unwrap();
         let summary_done = json!({"type":"response.reasoning_summary_text.done","output_index":2,"item_id":"thought","summary_index":1,"text":"分析完成"});
-        let state = state.advance(&summary_done, "r", 2).unwrap();
+        let state = state.advance(&summary_done, "r", 2, None).unwrap();
         let shortened = json!({"type":"response.output_item.done","output_index":2,"item":{"type":"reasoning","id":"thought","summary":[null,{"type":"summary_text","text":"分析"}]}});
-        let state = state.advance(&shortened, "r", 3).unwrap();
+        let state = state.advance(&shortened, "r", 3, None).unwrap();
         assert_eq!(
             state.snapshot()["outputItems"][0]["encrypted_content"],
             "opaque"
@@ -606,7 +647,7 @@ mod tests {
             "分析完成"
         );
         let refusal = json!({"type":"response.refusal.delta","output_index":5,"item_id":"m","content_index":0,"delta":"拒绝"});
-        let next = state.advance(&refusal, "r", 4).unwrap();
+        let next = state.advance(&refusal, "r", 4, None).unwrap();
         assert_eq!(
             next.snapshot()["outputItems"][1]["content"][0]["refusal"],
             "拒绝"
@@ -626,19 +667,19 @@ mod tests {
     fn conflicting_snapshots_and_part_limits_do_not_modify_committed_projection() {
         let event = json!({"type":"response.output_text.delta","output_index":0,"item_id":"m","content_index":0,"delta":"abc"});
         let state = ExecutionProjection::default()
-            .advance(&event, "r", 0)
+            .advance(&event, "r", 0, None)
             .unwrap();
         let mut conflict = event.clone();
         conflict["type"] = json!("response.output_text.done");
         conflict["text"] = json!("different");
         assert!(matches!(
-            state.advance(&conflict, "r", 1),
+            state.advance(&conflict, "r", 1, None),
             Err(Error::TextConflict)
         ));
         conflict["type"] = json!("response.output_text.delta");
         conflict["content_index"] = json!(MAX_ITEMS);
         assert!(matches!(
-            state.advance(&conflict, "r", 1),
+            state.advance(&conflict, "r", 1, None),
             Err(Error::Limit)
         ));
         assert_eq!(state.snapshot()["lastAppliedSequence"], 0);
@@ -649,16 +690,230 @@ mod tests {
     }
 
     #[test]
+    fn duplicate_message_in_one_snapshot_cannot_enter_the_writer_or_release_tools() {
+        let message =
+            json!({"type":"message","id":"m","content":[{"type":"output_text","text":"one"}]});
+        let tool =
+            json!({"type":"function_call","id":"f","call_id":"c","name":"echo","arguments":"{}"});
+        for (kind, status) in [
+            ("response.completed", "completed"),
+            ("response.in_progress", "in_progress"),
+            ("response.failed", "failed"),
+        ] {
+            let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+            commit(&mut stream, &created());
+            let raw = event(
+                1,
+                kind,
+                json!({"response":{"id":"r","status":status,"output":[message,tool,message]}}),
+            );
+            assert_eq!(
+                stream.prepare(&raw),
+                Err(CommitError::Protocol(Error::IdentityConflict))
+            );
+            assert!(stream.pending_projection().is_err());
+            assert_eq!(
+                stream.committed_projection().snapshot()["lastAppliedSequence"],
+                0
+            );
+            assert_eq!(stream.prepare(&raw), Err(CommitError::Closed));
+        }
+    }
+
+    #[test]
+    fn argument_only_tool_cannot_borrow_a_message_item_id_at_another_index() {
+        let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+        commit(&mut stream, &created());
+        commit(&mut stream, &delta(1, "safe"));
+        let raw = event(
+            2,
+            "response.function_call_arguments.done",
+            json!({"output_index":3,"item_id":"m","call_id":"c","name":"echo","arguments":"{}"}),
+        );
+        assert_eq!(
+            stream.prepare(&raw),
+            Err(CommitError::Protocol(Error::IdentityConflict))
+        );
+        assert!(stream.pending_projection().is_err());
+        assert_eq!(
+            stream.committed_projection().snapshot()["lastAppliedSequence"],
+            1
+        );
+    }
+
+    #[test]
+    fn filtered_terminal_links_by_call_id_before_item_id_arrives() {
+        let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+        commit(&mut stream, &created());
+        commit(&mut stream, &delta(1, "visible"));
+        let args = event(
+            2,
+            "response.function_call_arguments.done",
+            json!({"output_index":7,"call_id":"c","name":"echo","arguments":"{}"}),
+        );
+        commit(&mut stream, &args);
+        let raw = event(
+            3,
+            "response.completed",
+            json!({"response":{"id":"r","status":"completed","output":[{"type":"function_call","id":"late","call_id":"c","name":"echo","arguments":"{}"}]}}),
+        );
+        let receipt = stream.prepare(&raw).unwrap();
+        let update = stream.confirm(&receipt, false).unwrap().unwrap();
+        assert_eq!(update.completed_tools.unwrap()[0].output_index, 7);
+        let state = stream.committed_projection();
+        assert_eq!(state.items.len(), 2);
+        assert_eq!(state.items[&7].value["id"], "late");
+        assert_eq!(state.items[&0].value["id"], "m");
+    }
+
+    #[test]
+    fn filtered_terminal_tool_keeps_position_from_in_progress_snapshot() {
+        let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+        commit(&mut stream, &created());
+        let tool =
+            json!({"type":"function_call","id":"f","call_id":"c","name":"echo","arguments":"{}"});
+        let before = event(
+            1,
+            "response.in_progress",
+            json!({"response":{"id":"r","output":[{"type":"message","id":"m","content":[]},tool]}}),
+        );
+        commit(&mut stream, &before);
+        let raw = event(
+            2,
+            "response.completed",
+            json!({"response":{"id":"r","status":"completed","output":[tool]}}),
+        );
+        let receipt = stream.prepare(&raw).unwrap();
+        let update = stream.confirm(&receipt, false).unwrap().unwrap();
+        assert_eq!(update.completed_tools.unwrap()[0].output_index, 1);
+        assert_eq!(stream.committed_projection().items[&1].value["id"], "f");
+    }
+
+    #[test]
+    fn full_snapshot_reordering_preserves_slots_and_rejects_target_collisions() {
+        let output: Vec<_> = (0..MAX_ITEMS)
+            .map(|id| json!({"id":format!("m{id}"),"type":"message","content":[]}))
+            .collect();
+        let start = json!({"type":"response.in_progress","response":{"output":output}});
+        let state = ExecutionProjection::default()
+            .advance(&start, "r", 0, None)
+            .unwrap();
+        let reversed: Vec<_> = output.iter().rev().collect();
+        let terminal = json!({"type":"response.completed","response":{"output":reversed}});
+        let end = state.advance(&terminal, "r", 1, None).unwrap();
+        assert_eq!(end.snapshot()["outputItems"], json!(output));
+        let conflict = json!({"type":"response.completed","response":{"output":[output[1],{"type":"message","id":"new","content":[]}]}});
+        assert!(matches!(
+            state.advance(&conflict, "r", 1, None),
+            Err(Error::IdentityConflict)
+        ));
+    }
+
+    #[test]
     fn filtered_terminal_output_uses_existing_identity_instead_of_array_offset() {
         let event = json!({"type":"response.output_text.delta","output_index":7,"item_id":"m","content_index":0,"delta":"abc"});
         let state = ExecutionProjection::default()
-            .advance(&event, "r", 0)
+            .advance(&event, "r", 0, None)
             .unwrap();
         let terminal = json!({"type":"response.completed","response":{"id":"r","output":[{"type":"message","id":"m","content":[{"type":"output_text","text":"abc"}]}]}});
-        let state = state.advance(&terminal, "r", 1).unwrap();
+        let state = state.advance(&terminal, "r", 1, None).unwrap();
         assert_eq!(state.items.len(), 1);
         assert!(state.items.contains_key(&7));
         assert_eq!(state.snapshot()["status"], "COMPLETED");
+    }
+
+    #[test]
+    fn equivalent_tool_snapshots_keep_original_arguments_through_commit_and_replay() {
+        let original = r#"{"z":9007199254740993,"a":"中😀"}"#;
+        let reordered = r#"{ "a":"中😀", "z":9007199254740993 }"#;
+        let item = |args: &str| json!({"type":"function_call","id":"f","call_id":"c","name":"echo","arguments":args});
+        let mut live = CommittedResponsesStream::new("execution".into()).unwrap();
+        let mut replay = CommittedResponsesStream::new("execution".into()).unwrap();
+        for raw in [
+            created(),
+            event(
+                1,
+                "response.output_item.added",
+                json!({"output_index":4,"item":item("")}),
+            ),
+            event(
+                2,
+                "response.function_call_arguments.delta",
+                json!({"output_index":4,"item_id":"f","delta":original}),
+            ),
+            event(
+                3,
+                "response.function_call_arguments.done",
+                json!({"output_index":4,"item_id":"f","arguments":reordered}),
+            ),
+            event(
+                4,
+                "response.output_item.done",
+                json!({"output_index":4,"item":item(reordered)}),
+            ),
+            event(
+                5,
+                "response.completed",
+                json!({"response":{"id":"r","status":"completed","output":[item(reordered)]}}),
+            ),
+        ] {
+            let receipt = live.prepare(&raw).unwrap();
+            if receipt.sequence_number >= 2 {
+                assert_eq!(
+                    live.pending_projection().unwrap().snapshot()["outputItems"][0]["arguments"],
+                    original
+                );
+            }
+            let update = live.confirm(&receipt, false).unwrap().unwrap();
+            if receipt.sequence_number == 5 {
+                let tools = update.completed_tools.unwrap();
+                assert_eq!(tools.len(), 1);
+                assert_eq!(tools[0].arguments, original);
+                assert_eq!(tools[0].output_index, 4);
+            } else {
+                assert!(update.completed_tools.is_none());
+            }
+            replay.replay_committed(&raw, &receipt).unwrap();
+            assert_eq!(
+                live.committed_projection().snapshot(),
+                replay.committed_projection().snapshot()
+            );
+        }
+        live.finish().unwrap();
+        replay.finish().unwrap();
+    }
+
+    #[test]
+    fn conflicting_tool_snapshot_never_advances_the_writer() {
+        for changed in [
+            r#"{"n":9007199254740992}"#,
+            r#"{"n":"9007199254740993"}"#,
+            "{bad",
+        ] {
+            let mut stream = CommittedResponsesStream::new("execution".into()).unwrap();
+            commit(&mut stream, &created());
+            commit(
+                &mut stream,
+                &event(
+                    1,
+                    "response.function_call_arguments.delta",
+                    json!({"output_index":0,"item_id":"f","delta":r#"{"n":9007199254740993}"#}),
+                ),
+            );
+            let before = stream.committed_projection().snapshot();
+            let done = event(
+                2,
+                "response.function_call_arguments.done",
+                json!({"output_index":0,"item_id":"f","arguments":changed}),
+            );
+            assert!(matches!(
+                stream.prepare(&done),
+                Err(CommitError::Protocol(_))
+            ));
+            assert_eq!(stream.committed_projection().snapshot(), before);
+            assert!(stream.pending_projection().is_err());
+            assert_eq!(stream.prepare(&done), Err(CommitError::Closed));
+        }
     }
 
     #[test]

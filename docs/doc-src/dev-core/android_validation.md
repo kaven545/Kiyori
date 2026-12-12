@@ -48,6 +48,33 @@ ZIP/ELF 16 KB、唯一 C++ runtime、动态符号闭合、搜索/协议 JNI 和�
 包中不允许 Flutter 引擎、Dart AOT 库、`kiyori_ffi`、Flutter runtime assets 或已退役探针类。
 Release 的非 debuggable 与签名条件独立审查，不能直接套用 Debug 审计入口。
 
+## R8 与 JNI 的独立检查
+
+仅 `kiyori.nightly.r8=true` 开启 Nightly 代码压缩与优化。缺省或 `false` 保留
+`app-nightly.apk`，其他值拒绝配置。两种 Nightly 均沿用 debug 签名与现有应用 ID，
+关闭资源裁剪。Release、Debug 和 Clone 不读取此值决定优化或产物名称。
+在独立检出目录使用命令行参数，避免持久化开关。每步检查退出码，不得使用旧产物补齐失败的构建。
+
+```powershell
+. .\tools\android\activate.ps1
+.\gradlew.bat :buildSrc:test --tests "*NightlyOptimizationTest" --no-daemon --console=plain
+.\gradlew.bat :app:assembleNightly "-Pkiyori.nightly.r8=true" --no-daemon --console=plain
+$optimizedApk = 'build/android/app/outputs/apk/nightly/app-nightly-r8.apk'
+$mapping = 'build/android/app/outputs/mapping/nightly/mapping.txt'
+.\.venv\Scripts\python.exe -B ci/script/check_android_r8.py --apk $optimizedApk --mapping $mapping --apkanalyzer (Get-Command apkanalyzer.bat).Source
+```
+
+入口按字节核对 mapping 正文的 SHA-256 和映射 ID，再匹配 DEX 中的 release 模式 R8 标记。
+直接读取未反混淆的 DEX，逐项检查 Responses、搜索、记忆、Anima 的静态 native 方法和
+Observer 回调的真实描述符。缺失、重命名、重载歧义和签名改变均失败。输出归档摘要和 ID，
+不输出 mapping 正文。若工具链更换映射格式，先复核实际产物，不能跳过配对检查。
+这项检查不验证签名、ELF、反射全覆盖或设备行为，仍须分别取证。
+
+核对 R8 诊断、缺失类、QuickJS 公开方法名与参数个数、序列化、动态资源、启动和中断恢复。
+确认以上结果和映射 ID 后，去掉参数重新执行 `.\gradlew.bat :app:assembleNightly --no-daemon --console=plain`，
+核验普通文件名及非优化任务图。两种构建共享变体目录，记录每次实际哈希，禁止按时间挑选 APK。
+Nightly 不能直接覆盖不同证书签名的现有安装，设备测试遵循安装合同。
+
 ## 设备与回滚
 
 真实启动、Back/手势、权限、浏览器/PTY、模型/工具、取消与重启、安装和旧数据升级需现场证据。

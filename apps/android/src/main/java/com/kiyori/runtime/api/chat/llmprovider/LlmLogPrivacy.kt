@@ -1,6 +1,7 @@
 package com.kiyori.runtime.api.chat.llmprovider
 
 import java.security.MessageDigest
+import java.util.concurrent.CancellationException
 import okhttp3.RequestBody
 import okio.Buffer
 import org.json.JSONArray
@@ -11,6 +12,9 @@ internal enum class LlmRequestSummaryStatus {
     INVALID_JSON,
     UNAVAILABLE,
 }
+
+/** 同一次读取产生的账本指纹与日志摘要。完整指纹不加入日志 DTO。 */
+internal class LlmRequestFingerprint(val sha256: String, val summary: LlmRequestLogSummary)
 
 /**
  * A content-free summary of the exact request bytes handed to OkHttp.
@@ -90,6 +94,8 @@ internal data class LlmProviderErrorLogSummary(
 }
 
 internal object LlmLogPrivacy {
+    private val diagnosticRoles = listOf("system", "developer", "user", "assistant", "tool", "function", "model")
+
     private val secretPatterns =
         listOf(
             Regex("""(?i)\bBearer\s+[A-Za-z0-9._~+/=-]+""") to "Bearer <redacted>",
@@ -103,38 +109,42 @@ internal object LlmLogPrivacy {
             Regex("""(?i)(https?://[^\s?#]+)\?[^\s#]+""") to "\$1?[omitted]",
         )
 
-    fun summarizeRequestBody(requestBody: RequestBody): LlmRequestLogSummary {
-        val declaredLength = runCatching { requestBody.contentLength() }.getOrDefault(-1L)
-        val bytes =
-            runCatching {
-                val buffer = Buffer()
-                requestBody.writeTo(buffer)
-                buffer.readByteArray()
-            }.getOrNull()
-                ?: return LlmRequestLogSummary(
-                    bodyBytes = declaredLength,
-                    requestDigest = null,
-                    roleCounts = emptyMap(),
-                    toolCount = null,
-                    status = LlmRequestSummaryStatus.UNAVAILABLE,
-                )
+    private inline fun <T> diagnosticOrNull(read: () -> T): T? = try {
+        read()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        null
+    }
 
-        val parsed = runCatching { JSONObject(bytes.toString(Charsets.UTF_8)) }.getOrNull()
-            ?: return LlmRequestLogSummary(
-                bodyBytes = bytes.size.toLong(),
-                requestDigest = digest(bytes),
-                roleCounts = emptyMap(),
-                toolCount = null,
-                status = LlmRequestSummaryStatus.INVALID_JSON,
-            )
-
-        return LlmRequestLogSummary(
-            bodyBytes = bytes.size.toLong(),
-            requestDigest = digest(bytes),
-            roleCounts = collectRoleCounts(parsed),
-            toolCount = countTools(parsed),
-            status = LlmRequestSummaryStatus.PARSED_JSON,
+    fun summarizeRequestBody(requestBody: RequestBody): LlmRequestLogSummary =
+        diagnosticOrNull { readRequest(requestBody) }?.summary ?: LlmRequestLogSummary(
+            bodyBytes = diagnosticOrNull { requestBody.contentLength() } ?: -1L,
+            requestDigest = null,
+            roleCounts = emptyMap(),
+            toolCount = null,
+            status = LlmRequestSummaryStatus.UNAVAILABLE,
         )
+
+    /** 持久执行必须有完整原字节指纹，读取失败在创建执行和提交前传播。 */
+    fun fingerprintRequestBody(requestBody: RequestBody): LlmRequestFingerprint =
+        requireNotNull(readRequest(requestBody)) { "RESPONSES_REQUEST_BODY_NOT_REPEATABLE" }
+
+    private fun readRequest(requestBody: RequestBody): LlmRequestFingerprint? {
+        if (requestBody.isOneShot() || requestBody.isDuplex()) return null
+        val buffer = Buffer()
+        requestBody.writeTo(buffer)
+        val size = buffer.size
+        val sha256 = buffer.sha256().hex()
+        val parsed = diagnosticOrNull { JSONObject(buffer.readUtf8()) }
+        val summary = LlmRequestLogSummary(
+            bodyBytes = size,
+            requestDigest = sha256.take(DIGEST_BYTES * 2),
+            roleCounts = parsed?.let(::collectRoleCounts).orEmpty(),
+            toolCount = parsed?.let(::countTools),
+            status = if (parsed == null) LlmRequestSummaryStatus.INVALID_JSON else LlmRequestSummaryStatus.PARSED_JSON,
+        )
+        return LlmRequestFingerprint(sha256, summary)
     }
 
     fun summarizeText(content: CharSequence): LlmTextLogSummary {
@@ -180,8 +190,12 @@ internal object LlmLogPrivacy {
     private fun collectRoleCounts(root: JSONObject): Map<String, Int> {
         val counts = linkedMapOf<String, Int>()
 
-        fun addRole(rawRole: String?) {
-            val role = rawRole?.trim()?.lowercase()?.takeIf(String::isNotEmpty) ?: return
+        fun addRole(rawRole: Any?) {
+            if (rawRole == null || rawRole === JSONObject.NULL) return
+            val name = (rawRole as? String)?.trim()
+            if (name != null && name.isEmpty()) return
+            // 只记录固定标签。自定义角色、对象和数组可能含有用户内容。
+            val role = diagnosticRoles.firstOrNull { it.equals(name, ignoreCase = true) } ?: "other"
             counts[role] = counts.getOrDefault(role, 0) + 1
         }
 
@@ -189,7 +203,7 @@ internal object LlmLogPrivacy {
             if (array == null) return
             for (index in 0 until array.length()) {
                 val item = array.optJSONObject(index) ?: continue
-                addRole(item.optString("role", ""))
+                addRole(item.opt("role"))
             }
         }
 
@@ -239,8 +253,7 @@ internal object LlmLogPrivacy {
     private fun digest(bytes: ByteArray): String =
         MessageDigest.getInstance("SHA-256")
             .digest(bytes)
-            .take(DIGEST_BYTES)
-            .joinToString("") { byte -> "%02x".format(byte) }
+            .toHexString(0, DIGEST_BYTES)
 
     private fun JSONObject.nullableString(name: String): String? =
         if (isNull(name)) {

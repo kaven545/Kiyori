@@ -1,4 +1,5 @@
 //! Room 唯一 writer 的提交回执门控。句柄是单调编号，不向 JVM 暴露 Rust 指针。
+use super::jni_call;
 use jni::JNIEnv;
 use jni::objects::{JClass, JString};
 use jni::sys::{jint, jlong, jstring};
@@ -95,7 +96,10 @@ fn update_json(update: ResponseUpdate) -> Value {
     })
 }
 
-fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
+fn with_stream<T>(
+    id: i64,
+    run: impl FnOnce(&mut CommittedResponsesStream) -> Result<T, String>,
+) -> Result<T, String> {
     let session = sessions()
         .lock()
         .map_err(|_| "RESPONSES_JNI_REGISTRY_POISONED")?
@@ -106,6 +110,18 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
         .lock()
         .map_err(|_| "RESPONSES_JNI_SESSION_POISONED")?;
     let stream = guard.as_mut().ok_or("RESPONSES_JNI_SESSION_CLOSED")?;
+    let result = run(stream);
+    if result.is_err() {
+        stream.abandon();
+    }
+    result
+}
+
+fn apply_action(
+    stream: &mut CommittedResponsesStream,
+    operation: i32,
+    payload: &str,
+) -> Result<String, String> {
     let result = match operation {
         0 => (|| {
             let identity = stream.prepare(payload).map_err(|error| error.to_string())?;
@@ -124,23 +140,28 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
                     .as_bool()
                     .ok_or("RESPONSES_JNI_INVALID_RECEIPT")?;
                 let receipt = identity(&receipt)?;
-                match stream.confirm(&receipt, duplicate) {
+                let mut result = match stream.confirm(&receipt, duplicate) {
                     Ok(update) => {
-                        Ok(json!({"update": update.map(update_json), "generationFailed": false}))
+                        json!({"update": update.map(update_json), "generationFailed": false})
                     }
                     // 失败终态已由 writer 提交；交给原宿主保留供应商错误详情与用量，不生成工具。
                     Err(CommitError::Protocol(ResponseProtocolError::Tools(
                         ToolProtocolError::GenerationFailed,
-                    ))) => Ok(json!({"update": null, "generationFailed": true})),
-                    Err(error) => Err(error.to_string()),
+                    ))) => json!({"update": null, "generationFailed": true}),
+                    Err(error) => return Err(error.to_string()),
+                };
+                // 只在确认后发布共享核心计算的累计计数，重复回执不能触发第二次回调。
+                if !duplicate && let Some(usage) = stream.committed_projection().usage_update() {
+                    result["usage"] = usage;
                 }
+                Ok(result)
             })()
         }
         2 => stream
             .finish()
             .map(|()| json!({}))
             .map_err(|error| error.to_string()),
-        3 => (|| {
+        3 | 5 => (|| {
             let value: Value =
                 serde_json::from_str(payload).map_err(|_| "RESPONSES_JNI_INVALID_RECEIPT")?;
             let payload = value["payloadJson"]
@@ -150,36 +171,18 @@ fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
             stream
                 .replay_committed(payload, &receipt)
                 .map_err(|error| error.to_string())?;
-            Ok(json!({"messageState": stream.committed_projection().snapshot()}))
+            // 3 保留原 ABI；5 逐条验回执，整段历史只由最后一次 4 取快照。
+            // 避免长流恢复时为每个前缀跨 JNI 复制、解析一次全部历史正文。
+            if operation == 5 {
+                Ok(json!({}))
+            } else {
+                Ok(json!({"messageState": stream.committed_projection().snapshot()}))
+            }
         })(),
         4 => Ok(json!({"messageState": stream.committed_projection().snapshot()})),
         _ => Err("RESPONSES_JNI_INVALID_OPERATION".into()),
     };
-    if result.is_err() {
-        stream.abandon();
-    }
     result.map(|value| value.to_string())
-}
-
-fn jni_call<T: Default>(
-    env: &mut JNIEnv,
-    action: impl FnOnce(&mut JNIEnv) -> Result<T, String>,
-) -> T {
-    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| action(env)));
-    match result {
-        Ok(Ok(value)) => value,
-        result => {
-            if !env.exception_check().unwrap_or(true) {
-                let message = match result {
-                    Ok(Err(error)) => error,
-                    Err(_) => "RESPONSES_JNI_PANIC".into(),
-                    Ok(Ok(_)) => unreachable!(),
-                };
-                let _ = env.throw_new("java/lang/IllegalStateException", message);
-            }
-            T::default()
-        }
-    }
 }
 
 #[unsafe(no_mangle)]
@@ -202,8 +205,14 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_committed
     operation: jint,
     payload: JString,
 ) -> jstring {
-    super::run_json(&mut env, payload, |payload| {
-        action(handle, operation, payload)
+    jni_call(&mut env, |env| {
+        // 字符串转换也是本次动作的一部分。转换失败不能让旧候选在下一次调用重新确认。
+        // 只持有目标会话锁，不在 JNI 分配和复制期间占用全局注册表。
+        with_stream(handle, |stream| {
+            let source = super::read_json(env, &payload)?;
+            let json = apply_action(stream, operation, &source)?;
+            super::write_json(env, json)
+        })
     })
 }
 
@@ -219,6 +228,113 @@ pub extern "system" fn Java_com_kiyori_platform_ai_KiyoriResponsesCore_closeComm
 #[cfg(test)]
 mod tests {
     use super::*;
+    fn action(id: i64, operation: i32, payload: &str) -> Result<String, String> {
+        with_stream(id, |stream| apply_action(stream, operation, payload))
+    }
+
+    #[test]
+    fn output_failure_abandons_a_proposal_without_reverting_a_confirmed_writer_receipt() {
+        let created = r#"{"type":"response.created","sequence_number":0,"response":{"id":"r"}}"#;
+        for confirmed in [false, true] {
+            let handle = open("output-failure".into()).unwrap();
+            let mut receipt = String::new();
+            let failure = with_stream(handle, |stream| -> Result<(), String> {
+                let mut candidate: Value =
+                    serde_json::from_str(&apply_action(stream, 0, created)?).unwrap();
+                candidate["duplicate"] = json!(false);
+                receipt = candidate.to_string();
+                if confirmed {
+                    apply_action(stream, 1, &receipt)?;
+                }
+                // 模拟动作已完成而返回字符串写入失败，不依赖制造真实 JVM OOM。
+                Err("output unavailable".into())
+            });
+            assert_eq!(failure.unwrap_err(), "output unavailable");
+            assert_eq!(
+                action(handle, 1, &receipt).unwrap_err(),
+                "RESPONSES_COMMIT_CLOSED"
+            );
+            let view: Value = serde_json::from_str(&action(handle, 4, "").unwrap()).unwrap();
+            assert_eq!(
+                view["messageState"]["lastAppliedSequence"],
+                if confirmed { 0 } else { -1 }
+            );
+            close(handle).unwrap();
+        }
+    }
+
+    #[test]
+    fn close_revokes_lookup_before_waiting_and_does_not_block_other_streams() {
+        use std::time::{Duration, Instant};
+        let handle = open("blocked".into()).unwrap();
+        let other = open("unrelated".into()).unwrap();
+        let (entered, started) = std::sync::mpsc::channel();
+        let (release, resume) = std::sync::mpsc::channel();
+        let limit = Duration::from_secs(10);
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(move || {
+                with_stream(handle, |_| {
+                    entered.send(()).unwrap();
+                    resume
+                        .recv_timeout(limit)
+                        .map_err(|_| "timed out waiting for release".to_owned())
+                })
+            });
+            started.recv_timeout(limit).unwrap();
+            let closing = scope.spawn(move || close(handle));
+            // 观察注册表中的真实撤销点，不能仅凭调度延迟推断 close 正在等待。
+            let start = Instant::now();
+            while sessions().lock().unwrap().contains_key(&handle) {
+                assert!(start.elapsed() < limit);
+                std::thread::yield_now();
+            }
+            assert!(!closing.is_finished());
+            assert_eq!(
+                action(handle, 4, "").unwrap_err(),
+                "RESPONSES_JNI_SESSION_CLOSED"
+            );
+            assert!(action(other, 4, "").is_ok());
+            close(other).unwrap();
+            release.send(()).unwrap();
+            worker.join().unwrap().unwrap();
+            closing.join().unwrap().unwrap();
+        });
+        close(handle).unwrap();
+    }
+
+    #[test]
+    fn replay_ack_has_constant_size_and_the_same_validation_as_snapshot_replay() {
+        let legacy = open("restore".into()).unwrap();
+        let compact = open("restore".into()).unwrap();
+        let mut source = CommittedResponsesStream::new("restore".into()).unwrap();
+        for seq in 0..=128 {
+            let payload = if seq == 0 {
+                json!({"type":"response.created","response":{"id":"r"},"sequence_number":0})
+            } else {
+                json!({"type":"response.output_text.delta","sequence_number":seq,
+                    "item_id":"m","output_index":0,"content_index":0,"delta":"中😀".repeat(16)})
+            }
+            .to_string();
+            let receipt = source.prepare(&payload).unwrap();
+            source.confirm(&receipt, false).unwrap();
+            let input = json!({"payloadJson":payload,"receipt":identity_json(receipt)}).to_string();
+            let snapshot = action(legacy, 3, &input).unwrap();
+            assert_eq!(action(compact, 5, &input).unwrap(), "{}");
+            if seq == 128 {
+                assert_eq!(action(compact, 4, "").unwrap(), snapshot);
+                for (handle, opcode) in [(legacy, 3), (compact, 5)] {
+                    assert_eq!(
+                        action(handle, opcode, &input).unwrap_err(),
+                        "RESPONSES_COMMIT_IDENTITY_CONFLICT"
+                    );
+                    assert_eq!(action(handle, 4, "").unwrap(), snapshot);
+                }
+            }
+        }
+        close(legacy).unwrap();
+        close(compact).unwrap();
+    }
+
     #[test]
     fn closed_handles_never_alias_and_no_projection_precedes_real_receipt() {
         let id = open("execution".into()).unwrap();

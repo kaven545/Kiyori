@@ -570,6 +570,8 @@ APK 还应只包含 `arm64-v8a`、零重复 `.so` basename、一份共享模板 
 标准目录为 `build/android/app/outputs/apk/release/`。未配置签名时生成
 `app-release-unsigned.apk`，不能直接安装；配置签名后生成 `app-release.apk`。
 当前 Release 关闭代码混淆与资源裁剪，构建通过不代表 R8 优化、设备安装或正式发行已验收。
+代码优化实验仅使用 [Nightly 独立验收](android_validation.md#r8-与-jni-的独立检查)，
+不要将实验开关写入共享配置或把 Nightly 当作签名 Release。
 
 签名配置只从根目录已忽略的 `local.properties` 读取以下四项：
 

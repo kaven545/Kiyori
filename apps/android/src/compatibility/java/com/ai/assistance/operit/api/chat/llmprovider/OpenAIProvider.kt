@@ -44,6 +44,7 @@ import com.kiyori.runtime.api.chat.llmprovider.EndpointCompleter
 import com.kiyori.runtime.api.chat.llmprovider.ExecutionPersistenceCapability
 import com.kiyori.runtime.api.chat.llmprovider.HttpStatusCodeException
 import com.kiyori.runtime.api.chat.llmprovider.LlmLogPrivacy
+import com.kiyori.runtime.api.chat.llmprovider.LlmRequestLogSummary
 import com.kiyori.runtime.api.chat.llmprovider.LlmRequestTraceContext
 import com.kiyori.runtime.api.chat.llmprovider.LlmRequestTraceState
 import com.kiyori.runtime.api.chat.llmprovider.LlmRetryPolicy
@@ -90,6 +91,7 @@ import com.kiyori.runtime.api.chat.llmprovider.ProviderUsageSource
 import com.kiyori.runtime.api.chat.llmprovider.ReasoningWireFormat
 import com.kiyori.runtime.api.chat.llmprovider.RepositoryOpenAIResponsesExecutionPersistence
 import com.kiyori.runtime.api.chat.llmprovider.ResponsesToolCallAccumulator
+import com.kiyori.runtime.api.chat.llmprovider.ServerSentEventLimitException
 import com.kiyori.runtime.api.chat.llmprovider.ServerSentEventReader
 import com.kiyori.runtime.api.chat.llmprovider.StructuredToolCallBridge
 import com.kiyori.runtime.api.chat.llmprovider.ToolSchemaCapability
@@ -103,7 +105,6 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
-import java.security.MessageDigest
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -117,7 +118,6 @@ import okhttp3.*
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.RequestBody.Companion.toRequestBody
-import okio.Buffer
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -271,10 +271,17 @@ open class OpenAIProvider(
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit
     ) {
         if (usage == null) return
-        val parsed = usageObservation.observe(usage)
+        publishUsageCounters(usageObservation.observe(usage), usage.length() > 0, onTokensUpdated)
+    }
+
+    private suspend fun publishUsageCounters(
+        parsed: OpenAIResponsesPayloadAdapter.UsageCounts?,
+        invalidateMissing: Boolean,
+        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
+    ) {
         if (parsed == null) {
             // 新观测含无效总数时不能沿用此前完整快照作为最终供应商证据。
-            if (usage.length() > 0) {
+            if (invalidateMissing) {
                 latestProviderUsageSnapshot = null
                 tokenCacheManager.updateActualTokens(0, 0)
             }
@@ -1976,10 +1983,11 @@ open class OpenAIProvider(
         stream: Boolean,
         attemptNumber: Int,
         localExecutionId: String? = null,
+        preparedSummary: LlmRequestLogSummary? = null,
     ): Request {
         val currentApiKey = apiKeyProvider.getApiKey().trim()
         val endpointUrl = EndpointCompleter.completeEndpoint(apiEndpoint, endpointProtocol)
-        val requestSummary = LlmLogPrivacy.summarizeRequestBody(requestBody)
+        val requestSummary = preparedSummary ?: LlmLogPrivacy.summarizeRequestBody(requestBody)
         val traceContext =
             LlmRequestTraceContext(
                 requestId = requestTraceId,
@@ -2132,15 +2140,6 @@ open class OpenAIProvider(
                 )).getBoolean("confirmed")
             }
         }
-    }
-
-    private fun requestBodySha256(requestBody: RequestBody): String {
-        val buffer = Buffer()
-        requestBody.writeTo(buffer)
-        return MessageDigest
-            .getInstance("SHA-256")
-            .digest(buffer.readByteArray())
-            .joinToString("") { byte -> "%02x".format(byte) }
     }
 
     private suspend fun recordProviderAttemptAudit(
@@ -2419,9 +2418,17 @@ open class OpenAIProvider(
         emitter: StreamEmitter,
         onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit,
     ) {
+        // 已确认用量来自同一 Rust 会话。不得用末帧的局部字段重新合并一次。
+        if (projection.has("usage")) {
+            publishUsageCounters(
+                OpenAIResponsesPayloadAdapter.decodeUsageProjection(projection),
+                invalidateMissing = true,
+                onTokensUpdated = onTokensUpdated,
+            )
+        }
         if (projection.getBoolean("generationFailed")) {
             // 保留供应商失败详情、截断原因及真实用量；此分支没有成功或工具候选。
-            processResponsesStreamingEvent(context, event, state, emitter, onTokensUpdated)
+            processResponsesStreamingEvent(context, event, state, emitter, onCompatibleUsage = null)
             return
         }
         val update = projection.optJSONObject("update") ?: return // writer 确认的重复事件不重发。
@@ -2463,7 +2470,6 @@ open class OpenAIProvider(
                 "AI_TOOL_PROTOCOL_MISMATCH: endpoint returned native tools while ToolCall is disabled"
             }
             emitCompletedTools((0 until calls.length()).map { calls.getJSONObject(it) }, state, emitter)
-            applyUsageToCounters(event.optJSONObject("response")?.optJSONObject("usage"), onTokensUpdated)
             state.hasCompletedResponsesTerminal = true
         }
     }
@@ -2481,7 +2487,7 @@ open class OpenAIProvider(
         jsonResponse: JSONObject,
         state: StreamingState,
         emitter: StreamEmitter,
-        onTokensUpdated: suspend (input: Int, cachedInput: Int, output: Int) -> Unit
+        onCompatibleUsage: (suspend (JSONObject) -> Unit)?,
     ) {
         val eventType = jsonResponse.optString("type", "")
 
@@ -2496,6 +2502,12 @@ open class OpenAIProvider(
                 throw OpenAIResponsesProtocolException("Responses stream changed response identity")
             }
             state.remoteResponseId = observedResponseId
+        }
+
+        // 兼容端点也可在 created、in_progress 等非终态先上报一部分累计用量。
+        if (onCompatibleUsage != null) {
+            jsonResponse.optJSONObject("response")?.optJSONObject("usage")?.let { onCompatibleUsage(it) }
+            throwIfOpenAiErrorPayload(context, jsonResponse)
         }
 
         if (eventType.startsWith("response.image_generation_call.")) {
@@ -2677,14 +2689,12 @@ open class OpenAIProvider(
                 // completed 携带完整 response 快照。部分兼容网关会省略中间文本或 function_call
                 // 事件，因此这里只补齐尚未发出的尾部，不撤回或重复已经确认的内容。
                 reconcileCompletedResponsesOutput(responseObj, state, emitter)
-                applyUsageToCounters(usage, onTokensUpdated)
                 state.hasCompletedResponsesTerminal = true
             }
 
             "response.failed", "response.error", "error" -> {
                 val error = jsonResponse.optJSONObject("error")
                 val responseObj = jsonResponse.optJSONObject("response")
-                applyUsageToCounters(responseObj?.optJSONObject("usage"), onTokensUpdated)
                 val errorMessage =
                     error?.optString("message", "")
                         ?.takeIf { it.isNotBlank() }
@@ -2733,7 +2743,6 @@ open class OpenAIProvider(
                         ?: responseObj?.optString("status", "")
                             ?.takeIf { it.isNotBlank() }
                         ?: eventType
-                applyUsageToCounters(responseObj?.optJSONObject("usage"), onTokensUpdated)
                 throw OpenAIResponsesTerminalException(
                     eventType = eventType,
                     message = context.getString(R.string.openai_error_response_failed, details),
@@ -2745,13 +2754,13 @@ open class OpenAIProvider(
     }
 
     private suspend fun persistResponsesEventBeforeEmission(
-        payload: JSONObject,
+        rawEvent: String,
         session: ResponsesPersistenceSession,
         streamingState: StreamingState,
     ): JSONObject {
         val executionState = session.executionState
         // 同一 Rust 会话准备可见投影与持久快照；原 Room writer 仍原子持有事实与审计。
-        val result = executionState.commitProjectedEvent(payload) { event, candidate ->
+        val result = executionState.commitRawEvent(rawEvent) { event, candidate ->
             val now = System.currentTimeMillis()
             val outcome = session.repository.appendEvent(
                 localExecutionId = executionState.localExecutionId,
@@ -2949,11 +2958,21 @@ open class OpenAIProvider(
     ) {
         try {
             // 使用 while 循环读取流式响应
-            val eventReader = ServerSentEventReader(reader)
+            val eventReader = ServerSentEventReader(
+                reader,
+                maxDataBytes = responsesPersistenceSession?.let { OpenAIResponsesExecutionState.MAX_EVENT_BYTES },
+            )
             while (true) {
                 checkCancellation(context, session)
-                val data = try {
-                    eventReader.readData()?.trim()
+                val eventData = try {
+                    eventReader.readData()
+                } catch (limit: ServerSentEventLimitException) {
+                    checkCancellation(context, session)
+                    throw OpenAIResponsesEventProcessingException("Responses event exceeds data limit", limit)
+                } catch (invalid: java.nio.charset.CharacterCodingException) {
+                    checkCancellation(context, session)
+                    if (responsesPersistenceSession == null) throw invalid
+                    throw OpenAIResponsesEventProcessingException("Responses event is not valid UTF-8", invalid)
                 } catch (timeout: java.io.InterruptedIOException) {
                     checkCancellation(context, session)
                     // finish_reason 已确认生成成功；只为可选 usage 尾块等待一个有限窗口。
@@ -2963,6 +2982,7 @@ open class OpenAIProvider(
                 } ?: break
                 // 停止可能发生在阻塞读取期间；尾行保留不能让迟到的终态覆盖主动取消。
                 checkCancellation(context, session)
+                val data = eventData.trim()
                 if (data.isEmpty()) continue
                 if (data == "[DONE]") {
                     state.chatDoneReceived = true
@@ -2997,20 +3017,24 @@ open class OpenAIProvider(
                             else -> false
                         }
                     // 有序语义失败事件也属于账本事实；通用 error 检查不能在 Room 提交之前短路。
-                    // 不带序号的 HTTP/供应商错误仍按原错误入口处理，不虚构 durable 事件身份。
-                    if (!durableResponsesFailure) throwIfOpenAiErrorPayload(context, jsonResponse)
+                    // 兼容端点也需先记录失败用量。持久路径无序号的错误仍走原错误入口。
+                    if (!useResponsesApi || (responsesPersistenceSession != null && !durableResponsesFailure)) {
+                        throwIfOpenAiErrorPayload(context, jsonResponse)
+                    }
 
                     if (useResponsesApi) {
                         if (responsesPersistenceSession != null) {
                             val projection = persistResponsesEventBeforeEmission(
-                                payload = jsonResponse,
+                                rawEvent = eventData,
                                 session = responsesPersistenceSession,
                                 streamingState = state,
                             )
                             processCommittedResponsesStreamingEvent(context, jsonResponse, projection, state, emitter, onTokensUpdated)
                         } else {
                             // 非 background 端点没有远端序号/持久化合同，继续由原显式能力路径处理。
-                            processResponsesStreamingEvent(context, jsonResponse, state, emitter, onTokensUpdated)
+                            processResponsesStreamingEvent(context, jsonResponse, state, emitter) { usage ->
+                                applyUsageToCounters(usage, onTokensUpdated)
+                            }
                         }
                         // response.completed 已是终态；不能再等待中转关闭 socket 或额外 [DONE]，
                         // 否则后续 idle timeout 会把已完成回答误报为传输中断。
@@ -3139,6 +3163,7 @@ open class OpenAIProvider(
             tokenCacheManager.outputTokenCount,
         )
 
+        val fingerprint = LlmLogPrivacy.fingerprintRequestBody(requestBody)
         val repository = createResponsesExecutionPersistence(context)
         val createdAt = System.currentTimeMillis()
         val executionState =
@@ -3160,7 +3185,7 @@ open class OpenAIProvider(
                         provider = providerType.name,
                         modelName = modelName,
                         transportKind = ProviderTransportKind.RESPONSES.name,
-                        requestFingerprint = requestBodySha256(requestBody),
+                        requestFingerprint = fingerprint.sha256,
                         status = ProviderExecutionStatus.SUBMITTING.name,
                         createdAt = createdAt,
                         updatedAt = createdAt,
@@ -3210,6 +3235,7 @@ open class OpenAIProvider(
                             stream = true,
                             attemptNumber = attemptNumber,
                             localExecutionId = providerRequestContext.localExecutionId,
+                            preparedSummary = fingerprint.summary,
                         )
                     } else {
                         createResponsesResumeRequest(
@@ -3308,7 +3334,7 @@ open class OpenAIProvider(
                                 streamingState = streamingState,
                             )
                                 processStreamingResponse(
-                                    reader = responseBody.charStream().buffered(),
+                                    reader = ServerSentEventReader.strictUtf8(responseBody.byteStream()),
                                     emitter = emitter,
                                     onTokensUpdated = onTokensUpdated,
                                     context = context,

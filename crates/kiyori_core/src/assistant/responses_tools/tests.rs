@@ -182,6 +182,40 @@ fn semantic_equal_reordering_accepted_but_changed_values_and_prefix_reversal_rej
 }
 
 #[test]
+fn preview_never_supplies_executable_arguments_or_masks_omitted_tools() {
+    let tool = item("f", "c", "echo", "{}");
+    for output in [None, Some(json!([]))] {
+        let mut stream = ResponsesToolStream::default();
+        let preview = json!({"type":"response.created","sequence_number":0,"response":{"id":"r","output":[tool]}});
+        assert!(stream.observe(&preview.to_string()).unwrap().is_none());
+        let terminal = json!({"type":"response.completed","sequence_number":1,"response":{"id":"r","status":"completed","output":output}});
+        assert!(matches!(
+            stream.observe(&terminal.to_string()),
+            Err(ToolProtocolError::MissingTerminalTool | ToolProtocolError::InvalidArguments)
+        ));
+        assert_eq!(stream.finish(), Err(ToolProtocolError::Closed));
+    }
+}
+
+#[test]
+fn preview_preserves_identity_when_terminal_list_is_filtered_and_reordered() {
+    let first = item("f1", "c1", "echo", "{}");
+    let second = item("f2", "c2", "other", "{}");
+    let mut stream = ResponsesToolStream::default();
+    let preview = json!({"type":"response.in_progress","sequence_number":1,"response":{"id":"r","output":[{"type":"message"},first,second]}});
+    stream.observe(&preview.to_string()).unwrap();
+    let terminal = json!({"type":"response.completed","sequence_number":2,"response":{"id":"r","status":"completed","output":[second,first]}});
+    let calls = stream.observe(&terminal.to_string()).unwrap().unwrap();
+    assert_eq!(
+        calls
+            .iter()
+            .map(|call| (call.output_index, call.call_id.as_str()))
+            .collect::<Vec<_>>(),
+        [(1, "c1"), (2, "c2")]
+    );
+}
+
+#[test]
 fn terminal_only_tools_keep_unfiltered_output_position() {
     let mut group = ResponsesToolGroup::default();
     let calls = group
@@ -202,6 +236,85 @@ fn failed_or_cancelled_groups_discard_without_executable_calls() {
         group.item(0, &item("i", "c", "echo", "{}")),
         Err(ToolProtocolError::Closed)
     );
+}
+
+#[test]
+fn incremental_budget_matches_full_sum_under_interleaved_identity_repeats() {
+    let mut group = ResponsesToolGroup::default();
+    let events: Vec<_> = (0..MAX_TOOLS).map(|i| json!({"item_id":format!("i{i}"),"call_id":format!("c{i}"),"name":"echo","delta":"中"})).collect();
+    for (i, event) in events.iter().enumerate() {
+        group
+            .item(
+                i as u32,
+                &item(
+                    event["item_id"].as_str().unwrap(),
+                    event["call_id"].as_str().unwrap(),
+                    "echo",
+                    "",
+                ),
+            )
+            .unwrap();
+        group
+            .arguments(i as u32, &json!({"delta":"{\"text\":\""}), false)
+            .unwrap();
+    }
+    for i in 0..16384 {
+        let index = i % MAX_TOOLS;
+        group
+            .arguments(index as u32, &events[index], false)
+            .unwrap();
+        if i % 127 == 0 {
+            assert_eq!(
+                group.bytes,
+                group.calls.values().map(Call::bytes).sum::<usize>()
+            );
+        }
+    }
+    let value = "中".repeat(16384 / MAX_TOOLS);
+    for index in 0..MAX_TOOLS as u32 {
+        group
+            .arguments(index, &json!({"delta":"\"}"}), false)
+            .unwrap();
+        let done = json!({"arguments": json!({"text":value}).to_string()});
+        group.arguments(index, &done, true).unwrap();
+        let before = group.bytes;
+        group.arguments(index, &done, true).unwrap();
+        assert_eq!(group.bytes, before);
+    }
+    assert_eq!(
+        group.bytes,
+        group.calls.values().map(Call::bytes).sum::<usize>()
+    );
+    let calls = group.complete(None).unwrap();
+    assert_eq!(calls.len(), MAX_TOOLS);
+    for call in calls {
+        assert_eq!(
+            serde_json::from_str::<Value>(&call.arguments).unwrap()["text"],
+            value
+        );
+    }
+    group.discard();
+    assert_eq!(group.bytes, 0);
+}
+
+#[test]
+fn group_budget_includes_utf8_names_and_replaced_snapshots_at_exact_limit() {
+    let mut group = ResponsesToolGroup::default();
+    for i in 0..4 {
+        let id = format!("项{i}");
+        let call = format!("c{i}");
+        let name = "工具";
+        let size = MAX_GROUP_BYTES / 4 - id.len() - call.len() - name.len();
+        let arguments = format!("{{\"x\":\"{}\"}}", "x".repeat(size - 8));
+        group.item(i, &item(&id, &call, name, "{")).unwrap();
+        group.item(i, &item(&id, &call, name, &arguments)).unwrap();
+    }
+    assert_eq!(group.bytes, MAX_GROUP_BYTES);
+    assert_eq!(
+        group.arguments(3, &json!({"delta":"{"}), false),
+        Err(ToolProtocolError::Limit)
+    );
+    assert_eq!(group.complete(None), Err(ToolProtocolError::Closed));
 }
 
 #[test]

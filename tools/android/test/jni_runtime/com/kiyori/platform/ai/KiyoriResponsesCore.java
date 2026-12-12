@@ -1,6 +1,10 @@
 package com.kiyori.platform.ai;
 
 import java.nio.file.Path;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /** 真实 JVM/JNI ABI 回归：Unicode、异常、请求不变性与同进程失败后恢复。 */
 public final class KiyoriResponsesCore {
@@ -32,8 +36,120 @@ public final class KiyoriResponsesCore {
         }
     }
 
-    public static void main(String[] args) {
+    // 夹具回填原 operation、resource、generation 和 attempt，模拟同一账本事务读取的回执。
+    private static String transition(String snapshot, String action) {
+        String payload = action.equals("complete") || action.equals("fail") ? "\"42\"" : "null";
+        return coordinateToolInvocation(snapshot.substring(0, snapshot.length() - 1)
+            + ",\"snapshot\":" + snapshot + ",\"action\":\"" + action + "\",\"payload\":" + payload + "}");
+    }
+
+    private static void verifyToolCancellation(String registered) {
+        String approved = transition(registered, "approve");
+        String denied = transition(approved, "deny");
+        require(transition(denied, "claim").contains("\"decision\":\"denied\""), "Revoked approval still executable");
+        String cancelledBeforeClaim = transition(approved, "request_cancel");
+        for (String state : new String[]{cancelledBeforeClaim, transition(cancelledBeforeClaim, "recover")}) {
+            for (String command : new String[]{"complete", "fail"}) {
+                try {
+                    transition(state, command);
+                    throw new AssertionError("Unclaimed tool accepted an owner result");
+                } catch (IllegalStateException expected) {
+                    require("TOOL_INVOCATION_INVALID_TRANSITION".equals(expected.getMessage()), "Unexpected claim diagnostic");
+                }
+            }
+        }
+        String running = transition(approved, "claim");
+        require(running.contains("\"decision\":\"execute\""), "First claim rejected");
+        String unknown = transition(transition(running, "request_cancel"), "recover");
+        require(transition(unknown, "claim").contains("\"decision\":\"unknown\""), "Unknown attempt reclaimed");
+        String completed = transition(unknown, "complete");
+        require(transition(completed, "claim").contains("\"decision\":\"reuse\""), "Late owner result lost");
+    }
+
+    private static void expectReceiptError(long handle, String receipt, String expectedCode) {
+        try {
+            committedStreamAction(handle, 1, receipt);
+            throw new AssertionError("Bad JNI receipt accepted, expected " + expectedCode);
+        } catch (IllegalStateException expected) {
+            require(expectedCode.equals(expected.getMessage()), "Unexpected receipt diagnostic: " + expected.getMessage());
+        }
+    }
+
+    private static void verifyRejectedBridgeInput(String badReceipt, String expectedCode) {
+        long handle = openCommittedStream("rejected-input");
+        try {
+            String created = "{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"r\"}}";
+            String candidate = committedStreamAction(handle, 0, created);
+            String receipt = candidate.substring(0, candidate.length() - 1) + ",\"duplicate\":false}";
+            expectReceiptError(handle, badReceipt, expectedCode);
+            expectReceiptError(handle, receipt, "RESPONSES_COMMIT_CLOSED");
+            require(committedStreamAction(handle, 4, "").contains("\"lastAppliedSequence\":-1"),
+                    "Rejected receipt advanced the cursor");
+        } finally {
+            closeCommittedStream(handle);
+        }
+    }
+
+    // 所有流使用完全相同的远端 ID 和正文。跨会话回执只能由本地执行身份拒绝。
+    private static void verifyConcurrentStreams() throws Exception {
+        int workers = 8;
+        var executor = Executors.newFixedThreadPool(workers);
+        var phase = new CyclicBarrier(workers);
+        var tasks = new Future<?>[workers];
+        var receipts = new String[workers];
+        String created = "{\"type\":\"response.created\",\"sequence_number\":0,\"response\":{\"id\":\"shared\"}}";
+        try {
+            for (int i = 0; i < workers; i++) {
+                final int worker = i;
+                tasks[i] = executor.submit(() -> {
+                    for (int round = 0; round < 32; round++) {
+                        long handle = openCommittedStream("parallel-" + worker + "-" + round);
+                        try {
+                            String prepared = committedStreamAction(handle, 0, created);
+                            String receipt = prepared.substring(0, prepared.length() - 1) + ",\"duplicate\":false}";
+                            receipts[worker] = receipt;
+                            phase.await(10, TimeUnit.SECONDS);
+                            switch ((round + worker) % 4) {
+                                case 0 -> {
+                                    closeCommittedStream(handle);
+                                    expectReceiptError(handle, receipt, "RESPONSES_JNI_SESSION_CLOSED");
+                                }
+                                case 1 -> {
+                                    expectReceiptError(handle, receipts[(worker + 1) % workers], "RESPONSES_COMMIT_IDENTITY_CONFLICT");
+                                    expectReceiptError(handle, receipt, "RESPONSES_COMMIT_CLOSED");
+                                }
+                                case 2 -> {
+                                    expectReceiptError(handle, null, "RESPONSES_JNI_INVALID_STRING");
+                                    expectReceiptError(handle, receipt, "RESPONSES_COMMIT_CLOSED");
+                                }
+                                default -> {
+                                    committedStreamAction(handle, 1, receipt);
+                                    require(committedStreamAction(handle, 4, "").contains("\"lastAppliedSequence\":0"),
+                                            "Neighbor failure invalidated a healthy stream");
+                                }
+                            }
+                        } finally {
+                            closeCommittedStream(handle);
+                        }
+                        phase.await(10, TimeUnit.SECONDS);
+                    }
+                    return null;
+                });
+            }
+            for (var task : tasks) task.get(45, TimeUnit.SECONDS);
+        } finally {
+            executor.shutdownNow();
+            require(executor.awaitTermination(10, TimeUnit.SECONDS), "JNI workers did not stop");
+        }
+    }
+
+    public static void main(String[] args) throws Exception {
         System.load(Path.of(args[0]).toAbsolutePath().toString());
+        verifyConcurrentStreams();
+        verifyRejectedBridgeInput("{}", "RESPONSES_JNI_INVALID_RECEIPT");
+        verifyRejectedBridgeInput(null, "RESPONSES_JNI_INVALID_STRING");
+        verifyRejectedBridgeInput(String.valueOf('\uD800'), "RESPONSES_JNI_INVALID_STRING");
+        verifyRejectedBridgeInput(" ".repeat(16 * 1024 * 1024 + 1), "RESPONSES_REQUEST_LIMIT");
         String usage = projectUsage("""
             {"input_tokens":"1e2","input_tokens_details":{"cached_tokens":60,"cache_write_tokens":20},
              "output_tokens":15,"output_tokens_details":{"reasoning_tokens":12}}
@@ -72,6 +188,28 @@ public final class KiyoriResponsesCore {
             """;
         String chat = "{\"model\":\"gpt-6.1-sol\",\"stream\":true,\"messages\":[{\"role\":\"user\",\"content\":\"中文😀\\u0000尾\"}],\"temperature\":1}";
         String unified = compileModelRequest(chat, configuration);
+        String placeholder = """
+            {"model":"gpt-6.1-sol","stream":true,"messages":[
+              {"role":"assistant","content":null},{"role":"user","content":"continue"}]}
+            """;
+        for (String wire : new String[]{compileRequest(placeholder, false), compileRequest(placeholder, true),
+                compileModelRequest(placeholder, configuration)}) {
+            require(!wire.contains("\"assistant\"") && wire.contains("\"continue\""), "Null assistant became text");
+        }
+        rejects("""
+            {"messages":[{"role":"assistant","content":null,
+              "tool_calls":[{"id":"missing","function":{"name":"lookup","arguments":"{}"}}]}]}
+            """, "MISSING_TOOL_RESULT");
+        String formatted = """
+            {"model":"gpt-6.1-sol","stream":true,"messages":[],"response_format":{"type":"json_object"},
+             "text":{"verbosity":"low","format":{"type":"json_schema","name":"native_shape","strict":true,
+               "schema":{"type":"object","properties":{},"additionalProperties":false}}}}
+            """;
+        for (String wire : new String[]{compileRequest(formatted, false), compileModelRequest(formatted, configuration)}) {
+            require(wire.contains("native_shape") && wire.contains("\"strict\":true") && wire.contains("\"verbosity\":\"low\""),
+                    "Legacy alias overwrote explicit Responses format");
+            require(!wire.contains("response_format") && !wire.contains("json_object"), "Chat alias leaked to Responses");
+        }
         require(unified.contains("中文😀\\u0000尾") && unified.contains("\"effort\":\"max\""), "Unified compiler lost content or model intent");
         require(!unified.contains("temperature") && !unified.contains("background"), "Compatible identity gained unsupported fields");
         String official = compileModelRequest(chat, configuration.replace("compatible", "openai"));
@@ -177,6 +315,7 @@ public final class KiyoriResponsesCore {
             """);
         require(registered.contains("\"status\":\"PENDING\"") && registered.contains("\"decision\":\"await_authorization\""), "Tool coordination register JNI drifted");
         require(registered.contains("\"argumentsJson\":\"{\\\"a\\\":1,\\\"b\\\":2}\""), "Tool coordination canonical arguments drifted");
+        verifyToolCancellation(registered);
         try {
             committedStreamAction(handle, 0, "{}");
             throw new AssertionError("Closed JNI handle accepted");

@@ -8,19 +8,9 @@ import com.kiyori.platform.util.OperitPaths
 import com.kiyori.platform.util.PortProcessKiller
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.runtime.tools.system.Terminal
-import java.io.BufferedReader
-import java.io.BufferedWriter
-import java.io.Closeable
-import java.io.EOFException
 import java.io.File
-import java.io.IOException
-import java.io.InputStreamReader
-import java.io.OutputStreamWriter
-import java.net.InetSocketAddress
 import java.net.Socket
 import java.util.UUID
-import kotlin.coroutines.resume
-import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -29,7 +19,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -467,6 +456,11 @@ class MCPBridge private constructor(private val context: Context) {
                     }
                 }
 
+        private fun newCommandConnection(host: String, port: Int) =
+            MCPBridgeConnection(host, port) { error ->
+                AppLogger.w(TAG, "关闭命令 Socket 失败: ${error.javaClass.simpleName}")
+            }
+
         // 调用方在 IO 线程执行；显式端口入口与自动探测共用同一连接和同步边界。
         internal suspend fun sendCommandAtPort(command: JSONObject, host: String, port: Int): JSONObject? {
             val cmdType = command.optString("command", "unknown")
@@ -474,7 +468,7 @@ class MCPBridge private constructor(private val context: Context) {
             AppLogger.d(TAG, "发送命令[$cmdId: $cmdType]")
             return try {
                 val response = if (cmdType == "spawn") {
-                    MCPBridgeConnection(host, port).use { it.exchange(command) }
+                    newCommandConnection(host, port).use { it.exchange(command) }
                 } else {
                     commandConnectionMutex.withLock {
                         commandCloseJob?.cancel()
@@ -488,7 +482,7 @@ class MCPBridge private constructor(private val context: Context) {
                         } else {
                             closeCommandConnectionLocked()
                             // 在 connect 之前取得资源所有权，建立连接或创建流失败也必须关闭。
-                            MCPBridgeConnection(host, port).also { commandConnection = it }
+                            newCommandConnection(host, port).also { commandConnection = it }
                         }
                         try {
                             val result = connection.exchange(command)
@@ -665,55 +659,4 @@ class MCPBridge private constructor(private val context: Context) {
                 return@withContext null
             }
         }
-}
-
-/** 单条 JSON 行连接的资源；共享调用顺序仍由 MCPBridge 的连接锁管理。 */
-internal class MCPBridgeConnection(
-    private val host: String,
-    private val port: Int,
-    private val socket: Socket = Socket(),
-    private val readTimeoutMs: Int = 180000,
-) : Closeable {
-    private class Streams(val writer: BufferedWriter, val reader: BufferedReader)
-    private var streams: Streams? = null
-
-    fun canReuse(host: String, port: Int): Boolean =
-        this.host == host && this.port == port && streams != null && socket.isConnected &&
-            !socket.isClosed && !socket.isInputShutdown && !socket.isOutputShutdown
-
-    suspend fun exchange(command: JSONObject): JSONObject = suspendCancellableCoroutine { continuation ->
-        // readLine 持有 reader 锁；取消只关闭 Socket，不能在回调中等待 reader.close()。
-        continuation.invokeOnCancellation { close() }
-        if (!continuation.isActive) return@suspendCancellableCoroutine
-        try {
-            val io = streams ?: run {
-                socket.reuseAddress = true
-                socket.soTimeout = readTimeoutMs
-                socket.connect(InetSocketAddress(host, port), 5000)
-                Streams(
-                    OutputStreamWriter(socket.getOutputStream(), Charsets.UTF_8).buffered(),
-                    InputStreamReader(socket.getInputStream(), Charsets.UTF_8).buffered(),
-                ).also { streams = it }
-            }
-            if (!continuation.isActive) return@suspendCancellableCoroutine
-            // BufferedWriter 直接传播写入异常，不能使用隐藏错误的 PrintWriter。
-            io.writer.write(command.toString())
-            io.writer.newLine()
-            io.writer.flush()
-            val response = io.reader.readLine()
-            if (response.isNullOrBlank()) throw EOFException("Bridge returned no response")
-            continuation.resume(JSONObject(response))
-        } catch (error: Exception) {
-            close()
-            continuation.resumeWithException(error)
-        }
-    }
-
-    override fun close() {
-        try {
-            socket.close()
-        } catch (error: IOException) {
-            AppLogger.w("MCPBridge", "关闭命令 Socket 失败: ${error.javaClass.simpleName}")
-        }
-    }
 }

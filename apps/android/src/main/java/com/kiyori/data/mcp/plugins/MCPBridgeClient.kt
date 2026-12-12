@@ -531,16 +531,8 @@ class MCPBridgeClient internal constructor(
                     if (response.optBoolean("success", false)) {
                         return@withContext response
                     } else {
-                        val errorMsg =
-                                response.optJSONObject("error")?.optString("message")
-                                        ?: "Unknown error"
-
                         // 请求已发送，连接错误不能证明工具未执行；保留原响应，禁止自动重放。
-                        if (errorMsg.contains("not available") ||
-                                        errorMsg.contains("not connected") ||
-                                        errorMsg.contains("connection closed") ||
-                                        errorMsg.contains("timeout")
-                        ) {
+                        if (response.invalidatesMcpConnection(serviceName)) {
                             AppLogger.w(TAG, "MCP工具响应包含连接错误，标记为已断开")
                             isConnected.set(false)
                         }
@@ -612,16 +604,7 @@ class MCPBridgeClient internal constructor(
 
                         return@withContext tools
                     } else {
-                        // Check for connection errors
-                        val errorMsg =
-                                response?.optJSONObject("error")?.optString("message")
-                                        ?: "Unknown error"
-                        if (errorMsg.contains("not available") ||
-                                        errorMsg.contains("not connected") ||
-                                        errorMsg.contains("connection closed") ||
-                                        errorMsg.contains("timeout") ||
-                                        response == null
-                        ) {
+                        if (response.invalidatesMcpConnection(serviceName)) {
                             AppLogger.w(TAG, "获取工具列表时检测到连接错误，标记为已断开")
                             isConnected.set(false)
                         }

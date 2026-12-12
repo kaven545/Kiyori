@@ -9,13 +9,13 @@ object ConversationAuditHasher {
         MessageDigest
             .getInstance("SHA-256")
             .digest(bytes)
-            .joinToString("") { byte -> "%02x".format(byte) }
+            .toHexString()
 
     fun sha256(value: String): String = sha256(value.toByteArray(Charsets.UTF_8))
 
     fun eventHash(input: ConversationAuditHashInput): String {
-        val canonical =
-            buildString {
+        val digest =
+            MessageDigest.getInstance("SHA-256").apply {
                 appendField(input.previousEventSha256)
                 appendField(input.eventId)
                 appendField(input.chatId)
@@ -51,14 +51,16 @@ object ConversationAuditHasher {
                         appendField(ref.plainByteCount.toString())
                     }
             }
-        return sha256(canonical)
+        return digest.digest().toHexString()
     }
 
-    private fun StringBuilder.appendField(value: String) {
-        append(value.toByteArray(Charsets.UTF_8).size)
-        append(':')
-        append(value)
-        append('\n')
+    // 原有审计链按 UTF-8 字节数分隔字段。摘要只接收该字段的一次编码，不拼整条事件。
+    private fun MessageDigest.appendField(value: String) {
+        val bytes = value.toByteArray(Charsets.UTF_8)
+        update(bytes.size.toString().toByteArray(Charsets.US_ASCII))
+        update(':'.code.toByte())
+        update(bytes)
+        update('\n'.code.toByte())
     }
 }
 

@@ -116,6 +116,55 @@ class OpenAIProviderUsageStreamingRegressionTest {
         }
     }
 
+    @Test fun responsesProgressAndTerminalUsageAreOneObservation() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(sse(
+                    """{"type":"response.created","response":{"id":"r","usage":{"input_tokens":80,"input_tokens_details":{"cached_tokens":41}}}}""",
+                    """{"type":"response.in_progress","response":{"id":"r","usage":{"output_tokens":9,"output_tokens_details":{"reasoning_tokens":3}}}}""",
+                    """{"type":"response.output_text.delta","delta":"OK"}""",
+                    """{"type":"response.completed","response":{"id":"r","status":"completed","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"OK"}]}],"usage":{"input_tokens":null,"output_tokens":11}}}""",
+                ))
+                server.start()
+                val provider = Fixture(server.url("/v1/responses").toString(), true)
+                val text = StringBuilder()
+                provider.sendMessage(mock(), history, emptyList(), true, true, null).collect { text.append(it) }
+                assertEquals("OK", text.toString())
+                val reported = provider.consumeLatestProviderUsageSnapshot()!!
+                assertEquals(80L, reported.totalInputTokens)
+                assertEquals(41L, reported.cacheReadTokens)
+                assertEquals(11L, reported.outputTokens)
+                assertEquals(3L, reported.reasoningTokens)
+                assertEquals(11, provider.outputTokenCount)
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
+    @Test fun compatibleTopLevelErrorCannotBypassFinalUsage() = runTest {
+        Mockito.mockStatic(KiyoriLogger::class.java).use {
+            MockWebServer().use { server ->
+                server.enqueue(sse(
+                    """{"type":"response.queued","response":{"id":"r","usage":{"input_tokens":8}}}""",
+                    """{"type":"response.failed","error":{"message":"fixture"},"response":{"id":"r","usage":{"output_tokens":4}}}""",
+                ))
+                server.start()
+                val provider = Fixture(server.url("/v1/responses").toString(), true)
+                val context = Mockito.mock(Context::class.java) { call ->
+                    if (call.method.name == "getString") "fixture" else Mockito.RETURNS_DEFAULTS.answer(call)
+                }
+                val failure = runCatching {
+                    provider.sendMessage(context, history, emptyList(), true, true, null, enableRetry = false).collect {}
+                }.exceptionOrNull()
+                assertTrue(failure is OpenAIResponsesTerminalException)
+                val reported = provider.consumeLatestProviderUsageSnapshot()!!
+                assertEquals(8L, reported.totalInputTokens)
+                assertEquals(4L, reported.outputTokens)
+                assertEquals(1, server.requestCount)
+            }
+        }
+    }
+
     @Test fun failedResponsesPreserveRealUsageButDoNotBecomeSuccessful() = runTest {
         Mockito.mockStatic(KiyoriLogger::class.java).use {
             MockWebServer().use { server ->
