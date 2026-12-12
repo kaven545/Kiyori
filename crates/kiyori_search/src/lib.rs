@@ -22,7 +22,8 @@ impl SearchCancellation {
         self.0.store(true, Ordering::Relaxed);
     }
 
-    fn check(&self) -> Result<(), String> {
+    /// 宿主转换请求与核心扫描使用同一取消信号和诊断。
+    pub fn check(&self) -> Result<(), String> {
         if self.0.load(Ordering::Relaxed) {
             Err("code search cancelled".into())
         } else {

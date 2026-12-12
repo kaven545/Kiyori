@@ -2,7 +2,7 @@
 use jni::JNIEnv;
 use jni::objects::{JClass, JObjectArray, JString};
 use jni::sys::{JNI_FALSE, jboolean, jint, jlong, jstring};
-use kiyori_search::{SearchCancellation, SearchRequest, search, search_with_cancellation};
+use kiyori_search::{SearchCancellation, SearchRequest, search_with_cancellation};
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::PathBuf;
@@ -170,17 +170,17 @@ fn search_json(
     let json = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         encode((|| {
             // 只克隆单次搜索的信号，扫描期间不持有注册表锁。
-            let cancellation = handle
-                .map(|id| {
-                    cancellations()
-                        .active
-                        .get(&id)
-                        .cloned()
-                        .ok_or("search cancellation handle is closed")
-                })
-                .transpose()?;
+            let cancellation = match handle {
+                Some(id) => cancellations()
+                    .active
+                    .get(&id)
+                    .cloned()
+                    .ok_or("search cancellation handle is closed")?,
+                None => SearchCancellation::default(),
+            };
             let request = read_request(
                 &mut env,
+                &cancellation,
                 path,
                 patterns,
                 file_pattern,
@@ -189,10 +189,7 @@ fn search_json(
                 context_lines.max(0) as usize,
                 max_results.max(0) as usize,
             )?;
-            match cancellation {
-                Some(cancellation) => search_with_cancellation(&request, &cancellation),
-                None => search(&request),
-            }
+            search_with_cancellation(&request, &cancellation)
         })())
     }))
     .unwrap_or_else(|_| {
@@ -245,6 +242,7 @@ fn read_java_string(
 #[allow(clippy::too_many_arguments)]
 fn read_request(
     env: &mut JNIEnv,
+    cancellation: &SearchCancellation,
     path: JString,
     patterns: JObjectArray,
     file_pattern: JString,
@@ -253,7 +251,9 @@ fn read_request(
     context_lines: usize,
     max_results: usize,
 ) -> Result<SearchRequest, String> {
+    cancellation.check()?;
     let path = read_java_string(env, &path, MAX_PATH_UNITS, "path")?;
+    cancellation.check()?;
     let file_pattern = read_java_string(env, &file_pattern, MAX_PATH_UNITS, "file pattern")?;
     if patterns.is_null() {
         return Err("pattern is required".into());
@@ -267,6 +267,7 @@ fn read_request(
     let mut values = Vec::with_capacity(count as usize);
     let mut pattern_bytes = 0usize;
     for index in 0..count {
+        cancellation.check()?;
         // 每个 pattern 的局部引用随 frame 回收，长数组不能耗尽 JNI local reference table。
         let value = env
             .with_local_frame(

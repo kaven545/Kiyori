@@ -32,6 +32,17 @@ public final class KiyoriNativeSearch {
             String failure = cancellableSearch(cancelled, sample);
             require(failure.contains("\"error\":\"code search cancelled\"")
                     && failure.contains("\"blocks\":[]"), "cancellation returned results: " + failure);
+            // 取消在 JNI 编组前已可见，不应继续读取路径、模式数组或分配大字符串。
+            String ignored = searchCancellableJson(cancelled, null, null, null, false, true, 1, 100);
+            require(failure.equals(ignored), "cancelled handle still parsed the path");
+            String[] invalid = new String[1024];
+            java.util.Arrays.fill(invalid, "needle");
+            invalid[invalid.length - 1] = String.valueOf('\uD800');
+            String rejected = searchCancellableJson(cancelled, sample.toString(), invalid, "*", false, true, 1, 100);
+            require(failure.equals(rejected), "cancelled handle still parsed pattern strings");
+            String active = searchCancellableJson(current, sample.toString(), invalid, "*", false, true, 1, 100);
+            require(active.contains("invalid UTF-16 surrogate") && active.contains("\"blocks\":[]"),
+                    "active handle skipped pattern validation");
             require(expected.equals(cancellableSearch(current, sample)), "another handle affected the result");
         } finally {
             closeSearchCancellation(cancelled);
