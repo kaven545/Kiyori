@@ -145,3 +145,6 @@ JNI 层不自行读取 API Key、账号、Cookie、路径权限或数据库；�
 `cargo test --locked -p kiyori_core --test responses_recovery` 单独运行离线分帧与提交回归。
 它组合 Rust SSE、提交会话和按原文独立计算的测试回执，覆盖任意字节截断、回执丢失、
 重复交付、长流中途恢复。Android 的网络读取器、Room 事务和真实权限仍需分别验证。
+Rust 分帧器在换行与 EOF 都只忽略流开头的一个 BOM。EOF 不合成空行或派发未闭合帧，
+不完整 UTF-8 仍然失败。解码器关闭时释放行、正文、事件类型和 ID 缓冲，保留 retry 建议，
+该建议不构成自动重试授权。
