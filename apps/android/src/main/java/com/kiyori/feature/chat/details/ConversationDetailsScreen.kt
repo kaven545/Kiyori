@@ -22,7 +22,8 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.outlined.Info
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -98,10 +99,7 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 private enum class ConversationDetailsTab {
-    TIMELINE,
-    CONVERSATION,
-    RAW,
-    TASKS,
+    OVERVIEW, CONVERSATION, TASKS, AUDIT,
 }
 
 private data class RawAuditEntry(
@@ -135,14 +133,26 @@ fun ConversationDetailsScreen(
     createProjectChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
     switchProjectChat: (suspend (String) -> Boolean)? = null,
 ) {
-    var selectedTab by rememberSaveable { mutableIntStateOf(0) }
+    // 旧索引与新语义键分离。控制器消失时不保留一个不可达的选中页。
+    val tabs = ConversationDetailsTab.entries.filter { it != ConversationDetailsTab.TASKS || taskController != null }
+    var selectedKey by rememberSaveable(taskChatId) { mutableStateOf(ConversationDetailsTab.OVERVIEW.name) }
+    val selected = tabs.firstOrNull { it.name == selectedKey } ?: ConversationDetailsTab.OVERVIEW
+    LaunchedEffect(selected) { if (selectedKey != selected.name) selectedKey = selected.name }
+    var raw by rememberSaveable(taskChatId) { mutableStateOf(false) }
+    var auditInfo by rememberSaveable(taskChatId) { mutableStateOf(false) }
+    var openProject by rememberSaveable(taskChatId) { mutableStateOf(false) }
+    var annotationDiscard by remember { mutableStateOf(false) }
     var showAnnotationDialog by rememberSaveable { mutableStateOf(false) }
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
     var annotationText by rememberSaveable { mutableStateOf("") }
     var isAddingAnnotation by remember { mutableStateOf(false) }
     var annotationFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
-    val tabs = remember { ConversationDetailsTab.entries }
+    fun closeNote() {
+        if (!isAddingAnnotation) {
+            if (annotationText.isNotBlank()) annotationDiscard = true else showAnnotationDialog = false
+        }
+    }
     val tabState = rememberSaveableStateHolder()
     val providerModel =
         remember(messages) {
@@ -162,9 +172,9 @@ fun ConversationDetailsScreen(
     BackHandler(enabled = systemBackEnabled) {
         when {
             showExportDialog -> showExportDialog = false
-            showAnnotationDialog -> {
-                if (!isAddingAnnotation) showAnnotationDialog = false
-            }
+            showAnnotationDialog -> closeNote()
+            auditInfo -> auditInfo = false
+            openProject -> openProject = false
             else -> onClose()
         }
     }
@@ -172,36 +182,82 @@ fun ConversationDetailsScreen(
     KiyoriSettingsTheme {
         Surface(modifier = modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             Column(modifier = Modifier.fillMaxSize()) {
-                AuditHeader(
-                    audit = audit,
-                    eventCount = audit?.eventCount ?: events.size.toLong(),
-                    messageCount = messages.size,
-                    storedPayloadBytes = storedPayloadBytes,
-                    providerModel = providerModel,
-                    onExport = { showExportDialog = true },
-                    onAddAnnotation = { showAnnotationDialog = true },
-                    actionsEnabled = audit != null && !isLoading,
-                )
-                AuditTabRow(
-                    showTasks = taskController != null,
-                    selectedTab = tabs[selectedTab],
-                    onSelect = { selectedTab = tabs.indexOf(it) },
-                )
-                if (isLoading) {
-                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                val dispatcher = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    IconButton({
+                        if (dispatcher != null && systemBackEnabled) dispatcher.onBackPressed() else onClose()
+                    }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.agent_back_chat)) }
+                    Box(Modifier.weight(1f)) {
+                        WorkspaceTabs(tabs, selected, { tabLabel(it) }) {
+                            selectedKey = it.name
+                            openProject = false
+                        }
+                    }
                 }
-                if (loadError != null) {
-                    Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (selected == ConversationDetailsTab.AUDIT) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.weight(1f)) {
+                            WorkspaceTabs(listOf(false, true), raw, {
+                                stringResource(if (it) R.string.conversation_audit_tab_raw else R.string.conversation_audit_tab_timeline)
+                            }) { raw = it }
+                        }
+                        IconButton({ auditInfo = true }) { Icon(Icons.Outlined.Info, stringResource(R.string.agent_audit_info)) }
+                        IconButton({ showAnnotationDialog = true }, enabled = audit != null && !isLoading) {
+                            Icon(Icons.AutoMirrored.Filled.NoteAdd, stringResource(R.string.conversation_audit_annotation_content_description))
+                        }
+                        IconButton({ showExportDialog = true }, enabled = audit != null && !isLoading) {
+                            Icon(Icons.Outlined.FileDownload, stringResource(R.string.conversation_audit_export_content_description))
+                        }
+                    }
+                }
+                val usesAudit = selected == ConversationDetailsTab.AUDIT || selected == ConversationDetailsTab.CONVERSATION
+                if (usesAudit && isLoading) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (usesAudit && loadError != null) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text(loadError, modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.error)
                         TextButton(onClick = onRetryLoading) { Text(stringResource(R.string.conversation_audit_retry_payload)) }
                     }
                 }
-                tabState.SaveableStateProvider(tabs[selectedTab].name) {
-                    when (tabs[selectedTab]) {
+                val stateKey = when {
+                    selected == ConversationDetailsTab.AUDIT -> if (raw) "RAW" else "TIMELINE"
+                    selected == ConversationDetailsTab.OVERVIEW && openProject -> "PROJECT"
+                    else -> selected.name
+                }
+                tabState.SaveableStateProvider(stateKey) {
+                    when (selected) {
+                        ConversationDetailsTab.OVERVIEW -> {
+                            if (openProject && taskController != null && createProjectChat != null && switchProjectChat != null) {
+                                AgentProjectPanel(taskChatId, taskController.repository, systemBackEnabled,
+                                    createProjectChat, switchProjectChat, onClose, { openProject = false })
+                            } else ConversationOverview(taskChatId, taskController, messages, providerModel,
+                                isGenerating, isLoading, loadError != null,
+                                openProject = if (createProjectChat != null && switchProjectChat != null) ({ openProject = true }) else null,
+                                openTasks = { selectedKey = ConversationDetailsTab.TASKS.name },
+                                openMessages = { selectedKey = ConversationDetailsTab.CONVERSATION.name },
+                                openAudit = { selectedKey = ConversationDetailsTab.AUDIT.name })
+                        }
                         ConversationDetailsTab.TASKS -> taskController?.let {
                             AgentTaskPanel(taskChatId, it, onClose, systemBackEnabled, createProjectChat, switchProjectChat)
                         }
-                        ConversationDetailsTab.TIMELINE ->
+                        ConversationDetailsTab.CONVERSATION ->
+                            AuditConversation(
+                                messages = messages,
+                                isGenerating = isGenerating,
+                                onEditMessage = onEditMessage,
+                                systemBackEnabled = systemBackEnabled && !showAnnotationDialog && !showExportDialog,
+                                modifier = Modifier.weight(1f),
+                            )
+                        ConversationDetailsTab.AUDIT -> if (raw) {
+                            AuditRaw(
+                                events = events,
+                                hasOlderEvents = hasOlderEvents,
+                                isLoadingOlderEvents = isLoadingOlderEvents,
+                                onLoadOlderEvents = onLoadOlderEvents,
+                                systemBackEnabled = systemBackEnabled && !showAnnotationDialog && !showExportDialog,
+                                modifier = Modifier.weight(1f),
+                            )
+                        } else {
                             AuditTimeline(
                                 events = events,
                                 hasOlderEvents = hasOlderEvents,
@@ -212,29 +268,23 @@ fun ConversationDetailsScreen(
                                 systemBackEnabled = systemBackEnabled && !showAnnotationDialog && !showExportDialog,
                                 modifier = Modifier.weight(1f),
                             )
-                        ConversationDetailsTab.CONVERSATION ->
-                            AuditConversation(
-                                messages = messages,
-                                isGenerating = isGenerating,
-                                onEditMessage = onEditMessage,
-                                systemBackEnabled = systemBackEnabled && !showAnnotationDialog && !showExportDialog,
-                                modifier = Modifier.weight(1f),
-                            )
-                        ConversationDetailsTab.RAW ->
-                            AuditRaw(
-                                events = events,
-                                hasOlderEvents = hasOlderEvents,
-                                isLoadingOlderEvents = isLoadingOlderEvents,
-                                onLoadOlderEvents = onLoadOlderEvents,
-                                systemBackEnabled = systemBackEnabled && !showAnnotationDialog && !showExportDialog,
-                                modifier = Modifier.weight(1f),
-                            )
+                        }
                     }
                 }
             }
         }
     }
 
+    if (auditInfo && systemBackEnabled) KiyoriSettingsTheme {
+        KiyoriAlertDialog(onDismissRequest = { auditInfo = false },
+            title = { Text(stringResource(R.string.agent_audit_info)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    AuditHeader(audit, audit?.eventCount ?: events.size.toLong(), messages.size, storedPayloadBytes, providerModel)
+                }
+            },
+            confirmButton = { TextButton({ auditInfo = false }) { Text(stringResource(R.string.close)) } })
+    }
     if (showExportDialog && systemBackEnabled) {
         KiyoriSettingsTheme {
             ExportConversationDialog(
@@ -244,12 +294,15 @@ fun ConversationDetailsScreen(
         }
     }
 
-    if (showAnnotationDialog && systemBackEnabled) {
+    if (annotationDiscard && systemBackEnabled) DiscardWorkspaceChanges({
+        annotationDiscard = false
+        annotationText = ""
+        showAnnotationDialog = false
+    }) { annotationDiscard = false }
+    if (showAnnotationDialog && systemBackEnabled && !annotationDiscard) {
         KiyoriSettingsTheme {
             KiyoriAlertDialog(
-                onDismissRequest = {
-                    if (!isAddingAnnotation) showAnnotationDialog = false
-                },
+                onDismissRequest = ::closeNote,
                 title = { Text(stringResource(R.string.conversation_audit_annotation_title)) },
                 text = {
                     Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -299,9 +352,7 @@ fun ConversationDetailsScreen(
                 dismissButton = {
                     TextButton(
                         enabled = !isAddingAnnotation,
-                        onClick = {
-                            showAnnotationDialog = false
-                        }
+                        onClick = ::closeNote
                     ) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -318,9 +369,6 @@ private fun AuditHeader(
     messageCount: Int,
     storedPayloadBytes: Long,
     providerModel: String?,
-    onExport: () -> Unit,
-    onAddAnnotation: () -> Unit,
-    actionsEnabled: Boolean,
 ) {
     val colors = LocalKiyoriSettingsColors.current
     val context = LocalContext.current
@@ -333,57 +381,13 @@ private fun AuditHeader(
             else -> MaterialTheme.colorScheme.error
         }
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Row(
+        WorkspaceMeta(stringResource(R.string.conversation_audit_header_subtitle))
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(R.string.conversation_details_title),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.primaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = stringResource(R.string.conversation_audit_header_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.secondaryText,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            TextButton(onClick = onExport, enabled = actionsEnabled) {
-                Icon(
-                    imageVector = Icons.Outlined.FileDownload,
-                    contentDescription =
-                        stringResource(R.string.conversation_audit_export_content_description),
-                    tint = colors.accent,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.size(4.dp))
-                Text(stringResource(R.string.conversation_audit_export_short))
-            }
-            TextButton(onClick = onAddAnnotation, enabled = actionsEnabled) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Filled.NoteAdd,
-                    contentDescription =
-                        stringResource(R.string.conversation_audit_annotation_content_description),
-                    tint = colors.mutedIcon,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(Modifier.size(4.dp))
-                Text(stringResource(R.string.conversation_audit_note_short))
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Surface(
                 shape = KiyoriUiShapes.control,
@@ -424,9 +428,9 @@ private fun AuditHeader(
                     ),
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.secondaryText,
-                maxLines = 1,
+                maxLines = Int.MAX_VALUE,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
+
             )
         }
         Text(
@@ -440,55 +444,13 @@ private fun AuditHeader(
                 ),
             style = MaterialTheme.typography.labelSmall,
             color = colors.secondaryText,
-            maxLines = 1,
+            maxLines = Int.MAX_VALUE,
             overflow = TextOverflow.Ellipsis,
             fontFamily = FontFamily.Monospace,
         )
         audit?.lastFailureCode?.let { failure ->
             SelectionContainer {
                 Text(stringResource(R.string.conversation_audit_last_failure, failure), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-            }
-        }
-    }
-    HorizontalDivider(color = colors.divider)
-}
-
-@Composable
-private fun AuditTabRow(
-    showTasks: Boolean,
-    selectedTab: ConversationDetailsTab,
-    onSelect: (ConversationDetailsTab) -> Unit,
-) {
-    val colors = LocalKiyoriSettingsColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().background(colors.cardBackground).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(0.dp),
-    ) {
-        ConversationDetailsTab.entries.forEach { tab ->
-            if (tab == ConversationDetailsTab.TASKS && !showTasks) return@forEach
-            Column(
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp).selectable(
-                    selected = tab == selectedTab, role = Role.Tab, onClick = { onSelect(tab) },
-                ),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(
-                    text = tabLabel(tab),
-                    modifier = Modifier.padding(top = 12.dp, bottom = 10.dp),
-                    style = MaterialTheme.typography.titleSmall,
-                    color =
-                        if (tab == selectedTab) colors.accent else colors.secondaryText,
-                )
-                Box(
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .height(3.dp)
-                            .background(
-                                if (tab == selectedTab) colors.accent else Color.Transparent,
-                                RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp),
-                            )
-                )
             }
         }
     }
@@ -987,7 +949,15 @@ private fun AuditConversation(
     var expandedMessageKeys by remember { mutableStateOf(emptySet<String>()) }
     var editingMessage by rememberSaveable { mutableStateOf<ChatMessage?>(null) }
     var editingText by rememberSaveable { mutableStateOf("") }
+    var discardMessage by remember { mutableStateOf(false) }
     var isSaving by remember { mutableStateOf(false) }
+    fun closeMessage() {
+        if (isSaving) return
+        if (editingMessage?.content != editingText) discardMessage = true else {
+            editingMessage = null
+            editingText = ""
+        }
+    }
     var saveFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val visibleMessages =
@@ -1018,12 +988,7 @@ private fun AuditConversation(
         enabled = systemBackEnabled && (editingMessage != null || expandedMessageKeys.isNotEmpty() || query.isNotBlank())
     ) {
         when {
-            editingMessage != null -> {
-                if (!isSaving) {
-                    editingMessage = null
-                    editingText = ""
-                }
-            }
+            editingMessage != null -> closeMessage()
             expandedMessageKeys.isNotEmpty() -> expandedMessageKeys = emptySet()
             else -> query = ""
         }
@@ -1083,14 +1048,14 @@ private fun AuditConversation(
         }
     }
 
-    if (systemBackEnabled) editingMessage?.let { original ->
+    if (systemBackEnabled && discardMessage) DiscardWorkspaceChanges({
+        discardMessage = false
+        editingMessage = null
+        editingText = ""
+    }) { discardMessage = false }
+    if (systemBackEnabled && !discardMessage) editingMessage?.let { original ->
         KiyoriAlertDialog(
-            onDismissRequest = {
-                if (!isSaving) {
-                    editingMessage = null
-                    editingText = ""
-                }
-            },
+            onDismissRequest = ::closeMessage,
             title = { Text(stringResource(R.string.edit_message)) },
             text = {
                 Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1139,10 +1104,7 @@ private fun AuditConversation(
             dismissButton = {
                 TextButton(
                     enabled = !isSaving,
-                    onClick = {
-                        editingMessage = null
-                        editingText = ""
-                    }
+                    onClick = ::closeMessage
                 ) {
                     Text(stringResource(R.string.cancel))
                 }
@@ -1539,11 +1501,11 @@ private fun EmptyAuditState(text: String) {
 @Composable
 private fun tabLabel(tab: ConversationDetailsTab): String =
     when (tab) {
-        ConversationDetailsTab.TIMELINE -> stringResource(R.string.conversation_audit_tab_timeline)
+        ConversationDetailsTab.OVERVIEW -> stringResource(R.string.agent_overview)
         ConversationDetailsTab.TASKS -> stringResource(R.string.agent_task_tab)
         ConversationDetailsTab.CONVERSATION ->
-            stringResource(R.string.conversation_audit_tab_conversation)
-        ConversationDetailsTab.RAW -> stringResource(R.string.conversation_audit_tab_raw)
+            stringResource(R.string.settings_total_messages)
+        ConversationDetailsTab.AUDIT -> stringResource(R.string.agent_audit)
     }
 
 @Composable

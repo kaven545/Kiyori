@@ -96,4 +96,18 @@
     <string name="agent_prev_page">Sebelumnya</string>
     <string name="agent_add_step">Tambah langkah</string>
     <string name="agent_step_error">Langkah unik hingga 400 aksara, maksimum 12 termasuk yang diterima.</string>
+    <string name="agent_reply">Jawapan langkah</string>
+    <string name="agent_show_reply">Lihat jawapan asal</string>
+    <string name="agent_reject">Kembalikan langkah</string>
+    <string name="agent_reject_hint">Langkah dijeda. Rekod dan penggunaan kekal. Semak hasil sebelum mengulang.</string>
+    <string name="agent_budget">Tetapan dan penggunaan</string>
+    <string name="agent_audit">Audit</string>
+    <string name="agent_loaded_messages">Mesej dimuatkan · %1$d</string>
+    <string name="agent_last_model">Model terakhir direkodkan</string>
+    <string name="agent_recent_activity">Aktiviti terkini</string>
+    <string name="agent_linked_work">Projek dan ruang kerja</string>
+    <string name="agent_back_chat">Kembali ke sembang</string>
+    <string name="agent_started">Dicipta %1$s</string>
+    <string name="agent_updated">Dikemas kini %1$s</string>
+    <string name="agent_audit_info">Butiran audit</string>
 </resources>

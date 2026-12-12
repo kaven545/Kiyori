@@ -163,6 +163,40 @@ class ProjectCenterTest {
         assertNull(runBlocking { db.agentTaskDao().active("c") })
     }
 
+    @Test
+    @Config(qualifiers = "zh-rCN-w320dp-h640dp-night-mdpi")
+    fun overviewWorksWithoutAuditAndRestoresSemanticTabAfterControllerRemoval() = fixture { db, controller ->
+        runBlocking {
+            db.chatDao().insertChat(ChatEntity("active", "本周计划"))
+            controller.repository.create("active", TaskDraft("核对清单", "逐条", "看原文"))
+        }
+        var available by mutableStateOf(true)
+        compose.setContent {
+            ConversationDetailsScreen(
+                audit = null, events = emptyList(), messages = emptyList(), storedPayloadBytes = 0L,
+                hasOlderEvents = false, isLoadingOlderEvents = false, isGenerating = false,
+                onEditMessage = { _, _ -> error("unexpected edit") }, onLoadPayloads = { error("unexpected read") },
+                onSearchEvents = { _, _ -> error("unexpected search") }, onLoadOlderEvents = {},
+                onExport = { error("unexpected export") }, onAddAnnotation = { error("unexpected note") },
+                onClose = { fail() }, isLoading = false, loadError = "读取失败", onRetryLoading = {},
+                taskChatId = "active", taskController = controller.takeIf { available },
+            )
+        }
+        waitFor("本周计划")
+        waitFor("核对清单")
+        compose.onNodeWithText("时间线").assertDoesNotExist()
+        compose.onNodeWithText("任务").performScrollTo().performClick()
+        waitFor("执行当前步骤")
+        compose.runOnIdle { available = false }
+        waitFor("对话详情")
+        compose.onNodeWithText("任务").assertDoesNotExist()
+        compose.onNodeWithText("审计").performScrollTo().performClick()
+        compose.onNodeWithText("原始事件").performScrollTo().performClick()
+        compose.onNodeWithText("读取失败").assertExists()
+        compose.onNodeWithText("消息").performScrollTo().performClick()
+        compose.onNodeWithText("当前对话还没有可显示的消息").assertExists()
+    }
+
     @Test fun centerRegistryUsesDrawerRootAndRestoresDeepRouteIdentity() {
         val entry = ScreenRouteRegistry.mainSidebarEntries(RuntimeEnvironment.getApplication())
             .single { it.entryId == "main.projects" }

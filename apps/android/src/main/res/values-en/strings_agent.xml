@@ -96,4 +96,18 @@
     <string name="agent_prev_page">Previous</string>
     <string name="agent_add_step">Add a step</string>
     <string name="agent_step_error">Use distinct steps up to 400 characters each, 12 total including accepted steps.</string>
+    <string name="agent_reply">Step reply</string>
+    <string name="agent_show_reply">View original reply</string>
+    <string name="agent_reject">Return for revision</string>
+    <string name="agent_reject_hint">This step pauses. Records and used budget stay. Check results before running again.</string>
+    <string name="agent_budget">Settings and usage</string>
+    <string name="agent_audit">Audit</string>
+    <string name="agent_loaded_messages">Messages loaded · %1$d</string>
+    <string name="agent_last_model">Last recorded model</string>
+    <string name="agent_recent_activity">Recent activity</string>
+    <string name="agent_linked_work">Project and workspace</string>
+    <string name="agent_back_chat">Back to chat</string>
+    <string name="agent_started">Created %1$s</string>
+    <string name="agent_updated">Updated %1$s</string>
+    <string name="agent_audit_info">Audit details</string>
 </resources>

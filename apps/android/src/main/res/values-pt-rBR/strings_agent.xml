@@ -96,4 +96,18 @@
     <string name="agent_prev_page">Anterior</string>
     <string name="agent_add_step">Adicionar etapa</string>
     <string name="agent_step_error">Etapas distintas com até 400 caracteres, 12 no total incluindo as aceites.</string>
+    <string name="agent_reply">Resposta da etapa</string>
+    <string name="agent_show_reply">Ver resposta original</string>
+    <string name="agent_reject">Devolver etapa</string>
+    <string name="agent_reject_hint">A etapa fica em pausa. Registos e consumo mantêm-se. Verifique antes de repetir.</string>
+    <string name="agent_budget">Definições e utilização</string>
+    <string name="agent_audit">Auditoria</string>
+    <string name="agent_loaded_messages">Mensagens carregadas · %1$d</string>
+    <string name="agent_last_model">Último modelo registado</string>
+    <string name="agent_recent_activity">Atividade recente</string>
+    <string name="agent_linked_work">Projeto e espaço de trabalho</string>
+    <string name="agent_back_chat">Voltar à conversa</string>
+    <string name="agent_started">Criada em %1$s</string>
+    <string name="agent_updated">Atualizada em %1$s</string>
+    <string name="agent_audit_info">Detalhes da auditoria</string>
 </resources>

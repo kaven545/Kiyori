@@ -96,4 +96,18 @@
     <string name="agent_prev_page">이전</string>
     <string name="agent_add_step">단계 추가</string>
     <string name="agent_step_error">단계마다 다른 내용으로 400자 이내, 승인된 단계 포함 최대 12개입니다.</string>
+    <string name="agent_reply">단계 응답</string>
+    <string name="agent_show_reply">원본 응답 보기</string>
+    <string name="agent_reject">단계 반려</string>
+    <string name="agent_reject_hint">단계가 일시 중지됩니다. 기록과 사용량은 유지됩니다. 다시 실행하기 전에 결과를 확인하세요.</string>
+    <string name="agent_budget">설정 및 사용량</string>
+    <string name="agent_audit">감사</string>
+    <string name="agent_loaded_messages">불러온 메시지 · %1$d</string>
+    <string name="agent_last_model">마지막으로 기록된 모델</string>
+    <string name="agent_recent_activity">최근 활동</string>
+    <string name="agent_linked_work">프로젝트 및 작업 공간</string>
+    <string name="agent_back_chat">대화로 돌아가기</string>
+    <string name="agent_started">생성일 %1$s</string>
+    <string name="agent_updated">수정일 %1$s</string>
+    <string name="agent_audit_info">감사 세부정보</string>
 </resources>

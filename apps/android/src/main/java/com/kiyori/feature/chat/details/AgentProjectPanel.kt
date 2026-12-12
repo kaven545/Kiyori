@@ -529,6 +529,13 @@ internal fun ProjectTaskItem(task: AgentTask, tasks: AgentTaskRepository, title:
         Text(task.plan.goal, style = MaterialTheme.typography.titleSmall)
         Text(stringResource(task.statusText()), color = MaterialTheme.colorScheme.primary)
         if (title != null) TextButton(onClick = onOpen) { Text(title) }
+        DeliveryActions(task, tasks, directory)
+    }
+}
+
+@Composable
+internal fun DeliveryActions(task: AgentTask, tasks: AgentTaskRepository, directory: ((String) -> Unit)?) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         val plan = task.plan
         if (task.phase == TaskPhase.COMPLETED && plan.artifactDigest != null) {
             Text(listOfNotNull(plan.workspace, plan.artifact).joinToString(" / "), style = MaterialTheme.typography.bodySmall)

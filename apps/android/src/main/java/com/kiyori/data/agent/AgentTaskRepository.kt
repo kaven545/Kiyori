@@ -37,6 +37,8 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         id, chatId, revision, phase.name, Json.encodeToString(plan), updatedAt, projectId,
     )
 
+    fun conversation(chatId: String) = dao.conversation(chatId)
+
     fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
 
     fun destinations(query: String, projectId: String?, page: Int) =
@@ -270,9 +272,25 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         check(task.phase == TaskPhase.REVIEW)
         val saved = requireEvidence(task.chatId, task.plan.attempts.last())
         TaskReview.from(saved, task.plan).copy(
+            reply = saved.content,
             reviewInput = TaskReview.reviewInput(task.plan, saved.content),
             verification = verifyCheck(task.plan, checkNotNull(task.plan.next), task.plan.attempts.last(), saved.content),
         )
+    }
+
+    suspend fun acceptedReply(task: AgentTask, stepId: String) = database.withTransaction {
+        requireCurrent(task)
+        val step = task.plan.steps.singleOrNull { it.id == stepId } ?: throw TaskConflict()
+        val run = task.plan.attempts.singleOrNull { it.id == step.acceptedRun && it.stepId == step.id }
+            ?: throw TaskConflict()
+        requireEvidence(task.chatId, run).content
+    }
+
+    // 拒绝只撤下本次待验收状态。保留原回执、用量和重启前的核对要求，不在此处领取。
+    suspend fun reject(task: AgentTask) = database.withTransaction {
+        requireCurrent(task)
+        if (task.phase != TaskPhase.REVIEW) throw TaskConflict()
+        task.save(TaskPhase.PAUSED)
     }
 
     suspend fun beginAdvice(task: AgentTask, preview: String) = database.withTransaction {

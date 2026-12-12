@@ -9,6 +9,8 @@ internal data class TaskReview(
     val suggestion: PlanSuggestion?,
     val verification: TaskVerification = TaskVerification.MANUAL,
     val reviewInput: String? = null,
+    // 仅在用户核验页面按需读取，不能进入检查点或诊断日志。
+    val reply: String = "",
 ) {
     companion object {
         // 预览和实际发送共用同一份完整输入。过长、携带内联资源或已知凭据的内容不委派。

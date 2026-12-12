@@ -45,6 +45,11 @@ data class TaskDestination(
     val projectRevision: Long?, val workspace: String?, val workspaceEnv: String?, val characterCardName: String?,
 ) : java.io.Serializable
 
+data class WorkspaceConversation(
+    val title: String, val createdAt: Long, val updatedAt: Long, val workspace: String?,
+    val workspaceEnv: String?, val projectId: String?, val projectTitle: String?,
+)
+
 internal enum class TaskFilter(vararg val phases: TaskPhase) {
     ALL(*TaskPhase.entries.toTypedArray()),
     RUNNING(TaskPhase.RUNNING, TaskPhase.STOPPING),
@@ -57,6 +62,13 @@ internal enum class TaskFilter(vararg val phases: TaskPhase) {
 interface AgentTaskDao {
     @Insert suspend fun insert(row: AgentTaskRow)
     @Update suspend fun update(row: AgentTaskRow): Int
+
+    @Query("""
+        SELECT c.title, c.createdAt, c.updatedAt, c.workspace, c.workspaceEnv, p.projectId, p.title AS projectTitle
+        FROM chats c LEFT JOIN agent_project_chats l ON c.id = l.chatId
+        LEFT JOIN agent_projects p ON p.projectId = l.projectId WHERE c.id = :chatId
+    """)
+    fun conversation(chatId: String): Flow<WorkspaceConversation?>
 
     @Query("SELECT * FROM agent_tasks WHERE taskId = :taskId")
     suspend fun get(taskId: String): AgentTaskRow?

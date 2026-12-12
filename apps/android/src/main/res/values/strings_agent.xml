@@ -96,4 +96,18 @@
     <string name="agent_prev_page">上一步</string>
     <string name="agent_add_step">添加步骤</string>
     <string name="agent_step_error">请填写不同的步骤，每步最多 400 字，含已验收步骤最多 12 步。</string>
+    <string name="agent_reply">本步回复</string>
+    <string name="agent_show_reply">查看原回复</string>
+    <string name="agent_reject">退回此步</string>
+    <string name="agent_reject_hint">本步将暂停，记录和已用预算保留。核对已有结果后才能再次执行。</string>
+    <string name="agent_budget">设置与用量</string>
+    <string name="agent_audit">审计</string>
+    <string name="agent_loaded_messages">已加载 %1$d 条消息</string>
+    <string name="agent_last_model">最近记录的模型</string>
+    <string name="agent_recent_activity">最近活动</string>
+    <string name="agent_linked_work">项目与工作区</string>
+    <string name="agent_back_chat">返回对话</string>
+    <string name="agent_started">创建于 %1$s</string>
+    <string name="agent_updated">更新于 %1$s</string>
+    <string name="agent_audit_info">审计详情</string>
 </resources>

@@ -72,6 +72,17 @@ class AgentTaskControllerTest {
         return repo.finish(task.id, "parent", AgentTaskRun.Progress(), message, "COMPLETED")
     }
 
+    @Test fun rejectingTheCurrentReplyPausesWithoutSubmittingOrResettingAttempts() = fixture { db, repo ->
+        val task = waiting(db, repo)
+        assertEquals("I finished", repo.review(task).reply)
+        val paused = repo.reject(task)
+        assertEquals(TaskPhase.PAUSED, paused.phase)
+        assertEquals(task.plan, paused.plan)
+        assertTrue(paused.needsReconciliation)
+        assertTrue(runCatching { repo.accept(task) }.exceptionOrNull() is TaskConflict)
+        assertTrue(runCatching { repo.reject(task) }.exceptionOrNull() is TaskConflict)
+    }
+
     @Test fun readOnlyReviewUsesOneClaimAndCannotAcceptTheParentOrResubmit() = fixture { db, repo ->
         val task = waiting(db, repo)
         val prompt = checkNotNull(repo.review(task).reviewInput)
@@ -210,6 +221,8 @@ class AgentTaskControllerTest {
         assertEquals(2, revised.plan.planVersion)
         assertEquals(initial.plan.steps[1].id, revised.plan.next?.id)
         assertEquals("r", revised.plan.steps.first().acceptedRun)
+        assertEquals(text, repo.acceptedReply(revised, revised.plan.steps.first().id))
+        assertTrue(runCatching { repo.acceptedReply(revised, revised.plan.steps.last().id) }.isFailure)
         assertEquals("Need two formats", revised.plan.attempts.single().acceptedChangeReason)
         assertEquals(initial.plan.toolLimit, revised.plan.toolLimit)
         assertEquals(initial.plan.workspace, revised.plan.workspace)

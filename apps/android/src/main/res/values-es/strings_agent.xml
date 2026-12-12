@@ -96,4 +96,18 @@
     <string name="agent_prev_page">Anterior</string>
     <string name="agent_add_step">Añadir paso</string>
     <string name="agent_step_error">Pasos distintos de hasta 400 caracteres, 12 en total incluidos los aprobados.</string>
+    <string name="agent_reply">Respuesta del paso</string>
+    <string name="agent_show_reply">Ver respuesta original</string>
+    <string name="agent_reject">Devolver paso</string>
+    <string name="agent_reject_hint">El paso se pausa. Se conservan registros y consumo. Revisa antes de repetir.</string>
+    <string name="agent_budget">Ajustes y uso</string>
+    <string name="agent_audit">Auditoría</string>
+    <string name="agent_loaded_messages">Mensajes cargados · %1$d</string>
+    <string name="agent_last_model">Último modelo registrado</string>
+    <string name="agent_recent_activity">Actividad reciente</string>
+    <string name="agent_linked_work">Proyecto y espacio</string>
+    <string name="agent_back_chat">Volver al chat</string>
+    <string name="agent_started">Creado el %1$s</string>
+    <string name="agent_updated">Actualizado el %1$s</string>
+    <string name="agent_audit_info">Detalles de auditoría</string>
 </resources>
