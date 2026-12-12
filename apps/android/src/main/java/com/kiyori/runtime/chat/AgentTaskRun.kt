@@ -15,6 +15,30 @@ class AgentTaskRun internal constructor(
     data class Progress(val calls: Int = 0, val checkingPermission: Boolean = false, val stop: Stop? = null)
     private val mutableProgress = MutableStateFlow(Progress())
     val progress = mutableProgress.asStateFlow()
+    private var owner: ChatTurnSubmissionReceipt? = null
+    private val executions = mutableListOf<String>()
+    private val operations = mutableSetOf<String>()
+
+    // submit 可以先返回，也可以在回合已经结束后才返回。两个入口只能认领同一个原始回执。
+    @Synchronized
+    internal fun attach(receipt: ChatTurnSubmissionReceipt) {
+        check(owner == null || owner === receipt)
+        owner = receipt
+    }
+
+    @Synchronized
+    internal fun registeredExecution(id: String) {
+        check(id !in executions)
+        executions.add(id)
+    }
+
+    @Synchronized
+    internal fun registeredOperation(id: String) {
+        operations.add(id)
+    }
+
+    @Synchronized
+    internal fun ledgerReferences() = executions.toList() to operations.sorted()
 
     init { require(limit in 1..64) }
 
@@ -22,6 +46,7 @@ class AgentTaskRun internal constructor(
         if (projectSection.isEmpty()) input else "$projectSection\n\n$input"
 
     suspend fun beforeProvider(receipt: ChatTurnSubmissionReceipt, timestamp: Long) {
+        attach(receipt)
         check(progress.value.stop == null)
         // 先落盘执行身份。失败或取消时绝不能把没有检查点的请求交给供应商。
         bind(receipt, timestamp)

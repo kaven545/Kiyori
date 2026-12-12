@@ -42,6 +42,20 @@ interface AgentTaskDao {
     @Query("SELECT * FROM agent_tasks WHERE chatId = :chatId AND phase NOT IN ('COMPLETED','CANCELLED') LIMIT 1")
     suspend fun active(chatId: String): AgentTaskRow?
 
+    @Query("SELECT taskId FROM agent_tasks WHERE phase IN ('RUNNING','STOPPING')")
+    suspend fun runningIds(): List<String>
+
+    @Query("SELECT COUNT(*) FROM messages WHERE chatId = :chatId AND timestamp = :timestamp")
+    suspend fun messageCount(chatId: String, timestamp: Long): Int
+
+    @Query("""
+        SELECT t.operationId FROM tool_invocation_ledger t
+        JOIN provider_executions e ON e.localExecutionId = t.localExecutionId
+        WHERE e.chatId = :chatId AND e.messageTimestamp = :timestamp AND e.variantIndex = 0
+        ORDER BY t.operationId
+    """)
+    suspend fun completedOperations(chatId: String, timestamp: Long): List<String>
+
     @Query("""
         SELECT * FROM agent_tasks WHERE chatId = :chatId
         ORDER BY phase IN ('COMPLETED','CANCELLED'), updatedAt DESC, taskId LIMIT 20
@@ -52,7 +66,9 @@ interface AgentTaskDao {
         SELECT EXISTS(SELECT 1 FROM provider_executions e
             LEFT JOIN tool_invocation_ledger t ON t.localExecutionId = e.localExecutionId
             WHERE e.chatId = :chatId AND e.messageTimestamp = :timestamp AND e.variantIndex = 0
-            AND (e.status <> 'COMPLETED' OR (t.status IS NOT NULL AND t.status <> 'COMPLETED')))
+            AND (e.status <> 'COMPLETED' OR (t.status IS NOT NULL AND
+                (t.status <> 'COMPLETED' OR t.provider <> e.provider OR t.remoteResponseId IS NOT e.remoteResponseId
+                OR t.resultJson IS NULL OR t.completedAt IS NULL))))
     """)
     suspend fun hasUnsettledEvidence(chatId: String, timestamp: Long): Boolean
 }
@@ -61,6 +77,16 @@ enum class TaskPhase { READY, RUNNING, STOPPING, PAUSED, BLOCKED, UNKNOWN, REVIE
 
 @Serializable
 data class TaskStep(val id: String, val text: String, val acceptedRun: String? = null)
+
+/** v1 只引用本次回合实际登记的 Responses 身份。其他协议没有这种账本。 */
+@Serializable
+data class TaskEvidence(
+    val messageId: Long,
+    val completedAt: Long,
+    val executions: List<String>,
+    val operations: List<String>,
+    val version: Int = 1,
+)
 
 @Serializable
 data class TaskAttempt(
@@ -75,6 +101,8 @@ data class TaskAttempt(
     val calls: Int = 0,
     val endedAt: Long? = null,
     val outcome: String? = null,
+    val turnId: Long? = null,
+    val evidence: TaskEvidence? = null,
 )
 
 @Serializable

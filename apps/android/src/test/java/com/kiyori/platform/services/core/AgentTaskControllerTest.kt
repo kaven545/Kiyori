@@ -289,6 +289,55 @@ class AgentTaskControllerTest {
         assertEquals(2, result.plan.attempts.size)
     }
 
+    @Test fun mainOwnerReconcilesWithoutOpeningAnyPanel() = fixture { _, repo ->
+        val claimed = repo.claim(repo.create("chat", draft), "lost")
+        repo.bind(claimed.id, "lost", "pending", 31)
+        AgentTaskController(repo, this, { _, _, _ -> error("no resend") }, { _, _ -> fail() })
+        val orphan = withTimeout(5000) { repo.awaitPhase(TaskPhase.UNKNOWN) }
+        assertEquals("pending", orphan.plan.attempts.single().submissionId)
+        assertTrue(orphan.needsReconciliation)
+    }
+
+    @Test fun sameChatDifferentSubmissionCannotSubstituteACompletedReceipt() = fixture { db, repo ->
+        val controller = AgentTaskController(repo, this, { _, run, _ ->
+            run.beforeProvider(ChatTurnSubmissionReceipt("bound", "chat", 1), 28)
+            val other = ChatTurnSubmissionReceipt("other", "chat", 2)
+            db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", reply(28), 1))
+            other.completeTerminal(InputProcessingState.Completed, reply(28))
+            ChatTurnSubmissionResult.Accepted(other)
+        }, { _, _ -> fail() })
+        controller.start(repo.create("chat", draft))
+        val ended = repo.observe("chat").first { !it.single().running }.single()
+        assertEquals(TaskPhase.UNKNOWN, ended.phase)
+        assertNull(ended.plan.attempts.single().messageDigest)
+    }
+
+    @Test fun deletingAndReinsertingIdenticalReplyDoesNotRestoreEvidence() = fixture { db, repo ->
+        val task = repo.claim(repo.create("chat", draft), "r")
+        repo.bind(task.id, "r", "receipt", 37)
+        val message = MessageEntity.fromChatMessage("chat", reply(37), 1)
+        db.messageDao().insertMessage(message)
+        val review = repo.finish(task.id, "r", AgentTaskRun.Progress(), reply(37), "COMPLETED")
+        db.messageDao().deleteMessageByTimestamp("chat", 37)
+        db.messageDao().insertMessage(message)
+        assertTrue(runCatching { repo.accept(review) }.exceptionOrNull() is TaskConflict)
+    }
+
+    @Test fun lostResponsesExecutionIsNotAProtocolWithoutALedger() = fixture { db, repo ->
+        val controller = AgentTaskController(repo, this, { _, run, _ ->
+            val receipt = ChatTurnSubmissionReceipt("bound", "chat", 3)
+            run.beforeProvider(receipt, 29)
+            run.registeredExecution("execution-no-longer-present")
+            db.messageDao().insertMessage(MessageEntity.fromChatMessage("chat", reply(29), 1))
+            receipt.completeTerminal(InputProcessingState.Completed, reply(29))
+            ChatTurnSubmissionResult.Accepted(receipt)
+        }, { _, _ -> fail() })
+        controller.start(repo.create("chat", draft))
+        val ended = repo.observe("chat").first { !it.single().running }.single()
+        assertEquals(TaskPhase.UNKNOWN, ended.phase)
+        assertNull(ended.plan.attempts.single().messageDigest)
+    }
+
     @Test fun localArtifactCannotEscapeOrBecomeRemote() = fixture { _, repo ->
         for (bad in listOf("../x", "/etc/x", "content://id", "d:\\x", "a/./b")) {
             assertFalse(draft.copy(artifact = bad).valid)

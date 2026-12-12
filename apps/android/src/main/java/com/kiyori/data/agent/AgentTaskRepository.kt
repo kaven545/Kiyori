@@ -39,6 +39,15 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
 
+    // MAIN 初始化屏障内只处理遗留的在途行，绝不依据墙钟、UI 订阅或普通聊天历史重发。
+    suspend fun reconcileOrphans() {
+        for (id in dao.runningIds()) database.withTransaction {
+            val task = dao.get(id)?.decode()?.takeIf { it.running } ?: return@withTransaction
+            val attempt = task.plan.attempts.last()
+            finish(id, attempt.id, AgentTaskRun.Progress(calls = attempt.calls), null, "INTERRUPTED")
+        }
+    }
+
     private suspend fun requireCurrent(task: AgentTask) {
         if (dao.get(task.id)?.decode() != task) throw TaskConflict()
     }
@@ -130,13 +139,14 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     private fun TaskCheckpoint.record(last: TaskAttempt) = copy(attempts = attempts.dropLast(1) + last)
 
-    suspend fun bind(taskId: String, runId: String, submissionId: String, timestamp: Long) = database.withTransaction {
+    suspend fun bind(taskId: String, runId: String, submissionId: String, timestamp: Long, turnId: Long? = null) = database.withTransaction {
         val task = running(taskId, runId)
         requireBinding(task)
         requireAcceptedEvidence(task)
         val last = task.plan.attempts.last()
-        check(task.phase == TaskPhase.RUNNING && last.timestamp == null && timestamp > 0)
-        task.save(task.phase, task.plan.record(last.copy(submissionId = submissionId, timestamp = timestamp)))
+        check(task.phase == TaskPhase.RUNNING && last.timestamp == null && timestamp > 0 && submissionId.isNotBlank())
+        check(task.plan.attempts.none { it.submissionId == submissionId || it.timestamp == timestamp })
+        task.save(task.phase, task.plan.record(last.copy(submissionId = submissionId, timestamp = timestamp, turnId = turnId)))
     }
 
     suspend fun stop(task: AgentTask, cancel: Boolean) = database.withTransaction {
@@ -157,19 +167,29 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         progress: AgentTaskRun.Progress,
         message: ChatMessage?,
         outcome: String,
+        ledger: Pair<List<String>, List<String>> = emptyList<String>() to emptyList(),
     ) = database.withTransaction {
         val task = running(taskId, runId)
         val plan = task.plan
         val attempt = plan.attempts.last()
-        val valid = message != null && message.sender == "ai" && message.timestamp == attempt.timestamp &&
+        val evidence = if (outcome == "COMPLETED" && progress.stop == null && task.phase == TaskPhase.RUNNING &&
+            message != null && message.sender == "ai" && message.timestamp == attempt.timestamp &&
             message.content.isNotBlank() && message.completedAt > 0 && message.selectedVariantIndex == 0 &&
-            !dao.hasUnsettledEvidence(task.chatId, message.timestamp)
+            attempt.submissionId != null
+        ) {
+            val saved = database.chatContentDao().getMessageByTimestamp(task.chatId, message.timestamp)
+            if (saved?.sender == "ai" && saved.selectedVariantIndex == 0 && saved.content == message.content &&
+                saved.completedAt == message.completedAt
+            ) TaskEvidence(saved.messageId, saved.completedAt, ledger.first, ledger.second)
+                .takeIf { matchesLedger(task.chatId, message.timestamp, it) }
+            else null
+        } else null
         val phase = when {
             plan.cancelRequested -> TaskPhase.CANCELLED
             outcome == "INTERRUPTED" -> TaskPhase.UNKNOWN
             task.phase == TaskPhase.STOPPING || progress.stop == AgentTaskRun.Stop.USER -> TaskPhase.PAUSED
             progress.stop != null -> TaskPhase.BLOCKED
-            outcome == "COMPLETED" && valid -> TaskPhase.REVIEW
+            evidence != null -> TaskPhase.REVIEW
             outcome == "CANCELLED" -> TaskPhase.CANCELLED
             attempt.timestamp != null -> TaskPhase.UNKNOWN
             else -> TaskPhase.BLOCKED
@@ -177,23 +197,39 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         val last = attempt.copy(
             calls = progress.calls,
             endedAt = System.currentTimeMillis(),
-            outcome = progress.stop?.name ?: outcome,
+            outcome = progress.stop?.name ?: if (outcome == "COMPLETED" && evidence == null) "UNVERIFIED" else outcome,
+            evidence = evidence,
             messageDigest = if (phase == TaskPhase.REVIEW) digest(checkNotNull(message).content) else null,
         )
         task.save(phase, plan.record(last))
+    }
+
+    private suspend fun matchesLedger(chatId: String, timestamp: Long, evidence: TaskEvidence?): Boolean {
+        if (dao.messageCount(chatId, timestamp) != 1 || dao.hasUnsettledEvidence(chatId, timestamp)) return false
+        // 旧检查点没有逐次登记信息，只保留原人工合同。新回合必须逐一找回原始执行与工具身份。
+        if (evidence == null) return true
+        if (evidence.version != 1) return false
+        val executions = database.providerExecutionDao().getExecutionsForMessage(chatId, timestamp, 0).asReversed()
+        return executions.map { it.localExecutionId } == evidence.executions &&
+            executions.all { it.transportKind == "RESPONSES" && !it.remoteResponseId.isNullOrBlank() } &&
+            evidence.operations.none { it.isBlank() } &&
+            dao.completedOperations(chatId, timestamp) == evidence.operations
     }
 
     private suspend fun requireEvidence(chatId: String, attempt: TaskAttempt): com.ai.assistance.operit.data.model.MessageEntity {
         val timestamp = attempt.timestamp ?: throw TaskConflict()
         val saved = database.chatContentDao().getMessageByTimestamp(chatId, timestamp) ?: throw TaskConflict()
         if (saved.sender != "ai" || saved.selectedVariantIndex != 0 ||
-            digest(saved.content) != attempt.messageDigest || dao.hasUnsettledEvidence(chatId, timestamp)
+            digest(saved.content) != attempt.messageDigest ||
+            attempt.evidence?.let { it.messageId != saved.messageId || it.completedAt != saved.completedAt } == true ||
+            !matchesLedger(chatId, timestamp, attempt.evidence)
         ) throw TaskConflict()
         return saved
     }
 
     suspend fun review(task: AgentTask) = database.withTransaction {
         requireCurrent(task)
+        requireBinding(task)
         check(task.phase == TaskPhase.REVIEW)
         val saved = requireEvidence(task.chatId, task.plan.attempts.last())
         TaskReview.from(saved, task.plan)
@@ -222,7 +258,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     /** 验收时重读确切变体。历史编辑、重放、删除和未决工具都不能由模型自述替代。 */
     suspend fun accept(task: AgentTask, suggestion: PlanSuggestion? = null) = withContext(Dispatchers.IO) {
-        check(task.phase == TaskPhase.REVIEW)
+        if (task.phase != TaskPhase.REVIEW) throw TaskConflict()
         val plan = task.plan
         val attempt = plan.attempts.last()
         val next = checkNotNull(plan.next)

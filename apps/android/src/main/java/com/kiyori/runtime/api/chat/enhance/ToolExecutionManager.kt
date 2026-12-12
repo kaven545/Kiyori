@@ -906,6 +906,7 @@ object ToolExecutionManager {
         val settledIndices = mutableSetOf<Int>()
         for ((index, invocation) in normalizedInvocations.withIndex()) {
             val receipt = prepareToolLedgerRegistration(invocation, providerExecutionRepository) ?: continue
+            taskRun?.registeredOperation(receipt.operationId)
             authorizationReceipts[index] = receipt
             val observed = requireNotNull(providerExecutionRepository).coordinateToolInvocation(receipt, Action.INSPECT)
             if (observed.decision !in setOf(Decision.AWAIT_AUTHORIZATION, Decision.AUTHORIZED, Decision.REUSE)) {

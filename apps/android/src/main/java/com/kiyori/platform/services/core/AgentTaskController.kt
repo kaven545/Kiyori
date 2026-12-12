@@ -19,7 +19,8 @@ import com.kiyori.platform.logging.KiyoriLogger
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -40,19 +41,21 @@ class AgentTaskController internal constructor(
 
     private val live = MutableStateFlow<Map<String, Active>>(emptyMap())
 
-    fun observe(chatId: String) = combine(repository.observe(chatId), live) { tasks, _ ->
-        tasks.map { task ->
-            if (task.running && task.plan.attempts.last().id !in live.value) {
-                // 进程退出或终态写入失败。仅在仍是当前运行时封口，绝不自动重发。
-                val runId = task.plan.attempts.last().id
-                try {
-                    repository.finish(task.id, runId, AgentTaskRun.Progress(), null, "INTERRUPTED")
-                } catch (_: TaskConflict) {
-                    // Room 已提交新快照而观察流还在投递旧值。丢弃该次投影。
-                    return@combine null
-                }
-            } else task
+    private val startup = scope.async {
+        try {
+            repository.reconcileOrphans()
+            Result.success(Unit)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (failure: Exception) {
+            reportFailure("reconcile", failure)
+            Result.failure(failure)
         }
+    }
+
+    fun observe(chatId: String) = flow {
+        startup.await().getOrThrow()
+        emitAll(repository.observe(chatId))
     }
 
     fun progress(task: AgentTask) = task.plan.attempts.lastOrNull()?.let { live.value[it.id]?.run?.progress }
@@ -70,13 +73,14 @@ class AgentTaskController internal constructor(
     }.await().getOrThrow()
 
     suspend fun start(task: AgentTask, note: String = ""): Unit = inOwner {
+        startup.await().getOrThrow()
         require(note.length <= 500 && (!task.needsReconciliation || note.isNotBlank()))
         require(com.kiyori.data.audit.ConversationAuditRedactor.redactText(note).replacementCount == 0)
         val id = UUID.randomUUID().toString()
         val section = repository.projectSection(task)
         val active = Active(AgentTaskRun(id, task.plan.toolLimit, section) { receipt, timestamp ->
             check(receipt.chatId == task.chatId)
-            repository.bind(task.id, id, receipt.submissionId, timestamp)
+            repository.bind(task.id, id, receipt.submissionId, timestamp, receipt.turnId)
         })
         live.update { it + (id to active) }
         try {
@@ -99,6 +103,7 @@ class AgentTaskController internal constructor(
                 is ChatTurnSubmissionResult.Accepted -> {
                     val receipt = admission.receipt
                     check(receipt.chatId == task.chatId)
+                    run.attach(receipt)
                     active.receipt = receipt
                     if (run.progress.value.stop == AgentTaskRun.Stop.USER) cancel(task.chatId, receipt.turnId)
                     val state = receipt.terminalStateDeferred.await()
@@ -121,11 +126,19 @@ class AgentTaskController internal constructor(
         } finally {
             withContext(NonCancellable) {
                 try {
-                    repository.finish(task.id, run.id, run.progress.value, finalMessage, outcome)
+                    repository.finish(task.id, run.id, run.progress.value, finalMessage, outcome, run.ledgerReferences())
                 } catch (_: TaskConflict) {
                     // 会话已删除或旧运行已封口。绝不重新插入任务。
                 } catch (error: Exception) {
                     reportFailure("checkpoint", error)
+                    // 若读取大消息等导致收尾事务回滚，退回仅封口的路径。已提交或删除时由运行 ID 拒绝。
+                    try {
+                        repository.finish(task.id, run.id, run.progress.value, null, "INTERRUPTED")
+                    } catch (_: TaskConflict) {
+                        // 已有终态。
+                    } catch (failure: Exception) {
+                        reportFailure("interrupt", failure)
+                    }
                 } finally {
                     live.update { it - run.id }
                 }

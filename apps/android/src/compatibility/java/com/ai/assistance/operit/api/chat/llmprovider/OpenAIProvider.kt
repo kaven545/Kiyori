@@ -3192,6 +3192,7 @@ open class OpenAIProvider(
                     ),
                 initialMessageState = executionState.toMessageProviderState(createdAt),
             )
+            providerRequestContext.taskRun?.registeredExecution(providerRequestContext.localExecutionId)
         } catch (failure: Throwable) {
             // Room 初始化失败也必须释放新建的 Rust 会话，不能耗尽有界句柄注册表。
             executionState.close()
