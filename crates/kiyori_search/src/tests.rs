@@ -184,11 +184,7 @@ fn streaming_context_matches_existing_union_and_unicode_preview_rules() {
             expected.push_numbered_line(number, hit_set.contains(&number), &clipped);
             previous = number;
         }
-        assert_eq!(
-            block.match_context,
-            expected.finish(),
-            "context={count}"
-        );
+        assert_eq!(block.match_context, expected.finish(), "context={count}");
         assert_eq!(block.match_count, hits.len());
         let digest = hits
             .iter()
@@ -443,6 +439,39 @@ fn cancelled_search_does_not_start_or_return_partial_results() {
 }
 
 #[test]
+fn cancellation_during_fill_precedes_new_bytes_eof_and_io_errors() {
+    struct CancelOnFill {
+        signal: SearchCancellation,
+        result: std::io::Result<&'static [u8]>,
+    }
+    impl std::io::Read for CancelOnFill {
+        fn read(&mut self, output: &mut [u8]) -> std::io::Result<usize> {
+            self.signal.cancel();
+            let bytes = std::mem::replace(&mut self.result, Ok(&[]))?;
+            output[..bytes.len()].copy_from_slice(bytes);
+            Ok(bytes.len())
+        }
+    }
+    for result in [
+        Ok(b"needle\n".as_slice()),
+        Ok(&[]),
+        Err(std::io::Error::other("late I/O")),
+    ] {
+        let signal = SearchCancellation::default();
+        let mut reader = BufReader::new(CancelOnFill {
+            signal: signal.clone(),
+            result,
+        });
+        let mut bytes = Vec::new();
+        assert_eq!(
+            read_line(Path::new("fixture"), &mut reader, &mut bytes, &signal),
+            Err("code search cancelled".into())
+        );
+        assert!(bytes.is_empty(), "copied data after cancellation");
+    }
+}
+
+#[test]
 fn cancellation_during_read_stops_before_publishing_a_match() {
     struct CancelReader(SearchCancellation);
     impl std::io::Read for CancelReader {
@@ -466,5 +495,6 @@ fn cancellation_during_read_stops_before_publishing_a_match() {
         &control,
     )
     .unwrap_err();
-    assert!(error.contains("code search cancelled"));
+    assert_eq!(error, "code search cancelled");
+    assert!(bytes.is_empty());
 }
