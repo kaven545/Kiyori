@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.room.Room
@@ -35,6 +37,22 @@ import org.robolectric.annotation.GraphicsMode
 class ProjectCenterTest {
     @get:Rule val compose = createComposeRule()
 
+    private fun workspaceContent(content: @Composable () -> Unit) {
+        compose.setContent {
+            com.kiyori.design.theme.KiyoriTheme(
+                com.kiyori.design.theme.resolveKiyoriColorScheme(androidx.compose.foundation.isSystemInDarkTheme()),
+                content = content,
+            )
+        }
+    }
+
+    private fun capture(name: String) {
+        val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
+        val output = java.io.File("build/outputs/agent-task-qa/$name.png")
+        output.parentFile!!.mkdirs()
+        output.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
+    }
+
     private fun fixture(body: (AppDatabase, AgentTaskController) -> Unit) {
         org.robolectric.nativeruntime.DefaultNativeRuntimeLoader.injectAndLoad()
         val db = Room.inMemoryDatabaseBuilder(RuntimeEnvironment.getApplication(), AppDatabase::class.java)
@@ -61,7 +79,7 @@ class ProjectCenterTest {
                 repo.projects.create("source", "测试项目", "")
             }
             val requests = java.util.concurrent.CopyOnWriteArrayList<ProjectChatRequest>()
-            compose.setContent {
+            workspaceContent {
                 KiyoriSettingsTheme {
                     Surface(Modifier.fillMaxSize()) {
                         AgentProjectPanel("source", repo, true, { requests.add(it); "created" },
@@ -98,7 +116,7 @@ class ProjectCenterTest {
             repo.create("other", TaskDraft("逐条核对", "有依据", "核对第一条"))
         }
         var seen: AgentTask? = null
-        compose.setContent {
+        workspaceContent {
             KiyoriSettingsTheme {
                 AgentProjectPanel(null, repo, true, { error("no chat") }, { fail(); false },
                     { fail() }, { fail() }, initialProjectId = task.projectId, openTask = { seen = it })
@@ -107,17 +125,22 @@ class ProjectCenterTest {
         waitFor("资料")
         compose.onNodeWithText("资料").performClick()
         waitFor("暂无内容")
+        capture("materials-empty")
         compose.onNodeWithText("任务").performClick()
         waitFor("逐条核对")
+        capture("project-tasks")
         compose.onNodeWithText("逐条核对").performScrollTo().performClick()
         compose.runOnIdle { assertEquals(task, seen) }
         assertEquals(task.revision, runBlocking { db.agentTaskDao().get(task.id)!!.revision })
     }
 
-    @Test fun choosingAndSavingATaskKeepsTheConversationIdle() = fixture { db, controller ->
+    @Test
+    @Config(qualifiers = "zh-rCN-w411dp-h800dp-mdpi")
+    fun choosingAndSavingATaskKeepsTheConversationIdle() = fixture { db, controller ->
         runBlocking { db.chatDao().insertChat(ChatEntity("idle", "旅行记录")) }
         var opened by mutableStateOf<TaskItem?>(null)
-        compose.setContent {
+        val restoration = StateRestorationTester(compose)
+        restoration.setContent {
             KiyoriSettingsTheme { ProjectCenter(controller.repository, { fail() }, { opened = it }) }
         }
         compose.onNodeWithText("任务").performClick()
@@ -131,6 +154,9 @@ class ProjectCenterTest {
         waitFor("旅行记录")
         compose.onNodeWithText("旅行记录").performClick()
         compose.onNodeWithText("核对日期").assertExists()
+        restoration.emulateSavedInstanceStateRestore()
+        compose.onNodeWithText("核对日期").assertExists()
+        compose.onNodeWithText("有来源").assertExists()
         repeat(3) { compose.onNodeWithText("下一步").assertIsEnabled().performClick() }
         assertNull(runBlocking { db.agentTaskDao().active("idle") })
         compose.onNodeWithText("保存").assertIsDisplayed().performClick()
@@ -146,12 +172,13 @@ class ProjectCenterTest {
             db.chatDao().insertChat(ChatEntity("c", "会议"))
             repo.stop(repo.create("c", TaskDraft("报价表", "完成", "阅读")), true)
         }
-        compose.setContent { KiyoriSettingsTheme { ProjectCenter(repo, { fail() }, { fail() }) } }
+        workspaceContent { KiyoriSettingsTheme { ProjectCenter(repo, { fail() }, { fail() }) } }
         compose.onNodeWithText("任务").performClick()
         compose.onNodeWithText("搜索目标、项目或对话").performTextInput("报价")
         waitFor("报价表")
         compose.onNode(hasSetTextAction()).performTextReplacement("其他")
         waitFor("查看全部")
+        capture("center-no-match")
         compose.onNodeWithText("查看全部").performClick()
         waitFor("报价表")
         compose.onNodeWithContentDescription("创建任务").performClick()
@@ -171,7 +198,7 @@ class ProjectCenterTest {
             controller.repository.create("active", TaskDraft("核对清单", "逐条", "看原文"))
         }
         var available by mutableStateOf(true)
-        compose.setContent {
+        workspaceContent {
             ConversationDetailsScreen(
                 audit = null, events = emptyList(), messages = emptyList(), storedPayloadBytes = 0L,
                 hasOlderEvents = false, isLoadingOlderEvents = false, isGenerating = false,
@@ -184,6 +211,7 @@ class ProjectCenterTest {
         }
         waitFor("本周计划")
         waitFor("核对清单")
+        capture("conversation-night")
         compose.onNodeWithText("时间线").assertDoesNotExist()
         compose.onNodeWithText("任务").performScrollTo().performClick()
         waitFor("执行当前步骤")
@@ -193,6 +221,7 @@ class ProjectCenterTest {
         compose.onNodeWithText("审计").performScrollTo().performClick()
         compose.onNodeWithText("原始事件").performScrollTo().performClick()
         compose.onNodeWithText("读取失败").assertExists()
+        capture("audit-failure")
         compose.onNodeWithText("消息").performScrollTo().performClick()
         compose.onNodeWithText("当前对话还没有可显示的消息").assertExists()
     }
@@ -218,7 +247,7 @@ class ProjectCenterTest {
             repo.create("chat", TaskDraft("核对总额", "人工验收", "检查数据来源"))
         }
         var selected by mutableStateOf<TaskItem?>(null)
-        compose.setContent {
+        workspaceContent {
             CompositionLocalProvider(LocalDensity provides Density(1f, 1.5f)) {
                 KiyoriSettingsTheme {
                     Surface(Modifier.fillMaxSize()) {
@@ -233,8 +262,10 @@ class ProjectCenterTest {
         compose.onNodeWithText("任务").performClick()
         compose.onNodeWithText("需要处理").performClick()
         waitFor("核对总额")
+        capture("center-large")
         compose.onNodeWithText("核对总额").performScrollTo().performClick()
         waitFor("打开所属对话")
+        capture("task-other-chat")
         compose.onNodeWithText("执行当前步骤").performScrollTo().assertIsNotEnabled()
         assertEquals(ready, selected!!.task)
         assertEquals(ready.revision, runBlocking { db.agentTaskDao().get(ready.id)!!.revision })
@@ -245,7 +276,7 @@ class ProjectCenterTest {
     fun emptyProjectCreationNeedsNoConversationAndSearchUsesPersistedTitle() = fixture { db, controller ->
         val repo = controller.repository
         var opened by mutableStateOf<String?>(null)
-        compose.setContent {
+        workspaceContent {
             KiyoriSettingsTheme {
                 Surface(Modifier.fillMaxSize()) {
                     if (opened == null) ProjectCenter(repo, { opened = it }, { fail() })
@@ -262,6 +293,7 @@ class ProjectCenterTest {
         compose.runOnIdle { opened = null }
         compose.onNodeWithText("搜索项目名称").performTextInput("读书")
         waitFor("0 个对话 · 0 项待处理")
+        capture("center-landscape")
         compose.onNodeWithText("周末读书").assertIsDisplayed()
         assertEquals(0, runBlocking { db.chatDao().getTotalChatCount() })
     }

@@ -45,13 +45,13 @@ internal fun AgentTaskPanel(
     }
     var refresh by remember { mutableIntStateOf(0) }
     var loadFailure by remember { mutableStateOf(false) }
-    val source by key(chatId, refresh) {
+    val source by key(controller, chatId, refresh) {
         remember { controller.repository.conversation(chatId).catch {
             AgentTaskController.reportFailure("conversation", it)
             loadFailure = true
         } }.collectAsState(initial = null)
     }
-    val tasks by key(chatId, focus?.id, focus?.projectId, refresh) { remember {
+    val tasks by key(controller, chatId, focus?.id, focus?.projectId, refresh) { remember {
         val records = if (focus == null) controller.observe(chatId) else
             controller.repository.detail(focus.id, chatId, focus.projectId).map { listOfNotNull(it) }
         records.catch {
@@ -82,30 +82,15 @@ internal fun AgentTaskPanel(
         return
     }
     var showProjects by rememberSaveable(chatId) { mutableStateOf(false) }
-    val member by remember(chatId, refresh) {
+    val member by remember(controller, chatId, refresh) {
         controller.repository.projects.membership(chatId).catch {
             AgentTaskController.reportFailure("membership", it)
             loadFailure = true
         }
     }.collectAsState(initial = null)
     if (showProjects && createChat != null && switchChat != null) {
-        var projectTask by rememberSaveable(chatId) { mutableStateOf<ArrayList<String>?>(null) }
-        val projectState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
-        val target = projectTask
-        if (target == null) projectState.SaveableStateProvider("project") {
-            AgentProjectPanel(
-                chatId, controller.repository, systemBackEnabled,
-                createChat, switchChat, onConversation, onBack = { showProjects = false },
-                controller = controller,
-                openTask = { projectTask = arrayListOf(it.id, it.chatId, it.projectId.orEmpty()) },
-            )
-        } else {
-            BackHandler(enabled = systemBackEnabled) { projectTask = null }
-            Column(Modifier.fillMaxSize()) {
-                TextButton({ projectTask = null }) { Text(stringResource(R.string.back)) }
-                AgentTaskPanel(target[1], controller, onConversation, systemBackEnabled, switchChat = switchChat,
-                    focus = TaskFocus(target[0], target[2].ifEmpty { null }, target[1] == chatId))
-            }
+        EmbeddedProjects(chatId, controller, systemBackEnabled, createChat, switchChat, onConversation) {
+            showProjects = false
         }
         return
     }
@@ -252,7 +237,9 @@ internal fun AgentTaskPanel(
                         }
                         ComparisonAction(task, controller, !busy && focus?.current != false, note, review?.reply)
                         if (task.phase == TaskPhase.REVIEW) {
-                            TextButton({ rejecting = true }, enabled = !busy) { Text(stringResource(R.string.agent_reject)) }
+                            TextButton({ rejecting = true }, enabled = !busy && focus?.current != false) {
+                                Text(stringResource(R.string.agent_reject))
+                            }
                         }
                     } else if (task.phase == TaskPhase.REVIEW) {
                         if (review == null && error == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -437,6 +424,29 @@ private fun TaskVerification.label() = when (this) {
     TaskVerification.MANUAL -> R.string.agent_auto_review
     TaskVerification.FAILED -> R.string.agent_auto_fail
     TaskVerification.INSUFFICIENT -> R.string.agent_auto_missing
+}
+
+/** 两个嵌入入口都以任务 ID 打开只读详情，切换会话仍须用户另行选择。 */
+@Composable
+internal fun EmbeddedProjects(
+    chatId: String?, controller: AgentTaskController, systemBackEnabled: Boolean,
+    createChat: suspend (com.kiyori.data.agent.ProjectChatRequest) -> String,
+    switchChat: suspend (String) -> Boolean, onConversation: () -> Unit, close: () -> Unit,
+) {
+    var projectTask by rememberSaveable(chatId) { mutableStateOf<ArrayList<String>?>(null) }
+    val projectState = androidx.compose.runtime.saveable.rememberSaveableStateHolder()
+    val target = projectTask
+    if (target == null) projectState.SaveableStateProvider("project") {
+        AgentProjectPanel(
+            chatId, controller.repository, systemBackEnabled,
+            createChat, switchChat, onConversation, onBack = close, controller = controller,
+            openTask = { projectTask = arrayListOf(it.id, it.chatId, it.projectId.orEmpty()) },
+        )
+    } else {
+        BackHandler(enabled = systemBackEnabled) { projectTask = null }
+        AgentTaskPanel(target[1], controller, onConversation, systemBackEnabled, switchChat = switchChat,
+            focus = TaskFocus(target[0], target[2].ifEmpty { null }, target[1] == chatId))
+    }
 }
 
 @Composable

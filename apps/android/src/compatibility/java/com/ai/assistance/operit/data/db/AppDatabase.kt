@@ -709,6 +709,31 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        internal val MIGRATION_29_30 = object : Migration(29, 30) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
+                // 按 rowid 分批关闭游标再写入，只保留本批目标。异常旧行保留原文，不建立猜测的索引。
+                var after = Long.MIN_VALUE
+                do {
+                    val goals = mutableListOf<Pair<Long, String?>>()
+                    db.query(
+                        """SELECT rowid, CASE WHEN length(CAST(checkpoint AS BLOB)) <= 1048576
+                           THEN checkpoint END FROM agent_tasks WHERE rowid > ? ORDER BY rowid LIMIT 32""",
+                        arrayOf<Any>(after),
+                    ).use { rows ->
+                        while (rows.moveToNext()) {
+                            after = rows.getLong(0)
+                            val goal = if (rows.isNull(1)) null else com.kiyori.data.agent.migratedTaskGoal(rows.getString(1))
+                            goals.add(after to goal)
+                        }
+                    }
+                    for ((id, goal) in goals) if (goal != null) {
+                        db.execSQL("UPDATE agent_tasks SET searchGoal=? WHERE rowid=?", arrayOf<Any>(goal, id))
+                    }
+                } while (goals.size == 32)
+            }
+        }
+
         internal val MIGRATION_28_29 = object : Migration(28, 29) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 // 旧项目没有默认值。资料依附原会话关联，解绑只清除引用，不触碰外部文件。
@@ -851,7 +876,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 29
+        const val CURRENT_SCHEMA_VERSION: Int = 30
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -881,7 +906,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_25_26,
             MIGRATION_26_27,
             MIGRATION_27_28,
-            MIGRATION_28_29
+            MIGRATION_28_29,
+            MIGRATION_29_30
         )
 
         /**
@@ -909,7 +935,7 @@ abstract class AppDatabase : RoomDatabase() {
                 db.query("SELECT COUNT(*) FROM `chats`").use { it.moveToFirst() }
                 db.query("SELECT COUNT(*) FROM `messages`").use { it.moveToFirst() }
                 // 同版文件即使保留了 Room 身份记录也可能丢表，替换正式库前验证任务及关联。
-                db.query("SELECT taskId, checkpoint, projectId FROM agent_tasks LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT taskId, checkpoint, projectId, searchGoal FROM agent_tasks LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT projectId, revision, workspaceSource FROM agent_projects LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT chatId, projectId FROM agent_project_chats LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT chatId, projectId, workspace, environment, relativePath, digest, observedAt FROM agent_project_materials LIMIT 0")

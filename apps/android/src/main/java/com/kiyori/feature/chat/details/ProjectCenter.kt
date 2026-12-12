@@ -4,6 +4,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.Assignment
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -54,7 +55,7 @@ internal fun ProjectCenter(
                 WorkspaceTabs(listOf(false, true), taskTab,
                     { stringResource(if (it) R.string.agent_task_tab else R.string.agent_center_projects) }) { taskTab = it }
             }
-            IconButton({ if (taskTab) creating = true else openProject("") }) {
+            FilledTonalIconButton({ if (taskTab) creating = true else openProject("") }) {
                 Icon(Icons.Outlined.Add, stringResource(if (taskTab) R.string.agent_task_new else R.string.agent_center_new))
             }
         }
@@ -77,12 +78,12 @@ internal fun ProjectCenter(
                     }
                 },
                 id = { it.task.id },
-                group = { it.task.queueTitle() },
+                group = if (filter == TaskFilter.ALL || filter == TaskFilter.ACTION) ({ it.task.queueTitle() }) else null,
                 emptyContent = {
                     if (sourceQuery.isNotBlank() || filter != TaskFilter.ALL) {
                         ResetResults { filter = TaskFilter.ALL; sourceQuery = ""; tasksPage = 0 }
                     } else KiyoriStateMessage(stringResource(R.string.agent_empty_tasks),
-                        stringResource(R.string.agent_task_intro), icon = Icons.Outlined.Assignment,
+                        stringResource(R.string.agent_task_intro), icon = Icons.AutoMirrored.Outlined.Assignment,
                         action = { Button({ creating = true }) { Text(stringResource(R.string.agent_task_new)) } })
                 },
             ) { item ->
@@ -208,6 +209,7 @@ internal fun <T> CenterPage(
     id: (T) -> String,
     group: ((T) -> Int)? = null,
     emptyContent: (@Composable () -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     row: @Composable (T) -> Unit,
 ) {
     var reload by remember { mutableIntStateOf(0) }
@@ -219,15 +221,18 @@ internal fun <T> CenterPage(
     LaunchedEffect(page, list?.isEmpty(), failed) {
         if (!failed && page > 0 && list?.isEmpty() == true) onPage(page - 1)
     }
-    LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = PaddingValues(16.dp)) {
+    LazyColumn(state = state, modifier = Modifier.fillMaxSize(), contentPadding = contentPadding) {
         item { header() }
-        when {
-            failed -> item {
+        if (failed) {
+            item {
                 Text(stringResource(R.string.agent_task_error), color = MaterialTheme.colorScheme.error)
                 TextButton({ failed = false; reload++ }) { Text(stringResource(R.string.refresh)) }
             }
-            list == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-            list.isEmpty() -> item {
+        }
+        when {
+            list == null && !failed -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            list == null -> Unit
+            list.isEmpty() && !failed -> item {
                 if (emptyContent != null) emptyContent() else KiyoriStateMessage(stringResource(empty))
             }
             else -> itemsIndexed(list.take(CENTER_PAGE_SIZE), key = { _, item -> id(item) }) { index, item ->
@@ -260,7 +265,7 @@ private fun ResetResults(reset: () -> Unit) {
 internal fun AgentTask.queueTitle() = when (phase) {
     TaskPhase.REVIEW -> R.string.agent_center_review
     TaskPhase.BLOCKED, TaskPhase.UNKNOWN -> R.string.agent_queue_check
-    TaskPhase.READY, TaskPhase.PAUSED -> R.string.agent_center_open
+    TaskPhase.READY, TaskPhase.PAUSED -> R.string.agent_queue_resume
     TaskPhase.RUNNING, TaskPhase.STOPPING -> R.string.agent_task_running
     TaskPhase.COMPLETED, TaskPhase.CANCELLED -> R.string.agent_queue_history
 }

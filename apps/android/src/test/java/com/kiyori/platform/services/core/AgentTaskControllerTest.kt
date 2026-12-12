@@ -656,6 +656,7 @@ class AgentTaskControllerTest {
         AppDatabase.MIGRATION_26_27.migrate(sql)
         AppDatabase.MIGRATION_27_28.migrate(sql)
         AppDatabase.MIGRATION_28_29.migrate(sql)
+        AppDatabase.MIGRATION_29_30.migrate(sql)
         assertEquals("fixture", db.chatDao().getChatById("chat")?.title)
         val task = repo.create("chat", draft)
         assertTrue(runCatching { repo.create("chat", draft) }.exceptionOrNull() is TaskConflict)

@@ -230,6 +230,12 @@ internal fun AgentProjectPanel(
                     }
                 }
             }
+            if (area != ProjectArea.HOME) {
+                Text(selected.title, style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
+                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                if (selected.archived) WorkspaceMeta(stringResource(R.string.agent_project_archived))
+            }
             WorkspaceTabs(ProjectArea.entries, area, { stringResource(it.label) }) { area = it }
             areaState.SaveableStateProvider(area.name) {
                 if (area == ProjectArea.TASKS) {
@@ -238,7 +244,7 @@ internal fun AgentProjectPanel(
                     key(filter, page, id) {
                         CenterPage(source = { tasks.page(filter, page, projectId = id) },
                             state = rememberLazyListState(), page = page, onPage = { page = it },
-                            empty = R.string.agent_none, id = { it.task.id },
+                            empty = R.string.agent_none, id = { it.task.id }, contentPadding = PaddingValues(vertical = 12.dp),
                             header = {
                                 Column {
                                     newTask()

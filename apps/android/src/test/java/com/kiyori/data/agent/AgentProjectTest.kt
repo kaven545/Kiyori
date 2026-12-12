@@ -117,6 +117,24 @@ class AgentProjectTest {
         assertEquals(history, tasks.page(TaskFilter.CLOSED, 0, "old").first().single().task)
     }
 
+    @Test fun searchMatchesTextRatherThanEscapesAndHandlesLegacyGoalOrder() = fixture { db, tasks ->
+        val task = tasks.create("red", draft.copy(goal = "甲\n乙 \"🦊\""))
+        for (literal in listOf("n", "\\", "\\n", "甲\\n乙", "\\\"")) {
+            assertTrue(literal, tasks.page(TaskFilter.ALL, 0, literal).first().isEmpty())
+        }
+        for (literal in listOf("甲\n乙", "\"🦊\"")) {
+            assertEquals(task, tasks.page(TaskFilter.ALL, 0, literal).first().single().task)
+        }
+        val other = tasks.create("blue", draft.copy(goal = "甲\\n乙"))
+        assertEquals(other, tasks.page(TaskFilter.ALL, 0, "\\n").first().single().task)
+        val row = checkNotNull(db.agentTaskDao().get(task.id))
+        val old = row.checkpoint.replaceFirst("""{"goal":"甲\n乙 \"🦊\"",""", "{")
+            .dropLast(1) + ""","goal":"\u7532\n乙 \"🦊\""}"""
+        assertEquals(task.plan.goal, migratedTaskGoal(old))
+        assertNull(migratedTaskGoal("{"))
+        assertNull(migratedTaskGoal(old.replaceFirst("{", """{"goal":"other",""")))
+    }
+
     @Test fun independentProjectsCanBeSearchedAndPagedWithoutCreatingChats() = fixture { db, tasks ->
         val projects = tasks.projects
         val before = db.chatDao().getTotalChatCount()
@@ -331,6 +349,8 @@ class AgentProjectTest {
         AppDatabase.MIGRATION_27_28.migrate(sql)
         sql.execSQL("INSERT INTO agent_projects VALUES('old', 'Old', '', 1, 0, 1234)")
         AppDatabase.MIGRATION_28_29.migrate(sql)
+        AppDatabase.MIGRATION_29_30.migrate(sql)
+        assertEquals(task, tasks.page(TaskFilter.ALL, 0, task.plan.goal).first().single().task)
         assertNull(tasks.projects.project("old").first()!!.workspaceSource)
         assertTrue(tasks.projects.materials("old").first().isEmpty())
         assertEquals(task, tasks.observe("red").first().single())
@@ -369,7 +389,7 @@ class AgentProjectTest {
             RoomDatabaseRestoreManager.validateStagedSqliteDatabase(context, file)
             assertArrayEquals(oldBytes, file.readBytes())
             withDatabase { db ->
-                assertEquals(29, db.openHelper.writableDatabase.version)
+                assertEquals(30, db.openHelper.writableDatabase.version)
                 assertEquals("kept", db.chatDao().getChatById("old")?.title)
                 val tasks = AgentTaskRepository(db)
                 val project = tasks.projects.create("old", "linked", "")

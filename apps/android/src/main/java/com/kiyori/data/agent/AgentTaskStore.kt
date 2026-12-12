@@ -30,6 +30,7 @@ data class AgentTaskRow(
     val checkpoint: String,
     val updatedAt: Long,
     val projectId: String? = null,
+    val searchGoal: String? = null,
 )
 
 data class TaskPageRow(
@@ -86,9 +87,7 @@ interface AgentTaskDao {
     """)
     fun destinations(query: String, projectId: String?, limit: Int, offset: Int): Flow<List<TaskDestination>>
 
-    // v29 写入器始终先编码 goal、criteria。仅在搜索时检查前 1200 * 6 + 32 字符，
-    // 不把验收条件、历史或凭据误当目标，也不要求旧版 Android SQLite 具备 JSON1。
-    // 字段分隔符含未转义的引号，不能由字符串里的引号伪造。写入顺序有回归测试保护。
+    // 目标与检查点同一行提交。任意子串不适合 B-tree，先筛选归属和阶段，限页后才取正文。
     @Query("""
         SELECT t.*, slice.linkedId, slice.projectTitle, slice.chatTitle FROM (
             SELECT a.taskId, a.updatedAt,
@@ -101,15 +100,12 @@ interface AgentTaskDao {
             WHERE a.phase IN (:phases)
               AND (:projectId IS NULL OR l.projectId = :projectId)
               AND (:query = '' OR instr(lower(c.title), lower(:query)) > 0 OR instr(lower(p.title), lower(:query)) > 0
-                OR (substr(a.checkpoint, 1, 9) = '{"goal":"'
-                  AND instr(substr(a.checkpoint, 1, 7232), '","criteria":') > 10
-                  AND instr(lower(substr(a.checkpoint, 10,
-                    instr(substr(a.checkpoint, 1, 7232), '","criteria":') - 10)), lower(:encoded)) > 0))
+                OR instr(lower(a.searchGoal), lower(:query)) > 0)
             ORDER BY priority, a.updatedAt DESC, a.taskId LIMIT :limit OFFSET :offset
         ) slice JOIN agent_tasks t ON t.taskId = slice.taskId
         ORDER BY slice.priority, slice.updatedAt DESC, slice.taskId
     """)
-    fun page(phases: List<String>, limit: Int, offset: Int, query: String, projectId: String?, encoded: String): Flow<List<TaskPageRow>>
+    fun page(phases: List<String>, limit: Int, offset: Int, query: String, projectId: String?): Flow<List<TaskPageRow>>
 
     @Query("""
         SELECT t.* FROM agent_tasks t

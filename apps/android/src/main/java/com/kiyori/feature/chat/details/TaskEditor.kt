@@ -37,7 +37,7 @@ internal fun TaskEditor(
     val locked = accepted.isNotEmpty()
     val initial = stringResource(R.string.agent_task_template)
     var page by rememberSaveable { mutableStateOf(EditorPage.GOAL) }
-    var discard by remember { mutableStateOf(false) }
+    var discard by rememberSaveable { mutableStateOf(false) }
     var advanced by rememberSaveable { mutableStateOf(false) }
     var perStep by rememberSaveable { mutableStateOf(false) }
     val revision by rememberSaveable { mutableStateOf(task?.revision) }
@@ -168,18 +168,24 @@ internal fun TaskEditor(
                         if (!draft.valid) Text(stringResource(R.string.agent_task_limits), color = MaterialTheme.colorScheme.error)
                     }
                     EditorPage.CHECK -> {
-                        Text(goal, style = MaterialTheme.typography.titleLarge)
+                        Text(goal.trim(), style = MaterialTheme.typography.titleLarge)
                         WorkspaceHeading(stringResource(R.string.agent_task_criteria))
-                        Text(criteria)
+                        Text(criteria.trim())
                         WorkspaceHeading(stringResource(R.string.agent_plan))
                         allSteps.forEachIndexed { i, step -> Text("${i + 1}. $step") }
                         WorkspaceHeading(stringResource(if (auto) R.string.agent_mode_auto else R.string.agent_mode_manual))
+                        val used = plan?.attempts.orEmpty()
+                        val remaining = ((policy?.attemptLimit ?: 64) - used.size).coerceAtLeast(0)
+                        val callsLeft = policy?.let { p ->
+                            (p.callLimit - used.sumOf { maxOf(it.calls, it.reservedCalls) }).coerceAtLeast(0)
+                        }
                         if (auto && policy != null) {
-                            WorkspaceMeta(stringResource(R.string.agent_auto_limits, policy.minutes,
-                                plan?.takeIf { it.policy != null }?.remainingAttempts ?: policy.attemptLimit,
-                                plan?.takeIf { it.policy != null }?.remainingCalls ?: policy.callLimit))
-                        } else WorkspaceMeta(stringResource(R.string.agent_task_budget) + " · " + draft.toolLimit)
-                        if (artifact.isNotBlank()) WorkspaceMeta(artifact)
+                            WorkspaceMeta(stringResource(R.string.agent_auto_limits, policy.minutes, remaining, checkNotNull(callsLeft)))
+                        } else {
+                            WorkspaceMeta(stringResource(R.string.agent_task_budget) + " · " + draft.toolLimit)
+                            if (callsLeft != null) WorkspaceMeta(stringResource(R.string.agent_auto_remaining, remaining, callsLeft))
+                        }
+                        if (artifact.isNotBlank()) WorkspaceMeta(artifact.trim())
                         WorkspaceMeta(stringResource(R.string.agent_save_only))
                     }
                 }

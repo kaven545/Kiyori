@@ -34,7 +34,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     )
 
     private fun AgentTask.encode() = AgentTaskRow(
-        id, chatId, revision, phase.name, Json.encodeToString(plan), updatedAt, projectId,
+        id, chatId, revision, phase.name, Json.encodeToString(plan), updatedAt, projectId, plan.goal,
     )
 
     fun conversation(chatId: String) = dao.conversation(chatId)
@@ -45,8 +45,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         dao.destinations(query.trim(), projectId, CENTER_PAGE_SIZE + 1, pageOffset(page))
 
     fun page(filter: TaskFilter, page: Int, query: String = "", projectId: String? = null) =
-        dao.page(filter.phases.map { it.name }, CENTER_PAGE_SIZE + 1, pageOffset(page), query.trim(), projectId,
-            Json.encodeToString(query.trim()).removeSurrounding("\""))
+        dao.page(filter.phases.map { it.name }, CENTER_PAGE_SIZE + 1, pageOffset(page), query.trim(), projectId)
             .map { rows -> rows.map { TaskItem(it.row.decode(), it.linkedId, it.projectTitle, it.chatTitle) } }.flowOn(Dispatchers.IO)
 
     fun detail(id: String, chatId: String, projectId: String?) =
@@ -571,7 +570,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
                     .redactText(preview.lines.joinToString("\n")).replacementCount == 0, SourceIssue.SENSITIVE)
                 preview
             }
-            sourceCheck(previews.first().identity != previews.last().identity)
+            sourceCheck(previews.first().identity != previews.last().identity && !previews.first().sameFile(previews.last()))
             previews.forEach { it.validate() }
             validate()
             previews

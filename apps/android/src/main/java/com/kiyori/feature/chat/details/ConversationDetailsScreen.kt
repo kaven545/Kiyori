@@ -132,7 +132,8 @@ fun ConversationDetailsScreen(
     taskController: com.kiyori.platform.services.core.AgentTaskController? = null,
     createProjectChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
     switchProjectChat: (suspend (String) -> Boolean)? = null,
-) {
+) = androidx.compose.runtime.key(taskChatId ?: audit?.chatId) {
+    // 备注、消息草稿、搜索、导出弹窗和未完成的读操作必须随所属对话一并离开组合。
     // 旧索引与新语义键分离。控制器消失时不保留一个不可达的选中页。
     val tabs = ConversationDetailsTab.entries.filter { it != ConversationDetailsTab.TASKS || taskController != null }
     var selectedKey by rememberSaveable(taskChatId) { mutableStateOf(ConversationDetailsTab.OVERVIEW.name) }
@@ -141,6 +142,9 @@ fun ConversationDetailsScreen(
     var raw by rememberSaveable(taskChatId) { mutableStateOf(false) }
     var auditInfo by rememberSaveable(taskChatId) { mutableStateOf(false) }
     var openProject by rememberSaveable(taskChatId) { mutableStateOf(false) }
+    LaunchedEffect(taskController, createProjectChat, switchProjectChat) {
+        if (taskController == null || createProjectChat == null || switchProjectChat == null) openProject = false
+    }
     var annotationDiscard by remember { mutableStateOf(false) }
     var showAnnotationDialog by rememberSaveable { mutableStateOf(false) }
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
@@ -228,8 +232,8 @@ fun ConversationDetailsScreen(
                     when (selected) {
                         ConversationDetailsTab.OVERVIEW -> {
                             if (openProject && taskController != null && createProjectChat != null && switchProjectChat != null) {
-                                AgentProjectPanel(taskChatId, taskController.repository, systemBackEnabled,
-                                    createProjectChat, switchProjectChat, onClose, { openProject = false }, controller = taskController)
+                                EmbeddedProjects(taskChatId, taskController, systemBackEnabled,
+                                    createProjectChat, switchProjectChat, onClose) { openProject = false }
                             } else ConversationOverview(taskChatId, taskController, messages, providerModel,
                                 isGenerating, isLoading, loadError != null,
                                 openProject = if (createProjectChat != null && switchProjectChat != null) ({ openProject = true }) else null,
