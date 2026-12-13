@@ -336,7 +336,7 @@
     <string name="chat_move_to_group_action">Mover para grupo</string>
     <string name="chat_quick_sort_label">Ordem</string>
     <string name="chat_archived_at_meta">Arquivado %1$s</string>
-    <string name="plan_mode_banner_title">Modo Plano (Somente leitura)</string>
+    <string name="plan_mode_banner_title">Modo Plano</string>
     <string name="plan_mode_exit_action">Sair</string>
     <string name="workspace_setup_subtitle">Vincule um ambiente e pasta a esta conversa para edição de código, visualização e alterações.</string>
     <string name="workspace_setup_project_folders_section">Pastas do projeto atual (1 toque)</string>
@@ -458,8 +458,8 @@
     <string name="workbench_workspace_change_action">Switch workspace</string>
     <string name="workbench_workspace_status_ready">Ready</string>
     <string name="workbench_workspace_status_missing">Path missing</string>
-    <string name="workbench_plan_mode_title">Read-Only Plan Mode</string>
-    <string name="workbench_plan_mode_desc">Inspect and draft a plan before any edits or commands run</string>
+    <string name="workbench_plan_mode_title">Modo Plano</string>
+    <string name="workbench_plan_mode_desc">A IA define meta e tarefas e executa passo a passo; pergunta apenas em decisões críticas</string>
     <string name="workbench_tasks_filter_active">Active only</string>
     <string name="workbench_tasks_filter_all">All tasks</string>
 </resources>

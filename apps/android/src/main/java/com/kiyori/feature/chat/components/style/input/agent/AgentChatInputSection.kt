@@ -1498,63 +1498,70 @@ internal fun AgentModelSelectorDrawer(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismiss,
-        partialVisibleFraction = 0.72f,
+        partialVisibleFraction = 0.76f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.input_drawer_model_title),
             onClose = dismissDrawer,
+            compact = true,
+            showScrollHandle = true,
             footer = {
                 FilledTonalButton(
                     onClick = {
                         dismissDrawer()
                         onManageModels()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
                     shape = KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Icon(Icons.Outlined.Settings, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.manage_config))
+                    Icon(Icons.Outlined.Settings, null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.manage_config),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             },
         ) {
-            // 当前模型与上下文概览条
+            // 当前模型与上下文概览条（单行紧凑排版：模型名 + 上下文窗口徽标）
             if (currentModelName.isNotBlank() || maxContextLengthInK > 0f) {
                 Surface(
                     shape = KiyoriUiShapes.control,
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.35f),
-                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.32f),
+                    border = BorderStroke(0.75.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.DataObject,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(18.dp),
+                            modifier = Modifier.size(17.dp),
                         )
-                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(
-                                text = currentModelName.ifBlank { stringResource(R.string.common_not_selected) },
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (maxContextLengthInK > 0f) {
+                        Text(
+                            text = currentModelName.ifBlank { stringResource(R.string.common_not_selected) },
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                        if (maxContextLengthInK > 0f) {
+                            Surface(
+                                shape = KiyoriUiShapes.pill,
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                            ) {
                                 Text(
-                                    text = stringResource(
-                                        R.string.input_drawer_context_window,
-                                        formatContextK(baseContextLengthInK),
-                                        formatContextK(maxContextLengthInK),
-                                    ),
+                                    text = "${formatContextK(baseContextLengthInK)}K / ${formatContextK(maxContextLengthInK)}K",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                                 )
                             }
                         }
@@ -1575,7 +1582,7 @@ internal fun AgentModelSelectorDrawer(
                 )
                 if (enableThinkingMode && maxThinkingQualityLevel >= minThinkingQualityLevel) {
                     Column(
-                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Text(
@@ -1632,12 +1639,12 @@ internal fun AgentModelSelectorDrawer(
                     }
                 }
                 reasoningToggles.forEach { toggle ->
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                     DrawerPluginToggleRow(toggle = toggle)
                 }
             }
 
-            // 分区 2：可用模型列表
+            // 分区 2：可用模型列表（加大单条模型触控高度与视觉呼吸感）
             DrawerSectionCard(
                 title = stringResource(R.string.model),
                 icon = Icons.Outlined.AutoAwesome,
@@ -1680,7 +1687,7 @@ internal fun AgentModelSelectorDrawer(
                         text = stringResource(R.string.no_models_available),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 8.dp),
+                        modifier = Modifier.padding(vertical = 6.dp),
                     )
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1701,16 +1708,16 @@ internal fun AgentModelSelectorDrawer(
                             Surface(
                                 shape = KiyoriUiShapes.control,
                                 color = if (isSelectedConfig) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.28f)
+                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.24f)
                                 } else {
                                     MaterialTheme.colorScheme.surface
                                 },
                                 border = BorderStroke(
-                                    width = if (isSelectedConfig) 1.dp else 0.6.dp,
+                                    width = if (isSelectedConfig) 1.dp else 0.65.dp,
                                     color = if (isSelectedConfig) {
                                         MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
                                     } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f)
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
                                     },
                                 ),
                                 modifier = Modifier.fillMaxWidth(),
@@ -1719,6 +1726,7 @@ internal fun AgentModelSelectorDrawer(
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
+                                            .heightIn(min = 52.dp)
                                             .clickable {
                                                 if (hasMultipleModels) {
                                                     expandedConfigId = if (expandedConfigId == config.id) null else config.id
@@ -1733,14 +1741,14 @@ internal fun AgentModelSelectorDrawer(
                                                     }
                                                 }
                                             }
-                                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                                            .padding(horizontal = 12.dp, vertical = 11.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                 text = config.name,
-                                                style = MaterialTheme.typography.bodyMedium,
+                                                style = MaterialTheme.typography.bodyLarge,
                                                 fontWeight = if (isSelectedConfig) FontWeight.SemiBold else FontWeight.Medium,
                                                 color = if (isSelectedConfig) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
                                                 maxLines = 1,
@@ -1749,7 +1757,7 @@ internal fun AgentModelSelectorDrawer(
                                             if (!hasMultipleModels && config.modelName.isNotBlank()) {
                                                 Text(
                                                     text = config.modelName,
-                                                    style = MaterialTheme.typography.labelSmall,
+                                                    style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
@@ -1757,11 +1765,17 @@ internal fun AgentModelSelectorDrawer(
                                             }
                                         }
                                         if (hasMultipleModels) {
-                                            Text(
-                                                text = stringResource(R.string.chat_model_count, allModels.size),
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
+                                            Surface(
+                                                shape = KiyoriUiShapes.pill,
+                                                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.chat_model_count, allModels.size),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                                )
+                                            }
                                             Icon(
                                                 imageVector = if (isExpanded) Icons.Outlined.KeyboardArrowUp else Icons.Outlined.KeyboardArrowDown,
                                                 contentDescription = null,
@@ -1773,7 +1787,7 @@ internal fun AgentModelSelectorDrawer(
                                                 imageVector = Icons.Outlined.Check,
                                                 contentDescription = null,
                                                 tint = MaterialTheme.colorScheme.primary,
-                                                modifier = Modifier.size(18.dp),
+                                                modifier = Modifier.size(19.dp),
                                             )
                                         }
                                     }
@@ -1781,52 +1795,68 @@ internal fun AgentModelSelectorDrawer(
                                     if (hasMultipleModels && isExpanded) {
                                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
                                         Column(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp),
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
                                         ) {
                                             matchingIndices.forEach { index ->
                                                 val modelName = allModels[index]
                                                 val isModelSelected = isSelectedConfig && validSelectedIndex == index
-                                                Row(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .clip(KiyoriUiShapes.small)
-                                                        .background(
-                                                            if (isModelSelected) {
-                                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                                            } else {
-                                                                Color.Transparent
-                                                            }
-                                                        )
-                                                        .clickable {
-                                                            if (modelName.contains("autoglm", ignoreCase = true)) {
-                                                                autoGlmWarning = localizedResources.getString(R.string.chat_autoglm_warning)
-                                                            } else {
-                                                                autoGlmWarning = null
-                                                                onSelectModel(config.id, index)
-                                                                dismissDrawer()
-                                                            }
+                                                Surface(
+                                                    onClick = {
+                                                        if (modelName.contains("autoglm", ignoreCase = true)) {
+                                                            autoGlmWarning = localizedResources.getString(R.string.chat_autoglm_warning)
+                                                        } else {
+                                                            autoGlmWarning = null
+                                                            onSelectModel(config.id, index)
+                                                            dismissDrawer()
                                                         }
-                                                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                    },
+                                                    shape = KiyoriUiShapes.small,
+                                                    color = if (isModelSelected) {
+                                                        MaterialTheme.colorScheme.primary.copy(alpha = 0.13f)
+                                                    } else {
+                                                        MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.65f)
+                                                    },
+                                                    border = if (isModelSelected) {
+                                                        BorderStroke(0.9.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f))
+                                                    } else {
+                                                        null
+                                                    },
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp),
                                                 ) {
-                                                    Text(
-                                                        text = modelName,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                        fontWeight = if (isModelSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                        color = if (isModelSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                                        maxLines = 2,
-                                                        overflow = TextOverflow.Ellipsis,
-                                                        modifier = Modifier.weight(1f),
-                                                    )
-                                                    if (isModelSelected) {
-                                                        Icon(
-                                                            imageVector = Icons.Outlined.Check,
-                                                            contentDescription = null,
-                                                            tint = MaterialTheme.colorScheme.primary,
-                                                            modifier = Modifier.size(16.dp),
+                                                    Row(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                    ) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(7.dp)
+                                                                .clip(CircleShape)
+                                                                .background(
+                                                                    if (isModelSelected) MaterialTheme.colorScheme.primary
+                                                                    else MaterialTheme.colorScheme.outlineVariant
+                                                                )
                                                         )
+                                                        Text(
+                                                            text = modelName,
+                                                            style = MaterialTheme.typography.bodyMedium,
+                                                            fontWeight = if (isModelSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                                            color = if (isModelSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                                                            maxLines = 2,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f),
+                                                        )
+                                                        if (isModelSelected) {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Check,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary,
+                                                                modifier = Modifier.size(18.dp),
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -1928,6 +1958,8 @@ internal fun AgentControlCenterDrawer(
             KiyoriDrawerScaffold(
                 title = stringResource(R.string.input_drawer_controls_title),
                 onClose = dismissDrawer,
+                compact = true,
+                showScrollHandle = true,
             ) {
                 // 分区 1：模式与扩展（原生计划模式、深度搜索及其他插件开关）
                 DrawerSectionCard(
@@ -1939,7 +1971,8 @@ internal fun AgentControlCenterDrawer(
                                 dismissDrawer()
                                 onNavigateToPackageManager()
                             },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 28.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.input_drawer_manage_extensions),
@@ -2083,7 +2116,8 @@ internal fun AgentControlCenterDrawer(
                                 dismissDrawer()
                                 onManageMemory()
                             },
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                            modifier = Modifier.heightIn(min = 28.dp),
                         ) {
                             Text(
                                 text = stringResource(R.string.manage_config),
@@ -2246,23 +2280,23 @@ private fun DrawerSectionCard(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(18.dp),
+                    modifier = Modifier.size(16.dp),
                 )
                 Text(
                     text = title,
-                    style = MaterialTheme.typography.titleSmall,
+                    style = MaterialTheme.typography.labelLarge,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
@@ -2287,6 +2321,7 @@ private fun DrawerSwitchRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .heightIn(min = 42.dp)
             .clip(KiyoriUiShapes.small)
             .clickable(enabled = enabled) { onCheckedChange(!checked) }
             .padding(vertical = 2.dp),
@@ -2298,10 +2333,10 @@ private fun DrawerSwitchRow(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (checked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(18.dp),
+                modifier = Modifier.size(17.dp),
             )
         }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -2342,6 +2377,7 @@ private fun DrawerSwitchRow(
             checked = checked,
             onCheckedChange = onCheckedChange,
             enabled = enabled,
+            modifier = Modifier.scale(0.86f),
         )
     }
 }

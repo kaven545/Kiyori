@@ -336,7 +336,7 @@
     <string name="chat_move_to_group_action">Pindah ke kumpulan sembang</string>
     <string name="chat_quick_sort_label">Susunan</string>
     <string name="chat_archived_at_meta">Diarkib %1$s</string>
-    <string name="plan_mode_banner_title">Mod Pelan (Baca Sahaja)</string>
+    <string name="plan_mode_banner_title">Mod Pelan</string>
     <string name="plan_mode_exit_action">Keluar</string>
     <string name="workspace_setup_subtitle">Pautkan persekitaran dan folder ke sembang ini untuk suntingan kod, pratonton dan penjejakan perubahan.</string>
     <string name="workspace_setup_project_folders_section">Folder projek semasa (1 ketik)</string>
@@ -458,8 +458,8 @@
     <string name="workbench_workspace_change_action">Switch workspace</string>
     <string name="workbench_workspace_status_ready">Ready</string>
     <string name="workbench_workspace_status_missing">Path missing</string>
-    <string name="workbench_plan_mode_title">Read-Only Plan Mode</string>
-    <string name="workbench_plan_mode_desc">Inspect and draft a plan before any edits or commands run</string>
+    <string name="workbench_plan_mode_title">Mod Pelan</string>
+    <string name="workbench_plan_mode_desc">AI merancang matlamat &amp; tugasan lalu melaksanakan langkah demi langkah; hanya bertanya untuk keputusan penting</string>
     <string name="workbench_tasks_filter_active">Active only</string>
     <string name="workbench_tasks_filter_all">All tasks</string>
 </resources>

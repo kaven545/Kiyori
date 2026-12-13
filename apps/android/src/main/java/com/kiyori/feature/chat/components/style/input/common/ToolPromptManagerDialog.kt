@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -104,32 +106,37 @@ fun ToolPromptManagerDialog(
 
     KiyoriModalBottomDrawer(
         onDismissRequest = onDismissRequest,
-        partialVisibleFraction = 0.72f,
+        partialVisibleFraction = 0.74f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.tool_prompt_manager_title),
             onClose = dismissDrawer,
             scrollableContent = false,
+            compact = true,
             footer = {
                 FilledTonalButton(
                     onClick = {
                         dismissDrawer()
                         onManagePackagesClick()
                     },
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 42.dp),
                     shape = KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(stringResource(R.string.input_drawer_manage_extensions))
+                    Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.input_drawer_manage_extensions),
+                        style = MaterialTheme.typography.labelLarge,
+                    )
                 }
             },
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                    .padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = stringResource(R.string.input_drawer_tools_drag_hint, enabledCount, orderedTools.size),
@@ -152,13 +159,13 @@ fun ToolPromptManagerDialog(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(6.dp))
             Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                 LazyColumn(
                     state = lazyListState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(5.dp),
                 ) {
                     itemsIndexed(
                         items = displayedTools,
@@ -192,8 +199,9 @@ fun ToolPromptManagerDialog(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
                                         .then(if (trimmedQuery.isEmpty()) Modifier.longPressDraggableHandle() else Modifier)
-                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
@@ -216,7 +224,7 @@ fun ToolPromptManagerDialog(
                                         )
                                         Text(
                                             text = tool.categoryName,
-                                            style = MaterialTheme.typography.labelSmall,
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
@@ -229,6 +237,7 @@ fun ToolPromptManagerDialog(
                                             localToolPromptVisibility = updated
                                             onSaveToolPromptVisibilityMap(updated)
                                         },
+                                        modifier = Modifier.scale(0.86f),
                                     )
                                 }
                             }

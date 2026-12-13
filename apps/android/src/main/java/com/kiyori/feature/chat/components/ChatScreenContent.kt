@@ -432,15 +432,6 @@ fun ChatScreenContent(
                                 runCatching { actualViewModel.archiveChatAwait(cid, false) }
                             }
                         },
-                        onExitPlanMode = {
-                            val cid = currentChatId ?: return@ChatPlanProgressCapsule
-                            coroutineScope.launch {
-                                runCatching {
-                                    actualViewModel.setChatPlanModeAwait(cid, false)
-                                    com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(cid, false)
-                                }
-                            }
-                        },
                     )
                 }
             }
@@ -464,15 +455,6 @@ fun ChatScreenContent(
                         val cid = currentChatId ?: return@ChatPlanProgressCapsule
                         coroutineScope.launch {
                             runCatching { actualViewModel.archiveChatAwait(cid, false) }
-                        }
-                    },
-                    onExitPlanMode = {
-                        val cid = currentChatId ?: return@ChatPlanProgressCapsule
-                        coroutineScope.launch {
-                            runCatching {
-                                actualViewModel.setChatPlanModeAwait(cid, false)
-                                com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(cid, false)
-                            }
                         }
                     },
                 )

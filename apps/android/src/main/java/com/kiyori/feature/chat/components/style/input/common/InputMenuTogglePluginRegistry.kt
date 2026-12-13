@@ -98,11 +98,11 @@ object InputMenuTogglePluginRegistry {
                     if (english) "Select or create a chat to enable Plan Mode."
                     else "请先选择或创建对话以开启计划模式。"
                 checked ->
-                    if (english) "Read-only planning active: edits blocked until plan approval."
-                    else "已开启：只读规划中，批准 <plantodo> 后自动写入目标与任务并开始实施。"
+                    if (english) "Active: AI sets Goal & Tasks first and executes step by step, asking only on key decisions."
+                    else "已开启：AI 会先规划目标与任务并按步自主推进，仅遇关键歧义时再向你确认。"
                 else ->
-                    if (english) "Analyze & align on a plan first before editing files or running commands."
-                    else "开启后先只读调研、澄清并制定计划，批准后再自动同步到任务清单并实施。"
+                    if (english) "Have AI plan Goal & Tasks first and track live step progress automatically."
+                    else "开启后 AI 会先明确目标、拆解任务并按步推进，自动维护实时进度。"
             },
             icon = "fact_check",
             isChecked = checked,

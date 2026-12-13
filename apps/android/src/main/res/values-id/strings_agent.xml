@@ -336,7 +336,7 @@
     <string name="chat_move_to_group_action">Pindah ke grup obrolan</string>
     <string name="chat_quick_sort_label">Urutan</string>
     <string name="chat_archived_at_meta">Diarsipkan %1$s</string>
-    <string name="plan_mode_banner_title">Mode Rencana (Hanya Baca)</string>
+    <string name="plan_mode_banner_title">Mode Rencana</string>
     <string name="plan_mode_exit_action">Keluar</string>
     <string name="workspace_setup_subtitle">Tautkan lingkungan dan folder ke obrolan ini untuk pengeditan kode, pratinjau, dan pelacakan perubahan.</string>
     <string name="workspace_setup_project_folders_section">Folder proyek saat ini (1 ketuk)</string>
@@ -458,8 +458,8 @@
     <string name="workbench_workspace_change_action">Switch workspace</string>
     <string name="workbench_workspace_status_ready">Ready</string>
     <string name="workbench_workspace_status_missing">Path missing</string>
-    <string name="workbench_plan_mode_title">Read-Only Plan Mode</string>
-    <string name="workbench_plan_mode_desc">Inspect and draft a plan before any edits or commands run</string>
+    <string name="workbench_plan_mode_title">Mode Rencana</string>
+    <string name="workbench_plan_mode_desc">AI menyusun target &amp; tugas lalu mengeksekusi bertahap; bertanya hanya saat keputusan penting</string>
     <string name="workbench_tasks_filter_active">Active only</string>
     <string name="workbench_tasks_filter_all">All tasks</string>
 </resources>

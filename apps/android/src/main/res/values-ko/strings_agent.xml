@@ -336,7 +336,7 @@
     <string name="chat_move_to_group_action">대화 그룹으로 이동</string>
     <string name="chat_quick_sort_label">순서</string>
     <string name="chat_archived_at_meta">보관됨 %1$s</string>
-    <string name="plan_mode_banner_title">계획 모드 (읽기 전용)</string>
+    <string name="plan_mode_banner_title">계획 모드</string>
     <string name="plan_mode_exit_action">종료</string>
     <string name="workspace_setup_subtitle">이 대화에 실행 환경과 폴더를 연결해 코드 편집, 미리보기, 변경 추적을 사용하세요.</string>
     <string name="workspace_setup_project_folders_section">현재 프로젝트 폴더 (원탭 연결)</string>
@@ -458,8 +458,8 @@
     <string name="workbench_workspace_change_action">Switch workspace</string>
     <string name="workbench_workspace_status_ready">Ready</string>
     <string name="workbench_workspace_status_missing">Path missing</string>
-    <string name="workbench_plan_mode_title">Read-Only Plan Mode</string>
-    <string name="workbench_plan_mode_desc">Inspect and draft a plan before any edits or commands run</string>
+    <string name="workbench_plan_mode_title">계획 모드</string>
+    <string name="workbench_plan_mode_desc">AI가 목표와 작업을 먼저 계획하고 단계별로 실행하며 핵심 결정만 확인합니다</string>
     <string name="workbench_tasks_filter_active">Active only</string>
     <string name="workbench_tasks_filter_all">All tasks</string>
 </resources>

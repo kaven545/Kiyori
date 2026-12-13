@@ -512,8 +512,8 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
     }
 
     /**
-     * 将用户批准的 `<plantodo>` 实施计划原子性写入当前对话的 Goal + Tasks，
-     * 并自动退出只读计划模式，使顶部进度胶囊与工作台立即接管执行进度。
+     * 将 `<plantodo>` 实施计划原子性写入当前对话的 Goal + Tasks，
+     * 使顶部进度胶囊与工作台立即接管执行进度；保持用户的计划模式偏好不被静默关闭。
      */
     suspend fun approvePlanToConversation(
         chatId: String,
@@ -522,7 +522,7 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
         taskDrafts: List<ChatTaskDraft>,
         now: Long = System.currentTimeMillis(),
     ): ChatPlanSnapshot = withContext(Dispatchers.IO) {
-        val cleanGoalTitle = goalTitle.trim().take(GOAL_TITLE_LIMIT).ifBlank { "实施已批准计划" }
+        val cleanGoalTitle = goalTitle.trim().take(GOAL_TITLE_LIMIT).ifBlank { "执行当前计划" }
         val cleanGoalDetails = goalDetails.trim().take(GOAL_DETAILS_LIMIT)
         val cleanDrafts = taskDrafts
             .mapNotNull { draft ->
@@ -565,7 +565,6 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
                 }
                 dao.upsertTasks(entities)
             }
-            database.chatDao().updateChatPlanMode(chatId, false)
         }
         getPlan(chatId)
     }

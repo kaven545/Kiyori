@@ -23,36 +23,84 @@ import com.ai.assistance.operit.R
  * 所以操作按钮在初始高度、半展开、完全展开和任意滚动位置都留在屏内可点。
  *
  * @param scrollableContent 正文自带滚动容器（如 LazyColumn）时传 false，并在其上加 Modifier.weight(1f)。
+ * @param compact 紧凑密度模式：收紧标题行、区块间距与四周留白，适合工具型控制抽屉。
+ * @param showScrollHandle 当 scrollableContent=true 时可选挂载同款右侧快速滚动拉链。
  */
 @Composable
 internal fun ColumnScope.KiyoriDrawerScaffold(
     title: String,
     onClose: () -> Unit,
-    footer: @Composable () -> Unit = {},
+    footer: (@Composable () -> Unit)? = null,
     scrollableContent: Boolean = true,
     closeIconTint: androidx.compose.ui.graphics.Color = LocalContentColor.current,
+    compact: Boolean = false,
+    showScrollHandle: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val horizontalPad = if (compact) 16.dp else 20.dp
+    val verticalPad = if (compact) 6.dp else 12.dp
+    val itemSpacing = if (compact) 8.dp else 12.dp
+    val footerVerticalPad = if (compact) 8.dp else 12.dp
+
     Row(
-        Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp),
+        Modifier.fillMaxWidth().padding(
+            start = horizontalPad,
+            end = if (compact) 6.dp else 8.dp,
+            top = 0.dp,
+            bottom = if (compact) 2.dp else 0.dp,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             title,
             Modifier.weight(1f).semantics { heading() },
-            style = MaterialTheme.typography.titleLarge,
+            style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
-        IconButton(onClick = onClose) { Icon(Icons.Outlined.Close, stringResource(R.string.close), tint = closeIconTint) }
+        IconButton(
+            onClick = onClose,
+            modifier = if (compact) Modifier.size(38.dp) else Modifier,
+        ) {
+            Icon(
+                Icons.Outlined.Close,
+                stringResource(R.string.close),
+                tint = closeIconTint,
+                modifier = if (compact) Modifier.size(20.dp) else Modifier,
+            )
+        }
     }
-    Column(
-        modifier = Modifier.weight(1f).fillMaxWidth()
-            .then(if (scrollableContent) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-            .then(if (scrollableContent) Modifier.padding(horizontal = 20.dp, vertical = 12.dp) else Modifier),
-        verticalArrangement = if (scrollableContent) Arrangement.spacedBy(12.dp) else Arrangement.Top,
-        content = content,
-    )
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp)) { footer() }
+    if (scrollableContent) {
+        val scrollState = rememberScrollState()
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .verticalScroll(scrollState)
+                    .padding(horizontal = horizontalPad, vertical = verticalPad),
+                verticalArrangement = Arrangement.spacedBy(itemSpacing),
+                content = content,
+            )
+            if (showScrollHandle) {
+                KiyoriScrollStateHandle(
+                    scrollState = scrollState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 4.dp),
+                )
+            }
+        }
+    } else {
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.Top,
+            content = content,
+        )
+    }
+    if (footer != null) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = horizontalPad, vertical = footerVerticalPad)) {
+            footer()
+        }
+    } else if (compact) {
+        Spacer(Modifier.height(6.dp))
+    }
 }

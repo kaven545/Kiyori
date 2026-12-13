@@ -1,6 +1,13 @@
 package com.kiyori.feature.chat.details
 
 import android.app.Application
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.room.Room
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.AITool
@@ -8,7 +15,10 @@ import com.ai.assistance.operit.data.model.ChatEntity
 import com.ai.assistance.operit.data.model.ToolInvocation
 import com.kiyori.data.agent.ChatTaskStatus
 import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.design.theme.KiyoriTheme
+import com.kiyori.design.theme.resolveKiyoriColorScheme
 import com.kiyori.runtime.api.chat.enhance.ToolExecutionManager
+import com.kiyori.runtime.extensions.plugins.planmode.NativePlanAskCard
 import com.kiyori.runtime.extensions.plugins.planmode.extractPlanGoalAndTasks
 import com.kiyori.runtime.extensions.plugins.planmode.parsePlanAskXml
 import com.kiyori.runtime.extensions.plugins.planmode.parsePlanTodoXml
@@ -16,26 +26,33 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "zh-rCN-w360dp-h720dp-mdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NativePlanModeAndChangesTest {
+    @get:Rule
+    val compose = createComposeRule()
+
     @Test
     fun parsePlanAskAndPlanTodoAndApproveSyncsGoalAndTasks() {
         val askXml = """
             <planask>
               <title>架构确认</title>
               <description>请选择持久化方案</description>
-              <question id="q1">
+              <question id='q1'>
                 <title>归档状态存储位置</title>
-                <option id="a">Room chats 独立字段</option>
-                <option id="b">复用 group 字符串</option>
+                <option id="dup">Room chats 独立字段</option>
+                <option id="dup">复用 group 字符串</option>
               </question>
             </planask>
         """.trimIndent()
@@ -45,12 +62,13 @@ class NativePlanModeAndChangesTest {
         assertEquals("架构确认", parsedAsk.title)
         assertEquals(1, parsedAsk.questions.size)
         assertEquals(2, parsedAsk.questions[0].options.size)
+        assertNotEquals(parsedAsk.questions[0].options[0].id, parsedAsk.questions[0].options[1].id)
 
         val todoXml = """
             <plantodo>
             # 重构工作台与归档流程
             1. 升级 Room 至 v32 增加归档与计划模式字段
-            2. 实现原生只读计划模式门禁
+            2. 实现原生计划模式与任务追踪
             - [x] 核查现有源码
             - [ ] 构建变更页签与人工编辑
             </plantodo>
@@ -83,7 +101,8 @@ class NativePlanModeAndChangesTest {
                     goalDetails = extracted.goalDetails,
                     taskDrafts = extracted.tasks,
                 )
-                assertFalse(repo.isPlanModeEnabled("plan-chat"))
+                // 同步计划后保持用户的计划模式开关不被静默关闭
+                assertTrue(repo.isPlanModeEnabled("plan-chat"))
                 assertEquals("重构工作台与归档流程", snapshot.goal?.title)
                 assertEquals(4, snapshot.tasks.size)
                 assertEquals(1, snapshot.doneTasks)
@@ -91,6 +110,49 @@ class NativePlanModeAndChangesTest {
         } finally {
             db.close()
         }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Test
+    fun planAskCardOptionsAreClickableInsideCombinedClickableMessageContainer() {
+        val askXml = """
+            <planask>
+              <title>交互确认</title>
+              <description>请选择执行策略</description>
+              <question id="q1">
+                <title>更新范围</title>
+                <option id="a">仅重构当前模块</option>
+                <option id="b">联动重构相关子页面</option>
+              </question>
+            </planask>
+        """.trimIndent()
+        val parsed = parsePlanAskXml(askXml)
+        var dispatched: String? = null
+
+        compose.setContent {
+            KiyoriTheme(colorScheme = resolveKiyoriColorScheme(darkTheme = false)) {
+                Box(
+                    modifier = Modifier.combinedClickable(
+                        onClick = {},
+                        onLongClick = {},
+                    )
+                ) {
+                    NativePlanAskCard(
+                        parsed = parsed,
+                        onDispatchMessage = { msg ->
+                            dispatched = msg
+                            true
+                        },
+                    )
+                }
+            }
+        }
+
+        compose.onNodeWithText("联动重构相关子页面").performClick()
+        compose.onNodeWithText("提交并继续").performClick()
+        compose.waitForIdle()
+
+        assertTrue(dispatched.orEmpty().contains("联动重构相关子页面"))
     }
 
     @Test
@@ -125,7 +187,7 @@ class NativePlanModeAndChangesTest {
     }
 
     @Test
-    fun planModeReadOnlyGateBlocksMutatingToolBeforeChecker() = runBlocking {
+    fun autonomousPlanModeDelegatesWriteToolsToStandardPermissionChecker() = runBlocking {
         var checkerCalled = false
         val invocation = ToolInvocation(
             tool = AITool(name = "write_file", parameters = emptyList()),
@@ -138,11 +200,10 @@ class NativePlanModeAndChangesTest {
                 checkerCalled = true
                 true
             },
-            planModeBlockedCheck = { it == "write_file" },
         )
-        assertFalse(allowed)
-        assertFalse(checkerCalled)
-        assertTrue(errorResult?.error.orEmpty().contains("Plan Mode is active"))
+        assertTrue(allowed)
+        assertTrue(checkerCalled)
+        assertEquals(null, errorResult)
     }
 
     @Test

@@ -69,7 +69,7 @@ import kotlinx.coroutines.launch
 
 /**
  * 聊天界面顶栏下方的「目标与任务进度胶囊」（参考 Antigravity 实时步骤条 × Codex Goal）。
- * 仅在当前对话存在 Goal 或 AI 规划 Tasks 时显示；日常无计划对话 0 占位、完全静默。
+ * 仅在当前对话存在 Goal 或 AI 规划 Tasks 时显示；日常无计划对话或刚开启计划模式尚未生成计划时 0 占位、完全静默。
  */
 @Composable
 internal fun ChatPlanProgressCapsule(
@@ -78,18 +78,12 @@ internal fun ChatPlanProgressCapsule(
     onOpenWorkbench: () -> Unit,
     isArchived: Boolean = false,
     onRestoreArchived: (() -> Unit)? = null,
-    onExitPlanMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val plan by remember(chatId, repository) {
         if (chatId.isNullOrBlank()) flowOf(null)
         else repository.observePlan(chatId)
     }.collectAsState(initial = null)
-
-    val planModeEnabled by remember(chatId, repository) {
-        if (chatId.isNullOrBlank()) flowOf(false)
-        else repository.observePlanModeEnabled(chatId)
-    }.collectAsState(initial = false)
 
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
@@ -148,60 +142,6 @@ internal fun ChatPlanProgressCapsule(
                                 text = stringResource(R.string.chat_unarchive_action),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = orange.icon,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 原生只读计划模式激活胶囊（随时提示只读门禁状态并可一键退出）
-        AnimatedVisibility(
-            visible = planModeEnabled && !chatId.isNullOrBlank(),
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut(),
-        ) {
-            val purple = KiyoriSemanticTone.PURPLE.resolveColors()
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                shape = CircleShape,
-                color = purple.container.copy(alpha = 0.92f),
-                border = BorderStroke(1.dp, purple.icon.copy(alpha = 0.38f)),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.FactCheck,
-                        contentDescription = null,
-                        tint = purple.icon,
-                        modifier = Modifier.size(16.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.plan_mode_banner_title),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = purple.icon,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (onExitPlanMode != null) {
-                        TextButton(
-                            onClick = onExitPlanMode,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.plan_mode_exit_action),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = purple.icon,
                                 fontWeight = FontWeight.SemiBold,
                             )
                         }

@@ -742,9 +742,6 @@ object ToolExecutionManager {
         toolExposureMode: ToolExposureMode = ToolExposureMode.FULL,
         checker: suspend (AITool) -> Boolean,
         observed: (AITool, Boolean, String?) -> Unit = { _, _, _ -> },
-        planModeBlockedCheck: (String) -> Boolean = { toolName ->
-            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.isToolBlockedForCurrentChat(toolName)
-        },
     ): Pair<Boolean, ToolResult?> {
         val resolvedTarget = resolveToolTarget(invocation.tool)
         resolvedTarget.resolutionError?.let { errorMessage ->
@@ -760,20 +757,6 @@ object ToolExecutionManager {
                 false,
                 errorMessage,
             )
-            return Pair(false, errorResult)
-        }
-        // 原生只读计划模式门禁：批准实施前拦截一切写入/副作用工具，与系统提示词共用唯一名单。
-        if (planModeBlockedCheck(resolvedTarget.tool.name)) {
-            val blockReason =
-                "Plan Mode is active (read-only). Mutating tool '${resolvedTarget.displayName}' is blocked until the user approves the plan."
-            val errorResult =
-                ToolResult(
-                    toolName = resolvedTarget.displayName,
-                    success = false,
-                    result = StringResultData(""),
-                    error = blockReason,
-                )
-            observed(resolvedTarget.tool, false, blockReason)
             return Pair(false, errorResult)
         }
         val permissionTool =

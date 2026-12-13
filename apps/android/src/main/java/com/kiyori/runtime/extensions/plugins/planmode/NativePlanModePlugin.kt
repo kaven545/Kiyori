@@ -8,13 +8,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -48,8 +51,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,9 +73,7 @@ import com.kiyori.runtime.chat.hooks.PromptHookContext
 import com.kiyori.runtime.chat.hooks.PromptHookMutation
 import com.kiyori.runtime.chat.hooks.PromptHookRegistry
 import com.kiyori.runtime.chat.hooks.SystemPromptComposeHook
-import com.kiyori.runtime.chat.hooks.ToolPromptComposeHook
 import com.kiyori.runtime.extensions.plugins.OperitPlugin
-import com.kiyori.runtime.tools.ArtifactStorageAccess
 import com.kiyori.ui.common.markdown.XmlRenderPlugin
 import com.kiyori.ui.common.markdown.XmlRenderPluginRegistry
 import com.kiyori.ui.common.markdown.XmlRenderResult
@@ -84,12 +89,15 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /**
- * 原生只读计划模式（Plan Mode）插件：
+ * 原生计划模式（Plan Mode）插件（参考 Antigravity 规划执行流 × Codex Goal）：
  * - 统一替代旧 `extensions/plan_mode` 外部 ToolPkg 插件，不再强制要求绑定工作区；
  * - 唯一状态所有者为 Room `chats.planModeEnabled` 与 `ConversationWorkspaceRepository`；
- * - 开启时自动实施只读工具门禁，支持 `<planask>` 结构化单选澄清卡与 `<plantodo>` 实施计划卡；
- * - 点击「批准并开始实施」时原子性将计划写入本对话的 Goal + Tasks，关闭只读门禁，
- *   由顶部进度胶囊与工作台实时接管后续执行进度。
+ * - 与「目标（Goal）」「任务（Tasks）」形成清晰协作闭环：
+ *   1. 需求清晰时，AI 直接通过 `manage_conversation_plan` 建立当前对话的唯一 Goal 与有序 Tasks，
+ *      随即自主按步骤推进并实时更新任务状态，无需每次强迫用户点击确认卡片；
+ *   2. 仅当存在 1~3 个实质性方向歧义时输出 `<planask>` 单选澄清卡片（用户也可一键跳过由 AI 自主决策）；
+ *   3. 当用户要求先审阅方案或大改前需确认时输出 `<plantodo>` 计划卡片，点击「采纳并开始实施」原子性同步 Goal + Tasks。
+ * - 不再通过硬性只读黑名单锁死写入工具，工具执行安全统一由用户配置的工具权限级别把关。
  */
 object NativePlanModePlugin : OperitPlugin {
     override val id: String = "builtin.native.plan_mode"
@@ -100,31 +108,12 @@ object NativePlanModePlugin : OperitPlugin {
 
     private const val TAG = "NativePlanMode"
 
-    /** 只读计划模式期间拦截的写入与副作用工具集合（与系统提示、运行时校验共用唯一事实）。 */
-    val BLOCKED_MUTATING_TOOLS: Set<String> = setOf(
-        "apply_file",
-        "create_file",
-        "edit_file",
-        "write_file",
-        "write_file_binary",
-        "delete_file",
-        "move_file",
-        "copy_file",
-        "make_directory",
-        "zip_files",
-        "unzip_files",
-        "run_terminal_command",
-        "exec_terminal",
-        "create_terminal_session",
-        "modify_software_settings",
-        "send_message_to_ai",
-        "send_message_to_ai_streaming",
-    )
-
     private val installed = AtomicBoolean(false)
     private val stateCache = ConcurrentHashMap<String, Boolean>()
     private val approvedPlans = ConcurrentHashMap<String, Boolean>()
     private val submittedAsks = ConcurrentHashMap<String, Boolean>()
+    // 持久化每张 <planask> 卡片的草稿选中项，避免流式切换静态、滚动回收或重组时丢失用户点击状态。
+    private val askDraftSelections = ConcurrentHashMap<String, ConcurrentHashMap<String, String>>()
     private val pluginScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     @Volatile
@@ -147,7 +136,6 @@ object NativePlanModePlugin : OperitPlugin {
 
     override fun register() {
         if (!installed.compareAndSet(false, true)) return
-        PromptHookRegistry.registerToolPromptComposeHook(planModeToolPromptHook)
         PromptHookRegistry.registerSystemPromptComposeHook(planModeSystemPromptHook)
         XmlRenderPluginRegistry.register(planModeXmlRenderPlugin)
     }
@@ -197,13 +185,6 @@ object NativePlanModePlugin : OperitPlugin {
         }.getOrDefault(false)
     }
 
-    fun isToolBlockedForCurrentChat(toolName: String, context: Context? = null): Boolean {
-        val normalized = toolName.trim().lowercase(Locale.ROOT)
-        if (normalized !in BLOCKED_MUTATING_TOOLS) return false
-        val chatId = ArtifactStorageAccess.currentChatId()?.takeIf { it.isNotBlank() } ?: return false
-        return isPlanModeEnabledSync(context ?: appContext, chatId)
-    }
-
     suspend fun setPlanModeEnabled(context: Context, chatId: String, enabled: Boolean): Boolean {
         attachContext(context)
         val repo = ConversationWorkspaceRepository(AppDatabase.getDatabase(context.applicationContext))
@@ -225,21 +206,6 @@ object NativePlanModePlugin : OperitPlugin {
         if (!promptFn.isNullOrBlank()) return promptFn == "CHAT"
         val fn = context.functionType
         return fn.isNullOrBlank() || fn == "CHAT"
-    }
-
-    private val planModeToolPromptHook = object : ToolPromptComposeHook {
-        override val id: String = "native.plan_mode.tool_prompt"
-
-        override fun onEvent(context: PromptHookContext): PromptHookMutation? {
-            if (!usesChatPrompt(context)) return null
-            val chatId = context.chatId?.takeIf { it.isNotBlank() } ?: return null
-            if (!isPlanModeEnabledSync(appContext, chatId)) return null
-            val filtered = context.availableTools.filterNot { tool ->
-                val name = (tool["name"] as? String)?.trim()?.lowercase(Locale.ROOT).orEmpty()
-                name in BLOCKED_MUTATING_TOOLS
-            }
-            return PromptHookMutation(availableTools = filtered)
-        }
     }
 
     private val planModeSystemPromptHook = object : SystemPromptComposeHook {
@@ -296,27 +262,31 @@ object NativePlanModePlugin : OperitPlugin {
 
     internal fun buildPlanningModePrompt(useEnglish: Boolean): String = if (useEnglish) {
         """
-        PLAN MODE IS ACTIVE (READ-ONLY):
-        - Your job right now is to analyze the request, clarify key decisions, and produce an actionable implementation plan for approval. Do NOT start implementing yet.
-        - You may read, search, list files, inspect architecture, and reason freely.
-        - All mutating/side-effect tools (file edits/writes/deletes, shell execution, settings changes) are blocked until the user approves the plan.
-        - If 1 to 3 critical branching decisions remain unresolved, ask the user first using a single `<planask>...</planask>` block (no duplicate plain-text copy):
+        PLAN MODE IS ACTIVE (Structured Plan-First Execution):
+        - Follow a clean Plan → Execute → Verify workflow using the conversation's Goal and Tasks:
+          1. Goal: the single clear outcome for this conversation (1 per conversation).
+          2. Tasks: an ordered checklist of concrete steps (`pending`, `in_progress`, `done`, `blocked`, `skipped`) owned by this conversation and shown live in the top progress capsule & Workbench.
+        - When the user's intent is clear (the common case):
+          - Inspect any needed context first, then call `manage_conversation_plan` to set the Goal and ordered Tasks, and IMMEDIATELY proceed step by step without waiting for an approval card.
+          - Update each step with `manage_conversation_plan` (`mode="update_status"`) as you move (`in_progress` → `done`) and mark the Goal `completed` when finished.
+        - ONLY when 1 to 3 critical branching decisions would materially change architecture, data, or behavior, ask concisely using a single `<planask>...</planask>` block (no duplicate plain-text copy):
           `<planask><title>Title</title><description>Context</description><question id="q1"><title>Question</title><option id="a">Option A</option><option id="b">Option B</option></question></planask>`
-        - Each `<question>` must be single-choice with at least 2 `<option>` items (at most 3 questions total).
-        - Once everything is clear, output the final plan inside a single `<plantodo>...</plantodo>` block containing clean Markdown (start with a `# Goal title` heading and concise numbered or bulleted execution steps; no extra XML tags inside `<plantodo>` and no duplicate plain-text copy outside it).
-        - When the user clicks Approve & Start Implementation, Kiyori will automatically populate the conversation Goal & Tasks and disable Plan Mode so you can execute immediately.
+          (at most 3 `<question>` items, each single-choice with at least 2 `<option>` items and unique IDs).
+        - ONLY when the user explicitly asks to review a plan before execution (or a high-impact destructive change requires sign-off), output a single `<plantodo>...</plantodo>` block containing clean Markdown (`# Goal title` + numbered or bulleted execution steps; no nested XML tags and no duplicate plain-text copy). Once accepted, proceed directly through the synced Tasks.
         """.trimIndent()
     } else {
         """
-        当前处于原生只读计划模式（Plan Mode）：
-        - 你现在的职责是充分调研、澄清关键决策，并产出一份清晰可落地的实施计划等待用户批准，暂时不要开始实施。
-        - 你可以自由调用只读、搜索、目录浏览等分析类工具理解现状和约束。
-        - 在用户批准计划前，所有写入、修改、删除文件、终端执行与修改设置等副作用工具均已被系统拦截，切勿尝试调用。
-        - 如果仍有 1 至 3 个会影响方案方向的关键分支待确认，请直接输出一个 `<planask>...</planask>` 卡片（不要先用普通文本重复提问）：
+        当前处于计划模式（先规划、后按步自主推进）：
+        - 请围绕本对话的「目标（Goal）」与「任务清单（Tasks）」按「调研 → 规划 → 执行 → 验证」节奏推进：
+          1. 目标（Goal）：本对话要达成的唯一核心成果（每对话至多 1 个）；
+          2. 任务（Tasks）：围绕目标拆解的有序可执行步骤（`pending` / `in_progress` / `done` / `blocked` / `skipped`），会实时呈现在聊天顶部的进度胶囊与工作台。
+        - 默认自主推进（需求清晰时无需打断用户）：
+          - 先快速读取或调研必要上下文，然后直接调用 `manage_conversation_plan` 工具写入本对话的目标与有序任务步骤，**并立即按步骤自主开始实施**，不要为了形式而强迫用户先点击确认卡片。
+          - 每推进或完成一个步骤，及时调用 `manage_conversation_plan`（`mode="update_status"`）把当前任务标为 `in_progress` / `done`，全部完成后将目标状态更新为 `completed`。
+        - 仅在存在 1 至 3 个会实质改变方案方向、数据结构或用户行为的关键歧义时，才输出一个 `<planask>...</planask>` 单选澄清卡片（不要再用普通文本重复提问）：
           `<planask><title>标题</title><description>说明</description><question id="q1"><title>问题一</title><option id="a">选项A</option><option id="b">选项B</option></question></planask>`
-        - 最多 3 个 `<question>`，每题单选且至少 2 个 `<option>`。
-        - 方案完全确定后，请直接输出一个 `<plantodo>...</plantodo>` 块，内部使用简洁的 Markdown（首行 `# 目标标题` + 清晰的编号或列表实施步骤；内部不要嵌套额外 XML 标签，外部也不要再重复一遍普通文本计划）。
-        - 用户点击「批准并开始实施」后，系统会自动将计划写入本对话的目标与任务清单并退出只读计划模式，随后你即可按任务清单逐步推进实施。
+          （最多 3 题，每题至少 2 个 `<option>` 且各题、各选项 `id` 唯一）。
+        - 仅当用户明确要求「先出方案给我看/确认后再改」或涉及高风险大范围变更需要预先审阅时，再输出 `<plantodo>...</plantodo>` 计划卡片（首行 `# 目标标题` + 清晰编号或列表步骤；内部不嵌套其他 XML，外部不重复贴正文）；用户采纳后会自动同步到工作台目标与任务清单，随后立即按步执行。
         """.trimIndent()
     }
 
@@ -360,6 +330,13 @@ object NativePlanModePlugin : OperitPlugin {
     }
 
     internal fun isAskSubmitted(fingerprint: String): Boolean = submittedAsks[fingerprint] == true
+
+    internal fun getAskDraftSelections(fingerprint: String): Map<String, String> =
+        askDraftSelections[fingerprint]?.toMap().orEmpty()
+
+    internal fun putAskDraftSelection(fingerprint: String, questionId: String, optionId: String) {
+        askDraftSelections.computeIfAbsent(fingerprint) { ConcurrentHashMap() }[questionId] = optionId
+    }
 }
 
 data class PlanAskOption(val id: String, val label: String)
@@ -401,9 +378,11 @@ private fun decodeXmlEntities(raw: String): String =
 
 private fun parseAttributes(fragment: String): Map<String, String> {
     val result = LinkedHashMap<String, String>()
-    val regex = Regex("""([A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*"([^"]*)"""")
+    // 同时兼容双引号与单引号属性，防止模型输出 id='a' 时丢失标识。
+    val regex = Regex("""([A-Za-z_][A-Za-z0-9_\-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')""")
     regex.findAll(fragment).forEach { match ->
-        result[match.groupValues[1]] = decodeXmlEntities(match.groupValues[2])
+        val value = match.groupValues[2].ifEmpty { match.groupValues[3] }
+        result[match.groupValues[1].lowercase(Locale.ROOT)] = decodeXmlEntities(value)
     }
     return result
 }
@@ -411,6 +390,15 @@ private fun parseAttributes(fragment: String): Map<String, String> {
 private fun extractFirstTag(xml: String, tag: String): String {
     val regex = Regex("""<$tag\b[^>]*>([\s\S]*?)</$tag>""", RegexOption.IGNORE_CASE)
     return regex.find(xml)?.groupValues?.get(1)?.let(::decodeXmlEntities)?.trim().orEmpty()
+}
+
+private fun ensureUniqueId(base: String, used: MutableSet<String>): String {
+    if (used.add(base)) return base
+    var suffix = 2
+    while (!used.add("${base}_$suffix")) {
+        suffix++
+    }
+    return "${base}_$suffix"
 }
 
 fun parsePlanAskXml(rawValue: String): ParsedPlanAsk {
@@ -428,24 +416,33 @@ fun parsePlanAskXml(rawValue: String): ParsedPlanAsk {
     val description = extractFirstTag(withoutQuestions, "description")
 
     val questions = mutableListOf<PlanAskQuestion>()
+    val usedQuestionIds = HashSet<String>()
     val questionRegex = Regex("""<question\b([^>]*)>([\s\S]*?)</question>""", RegexOption.IGNORE_CASE)
-    val optionRegex = Regex("""<option\b([^>]*)>([\s\S]*?)</option>""", RegexOption.IGNORE_CASE)
+    val optionRegex = Regex("""<option\b([^>]*)(?:>([\s\S]*?)</option>|/>)""", RegexOption.IGNORE_CASE)
     questionRegex.findAll(body).forEachIndexed { qIdx, qMatch ->
         if (questions.size >= 3) return@forEachIndexed
         val qAttrs = parseAttributes(qMatch.groupValues[1])
         val qBody = qMatch.groupValues[2]
-        val qTitle = extractFirstTag(qBody, "title")
+        val qTitle = extractFirstTag(qBody, "title").ifBlank {
+            qAttrs["title"]?.trim().orEmpty()
+        }
         val options = mutableListOf<PlanAskOption>()
+        val usedOptionIds = HashSet<String>()
         optionRegex.findAll(qBody).forEachIndexed { oIdx, oMatch ->
             val oAttrs = parseAttributes(oMatch.groupValues[1])
-            val label = decodeXmlEntities(oMatch.groupValues[2]).trim()
+            val bodyLabel = decodeXmlEntities(oMatch.groupValues[2]).trim()
+            val label = bodyLabel.ifBlank {
+                oAttrs["label"]?.trim().orEmpty().ifBlank { oAttrs["title"]?.trim().orEmpty() }
+            }
             if (label.isNotEmpty()) {
-                val oid = oAttrs["id"]?.trim().takeUnless { it.isNullOrEmpty() } ?: "opt_${oIdx + 1}"
+                val rawOid = oAttrs["id"]?.trim().takeUnless { it.isNullOrEmpty() } ?: "opt_${oIdx + 1}"
+                val oid = ensureUniqueId(rawOid, usedOptionIds)
                 options += PlanAskOption(id = oid, label = label)
             }
         }
         if (qTitle.isNotEmpty() && options.size >= 2) {
-            val qid = qAttrs["id"]?.trim().takeUnless { it.isNullOrEmpty() } ?: "q${qIdx + 1}"
+            val rawQid = qAttrs["id"]?.trim().takeUnless { it.isNullOrEmpty() } ?: "q${qIdx + 1}"
+            val qid = ensureUniqueId(rawQid, usedQuestionIds)
             questions += PlanAskQuestion(id = qid, title = qTitle, options = options)
         }
     }
@@ -556,17 +553,22 @@ private fun stripInlineMarkdown(text: String): String =
         .trim()
 
 @Composable
-private fun NativePlanAskCard(
+internal fun NativePlanAskCard(
     parsed: ParsedPlanAsk,
     modifier: Modifier = Modifier,
+    onDispatchMessage: ((String) -> Boolean)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val english = remember(context) {
         context.resources.configuration.locales[0].language.lowercase(Locale.ROOT).startsWith("en")
     }
-    val fingerprint = remember(parsed.raw) { parsed.raw.hashCode().toString() }
-    val selections = remember(fingerprint) { mutableStateMapOf<String, String>() }
+    val fingerprint = remember(parsed.raw) { parsed.raw.trim().hashCode().toString() }
+    val selections = remember(fingerprint) {
+        mutableStateMapOf<String, String>().apply {
+            putAll(NativePlanModePlugin.getAskDraftSelections(fingerprint))
+        }
+    }
     var customAnswer by remember(fingerprint) { mutableStateOf("") }
     var submitting by remember(fingerprint) { mutableStateOf(false) }
     var submitted by remember(fingerprint) { mutableStateOf(NativePlanModePlugin.isAskSubmitted(fingerprint)) }
@@ -574,186 +576,220 @@ private fun NativePlanAskCard(
     val allAnswered = parsed.questions.isNotEmpty() &&
         parsed.questions.all { q -> !selections[q.id].isNullOrBlank() }
 
-    Surface(
+    fun submitMessage(replyText: String) {
+        if (submitting || submitted) return
+        submitting = true
+        scope.launch {
+            try {
+                val sent = onDispatchMessage?.invoke(replyText)
+                    ?: (NativePlanModePlugin.dispatchMessageToActiveChat(context, replyText) != null)
+                if (sent) {
+                    NativePlanModePlugin.markAskSubmitted(fingerprint)
+                    submitted = true
+                } else {
+                    Toast.makeText(
+                        context,
+                        if (english) "No active chat to submit answers." else "当前没有可用对话，无法提交。",
+                        Toast.LENGTH_SHORT,
+                    ).show()
+                }
+            } finally {
+                submitting = false
+            }
+        }
+    }
+
+    // 卡片外层避免使用非点击重载的 Surface（其在 Material 3 中会附加 pointerInput(Unit) {}），
+    // 并对每个选项改用可交互 Surface(selected, onClick)，确保在聊天消息容器内点击 100% 响应。
+    val cardShape = RoundedCornerShape(16.dp)
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.28f)),
-        tonalElevation = 1.dp,
+            .padding(vertical = 6.dp)
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.28f),
+                shape = cardShape,
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(32.dp)
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.primaryContainer),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.size(32.dp),
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.Quiz,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.padding(6.dp),
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
+                Icon(
+                    imageVector = Icons.Outlined.Quiz,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = parsed.title.ifBlank { if (english) "Plan Clarification" else "方案关键确认" },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = when {
+                        !parsed.closed -> if (english) "Generating questions…" else "正在生成确认问题…"
+                        submitted -> if (english) "Answers submitted" else "已提交确认结果"
+                        else -> parsed.description.ifBlank {
+                            if (english) "Pick your preferred options, or let AI decide and proceed."
+                            else "请选择你的偏好，也可跳过由 AI 直接决策并按计划推进。"
+                        }
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        if (!parsed.closed) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        } else {
+            parsed.questions.forEachIndexed { qIdx, question ->
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
-                        text = parsed.title.ifBlank { if (english) "Plan Clarification" else "计划确认" },
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
+                        text = "${qIdx + 1}. ${question.title}",
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
-                    Text(
-                        text = when {
-                            !parsed.closed -> if (english) "Generating questions…" else "正在生成确认问题…"
-                            submitted -> if (english) "Answers submitted" else "已提交确认结果"
-                            else -> parsed.description.ifBlank {
-                                if (english) "Choose your preferences so the plan can be finalized."
-                                else "请确认以下关键选项，便于生成最终实施计划。"
-                            }
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-
-            if (!parsed.closed) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            } else {
-                parsed.questions.forEachIndexed { qIdx, question ->
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(
-                            text = "${qIdx + 1}. ${question.title}",
-                            style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.Medium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        question.options.forEach { option ->
-                            val selected = selections[question.id] == option.id
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
+                    question.options.forEach { option ->
+                        val selected = selections[question.id] == option.id
+                        Surface(
+                            selected = selected,
+                            onClick = {
+                                if (!submitted && !submitting) {
+                                    selections[question.id] = option.id
+                                    NativePlanModePlugin.putAskDraftSelection(fingerprint, question.id, option.id)
+                                }
+                            },
+                            enabled = !submitted && !submitting,
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.25.dp else 0.65.dp,
                                 color = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
+                                    MaterialTheme.colorScheme.primary
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
                                 },
-                                border = BorderStroke(
-                                    width = if (selected) 1.2.dp else 0.6.dp,
-                                    color = if (selected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
-                                    },
-                                ),
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 46.dp)
+                                .semantics { role = Role.RadioButton },
+                        ) {
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clickable(enabled = !submitted && !submitting) {
-                                        selections[question.id] = option.id
-                                    },
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Icon(
-                                        imageVector = if (selected) {
-                                            Icons.Outlined.RadioButtonChecked
-                                        } else {
-                                            Icons.Outlined.RadioButtonUnchecked
-                                        },
-                                        contentDescription = null,
-                                        tint = if (selected) {
-                                            MaterialTheme.colorScheme.primary
-                                        } else {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        },
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Text(
-                                        text = option.label,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                }
+                                Icon(
+                                    imageVector = if (selected) {
+                                        Icons.Outlined.RadioButtonChecked
+                                    } else {
+                                        Icons.Outlined.RadioButtonUnchecked
+                                    },
+                                    contentDescription = null,
+                                    tint = if (selected) {
+                                        MaterialTheme.colorScheme.primary
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = option.label,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f),
+                                )
                             }
                         }
                     }
                 }
+            }
 
-                if (!submitted) {
-                    OutlinedTextField(
-                        value = customAnswer,
-                        onValueChange = { customAnswer = it },
+            if (!submitted) {
+                OutlinedTextField(
+                    value = customAnswer,
+                    onValueChange = { customAnswer = it },
+                    enabled = !submitting,
+                    label = { Text(if (english) "Additional notes (optional)" else "补充说明（可选）") },
+                    singleLine = false,
+                    maxLines = 3,
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TextButton(
                         enabled = !submitting,
-                        label = { Text(if (english) "Additional notes (optional)" else "补充说明（可选）") },
-                        singleLine = false,
-                        maxLines = 3,
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(12.dp),
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End,
+                        onClick = {
+                            val skipMsg = if (english) {
+                                "Use your recommended defaults, create the Goal & Tasks plan, and proceed directly."
+                            } else {
+                                "按你推荐的最佳方案直接决策，生成目标与任务清单并立刻按步骤执行。"
+                            }
+                            submitMessage(skipMsg)
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                     ) {
-                        Button(
-                            enabled = !submitting && (allAnswered || customAnswer.isNotBlank()),
-                            onClick = {
-                                if (submitting || submitted) return@Button
-                                submitting = true
-                                scope.launch {
-                                    try {
-                                        val reply = buildString {
-                                            appendLine(if (english) "Plan clarification answers:" else "计划确认回复：")
-                                            parsed.questions.forEachIndexed { idx, q ->
-                                                val picked = q.options.firstOrNull { it.id == selections[q.id] }
-                                                if (picked != null) {
-                                                    appendLine("${idx + 1}. ${q.title} -> ${picked.label}")
-                                                }
-                                            }
-                                            if (customAnswer.isNotBlank()) {
-                                                appendLine(
-                                                    if (english) "Additional notes: ${customAnswer.trim()}"
-                                                    else "补充说明：${customAnswer.trim()}"
-                                                )
-                                            }
-                                        }.trim()
-                                        val sentChatId = NativePlanModePlugin.dispatchMessageToActiveChat(context, reply)
-                                        if (sentChatId != null) {
-                                            NativePlanModePlugin.markAskSubmitted(fingerprint)
-                                            submitted = true
-                                        } else {
-                                            Toast.makeText(
-                                                context,
-                                                if (english) "No active chat to submit answers." else "当前没有可用对话，无法提交。",
-                                                Toast.LENGTH_SHORT,
-                                            ).show()
-                                        }
-                                    } finally {
-                                        submitting = false
+                        Text(
+                            text = if (english) "Let AI decide" else "由 AI 决策继续",
+                            style = MaterialTheme.typography.labelLarge,
+                        )
+                    }
+                    Button(
+                        enabled = !submitting && (allAnswered || customAnswer.isNotBlank()),
+                        onClick = {
+                            val reply = buildString {
+                                appendLine(if (english) "Plan clarification answers:" else "计划确认回复：")
+                                parsed.questions.forEachIndexed { idx, q ->
+                                    val picked = q.options.firstOrNull { it.id == selections[q.id] }
+                                    if (picked != null) {
+                                        appendLine("${idx + 1}. ${q.title} -> ${picked.label}")
                                     }
                                 }
-                            },
-                        ) {
-                            if (submitting) {
-                                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                                Spacer(modifier = Modifier.width(8.dp))
-                            }
-                            Text(if (english) "Submit Answers" else "提交确认")
+                                if (customAnswer.isNotBlank()) {
+                                    appendLine(
+                                        if (english) "Additional notes: ${customAnswer.trim()}"
+                                        else "补充说明：${customAnswer.trim()}"
+                                    )
+                                }
+                            }.trim()
+                            submitMessage(reply)
+                        },
+                    ) {
+                        if (submitting) {
+                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                            Spacer(modifier = Modifier.width(8.dp))
                         }
+                        Text(if (english) "Submit & Continue" else "提交并继续")
                     }
                 }
             }
@@ -762,7 +798,7 @@ private fun NativePlanAskCard(
 }
 
 @Composable
-private fun NativePlanTodoCard(
+internal fun NativePlanTodoCard(
     parsed: ParsedPlanTodo,
     modifier: Modifier = Modifier,
 ) {
@@ -771,54 +807,56 @@ private fun NativePlanTodoCard(
     val english = remember(context) {
         context.resources.configuration.locales[0].language.lowercase(Locale.ROOT).startsWith("en")
     }
-    val fingerprint = remember(parsed.body) { parsed.body.hashCode().toString() }
+    val fingerprint = remember(parsed.body) { parsed.body.trim().hashCode().toString() }
     val extracted = remember(parsed.body, english) {
         extractPlanGoalAndTasks(
             markdown = parsed.body,
-            fallbackGoal = if (english) "Execute approved plan" else "实施已批准计划",
+            fallbackGoal = if (english) "Execute plan" else "执行当前计划",
         )
     }
     var expanded by remember(fingerprint) { mutableStateOf(true) }
     var busy by remember(fingerprint) { mutableStateOf(false) }
     var approved by remember(fingerprint) { mutableStateOf(NativePlanModePlugin.isPlanApproved(fingerprint)) }
 
-    Surface(
+    val cardShape = RoundedCornerShape(16.dp)
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 6.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = 1.dp,
-            color = if (approved) {
-                MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
-            } else {
-                MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)
-            },
-        ),
-        tonalElevation = 1.dp,
+            .padding(vertical = 6.dp)
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(
+                width = 1.dp,
+                color = if (approved) {
+                    MaterialTheme.colorScheme.tertiary.copy(alpha = 0.4f)
+                } else {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.32f)
+                },
+                shape = cardShape,
+            )
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+        Surface(
+            onClick = { expanded = !expanded },
+            shape = RoundedCornerShape(12.dp),
+            color = Color.Transparent,
+            modifier = Modifier.fillMaxWidth(),
         ) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { expanded = !expanded },
+                modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Surface(
-                    shape = CircleShape,
-                    color = if (approved) {
-                        MaterialTheme.colorScheme.tertiaryContainer
-                    } else {
-                        MaterialTheme.colorScheme.primaryContainer
-                    },
-                    modifier = Modifier.size(34.dp),
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (approved) MaterialTheme.colorScheme.tertiaryContainer
+                            else MaterialTheme.colorScheme.primaryContainer
+                        ),
                 ) {
                     Icon(
                         imageVector = if (approved) Icons.Outlined.CheckCircle else Icons.Outlined.FactCheck,
@@ -828,7 +866,7 @@ private fun NativePlanTodoCard(
                         } else {
                             MaterialTheme.colorScheme.onPrimaryContainer
                         },
-                        modifier = Modifier.padding(7.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -840,12 +878,12 @@ private fun NativePlanTodoCard(
                         overflow = TextOverflow.Ellipsis,
                     )
                     val subtitle = when {
-                        !parsed.closed -> if (english) "Drafting implementation plan…" else "正在起草实施计划…"
-                        approved -> if (english) "Approved · synced to Goal & Tasks" else "已批准 · 已同步到目标与任务清单"
+                        !parsed.closed -> if (english) "Drafting plan…" else "正在起草实施计划…"
+                        approved -> if (english) "Synced to Goal & Tasks" else "已同步到目标与任务清单"
                         extracted.tasks.isNotEmpty() ->
-                            if (english) "${extracted.tasks.size} steps ready · approve to start"
-                            else "共 ${extracted.tasks.size} 个步骤 · 批准后自动写入工作台并开始实施"
-                        else -> if (english) "Ready to approve & implement" else "计划已就绪 · 批准后开始实施"
+                            if (english) "${extracted.tasks.size} steps · tap to sync & execute"
+                            else "共 ${extracted.tasks.size} 个步骤 · 采纳后写入工作台并按步实施"
+                        else -> if (english) "Plan ready" else "计划已就绪"
                     }
                     Text(
                         text = subtitle,
@@ -859,123 +897,123 @@ private fun NativePlanTodoCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+        }
 
-            if (!parsed.closed) {
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-            }
+        if (!parsed.closed) {
+            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        }
 
-            AnimatedVisibility(
-                visible = expanded && parsed.body.isNotBlank(),
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(
-                            text = parsed.body,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(12.dp),
-                        )
-                    }
+        AnimatedVisibility(
+            visible = expanded && parsed.body.isNotBlank(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                        .padding(12.dp),
+                ) {
+                    Text(
+                        text = parsed.body,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
                 }
             }
+        }
 
-            if (parsed.closed) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TextButton(onClick = { expanded = !expanded }) {
-                        Text(
-                            if (expanded) {
-                                if (english) "Collapse" else "收起正文"
-                            } else {
-                                if (english) "Expand Plan" else "展开计划"
-                            }
-                        )
-                    }
-                    Button(
-                        enabled = !busy && !approved && parsed.body.isNotBlank(),
-                        onClick = {
-                            if (busy || approved) return@Button
-                            busy = true
-                            scope.launch {
-                                try {
-                                    val chatId = NativePlanModePlugin.resolveActiveChatId(context)
-                                    if (chatId == null) {
-                                        Toast.makeText(
-                                            context,
-                                            if (english) "No active conversation found." else "未找到当前对话，无法开始实施。",
-                                            Toast.LENGTH_SHORT,
-                                        ).show()
-                                        return@launch
-                                    }
-                                    withContext(Dispatchers.IO) {
-                                        ConversationWorkspaceRepository(
-                                            AppDatabase.getDatabase(context.applicationContext)
-                                        ).approvePlanToConversation(
-                                            chatId = chatId,
-                                            goalTitle = extracted.goalTitle,
-                                            goalDetails = extracted.goalDetails,
-                                            taskDrafts = extracted.tasks,
-                                        )
-                                    }
-                                    NativePlanModePlugin.updateCachedState(chatId, false)
-                                    NativePlanModePlugin.markPlanApproved(fingerprint)
-                                    approved = true
-
-                                    val kickoff = if (english) {
-                                        "Plan approved. Start implementation following the synced Goal & Tasks."
-                                    } else {
-                                        "已批准该计划，目标与任务清单已同步到工作台，请开始实施。"
-                                    }
-                                    NativePlanModePlugin.dispatchMessageToActiveChat(context, kickoff)
-                                    Toast.makeText(
-                                        context,
-                                        if (english) "Plan synced to Workbench. Starting implementation." else "已同步到目标与任务清单，开始实施。",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    KiyoriLogger.e("NativePlanMode", "Failed to approve plan", e)
-                                    Toast.makeText(
-                                        context,
-                                        if (english) "Failed to apply plan." else "应用计划失败，请重试。",
-                                        Toast.LENGTH_SHORT,
-                                    ).show()
-                                } finally {
-                                    busy = false
-                                }
-                            }
-                        },
-                    ) {
-                        if (busy) {
-                            CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                            Spacer(modifier = Modifier.width(8.dp))
+        if (parsed.closed) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(
+                        if (expanded) {
+                            if (english) "Collapse" else "收起正文"
                         } else {
-                            Icon(
-                                imageVector = if (approved) Icons.Outlined.CheckCircle else Icons.Outlined.PlayArrow,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
+                            if (english) "Expand Plan" else "展开计划"
                         }
-                        Text(
-                            when {
-                                approved -> if (english) "Approved" else "已开始实施"
-                                busy -> if (english) "Applying…" else "正在同步…"
-                                else -> if (english) "Approve & Start" else "批准并开始实施"
+                    )
+                }
+                Button(
+                    enabled = !busy && !approved && parsed.body.isNotBlank(),
+                    onClick = {
+                        if (busy || approved) return@Button
+                        busy = true
+                        scope.launch {
+                            try {
+                                val chatId = NativePlanModePlugin.resolveActiveChatId(context)
+                                if (chatId == null) {
+                                    Toast.makeText(
+                                        context,
+                                        if (english) "No active conversation found." else "未找到当前对话，无法开始实施。",
+                                        Toast.LENGTH_SHORT,
+                                    ).show()
+                                    return@launch
+                                }
+                                withContext(Dispatchers.IO) {
+                                    ConversationWorkspaceRepository(
+                                        AppDatabase.getDatabase(context.applicationContext)
+                                    ).approvePlanToConversation(
+                                        chatId = chatId,
+                                        goalTitle = extracted.goalTitle,
+                                        goalDetails = extracted.goalDetails,
+                                        taskDrafts = extracted.tasks,
+                                    )
+                                }
+                                NativePlanModePlugin.markPlanApproved(fingerprint)
+                                approved = true
+
+                                val kickoff = if (english) {
+                                    "Plan accepted and synced to Goal & Tasks. Start executing step by step."
+                                } else {
+                                    "已采纳该计划并同步至目标与任务清单，请按步骤开始实施。"
+                                }
+                                NativePlanModePlugin.dispatchMessageToActiveChat(context, kickoff)
+                                Toast.makeText(
+                                    context,
+                                    if (english) "Synced to Workbench. Starting execution." else "已同步到目标与任务清单，开始实施。",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                KiyoriLogger.e("NativePlanMode", "Failed to apply plan", e)
+                                Toast.makeText(
+                                    context,
+                                    if (english) "Failed to apply plan." else "应用计划失败，请重试。",
+                                    Toast.LENGTH_SHORT,
+                                ).show()
+                            } finally {
+                                busy = false
                             }
+                        }
+                    },
+                ) {
+                    if (busy) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                    } else {
+                        Icon(
+                            imageVector = if (approved) Icons.Outlined.CheckCircle else Icons.Outlined.PlayArrow,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
                         )
+                        Spacer(modifier = Modifier.width(6.dp))
                     }
+                    Text(
+                        when {
+                            approved -> if (english) "Synced" else "已开始实施"
+                            busy -> if (english) "Applying…" else "正在同步…"
+                            else -> if (english) "Adopt & Start" else "采纳并开始实施"
+                        }
+                    )
                 }
             }
         }

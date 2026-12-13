@@ -474,16 +474,17 @@ fun AttachmentSelectorPopupPanel(
     if (!showPackageDialog) {
         KiyoriModalBottomDrawer(
                 onDismissRequest = onDismiss,
-                partialVisibleFraction = 0.44f,
+                partialVisibleFraction = 0.38f,
         ) { dismissDrawer ->
             KiyoriDrawerScaffold(
                     title = localizedResources.getString(R.string.input_drawer_attachment_title),
                     onClose = dismissDrawer,
+                    compact = true,
             ) {
                 panelItems.chunked(4).forEach { rowItems ->
                     Row(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         rowItems.forEach { item ->
                             val iconColors = com.kiyori.ui.components.kiyoriIconColors(item.icon)
@@ -494,13 +495,13 @@ fun AttachmentSelectorPopupPanel(
                                     modifier = Modifier.weight(1f),
                             ) {
                                 Column(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 10.dp, horizontal = 4.dp),
                                         horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Box(
                                             modifier = Modifier
-                                                    .size(44.dp)
+                                                    .size(40.dp)
                                                     .clip(KiyoriUiShapes.control)
                                                     .background(iconColors.container),
                                             contentAlignment = Alignment.Center,
@@ -509,7 +510,7 @@ fun AttachmentSelectorPopupPanel(
                                                 imageVector = item.icon,
                                                 contentDescription = item.label,
                                                 tint = iconColors.icon,
-                                                modifier = Modifier.size(22.dp),
+                                                modifier = Modifier.size(20.dp),
                                         )
                                     }
                                     Text(
@@ -678,16 +679,17 @@ fun PackageSelectorDialog(
     val listState = rememberLazyListState()
     KiyoriModalBottomDrawer(
             onDismissRequest = onDismiss,
-            partialVisibleFraction = 0.68f,
+            partialVisibleFraction = 0.72f,
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
                 title = localizedResources.getString(R.string.attachment_package_select_title),
                 onClose = dismissDrawer,
                 scrollableContent = false,
+                compact = true,
         ) {
             if (packageOptions.isEmpty()) {
                 Box(
-                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
                         contentAlignment = Alignment.Center,
                 ) {
                     Text(
@@ -722,9 +724,9 @@ fun PackageSelectorDialog(
                                 }
                             }
                         },
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 )
-                Spacer(Modifier.height(6.dp))
+                Spacer(Modifier.height(4.dp))
                 Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                     if (filteredPackageOptions.isEmpty()) {
                         Box(
@@ -741,12 +743,12 @@ fun PackageSelectorDialog(
                         LazyColumn(
                                 state = listState,
                                 modifier = Modifier.fillMaxSize(),
-                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             items(filteredPackageOptions, key = { "${it.kind.name}:${it.packageName}" }) { option ->
                                 Surface(
-                                        modifier = Modifier.fillMaxWidth(),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                                         shape = KiyoriUiShapes.control,
                                         color = MaterialTheme.colorScheme.surfaceContainerLow,
                                         onClick = { onPackageSelected(option.packageName) },

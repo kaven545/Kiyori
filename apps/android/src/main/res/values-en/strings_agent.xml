@@ -337,8 +337,8 @@
     <string name="chat_quick_sort_label">Order</string>
     <string name="chat_archived_at_meta">Archived %1$s</string>
 
-    <string name="plan_mode_banner_title">Plan Mode (Read-Only)</string>
-    <string name="plan_mode_exit_action">Exit</string>
+    <string name="plan_mode_banner_title">Plan Mode</string>
+    <string name="plan_mode_exit_action">Off</string>
 
     <string name="workspace_setup_subtitle">Bind a runtime environment and folder to this chat for code editing, live preview, and change tracking.</string>
     <string name="workspace_setup_project_folders_section">Current project folders (1-tap bind)</string>
@@ -461,8 +461,8 @@
     <string name="workbench_workspace_change_action">Switch workspace</string>
     <string name="workbench_workspace_status_ready">Ready</string>
     <string name="workbench_workspace_status_missing">Path missing</string>
-    <string name="workbench_plan_mode_title">Read-Only Plan Mode</string>
-    <string name="workbench_plan_mode_desc">Inspect and draft a plan before any edits or commands run</string>
+    <string name="workbench_plan_mode_title">Plan Mode</string>
+    <string name="workbench_plan_mode_desc">AI sets Goal &amp; Tasks first and executes step by step; asks only on key decisions</string>
     <string name="workbench_tasks_filter_active">Active only</string>
     <string name="workbench_tasks_filter_all">All tasks</string>
 </resources>
