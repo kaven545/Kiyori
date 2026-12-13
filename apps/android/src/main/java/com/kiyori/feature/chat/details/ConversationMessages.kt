@@ -3,6 +3,7 @@ package com.kiyori.feature.chat.details
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -47,6 +48,7 @@ import com.ai.assistance.operit.data.model.ChatMessage
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriStateMessage
 import com.kiyori.ui.components.KiyoriStatusBadge
 import kotlinx.coroutines.Dispatchers
@@ -67,6 +69,7 @@ internal fun AuditConversation(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var speaker by rememberSaveable { mutableStateOf("") }
+    var sortDescending by rememberSaveable { mutableStateOf(false) }
     val listState = rememberLazyListState()
     var expandedMessageKeys by remember { mutableStateOf(emptySet<String>()) }
     var editingMessage by rememberSaveable { mutableStateOf<ChatMessage?>(null) }
@@ -118,13 +121,19 @@ internal fun AuditConversation(
         "${message.timestamp}:${message.selectedVariantIndex}:${message.sender}"
     }
 
+    val displayedMessages = remember(filtered, sortDescending) {
+        filtered?.let { list -> if (sortDescending) list.asReversed() else list }
+    }
+    val userMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "user" } }
+    val aiMessageCount = remember(visibleMessages) { visibleMessages.count { it.sender == "ai" } }
+
     // 只有点概览中的最新消息才重置过滤并定位；普通换页保留各自位置。
     LaunchedEffect(showLatest, visibleMessages.lastOrNull()?.timestamp) {
         if (showLatest && visibleMessages.isNotEmpty()) {
             query = ""
             speaker = ""
             expandedMessageKeys = setOf(keyOf(visibleMessages.last()))
-            listState.requestScrollToItem(visibleMessages.lastIndex)
+            listState.requestScrollToItem(if (sortDescending) 0 else visibleMessages.lastIndex)
             latestShown()
         }
     }
@@ -160,12 +169,12 @@ internal fun AuditConversation(
                     },
                     placeholder = R.string.agent_message_search,
                     filters = {
-                        WorkspaceFilters(
-                            listOf("", "user", "ai"),
-                            speaker,
-                            {
+                        WorkspaceHorizontalFilters(
+                            options = listOf("", "user", "ai"),
+                            selected = speaker,
+                            label = { role ->
                                 stringResource(
-                                    when (it) {
+                                    when (role) {
                                         "user" -> R.string.conversation_audit_speaker_user
                                         "ai" -> R.string.chat_sender_ai
                                         else -> R.string.agent_center_all
@@ -177,17 +186,22 @@ internal fun AuditConversation(
                             resetMatches()
                         }
                     },
-                    matchingCount = filtered?.size,
+                    matchingCount = displayedMessages?.size,
                     totalCount = visibleMessages.size,
-                    expanded = !filtered.isNullOrEmpty() && filtered.all { keyOf(it) in expandedMessageKeys },
-                    onExpandAll = { expandedMessageKeys = expandedMessageKeys + filtered.orEmpty().map(keyOf) },
-                    onCollapseAll = { expandedMessageKeys = expandedMessageKeys - filtered.orEmpty().map(keyOf).toSet() },
+                    expanded = !displayedMessages.isNullOrEmpty() && displayedMessages.all { keyOf(it) in expandedMessageKeys },
+                    onExpandAll = { expandedMessageKeys = expandedMessageKeys + displayedMessages.orEmpty().map(keyOf) },
+                    onCollapseAll = { expandedMessageKeys = expandedMessageKeys - displayedMessages.orEmpty().map(keyOf).toSet() },
+                    sortDescending = sortDescending,
+                    onToggleSortOrder = {
+                        sortDescending = !sortDescending
+                        listState.requestScrollToItem(0)
+                    },
                 )
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
             }
         }
-        if (filtered == null) return@Column
-        if (filtered.isEmpty()) {
+        if (displayedMessages == null) return@Column
+        if (displayedMessages.isEmpty()) {
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
                 if (visibleMessages.isEmpty()) {
                     KiyoriStateMessage(
@@ -203,36 +217,42 @@ internal fun AuditConversation(
                 }
             }
         } else {
-            LazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                state = listState,
-                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-            ) {
-                items(
-                    items = filtered,
-                    key = keyOf,
-                ) { message ->
-                    val messageKey = keyOf(message)
-                    AuditMessageRow(
-                        message = message,
-                        query = normalized,
-                        expanded = messageKey in expandedMessageKeys,
-                        isGenerating = isGenerating,
-                        onEdit = {
-                            editingMessage = message.copy(contentStream = null)
-                            editingText = message.content
-                            saveFailed = false
-                        },
-                        onClick = {
-                            expandedMessageKeys =
-                                if (messageKey in expandedMessageKeys) {
-                                    expandedMessageKeys - messageKey
-                                } else {
-                                    expandedMessageKeys + messageKey
-                                }
-                        },
-                    )
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    state = listState,
+                    contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+                ) {
+                    items(
+                        items = displayedMessages,
+                        key = keyOf,
+                    ) { message ->
+                        val messageKey = keyOf(message)
+                        AuditMessageRow(
+                            message = message,
+                            query = normalized,
+                            expanded = messageKey in expandedMessageKeys,
+                            isGenerating = isGenerating,
+                            onEdit = {
+                                editingMessage = message.copy(contentStream = null)
+                                editingText = message.content
+                                saveFailed = false
+                            },
+                            onClick = {
+                                expandedMessageKeys =
+                                    if (messageKey in expandedMessageKeys) {
+                                        expandedMessageKeys - messageKey
+                                    } else {
+                                        expandedMessageKeys + messageKey
+                                    }
+                            },
+                        )
+                    }
                 }
+                KiyoriLazyListScrollHandle(
+                    listState = listState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                )
             }
         }
     }

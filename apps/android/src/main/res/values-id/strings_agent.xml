@@ -403,4 +403,64 @@
     <string name="audit_toggle_raw_view">Beralih ke tampilan mentah</string>
     <string name="audit_toggle_timeline_view">Beralih ke linimasa</string>
     <string name="audit_toggle_search">Cari peristiwa audit</string>
+
+    <!-- Chat input drawers & conversation control center redesign -->
+    <string name="input_drawer_model_title">Model &amp; Reasoning</string>
+    <string name="input_drawer_model_search_hint">Search models or configs</string>
+    <string name="input_drawer_context_window">Context %1$sK / %2$sK</string>
+    <string name="input_drawer_reasoning_section">Deep Thinking</string>
+    <string name="input_drawer_reasoning_subtitle">Let the model reason step-by-step before answering</string>
+    <string name="input_drawer_controls_title">Chat Controls</string>
+    <string name="input_drawer_modes_plugins_section">Modes &amp; Extensions</string>
+    <string name="input_drawer_scope_current_chat">This chat</string>
+    <string name="input_drawer_manage_extensions">Manage scripts &amp; plugins</string>
+    <string name="input_drawer_tools_section">Tools &amp; Permission</string>
+    <string name="input_drawer_tools_forbid">Off</string>
+    <string name="input_drawer_tools_ask">Ask</string>
+    <string name="input_drawer_tools_allow">Auto</string>
+    <string name="input_drawer_tools_forbid_desc">Disable AI tool calls in this chat for plain conversation</string>
+    <string name="input_drawer_tools_ask_desc">Ask for confirmation before running sensitive tools</string>
+    <string name="input_drawer_tools_allow_desc">Auto-approve tool calls by default (per-tool overrides still apply)</string>
+    <string name="input_drawer_manage_builtin_tools">Built-in tools visibility &amp; order</string>
+    <string name="input_drawer_memory_section">Memory &amp; Preferences</string>
+    <string name="input_drawer_inject_preference_title">Include profile preferences</string>
+    <string name="input_drawer_inject_preference_desc">Automatically attach your user preference profile in context</string>
+    <string name="input_drawer_output_section">Output Experience</string>
+    <string name="input_drawer_streaming_title">Streaming output</string>
+    <string name="input_drawer_streaming_desc">Stream tokens live as the assistant responds</string>
+    <string name="input_drawer_attachment_title">Add Attachment &amp; Context</string>
+    <string name="input_drawer_tools_search_hint">Search tools or categories</string>
+    <string name="input_drawer_tools_drag_hint">Drag handles to reorder · %1$d / %2$d enabled</string>
+
+    <!-- 4-tab inspector polish: workspace card, sorting, diff zoom & hunk nav -->
+    <string name="sort_order_ascending">Oldest first</string>
+    <string name="sort_order_descending">Newest first</string>
+    <string name="changes_sort_by_path">Path</string>
+    <string name="changes_sort_by_delta">Changes</string>
+    <string name="changes_sort_by_kind">Status</string>
+    <string name="changes_filter_search_hint">Filter changed paths…</string>
+    <string name="changes_diff_wrap_toggle">Wrap lines</string>
+    <string name="changes_diff_prev_hunk">Previous hunk</string>
+    <string name="changes_diff_next_hunk">Next hunk</string>
+    <string name="changes_diff_prev_file">Previous file</string>
+    <string name="changes_diff_next_file">Next file</string>
+    <string name="changes_diff_reset_zoom">Reset zoom</string>
+    <string name="changes_unsaved_title">Unsaved edits</string>
+    <string name="changes_unsaved_desc">Your edits to this file haven\'t been saved. Discard and close?</string>
+    <string name="changes_discard_close">Discard &amp; close</string>
+    <string name="messages_filter_all">All</string>
+    <string name="messages_filter_user">You</string>
+    <string name="messages_filter_ai">AI</string>
+    <string name="workbench_workspace_quick_switch">Quick switch from project folders</string>
+    <string name="workbench_workspace_copy_path">Copy path</string>
+    <string name="workbench_workspace_path_copied">Workspace path copied</string>
+    <string name="workbench_workspace_browse_files">Browse files</string>
+    <string name="workbench_workspace_change_action">Switch workspace</string>
+    <string name="workbench_workspace_status_ready">Ready</string>
+    <string name="workbench_workspace_status_missing">Path missing</string>
+    <string name="workbench_plan_mode_title">Read-Only Plan Mode</string>
+    <string name="workbench_plan_mode_desc">Inspect and draft a plan before any edits or commands run</string>
+    <string name="workbench_tasks_filter_active">Active only</string>
+    <string name="workbench_tasks_filter_all">All tasks</string>
 </resources>
+

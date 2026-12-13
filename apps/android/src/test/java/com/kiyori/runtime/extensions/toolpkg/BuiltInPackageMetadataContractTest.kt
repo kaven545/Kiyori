@@ -23,6 +23,14 @@ class BuiltInPackageMetadataContractTest {
         assertFalse(repositoryDirectory("extensions").resolve("automatic_ui_subagent.ts").exists())
         assertFalse(repositoryDirectory("extensions").resolve("automatic_ui_subagent.js").exists())
     }
+
+    @Test fun `retired legacy plan_mode ToolPkg is absent from assets and whitelist`() {
+        assertFalse(readWhitelist().contains("plan_mode"))
+        assertFalse(repositoryDirectory("apps/android/src/main/assets/packages").resolve("plan_mode.toolpkg").exists())
+        assertFalse(repositoryDirectory("extensions").resolve("plan_mode").exists())
+        val deepSearchZh = repositoryFile("extensions/deepsearching/src/i18n/zh-CN.ts").readText()
+        assertFalse("deepsearching should not advertise legacy plan mode", deepSearchZh.contains("启用计划模式"))
+    }
     @Test
     fun `example package versions use the fixed development version`() {
         repositoryDirectory("extensions")

@@ -3,6 +3,8 @@ package com.kiyori.feature.chat.details
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,20 +16,28 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.outlined.AccountTree
 import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.ChevronLeft
+import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.Clear
 import androidx.compose.material.icons.outlined.CloudDownload
 import androidx.compose.material.icons.outlined.CloudQueue
 import androidx.compose.material.icons.outlined.CloudUpload
@@ -40,11 +50,16 @@ import androidx.compose.material.icons.outlined.Difference
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Restore
 import androidx.compose.material.icons.outlined.Save
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.ZoomIn
+import androidx.compose.material.icons.outlined.ZoomOut
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
@@ -62,17 +77,20 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
@@ -82,6 +100,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
@@ -95,10 +114,13 @@ import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
+import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -145,6 +167,9 @@ internal fun ConversationChangesTab(
     var showWorktreeSheet by remember { mutableStateOf(false) }
     var inspectingFile by remember { mutableStateOf<Pair<ChangedFileItem, Boolean>?>(null) } // file to openInEditMode
     var revertTargetFile by remember { mutableStateOf<ChangedFileItem?>(null) }
+    var fileFilterQuery by rememberSaveable(chatId) { mutableStateOf("") }
+    var sortField by rememberSaveable(chatId) { mutableStateOf(ChangesSortField.PATH) }
+    var sortDescending by rememberSaveable(chatId) { mutableStateOf(false) }
 
     LaunchedEffect(chatId, workspacePath, workspaceEnv, auditEvents.size, refreshTick) {
         loading = true
@@ -313,8 +338,33 @@ internal fun ConversationChangesTab(
                     }
                 }
             } else {
+                val orderedFiles = remember(current.files, fileFilterQuery, sortField, sortDescending) {
+                    val q = fileFilterQuery.trim()
+                    val filtered = if (q.isEmpty()) current.files else current.files.filter {
+                        it.relativePath.contains(q, ignoreCase = true)
+                    }
+                    val sorted = when (sortField) {
+                        ChangesSortField.PATH -> filtered.sortedBy { it.relativePath.lowercase() }
+                        ChangesSortField.DELTA -> filtered.sortedWith(
+                            compareByDescending<ChangedFileItem> { it.addedLines + it.deletedLines }
+                                .thenBy { it.relativePath.lowercase() }
+                        )
+                        ChangesSortField.KIND -> filtered.sortedWith(
+                            compareBy<ChangedFileItem> { it.kind.ordinal }
+                                .thenBy { it.relativePath.lowercase() }
+                        )
+                    }
+                    if (sortDescending) sorted.asReversed() else sorted
+                }
                 ChangedFilesListCard(
                     snapshot = current,
+                    displayedFiles = orderedFiles,
+                    filterQuery = fileFilterQuery,
+                    onFilterQueryChange = { fileFilterQuery = it },
+                    sortField = sortField,
+                    onSortFieldChange = { sortField = it },
+                    sortDescending = sortDescending,
+                    onToggleSortOrder = { sortDescending = !sortDescending },
                     busy = actionBusy,
                     onInspectDiff = { file -> inspectingFile = file to false },
                     onEditFile = { file -> inspectingFile = file to true },
@@ -328,6 +378,7 @@ internal fun ConversationChangesTab(
     inspectingFile?.let { (file, initialEditMode) ->
         val ws = current?.workspacePath
         if (ws != null) {
+            val allFiles = current.files
             FileDiffAndEditDialog(
                 engine = engine,
                 mode = current.mode,
@@ -335,8 +386,12 @@ internal fun ConversationChangesTab(
                 workspacePath = ws,
                 workspaceEnv = current.workspaceEnv,
                 file = file,
+                allFiles = allFiles,
                 initialEditMode = initialEditMode,
                 codeEditorSlot = codeEditorSlot,
+                onSwitchFile = { nextFile, keepEditMode ->
+                    inspectingFile = nextFile to (keepEditMode && nextFile.kind != ChangedFileKind.DELETED)
+                },
                 onDismiss = { inspectingFile = null },
                 onSaved = {
                     statusBanner = true to resources.getString(R.string.changes_saved_toast)
@@ -711,9 +766,22 @@ private fun GitActionPill(
     }
 }
 
+private enum class ChangesSortField(val labelRes: Int) {
+    PATH(R.string.changes_sort_by_path),
+    DELTA(R.string.changes_sort_by_delta),
+    KIND(R.string.changes_sort_by_kind),
+}
+
 @Composable
 private fun ChangedFilesListCard(
     snapshot: WorkspaceChangesSnapshot,
+    displayedFiles: List<ChangedFileItem>,
+    filterQuery: String,
+    onFilterQueryChange: (String) -> Unit,
+    sortField: ChangesSortField,
+    onSortFieldChange: (ChangesSortField) -> Unit,
+    sortDescending: Boolean,
+    onToggleSortOrder: () -> Unit,
     busy: Boolean,
     onInspectDiff: (ChangedFileItem) -> Unit,
     onEditFile: (ChangedFileItem) -> Unit,
@@ -756,6 +824,62 @@ private fun ChangedFilesListCard(
             }
         }
 
+        if (snapshot.files.size > 1) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ChangesSortField.entries.forEach { field ->
+                        val selected = field == sortField
+                        Surface(
+                            onClick = { onSortFieldChange(field) },
+                            shape = KiyoriUiShapes.pill,
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                            border = BorderStroke(
+                                width = if (selected) 1.dp else 0.6.dp,
+                                color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            ),
+                        ) {
+                            Text(
+                                text = stringResource(field.labelRes),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
+                WorkspaceSortOrderPill(
+                    descending = sortDescending,
+                    onClick = onToggleSortOrder,
+                )
+            }
+        }
+
+        if (snapshot.files.size >= 4 || filterQuery.isNotEmpty()) {
+            KiyoriSearchField(
+                value = filterQuery,
+                onValueChange = onFilterQueryChange,
+                singleLine = true,
+                placeholder = { Text(stringResource(R.string.changes_filter_search_hint)) },
+                leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                trailingIcon = {
+                    if (filterQuery.isNotEmpty()) {
+                        IconButton(onClick = { onFilterQueryChange("") }) {
+                            Icon(Icons.Outlined.Clear, stringResource(R.string.clear_search), modifier = Modifier.size(18.dp))
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+
         if (snapshot.files.isEmpty()) {
             KiyoriStateMessage(
                 title = stringResource(R.string.changes_empty_title),
@@ -765,9 +889,11 @@ private fun ChangedFilesListCard(
                 ),
                 icon = Icons.Outlined.Difference,
             )
+        } else if (displayedFiles.isEmpty()) {
+            ResetResults { onFilterQueryChange("") }
         } else {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                snapshot.files.forEach { file ->
+                displayedFiles.forEach { file ->
                     ChangedFileRow(
                         file = file,
                         busy = busy,
@@ -903,8 +1029,10 @@ private fun FileDiffAndEditDialog(
     workspacePath: String,
     workspaceEnv: String?,
     file: ChangedFileItem,
+    allFiles: List<ChangedFileItem>,
     initialEditMode: Boolean,
     codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)?,
+    onSwitchFile: (ChangedFileItem, Boolean) -> Unit,
     onDismiss: () -> Unit,
     onSaved: () -> Unit,
     onRequestRevert: () -> Unit,
@@ -917,6 +1045,22 @@ private fun FileDiffAndEditDialog(
     var dirty by remember(file.relativePath) { mutableStateOf(false) }
     var saving by remember(file.relativePath) { mutableStateOf(false) }
     var saveError by remember(file.relativePath) { mutableStateOf<String?>(null) }
+    var pendingDiscardAction by remember(file.relativePath) { mutableStateOf<(() -> Unit)?>(null) }
+
+    val currentIndex = remember(allFiles, file.relativePath) {
+        allFiles.indexOfFirst { it.relativePath == file.relativePath }
+    }
+    val hasPrevFile = currentIndex > 0
+    val hasNextFile = currentIndex in 0 until allFiles.lastIndex
+
+    fun requestProtectedAction(action: () -> Unit) {
+        if (saving) return
+        if (dirty) {
+            pendingDiscardAction = action
+        } else {
+            action()
+        }
+    }
 
     LaunchedEffect(file.relativePath) {
         loading = true
@@ -929,29 +1073,42 @@ private fun FileDiffAndEditDialog(
     }
 
     Dialog(
-        onDismissRequest = { if (!saving) onDismiss() },
+        onDismissRequest = { requestProtectedAction(onDismiss) },
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
     ) {
         val surfaces = kiyoriSurfaceColors()
         Surface(
-            modifier = Modifier.fillMaxSize().imePadding(),
+            modifier = Modifier.fillMaxSize(),
             color = surfaces.groupedPage,
         ) {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    // 顶部审阅/编辑工具栏
-                    Surface(color = MaterialTheme.colorScheme.surface) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 6.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            ) {
-                                IconButton(onClick = { if (!saving) onDismiss() }) {
-                                    Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.close))
-                                }
-                                Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .navigationBarsPadding()
+                    .imePadding(),
+            ) {
+                // 顶部审阅/编辑工具栏：严格通过 statusBarsPadding() 避让状态栏，背景色自然延伸至顶部安全区
+                Surface(color = MaterialTheme.colorScheme.surface) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding(),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 6.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            IconButton(onClick = { requestProtectedAction(onDismiss) }) {
+                                Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.close))
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
                                     Text(
                                         text = file.relativePath.substringAfterLast('/'),
                                         style = MaterialTheme.typography.titleSmall,
@@ -959,146 +1116,210 @@ private fun FileDiffAndEditDialog(
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    Text(
-                                        text = file.relativePath,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
+                                    if (dirty) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(MaterialTheme.colorScheme.primary)
+                                        )
+                                    }
                                 }
-                                IconButton(onClick = onRequestRevert, enabled = !saving) {
-                                    Icon(
-                                        Icons.Outlined.Restore,
-                                        contentDescription = stringResource(R.string.changes_revert_file),
-                                    )
-                                }
-                                if (editMode) {
-                                    Button(
-                                        enabled = dirty && !saving,
-                                        onClick = {
-                                            saving = true
-                                            saveError = null
-                                            scope.launch {
-                                                try {
-                                                    val ok = engine.saveEditedFile(workspaceEnv, file, draftText)
-                                                    if (ok) {
-                                                        dirty = false
-                                                        val refreshed = engine.loadFileDiff(mode, chatId, workspacePath, workspaceEnv, file)
-                                                        loaded = refreshed
-                                                        onSaved()
-                                                    } else {
-                                                        saveError = "Save failed"
-                                                    }
-                                                } finally {
-                                                    saving = false
-                                                }
-                                            }
-                                        },
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
-                                    ) {
-                                        if (saving) {
-                                            CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
-                                        } else {
-                                            Icon(Icons.Outlined.Save, null, modifier = Modifier.size(16.dp))
-                                            Spacer(modifier = Modifier.width(4.dp))
-                                            Text(stringResource(R.string.changes_save_action))
+                                Text(
+                                    text = if (allFiles.size > 1 && currentIndex >= 0) {
+                                        "${currentIndex + 1}/${allFiles.size} · ${file.relativePath}"
+                                    } else {
+                                        file.relativePath
+                                    },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontFamily = FontFamily.Monospace,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            if (allFiles.size > 1) {
+                                IconButton(
+                                    onClick = {
+                                        if (hasPrevFile) {
+                                            val target = allFiles[currentIndex - 1]
+                                            requestProtectedAction { onSwitchFile(target, editMode) }
                                         }
+                                    },
+                                    enabled = hasPrevFile && !saving,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ChevronLeft,
+                                        contentDescription = stringResource(R.string.changes_diff_prev_file),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        if (hasNextFile) {
+                                            val target = allFiles[currentIndex + 1]
+                                            requestProtectedAction { onSwitchFile(target, editMode) }
+                                        }
+                                    },
+                                    enabled = hasNextFile && !saving,
+                                    modifier = Modifier.size(34.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Outlined.ChevronRight,
+                                        contentDescription = stringResource(R.string.changes_diff_next_file),
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                            IconButton(onClick = onRequestRevert, enabled = !saving, modifier = Modifier.size(36.dp)) {
+                                Icon(
+                                    Icons.Outlined.Restore,
+                                    contentDescription = stringResource(R.string.changes_revert_file),
+                                    modifier = Modifier.size(19.dp),
+                                )
+                            }
+                            if (editMode) {
+                                Button(
+                                    enabled = dirty && !saving,
+                                    onClick = {
+                                        saving = true
+                                        saveError = null
+                                        scope.launch {
+                                            try {
+                                                val ok = engine.saveEditedFile(workspaceEnv, file, draftText)
+                                                if (ok) {
+                                                    dirty = false
+                                                    val refreshed = engine.loadFileDiff(mode, chatId, workspacePath, workspaceEnv, file)
+                                                    loaded = refreshed
+                                                    onSaved()
+                                                } else {
+                                                    saveError = "Save failed"
+                                                }
+                                            } finally {
+                                                saving = false
+                                            }
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                                ) {
+                                    if (saving) {
+                                        CircularProgressIndicator(modifier = Modifier.size(14.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        Icon(Icons.Outlined.Save, null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(4.dp))
+                                        Text(stringResource(R.string.changes_save_action))
                                     }
                                 }
                             }
-
-                            // 差异 | 编辑 两段切换条
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                val canEdit = loaded?.editable == true
-                                DiffModeSegmentButton(
-                                    selected = !editMode,
-                                    icon = Icons.Outlined.Difference,
-                                    label = stringResource(R.string.changes_diff_mode),
-                                    enabled = true,
-                                    onClick = { editMode = false },
-                                    modifier = Modifier.weight(1f),
-                                )
-                                DiffModeSegmentButton(
-                                    selected = editMode,
-                                    icon = Icons.Outlined.Code,
-                                    label = stringResource(R.string.changes_edit_mode),
-                                    enabled = canEdit,
-                                    onClick = { if (canEdit) editMode = true },
-                                    modifier = Modifier.weight(1f),
-                                )
-                            }
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                         }
-                    }
 
-                    if (saveError != null) {
-                        Text(
-                            text = saveError!!,
-                            color = MaterialTheme.colorScheme.error,
-                            style = MaterialTheme.typography.bodySmall,
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-                        )
-                    }
-
-                    if (loading) {
-                        Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator()
+                        // 差异 | 编辑 两段切换条
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            val canEdit = loaded?.editable == true
+                            DiffModeSegmentButton(
+                                selected = !editMode,
+                                icon = Icons.Outlined.Difference,
+                                label = stringResource(R.string.changes_diff_mode),
+                                enabled = true,
+                                onClick = { editMode = false },
+                                modifier = Modifier.weight(1f),
+                            )
+                            DiffModeSegmentButton(
+                                selected = editMode,
+                                icon = Icons.Outlined.Code,
+                                label = stringResource(R.string.changes_edit_mode),
+                                enabled = canEdit,
+                                onClick = { if (canEdit) editMode = true },
+                                modifier = Modifier.weight(1f),
+                            )
                         }
-                    } else {
-                        val diff = loaded
-                        when {
-                            diff == null || diff.isBinaryOrLarge -> {
-                                Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
-                                    KiyoriStateMessage(
-                                        title = stringResource(R.string.changes_binary_or_large_diff),
-                                        icon = Icons.Outlined.Description,
-                                    )
-                                }
-                            }
-                            editMode -> {
-                                if (codeEditorSlot != null) {
-                                    codeEditorSlot(
-                                        draftText,
-                                        file.relativePath,
-                                        { updated ->
-                                            draftText = updated
-                                            dirty = updated != diff.afterText
-                                        },
-                                        Modifier.weight(1f).fillMaxWidth(),
-                                    )
-                                } else {
-                                    KiyoriOutlinedTextField(
-                                        value = draftText,
-                                        onValueChange = { updated ->
-                                            draftText = updated
-                                            dirty = updated != diff.afterText
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .padding(12.dp),
-                                        textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                    )
-                                }
-                            }
-                            else -> {
-                                UnifiedDiffViewer(
-                                    rows = diff.diffRows,
-                                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    }
+                }
+
+                if (saveError != null) {
+                    Text(
+                        text = saveError!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                    )
+                }
+
+                if (loading) {
+                    Box(modifier = Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                } else {
+                    val diff = loaded
+                    when {
+                        diff == null || diff.isBinaryOrLarge -> {
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+                                KiyoriStateMessage(
+                                    title = stringResource(R.string.changes_binary_or_large_diff),
+                                    icon = Icons.Outlined.Description,
                                 )
                             }
+                        }
+                        editMode -> {
+                            if (codeEditorSlot != null) {
+                                codeEditorSlot(
+                                    draftText,
+                                    file.relativePath,
+                                    { updated ->
+                                        draftText = updated
+                                        dirty = updated != diff.afterText
+                                    },
+                                    Modifier.weight(1f).fillMaxWidth(),
+                                )
+                            } else {
+                                KiyoriOutlinedTextField(
+                                    value = draftText,
+                                    onValueChange = { updated ->
+                                        draftText = updated
+                                        dirty = updated != diff.afterText
+                                    },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    textStyle = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                )
+                            }
+                        }
+                        else -> {
+                            UnifiedDiffViewer(
+                                rows = diff.diffRows,
+                                modifier = Modifier.weight(1f).fillMaxWidth(),
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDiscardAction?.let { discard ->
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.changes_unsaved_title),
+            message = stringResource(R.string.changes_unsaved_desc),
+            confirmText = stringResource(R.string.changes_discard_close),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
+            onDismiss = { pendingDiscardAction = null },
+            onConfirm = {
+                pendingDiscardAction = null
+                dirty = false
+                discard()
+            },
+        )
+    }
 }
 
 @Composable
@@ -1161,60 +1382,232 @@ private fun UnifiedDiffViewer(
     val redTone = KiyoriSemanticTone.RED.resolveColors()
     val blueTone = KiyoriSemanticTone.BLUE.resolveColors()
     val hScroll = rememberScrollState()
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
 
-    LazyColumn(
-        modifier = modifier.background(MaterialTheme.colorScheme.surface),
-        contentPadding = PaddingValues(vertical = 8.dp),
-    ) {
-        items(rows) { row ->
-            val bg = when (row.kind) {
-                DiffLineKind.ADDED -> greenTone.container.copy(alpha = 0.55f)
-                DiffLineKind.DELETED -> redTone.container.copy(alpha = 0.55f)
-                DiffLineKind.HUNK_HEADER -> blueTone.container.copy(alpha = 0.45f)
-                DiffLineKind.CONTEXT -> Color.Transparent
+    // 双指捏合缩放字号（8sp ~ 22sp，默认 12sp），仅在 2+ 指按下时消费事件，绝不阻断单指上下/横向滚动
+    var fontSizeSp by rememberSaveable { mutableFloatStateOf(12f) }
+    var softWrap by rememberSaveable { mutableStateOf(false) }
+
+    val hunkAnchorIndices = remember(rows) {
+        val anchors = mutableListOf<Int>()
+        rows.forEachIndexed { idx, row ->
+            val isChange = row.kind == DiffLineKind.HUNK_HEADER ||
+                row.kind == DiffLineKind.ADDED ||
+                row.kind == DiffLineKind.DELETED
+            val prevIsChange = idx > 0 && (
+                rows[idx - 1].kind == DiffLineKind.HUNK_HEADER ||
+                    rows[idx - 1].kind == DiffLineKind.ADDED ||
+                    rows[idx - 1].kind == DiffLineKind.DELETED
+                )
+            if (row.kind == DiffLineKind.HUNK_HEADER || (isChange && !prevIsChange)) {
+                anchors.add(idx)
             }
-            val marker = when (row.kind) {
-                DiffLineKind.ADDED -> "+"
-                DiffLineKind.DELETED -> "-"
-                DiffLineKind.HUNK_HEADER -> "@"
-                DiffLineKind.CONTEXT -> " "
-            }
-            val fg = when (row.kind) {
-                DiffLineKind.ADDED -> greenTone.icon
-                DiffLineKind.DELETED -> redTone.icon
-                DiffLineKind.HUNK_HEADER -> blueTone.icon
-                DiffLineKind.CONTEXT -> MaterialTheme.colorScheme.onSurface
-            }
+        }
+        anchors
+    }
+    var activeHunkCursor by remember(rows) { mutableIntStateOf(-1) }
+    val zoomPercent = ((fontSizeSp / 12f) * 100f).roundToInt()
+
+    Column(modifier = modifier.background(MaterialTheme.colorScheme.surface)) {
+        // 紧凑差异控制栏：缩放（A- / %复位 / A+）、变更块上下跳转、自动换行
+        Surface(color = MaterialTheme.colorScheme.surfaceContainerLow) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .background(bg)
-                    .horizontalScroll(hScroll)
-                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
-                Text(
-                    text = row.oldLineNumber?.toString()?.padStart(4, ' ') ?: "    ",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = row.newLineNumber?.toString()?.padStart(4, ' ') ?: "    ",
-                    style = MaterialTheme.typography.labelSmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = "$marker ${row.text}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    color = fg,
-                    softWrap = false,
-                )
+                IconButton(
+                    onClick = { fontSizeSp = (fontSizeSp - 1.5f).coerceIn(8f, 22f) },
+                    enabled = fontSizeSp > 8.1f,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Outlined.ZoomOut, contentDescription = null, modifier = Modifier.size(17.dp))
+                }
+                Surface(
+                    onClick = { fontSizeSp = 12f },
+                    shape = KiyoriUiShapes.pill,
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(0.6.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+                ) {
+                    Text(
+                        text = "$zoomPercent%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                    )
+                }
+                IconButton(
+                    onClick = { fontSizeSp = (fontSizeSp + 1.5f).coerceIn(8f, 22f) },
+                    enabled = fontSizeSp < 21.9f,
+                    modifier = Modifier.size(32.dp),
+                ) {
+                    Icon(Icons.Outlined.ZoomIn, contentDescription = null, modifier = Modifier.size(17.dp))
+                }
+
+                Spacer(Modifier.weight(1f))
+
+                if (hunkAnchorIndices.isNotEmpty()) {
+                    IconButton(
+                        onClick = {
+                            val nextIdx = if (activeHunkCursor <= 0) hunkAnchorIndices.lastIndex else activeHunkCursor - 1
+                            activeHunkCursor = nextIdx
+                            scope.launch { listState.animateScrollToItem(hunkAnchorIndices[nextIdx]) }
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowUp,
+                            contentDescription = stringResource(R.string.changes_diff_prev_hunk),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                    Text(
+                        text = "${if (activeHunkCursor >= 0) activeHunkCursor + 1 else 0}/${hunkAnchorIndices.size}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    IconButton(
+                        onClick = {
+                            val nextIdx = if (activeHunkCursor >= hunkAnchorIndices.lastIndex) 0 else activeHunkCursor + 1
+                            activeHunkCursor = nextIdx
+                            scope.launch { listState.animateScrollToItem(hunkAnchorIndices[nextIdx]) }
+                        },
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            Icons.Outlined.KeyboardArrowDown,
+                            contentDescription = stringResource(R.string.changes_diff_next_hunk),
+                            modifier = Modifier.size(19.dp),
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = { softWrap = !softWrap },
+                    shape = KiyoriUiShapes.pill,
+                    color = if (softWrap) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = 0.6.dp,
+                        color = if (softWrap) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Outlined.WrapText,
+                            contentDescription = stringResource(R.string.changes_diff_wrap_toggle),
+                            tint = if (softWrap) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = stringResource(R.string.changes_diff_wrap_toggle),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (softWrap) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
+        }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val pressedCount = event.changes.count { it.pressed }
+                            if (pressedCount >= 2) {
+                                val zoom = event.calculateZoom()
+                                if (zoom != 1f && zoom.isFinite()) {
+                                    fontSizeSp = (fontSizeSp * zoom).coerceIn(8f, 22f)
+                                    event.changes.forEach { it.consume() }
+                                }
+                            }
+                            if (pressedCount == 0) break
+                        }
+                    }
+                },
+        ) {
+            val codeFontSize = fontSizeSp.sp
+            val lineNumberFontSize = (fontSizeSp * 0.86f).coerceIn(7.5f, 18f).sp
+            val lineHeightSp = (fontSizeSp * 1.42f).sp
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(vertical = 8.dp),
+            ) {
+                itemsIndexed(rows, key = { index, _ -> index }) { _, row ->
+                    val bg = when (row.kind) {
+                        DiffLineKind.ADDED -> greenTone.container.copy(alpha = 0.55f)
+                        DiffLineKind.DELETED -> redTone.container.copy(alpha = 0.55f)
+                        DiffLineKind.HUNK_HEADER -> blueTone.container.copy(alpha = 0.45f)
+                        DiffLineKind.CONTEXT -> Color.Transparent
+                    }
+                    val marker = when (row.kind) {
+                        DiffLineKind.ADDED -> "+"
+                        DiffLineKind.DELETED -> "-"
+                        DiffLineKind.HUNK_HEADER -> "@"
+                        DiffLineKind.CONTEXT -> " "
+                    }
+                    val fg = when (row.kind) {
+                        DiffLineKind.ADDED -> greenTone.icon
+                        DiffLineKind.DELETED -> redTone.icon
+                        DiffLineKind.HUNK_HEADER -> blueTone.icon
+                        DiffLineKind.CONTEXT -> MaterialTheme.colorScheme.onSurface
+                    }
+                    val rowModifier = Modifier
+                        .fillMaxWidth()
+                        .background(bg)
+                        .then(if (!softWrap) Modifier.horizontalScroll(hScroll) else Modifier)
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                    Row(
+                        modifier = rowModifier,
+                        verticalAlignment = Alignment.Top,
+                    ) {
+                        Text(
+                            text = row.oldLineNumber?.toString()?.padStart(4, ' ') ?: "    ",
+                            fontSize = lineNumberFontSize,
+                            lineHeight = lineHeightSp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = row.newLineNumber?.toString()?.padStart(4, ' ') ?: "    ",
+                            fontSize = lineNumberFontSize,
+                            lineHeight = lineHeightSp,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = "$marker ${row.text}",
+                            fontSize = codeFontSize,
+                            lineHeight = lineHeightSp,
+                            fontFamily = FontFamily.Monospace,
+                            color = fg,
+                            softWrap = softWrap,
+                            modifier = if (softWrap) Modifier.weight(1f) else Modifier,
+                        )
+                    }
+                }
+            }
+            KiyoriLazyListScrollHandle(
+                listState = listState,
+                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+            )
         }
     }
 }

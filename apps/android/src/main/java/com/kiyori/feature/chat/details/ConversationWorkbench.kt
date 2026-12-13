@@ -2,7 +2,9 @@ package com.kiyori.feature.chat.details
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -43,7 +45,9 @@ import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.outlined.PhoneAndroid
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.SwapHoriz
 import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material.icons.outlined.TipsAndUpdates
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
@@ -54,6 +58,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -132,6 +137,7 @@ internal fun ConversationWorkbench(
     audit: ConversationAuditEntity?,
     onOpenWorkspace: (() -> Unit)?,
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)?,
+    onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val resources = LocalResources.current
@@ -139,6 +145,7 @@ internal fun ConversationWorkbench(
     val openDirectory = LocalOpenProjectDirectory.current
 
     var actionError by remember(chatId) { mutableStateOf<String?>(null) }
+    var copiedFeedback by remember(chatId) { mutableStateOf(false) }
     var busy by remember(chatId) { mutableStateOf(false) }
 
     var showProjectPicker by remember(chatId) { mutableStateOf(false) }
@@ -155,6 +162,10 @@ internal fun ConversationWorkbench(
             actionError = resources.getString(R.string.workbench_load_failed)
         }
     }.collectAsState(initial = null)
+    val planModeEnabled by remember(chatId, repository) {
+        if (chatId.isNullOrBlank() || repository == null) flowOf(false)
+        else repository.observePlanModeEnabled(chatId).catch { emit(false) }
+    }.collectAsState(initial = false)
 
     fun runMutation(block: suspend () -> Unit) {
         if (busy) return
@@ -186,15 +197,51 @@ internal fun ConversationWorkbench(
                 WorkspaceProblem(actionError!!, R.string.close) { actionError = null }
             }
 
-            // 卡片 1：项目与工作区（当前对话的上下文归属）
-            ContextBindingCard(
+            // 卡片 1：当前对话工作区（独立大卡，支持环境健康检查、项目目录一键切换、复制路径与只读计划模式开关）
+            WorkspaceBindingCard(
+                snapshot = snapshot,
+                planModeEnabled = planModeEnabled,
+                canTogglePlanMode = !chatId.isNullOrBlank() && repository != null,
+                busy = busy,
+                copiedFeedback = copiedFeedback,
+                onCopyPath = { path ->
+                    clipboard.setText(AnnotatedString(path))
+                    copiedFeedback = true
+                },
+                onOpenWorkspace = onOpenWorkspace,
+                onSwitchToFolder = if (onSwitchWorkspace != null) {
+                    { folderPath ->
+                        val inferredEnv = inferWorkbenchWorkspaceEnv(folderPath)
+                        runMutation {
+                            copiedFeedback = false
+                            onSwitchWorkspace(folderPath, inferredEnv)
+                        }
+                    }
+                } else null,
+                onRequestUnbindWorkspace = { ws, env ->
+                    confirmUnbindWorkspace = ws to env
+                },
+                canUnbindWorkspace = onUnbindWorkspace != null,
+                onTogglePlanMode = { next ->
+                    val cid = chatId ?: return@WorkspaceBindingCard
+                    val repo = repository ?: return@WorkspaceBindingCard
+                    runMutation {
+                        if (repo.setPlanModeEnabled(cid, next)) {
+                            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(cid, next)
+                        }
+                    }
+                },
+            )
+
+            // 卡片 2：所属项目（项目与多目录绝对路径管理）
+            ProjectBindingCard(
                 snapshot = snapshot,
                 canEditProject = !chatId.isNullOrBlank() && repository != null,
                 busy = busy,
                 onPickProject = { showProjectPicker = true },
                 onUnlinkProject = {
-                    val cid = chatId ?: return@ContextBindingCard
-                    val repo = repository ?: return@ContextBindingCard
+                    val cid = chatId ?: return@ProjectBindingCard
+                    val repo = repository ?: return@ProjectBindingCard
                     runMutation { repo.projects.unlinkChatFromProject(cid) }
                 },
                 onOpenFolder = { path ->
@@ -205,14 +252,9 @@ internal fun ConversationWorkbench(
                         clipboard.setText(AnnotatedString(path))
                     }
                 },
-                onOpenWorkspace = onOpenWorkspace,
-                onRequestUnbindWorkspace = { ws, env ->
-                    confirmUnbindWorkspace = ws to env
-                },
-                canUnbindWorkspace = onUnbindWorkspace != null,
             )
 
-            // 卡片 2：目标（Goal）—— 每个对话至多 1 个，参考 Codex Goal
+            // 卡片 3：目标（Goal）—— 每个对话至多 1 个，参考 Codex Goal
             GoalCard(
                 goal = snapshot?.plan?.goal,
                 editable = !chatId.isNullOrBlank() && repository != null,
@@ -389,24 +431,307 @@ internal fun ConversationWorkbench(
     }
 }
 
+private fun inferWorkbenchWorkspaceEnv(path: String): String {
+    val trimmed = path.trim()
+    return when {
+        trimmed.startsWith("repo:", ignoreCase = true) -> "android"
+        trimmed.startsWith("/storage/", ignoreCase = true) ||
+            trimmed.startsWith("/sdcard", ignoreCase = true) ||
+            trimmed.startsWith("/data/", ignoreCase = true) -> "android"
+        else -> "linux"
+    }
+}
+
 @Composable
-private fun ContextBindingCard(
+private fun WorkspaceBindingCard(
+    snapshot: ConversationWorkspaceSnapshot?,
+    planModeEnabled: Boolean,
+    canTogglePlanMode: Boolean,
+    busy: Boolean,
+    copiedFeedback: Boolean,
+    onCopyPath: (String) -> Unit,
+    onOpenWorkspace: (() -> Unit)?,
+    onSwitchToFolder: ((String) -> Unit)?,
+    onRequestUnbindWorkspace: (String, String?) -> Unit,
+    canUnbindWorkspace: Boolean,
+    onTogglePlanMode: (Boolean) -> Unit,
+) {
+    val workspacePath = snapshot?.workspace?.takeIf { it.isNotBlank() }
+    val workspaceEnv = snapshot?.workspaceEnv
+    val projectFolders = snapshot?.projectWithFolders?.folders.orEmpty()
+    val envNormalized = workspaceEnv?.trim().orEmpty()
+    val isLinux = envNormalized.equals("linux", ignoreCase = true)
+    val isSaf = workspacePath?.startsWith("repo:", ignoreCase = true) == true
+    val isRemote = envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) && !isLinux
+    val envIcon = when {
+        isLinux -> Icons.Outlined.Terminal
+        isRemote -> Icons.Outlined.CloudQueue
+        else -> Icons.Outlined.PhoneAndroid
+    }
+    val envLabel = when {
+        isLinux -> stringResource(R.string.workspace_env_linux)
+        isRemote -> stringResource(R.string.workspace_env_remote)
+        else -> stringResource(R.string.workspace_env_android)
+    }
+    val envTone = when {
+        workspacePath == null -> KiyoriSemanticTone.CYAN
+        isLinux -> KiyoriSemanticTone.ORANGE
+        isRemote -> KiyoriSemanticTone.PURPLE
+        else -> KiyoriSemanticTone.GREEN
+    }
+    val localReady = remember(workspacePath, isLinux, isSaf, isRemote) {
+        if (workspacePath == null || isLinux || isSaf || isRemote) null
+        else File(workspacePath).let { it.exists() && it.isDirectory }
+    }
+
+    WorkspaceSectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = envIcon,
+                tone = envTone,
+                contentDescription = null,
+                containerSize = 40.dp,
+                iconSize = 21.dp,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.workbench_workspace_label),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (workspacePath != null) {
+                        val c = envTone.resolveColors()
+                        KiyoriStatusBadge(
+                            label = envLabel,
+                            containerColor = c.container,
+                            contentColor = c.icon,
+                        )
+                        if (localReady != null) {
+                            val healthTone = if (localReady) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
+                            val hc = healthTone.resolveColors()
+                            KiyoriStatusBadge(
+                                label = stringResource(
+                                    if (localReady) R.string.workbench_workspace_status_ready
+                                    else R.string.workbench_workspace_status_missing
+                                ),
+                                containerColor = hc.container,
+                                contentColor = hc.icon,
+                            )
+                        }
+                    }
+                }
+                Text(
+                    text = workspacePath?.substringAfterLast('/')?.ifBlank { workspacePath }
+                        ?: stringResource(R.string.workspace_not_bound),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (workspacePath == null && onOpenWorkspace != null) {
+                FilledTonalButton(
+                    onClick = onOpenWorkspace,
+                    enabled = !busy,
+                    shape = KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(stringResource(R.string.workbench_bind_workspace_action))
+                }
+            }
+        }
+
+        if (workspacePath != null) {
+            Surface(
+                shape = KiyoriUiShapes.control,
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onCopyPath(workspacePath) }
+                        .padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = workspacePath,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Icon(
+                        imageVector = if (copiedFeedback) Icons.Outlined.Check else Icons.Outlined.ContentCopy,
+                        contentDescription = stringResource(R.string.workbench_workspace_copy_path),
+                        tint = if (copiedFeedback) KiyoriSemanticTone.GREEN.resolveColors().icon else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            }
+
+            if (onOpenWorkspace != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    FilledTonalButton(
+                        onClick = onOpenWorkspace,
+                        enabled = !busy,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = stringResource(R.string.workbench_workspace_browse_files),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (canUnbindWorkspace) {
+                        OutlinedButton(
+                            onClick = { onRequestUnbindWorkspace(workspacePath, workspaceEnv) },
+                            enabled = !busy,
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp),
+                        ) {
+                            Icon(Icons.Outlined.LinkOff, null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(5.dp))
+                            Text(stringResource(R.string.workbench_unbind_action))
+                        }
+                    }
+                }
+            }
+        }
+
+        // 当前项目目录快捷切换条
+        if (projectFolders.isNotEmpty() && onSwitchToFolder != null) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = stringResource(R.string.workbench_workspace_quick_switch),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    projectFolders.forEach { folder ->
+                        val isCurrent = workspacePath != null &&
+                            workspacePath.trimEnd('/') == folder.path.trimEnd('/')
+                        val folderLabel = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
+                        Surface(
+                            onClick = { if (!isCurrent && !busy) onSwitchToFolder(folder.path) },
+                            shape = KiyoriUiShapes.pill,
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (isCurrent) 1.dp else 0.75.dp,
+                                color = if (isCurrent) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
+                                },
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(
+                                    imageVector = if (isCurrent) Icons.Outlined.Check else Icons.Outlined.SwapHoriz,
+                                    contentDescription = null,
+                                    tint = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(14.dp),
+                                )
+                                Text(
+                                    text = folderLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (canTogglePlanMode) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(KiyoriUiShapes.small)
+                    .clickable(enabled = !busy) { onTogglePlanMode(!planModeEnabled) }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                KiyoriSemanticIconBadge(
+                    imageVector = Icons.Outlined.TipsAndUpdates,
+                    tone = if (planModeEnabled) KiyoriSemanticTone.PURPLE else KiyoriSemanticTone.BLUE,
+                    contentDescription = null,
+                    containerSize = 32.dp,
+                    iconSize = 17.dp,
+                )
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    Text(
+                        text = stringResource(R.string.workbench_plan_mode_title),
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.workbench_plan_mode_desc),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Switch(
+                    checked = planModeEnabled,
+                    onCheckedChange = onTogglePlanMode,
+                    enabled = !busy,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectBindingCard(
     snapshot: ConversationWorkspaceSnapshot?,
     canEditProject: Boolean,
     busy: Boolean,
     onPickProject: () -> Unit,
     onUnlinkProject: () -> Unit,
     onOpenFolder: (String) -> Unit,
-    onOpenWorkspace: (() -> Unit)?,
-    onRequestUnbindWorkspace: (String, String?) -> Unit,
-    canUnbindWorkspace: Boolean,
 ) {
     val projectWithFolders = snapshot?.projectWithFolders
-    val workspacePath = snapshot?.workspace?.takeIf { it.isNotBlank() }
-    val workspaceEnv = snapshot?.workspaceEnv
 
     WorkspaceSectionCard {
-        // 第一段：所属项目（可绑定 1..N 个文件夹绝对路径）
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -468,112 +793,10 @@ private fun ContextBindingCard(
             }
         }
 
-        // 展示项目绑定的所有文件夹绝对路径
         if (projectWithFolders != null && projectWithFolders.folders.isNotEmpty()) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 projectWithFolders.folders.forEach { folder ->
                     WorkbenchPathRow(folder = folder, onClick = { onOpenFolder(folder.path) })
-                }
-            }
-        }
-
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
-
-        // 第二段：当前对话绑定的运行工作区（Android / Linux / 远程）
-        val envNormalized = workspaceEnv?.trim().orEmpty()
-        val envIcon = when {
-            envNormalized.equals("linux", ignoreCase = true) -> Icons.Outlined.Terminal
-            envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) -> Icons.Outlined.CloudQueue
-            else -> Icons.Outlined.PhoneAndroid
-        }
-        val envLabel = when {
-            envNormalized.equals("linux", ignoreCase = true) -> stringResource(R.string.workspace_env_linux)
-            envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) ->
-                stringResource(R.string.workspace_env_remote)
-            else -> stringResource(R.string.workspace_env_android)
-        }
-        val envTone = when {
-            workspacePath == null -> KiyoriSemanticTone.CYAN
-            envNormalized.equals("linux", ignoreCase = true) -> KiyoriSemanticTone.ORANGE
-            envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) -> KiyoriSemanticTone.PURPLE
-            else -> KiyoriSemanticTone.GREEN
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            KiyoriSemanticIconBadge(
-                imageVector = envIcon,
-                tone = envTone,
-                contentDescription = null,
-                containerSize = 38.dp,
-                iconSize = 20.dp,
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(
-                        text = stringResource(R.string.workbench_workspace_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (workspacePath != null) {
-                        val c = envTone.resolveColors()
-                        KiyoriStatusBadge(
-                            label = envLabel,
-                            containerColor = c.container,
-                            contentColor = c.icon,
-                        )
-                    }
-                }
-                Text(
-                    text = workspacePath ?: stringResource(R.string.workspace_not_bound),
-                    style = if (workspacePath != null) {
-                        MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
-                    } else {
-                        MaterialTheme.typography.titleSmall
-                    },
-                    color = if (workspacePath != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (onOpenWorkspace != null) {
-                if (workspacePath != null) {
-                    TextButton(
-                        onClick = onOpenWorkspace,
-                        enabled = !busy,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.workbench_open_action))
-                    }
-                    if (canUnbindWorkspace) {
-                        IconButton(
-                            onClick = { onRequestUnbindWorkspace(workspacePath, workspaceEnv) },
-                            enabled = !busy,
-                            modifier = Modifier.size(34.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.LinkOff,
-                                contentDescription = stringResource(R.string.workbench_unbind_action),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-                } else {
-                    FilledTonalButton(
-                        onClick = onOpenWorkspace,
-                        enabled = !busy,
-                        shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(R.string.workbench_bind_workspace_action))
-                    }
                 }
             }
         }
@@ -825,6 +1048,13 @@ private fun TasksPlanCard(
         }
 
         if (plan.totalTasks > 0) {
+            var activeOnly by rememberSaveable(plan.chatId) { mutableStateOf(false) }
+            val visibleTasks = remember(plan.tasks, activeOnly) {
+                if (!activeOnly) plan.tasks
+                else plan.tasks.filter {
+                    it.taskStatus != ChatTaskStatus.DONE && it.taskStatus != ChatTaskStatus.SKIPPED
+                }
+            }
             LinearProgressIndicator(
                 progress = { plan.progressFraction },
                 modifier = Modifier
@@ -834,8 +1064,27 @@ private fun TasksPlanCard(
                 color = progressTone.resolveColors().icon,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
             )
+            if (hasFinished && plan.resolvedTasks < plan.totalTasks) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                ) {
+                    TextButton(
+                        onClick = { activeOnly = !activeOnly },
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (activeOnly) R.string.workbench_tasks_filter_all
+                                else R.string.workbench_tasks_filter_active
+                            ),
+                            style = MaterialTheme.typography.labelSmall,
+                        )
+                    }
+                }
+            }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                plan.tasks.forEach { task ->
+                visibleTasks.forEach { task ->
                     WorkbenchTaskRow(
                         task = task,
                         enabled = editable && !busy,

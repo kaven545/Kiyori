@@ -35,6 +35,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -83,6 +84,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriScrollStateHandle
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
@@ -390,6 +392,10 @@ internal fun WorkspaceOverview(
                     related()
                 }
             }
+            KiyoriScrollStateHandle(
+                scrollState = scroll,
+                modifier = Modifier.fillMaxSize().padding(vertical = 10.dp),
+            )
         }
     }
 }

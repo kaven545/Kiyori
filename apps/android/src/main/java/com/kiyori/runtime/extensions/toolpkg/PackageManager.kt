@@ -89,6 +89,17 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
         private const val DISABLED_PACKAGES_KEY = "disabled_packages"
         private const val ACTIVE_PACKAGES_KEY = "active_packages"
         private const val RETIRED_UI_PACKAGE = "automatic_ui_subagent"
+        private val RETIRED_PLAN_MODE_PACKAGES = setOf(
+            "plan_mode",
+            "plan_mode_tools",
+            "com.kiyori.plan_mode_bundle",
+        )
+        private fun isRetiredPackageName(name: String): Boolean {
+            val normalized = name.trim().lowercase()
+            return normalized == RETIRED_UI_PACKAGE ||
+                normalized in RETIRED_PLAN_MODE_PACKAGES ||
+                normalized.endsWith(".plan_mode_bundle")
+        }
         private const val TOOLPKG_SUBPACKAGE_STATES_KEY = "toolpkg_subpackage_states"
         private const val TOOLPKG_EXTENSION = ".toolpkg"
         private const val TOOLPKG_CACHE_DIR = "toolpkg_cache"
@@ -974,13 +985,17 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
             packageLoadErrors.putAll(snapshot.packageLoadErrors)
 
             availablePackages.clear()
-            availablePackages.putAll(snapshot.availablePackages.filterKeys { it != RETIRED_UI_PACKAGE })
+            availablePackages.putAll(snapshot.availablePackages.filterKeys { !isRetiredPackageName(it) })
 
             toolPkgContainers.clear()
-            toolPkgContainers.putAll(snapshot.toolPkgContainers)
+            toolPkgContainers.putAll(snapshot.toolPkgContainers.filterKeys { !isRetiredPackageName(it) })
 
             toolPkgSubpackageByPackageName.clear()
-            toolPkgSubpackageByPackageName.putAll(snapshot.toolPkgSubpackages)
+            toolPkgSubpackageByPackageName.putAll(
+                snapshot.toolPkgSubpackages.filter { (pkgName, sub) ->
+                    !isRetiredPackageName(pkgName) && !isRetiredPackageName(sub.containerPackageName)
+                }
+            )
         }
     }
 
@@ -1779,9 +1794,18 @@ private constructor(private val context: Context, private val aiToolHandler: AIT
                     AppLogger.e(TAG, "Cannot retire UI package state for key $key", failure)
                     continue
                 }
-            if (RETIRED_UI_PACKAGE in names) editor.putString(key, Json.encodeToString(names.filterNot { it == RETIRED_UI_PACKAGE }))
+            if (names.any(::isRetiredPackageName)) {
+                editor.putString(key, Json.encodeToString(names.filterNot(::isRetiredPackageName)))
+            }
         }
         editor.apply()
+        // 清理老版本升级遗留的外部 plan_mode.toolpkg 产物，避免与原生只读计划模式重复注册。
+        runCatching {
+            listOf(
+                File(context.filesDir, "$PACKAGES_DIR/plan_mode.toolpkg"),
+                File(externalPackagesDir, "plan_mode.toolpkg"),
+            ).forEach { legacy -> if (legacy.isFile) legacy.delete() }
+        }
     }
 
     private fun initializeDefaultPackages() {

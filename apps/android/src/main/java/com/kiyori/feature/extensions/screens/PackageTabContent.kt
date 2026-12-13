@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -43,6 +44,7 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
@@ -58,11 +60,11 @@ fun PackageTabContent(
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val enabledPackageNameSet = remember(enabledPackageNames) { enabledPackageNames.toSet() }
+    val listState = rememberLazyListState()
 
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
     ) {
         if (packages.isEmpty() && isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -82,7 +84,8 @@ fun PackageTabContent(
             }
 
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                state = listState,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = PaddingValues(top = 10.dp, bottom = 24.dp)
             ) {
@@ -120,6 +123,10 @@ fun PackageTabContent(
                     }
                 }
             }
+            KiyoriLazyListScrollHandle(
+                listState = listState,
+                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+            )
         }
 
         if (isLoading && packages.isNotEmpty()) {

@@ -13,6 +13,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -35,6 +36,9 @@ internal fun PackageCategoryFilterRow(
     categories: List<PackageCategoryFilterOption>,
     selectedCategoryKey: String?,
     onCategorySelected: (String?) -> Unit,
+    enabledOnly: Boolean = false,
+    enabledCount: Int? = null,
+    onToggleEnabledOnly: (() -> Unit)? = null,
 ) {
     Row(
         modifier =
@@ -45,6 +49,43 @@ internal fun PackageCategoryFilterRow(
                 .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
+        if (onToggleEnabledOnly != null && enabledCount != null) {
+            val greenColors = KiyoriSemanticTone.GREEN.resolveColors()
+            Surface(
+                modifier = Modifier
+                    .heightIn(min = 34.dp)
+                    .selectable(selected = enabledOnly, role = Role.Tab, onClick = onToggleEnabledOnly),
+                shape = KiyoriUiShapes.small,
+                color = if (enabledOnly) greenColors.container else MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (enabledOnly) greenColors.icon else greenColors.icon.copy(alpha = 0.34f),
+                ),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                ) {
+                    KiyoriFolderIcon(
+                        imageVector = Icons.Outlined.CheckCircle,
+                        contentDescription = null,
+                        tint = greenColors.icon,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.pkg_env_category_count,
+                            stringResource(R.string.enabled),
+                            enabledCount,
+                        ),
+                        color = greenColors.icon,
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = if (enabledOnly) FontWeight.SemiBold else FontWeight.Normal,
+                    )
+                }
+            }
+        }
         PackageCategoryFilterChip(
             label = stringResource(R.string.pkg_env_category_all),
             packageCount = allPackageCount,

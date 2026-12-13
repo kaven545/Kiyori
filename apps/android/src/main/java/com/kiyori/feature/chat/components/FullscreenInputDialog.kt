@@ -78,22 +78,34 @@ fun FullscreenInputDialog(
                         )
                     }
 
-                    Text(
-                        text = stringResource(R.string.chat_fullscreen_input),
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    )
+                    Column(modifier = Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        Text(
+                            text = stringResource(R.string.chat_fullscreen_input),
+                            style = MaterialTheme.typography.titleMedium,
+                        )
+                        if (editorValue.text.isNotEmpty()) {
+                            Text(
+                                text = "${editorValue.text.length}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
 
-                    IconButton(
+                    FilledTonalButton(
                         onClick = {
                             onValueChange(editorValue)
                             onConfirm()
-                        }
+                        },
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
                     ) {
                         Icon(
                             imageVector = Icons.Outlined.Check,
-                            contentDescription = stringResource(R.string.save)
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
                         )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.save))
                     }
                 }
 

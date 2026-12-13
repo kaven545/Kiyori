@@ -301,13 +301,13 @@ class ConversationDetailsTest {
                 compose.onAllNodesWithText("完成三页签工作台").fetchSemanticsNodes().isNotEmpty()
             }
             compose.onNodeWithText("工作台").assertIsSelected()
-            compose.onNodeWithText("Kiyori").assertIsDisplayed()
-            compose.onNodeWithText("/storage/emulated/0/Kiyori").assertIsDisplayed()
             compose.onNodeWithText("Linux").assertIsDisplayed()
-            compose.onNodeWithText("完成三页签工作台").assertIsDisplayed()
-            compose.onNodeWithText("打磨工作台交互").assertIsDisplayed()
-            compose.onNodeWithText("打开").performClick()
+            compose.onNodeWithText("浏览文件").performClick()
             assertEquals(1, openedWorkspace)
+            compose.onNodeWithText("Kiyori").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("/storage/emulated/0/Kiyori").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("完成三页签工作台").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("打磨工作台交互").performScrollTo().assertIsDisplayed()
         } finally {
             db.close()
         }

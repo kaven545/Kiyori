@@ -52,6 +52,7 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.feature.extensions.components.EmptyState
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.ui.common.icons.rememberLogoPainter
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -99,7 +100,6 @@ fun PluginTabContent(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(horizontal = 16.dp)
     ) {
         if (plugins.isEmpty() && isLoading) {
             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -108,7 +108,7 @@ fun PluginTabContent(
         } else {
             LazyColumn(
                 state = lazyListState,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 contentPadding = PaddingValues(top = 12.dp, bottom = 24.dp)
             ) {
@@ -300,6 +300,10 @@ fun PluginTabContent(
                     }
                 }
             }
+            KiyoriLazyListScrollHandle(
+                listState = lazyListState,
+                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+            )
         }
 
         if (isLoading && plugins.isNotEmpty()) {

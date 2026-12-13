@@ -1,10 +1,15 @@
 package com.kiyori.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
@@ -15,11 +20,16 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import com.kiyori.design.theme.KiyoriMotion
+import com.kiyori.design.theme.rememberKiyoriReducedMotion
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
 /** 文件管理与文档共用的白色双箭头拖柄。只有拖柄命中触摸，轨道不拦截正文手势。 */
@@ -56,5 +66,142 @@ internal fun KiyoriScrollHandle(fraction: () -> Float, onSeek: (Float) -> Unit, 
                 Icon(Icons.Rounded.KeyboardArrowDown, null, Modifier.size(20.dp))
             }
         }
+    }
+}
+
+/**
+ * 文件管理器同款右侧快速滚动拉链（适用于任意 LazyColumn）：
+ * 滑动或拖动时显现，停止 700ms 后平滑淡出并移除触摸拦截；拖动合并为 CONFLATED 通道，零积压。
+ */
+@Composable
+internal fun KiyoriLazyListScrollHandle(
+    listState: LazyListState,
+    modifier: Modifier = Modifier,
+    description: String = "拖动以快速滚动列表",
+    thumbHeight: Dp = 48.dp,
+) {
+    KiyoriScrollableListHandle(
+        scrollableState = listState,
+        scrollToEdge = { atEnd ->
+            val target = if (atEnd) (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0) else 0
+            listState.scrollToItem(target)
+        },
+        modifier = modifier,
+        description = description,
+        thumbHeight = thumbHeight,
+    )
+}
+
+/** 文件管理器同款右侧快速滚动拉链（适用于普通 verticalScroll 容器）。 */
+@Composable
+internal fun KiyoriScrollStateHandle(
+    scrollState: ScrollState,
+    modifier: Modifier = Modifier,
+    description: String = "拖动以快速滚动内容",
+    thumbHeight: Dp = 48.dp,
+) {
+    var dragging by remember(scrollState) { mutableStateOf(false) }
+    var visible by remember(scrollState) { mutableStateOf(false) }
+    LaunchedEffect(scrollState.isScrollInProgress, dragging) {
+        if (scrollState.isScrollInProgress || dragging) {
+            visible = true
+        } else {
+            delay(700)
+            visible = false
+        }
+    }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "kiyoriScrollStateThumb",
+    )
+    val requests = remember(scrollState) { Channel<Float>(Channel.CONFLATED) }
+    DisposableEffect(requests) { onDispose { requests.close() } }
+    LaunchedEffect(scrollState, requests) {
+        for (fraction in requests) {
+            val max = scrollState.maxValue
+            if (max > 0) {
+                scrollState.scrollTo((fraction.coerceIn(0f, 1f) * max).roundToInt())
+            }
+        }
+    }
+    BoxWithConstraints(modifier) {
+        if (!visible && thumbAlpha == 0f) return@BoxWithConstraints
+        val max = scrollState.maxValue
+        if (max <= 0) return@BoxWithConstraints
+        KiyoriScrollHandle(
+            fraction = { (scrollState.value.toFloat() / max.coerceAtLeast(1)).coerceIn(0f, 1f) },
+            onSeek = { requests.trySend(it) },
+            description = description,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = thumbAlpha },
+            thumbHeight = thumbHeight,
+            onDragging = { dragging = it },
+        )
+    }
+}
+
+@Composable
+private fun KiyoriScrollableListHandle(
+    scrollableState: ScrollableState,
+    scrollToEdge: suspend (atEnd: Boolean) -> Unit,
+    modifier: Modifier,
+    description: String,
+    thumbHeight: Dp,
+) {
+    var dragging by remember(scrollableState) { mutableStateOf(false) }
+    var visible by remember(scrollableState) { mutableStateOf(false) }
+    LaunchedEffect(scrollableState.isScrollInProgress, dragging) {
+        if (scrollableState.isScrollInProgress || dragging) {
+            visible = true
+        } else {
+            delay(700)
+            visible = false
+        }
+    }
+    val reducedMotion = rememberKiyoriReducedMotion()
+    val thumbAlpha by animateFloatAsState(
+        targetValue = if (visible) 1f else 0f,
+        animationSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+        label = "kiyoriLazyListScrollThumb",
+    )
+    val requests = remember(scrollableState) { Channel<Float>(Channel.CONFLATED) }
+    DisposableEffect(requests) { onDispose { requests.close() } }
+    LaunchedEffect(scrollableState, requests) {
+        for (fraction in requests) {
+            val indicator = scrollableState.scrollIndicatorState ?: continue
+            when {
+                fraction <= 0f -> scrollToEdge(false)
+                fraction >= 1f -> scrollToEdge(true)
+                else -> {
+                    val scrollableRange = (indicator.contentSize.toFloat() - indicator.viewportSize).coerceAtLeast(0f)
+                    scrollableState.scrollBy(fraction * scrollableRange - indicator.scrollOffset)
+                }
+            }
+        }
+    }
+    BoxWithConstraints(modifier) {
+        if (!visible && thumbAlpha == 0f) return@BoxWithConstraints
+        val canBackward = scrollableState.canScrollBackward
+        val canForward = scrollableState.canScrollForward
+        if (!canBackward && !canForward) return@BoxWithConstraints
+        val indicator = scrollableState.scrollIndicatorState ?: return@BoxWithConstraints
+        if (indicator.contentSize <= 0 || indicator.viewportSize <= 0 || indicator.scrollOffset < 0) {
+            return@BoxWithConstraints
+        }
+        val fraction = when {
+            !canBackward -> 0f
+            !canForward -> 1f
+            else -> (indicator.scrollOffset / (indicator.contentSize.toFloat() - indicator.viewportSize).coerceAtLeast(1f))
+                .coerceIn(0f, 1f)
+        }
+        KiyoriScrollHandle(
+            fraction = { fraction },
+            onSeek = { requests.trySend(it) },
+            description = description,
+            modifier = Modifier.fillMaxSize().graphicsLayer { alpha = thumbAlpha },
+            thumbHeight = thumbHeight,
+            onDragging = { dragging = it },
+        )
     }
 }

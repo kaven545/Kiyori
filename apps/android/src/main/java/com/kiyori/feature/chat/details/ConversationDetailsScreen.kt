@@ -51,6 +51,7 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StickyNote2
+import androidx.compose.material.icons.outlined.SwapVert
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
 import androidx.compose.material.icons.outlined.VerifiedUser
@@ -111,6 +112,7 @@ import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
@@ -393,6 +395,7 @@ fun ConversationDetailsScreen(
                                     audit = audit,
                                     onOpenWorkspace = onOpenWorkspace,
                                     onUnbindWorkspace = onUnbindWorkspace,
+                                    onSwitchWorkspace = onSwitchWorkspace,
                                 )
                             ConversationDetailsTab.CHANGES ->
                                 ConversationChangesTab(
@@ -612,6 +615,8 @@ internal fun AuditSectionToolbar(
     onCollapseAll: () -> Unit,
     loadedOnly: Boolean = false,
     showSearch: Boolean = true,
+    sortDescending: Boolean? = null,
+    onToggleSortOrder: (() -> Unit)? = null,
     filters: (@Composable () -> Unit)? = null,
 ) {
     Column(
@@ -627,10 +632,11 @@ internal fun AuditSectionToolbar(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (matchingCount == null) {
                 LinearProgressIndicator(Modifier.width(72.dp))
+                Spacer(Modifier.weight(1f))
             } else {
                 Text(
                     text =
@@ -645,6 +651,12 @@ internal fun AuditSectionToolbar(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f),
+                )
+            }
+            if (sortDescending != null && onToggleSortOrder != null) {
+                WorkspaceSortOrderPill(
+                    descending = sortDescending,
+                    onClick = onToggleSortOrder,
                 )
             }
             IconButton(
@@ -662,6 +674,53 @@ internal fun AuditSectionToolbar(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
+    }
+}
+
+@Composable
+internal fun WorkspaceSortOrderPill(
+    descending: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        onClick = onClick,
+        shape = KiyoriUiShapes.pill,
+        color = if (descending) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = 0.75.dp,
+            color = if (descending) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+            },
+        ),
+        modifier = modifier,
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.SwapVert,
+                contentDescription = null,
+                tint = if (descending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = stringResource(
+                    if (descending) R.string.sort_order_descending else R.string.sort_order_ascending
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                fontWeight = if (descending) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (descending) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
@@ -690,6 +749,7 @@ private fun AuditTimeline(
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     var categoryFilter by rememberSaveable { mutableStateOf(AuditCategoryFilter.ALL) }
+    var sortDescending by rememberSaveable { mutableStateOf(false) }
     val search = rememberConversationAuditSearch(query.trim(), onSearchEvents)
     val searching = query.isNotBlank()
     val matches = remember(search.matches) { search.matches.associateBy { it.event.eventId } }
@@ -699,7 +759,18 @@ private fun AuditTimeline(
         } else {
             events
         }
-    val filtered =
+    val categoryCounts = remember(baseEvents) {
+        mapOf(
+            AuditCategoryFilter.ALL to baseEvents.size,
+            AuditCategoryFilter.TOOL to baseEvents.count { it.category == "TOOL" },
+            AuditCategoryFilter.MESSAGE to baseEvents.count { it.category in setOf("MESSAGE", "REVISION", "SESSION") },
+            AuditCategoryFilter.PROVIDER to baseEvents.count { it.category in setOf("PROVIDER", "VARIANT", "HOOK") },
+            AuditCategoryFilter.ERROR to baseEvents.count {
+                it.category == "ERROR" || it.terminalState in setOf("FAILED", "INTERRUPTED")
+            },
+        )
+    }
+    val filteredAsc =
         remember(baseEvents, categoryFilter) {
             when (categoryFilter) {
                 AuditCategoryFilter.ALL -> baseEvents
@@ -710,6 +781,9 @@ private fun AuditTimeline(
                     baseEvents.filter { it.category == "ERROR" || it.terminalState in setOf("FAILED", "INTERRUPTED") }
             }
         }
+    val filtered = remember(filteredAsc, sortDescending) {
+        if (sortDescending) filteredAsc.asReversed() else filteredAsc
+    }
     val timeline = rememberLazyListState()
     val listState = if (searching) key(query.trim()) { rememberLazyListState() } else timeline
     val loadedPayloads = remember { mutableStateMapOf<String, List<ConversationAuditLoadedPayload>>() }
@@ -769,10 +843,12 @@ private fun AuditTimeline(
         }
     }
 
-    LaunchedEffect(timeline) {
-        snapshotFlow { timeline.canScrollForward }.collect { if (!it) unreadEventCount = 0 }
+    LaunchedEffect(timeline, sortDescending) {
+        snapshotFlow {
+            if (sortDescending) timeline.canScrollBackward else timeline.canScrollForward
+        }.collect { if (!it) unreadEventCount = 0 }
     }
-    LaunchedEffect(searching, categoryFilter, events.lastOrNull()?.sequenceNumber, filtered.size) {
+    LaunchedEffect(searching, categoryFilter, sortDescending, events.lastOrNull()?.sequenceNumber, filtered.size) {
         if (searching || categoryFilter != AuditCategoryFilter.ALL) return@LaunchedEffect
         val currentLastSequence = events.lastOrNull()?.sequenceNumber ?: 0L
         val newCount =
@@ -781,16 +857,27 @@ private fun AuditTimeline(
             } else {
                 events.count { event -> event.sequenceNumber > previousLastSequence }
             }
-        val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
-        val lastContentIndex = (filtered.lastIndex + olderItemCount).coerceAtLeast(0)
         val newMatchingCount = filtered.count { it.sequenceNumber > previousLastSequence }
-        val wasAtBottom =
-            previousLastSequence == 0L || lastVisible == null || lastVisible >= lastContentIndex - newMatchingCount - 1
-        if (filtered.isNotEmpty() && (previousLastSequence == 0L || newCount > 0 && wasAtBottom)) {
-            listState.scrollToItem(lastContentIndex)
-            unreadEventCount = 0
-        } else if (newCount > 0) {
-            unreadEventCount += newMatchingCount
+        if (sortDescending) {
+            val firstVisible = listState.layoutInfo.visibleItemsInfo.firstOrNull()?.index
+            val wasAtNewest = previousLastSequence == 0L || firstVisible == null || firstVisible <= newMatchingCount + 1
+            if (filtered.isNotEmpty() && (previousLastSequence == 0L || newCount > 0 && wasAtNewest)) {
+                listState.scrollToItem(0)
+                unreadEventCount = 0
+            } else if (newCount > 0) {
+                unreadEventCount += newMatchingCount
+            }
+        } else {
+            val lastVisible = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index
+            val lastContentIndex = (filtered.lastIndex + olderItemCount).coerceAtLeast(0)
+            val wasAtBottom =
+                previousLastSequence == 0L || lastVisible == null || lastVisible >= lastContentIndex - newMatchingCount - 1
+            if (filtered.isNotEmpty() && (previousLastSequence == 0L || newCount > 0 && wasAtBottom)) {
+                listState.scrollToItem(lastContentIndex)
+                unreadEventCount = 0
+            } else if (newCount > 0) {
+                unreadEventCount += newMatchingCount
+            }
         }
         previousLastSequence = currentLastSequence
     }
@@ -806,11 +893,20 @@ private fun AuditTimeline(
                     },
                     placeholder = R.string.conversation_audit_search_timeline,
                     showSearch = showSearchBar,
+                    sortDescending = sortDescending,
+                    onToggleSortOrder = {
+                        sortDescending = !sortDescending
+                        listState.requestScrollToItem(0)
+                    },
                     filters = {
                         WorkspaceHorizontalFilters(
                             options = AuditCategoryFilter.entries,
                             selected = categoryFilter,
-                            label = { stringResource(it.labelRes) },
+                            label = { filter ->
+                                val count = categoryCounts[filter] ?: 0
+                                if (count > 0) "${stringResource(filter.labelRes)} ($count)"
+                                else stringResource(filter.labelRes)
+                            },
                         ) {
                             categoryFilter = it
                             expandedEventIds = emptySet()
@@ -874,7 +970,7 @@ private fun AuditTimeline(
                         }
                     }
                 }
-                if (!searching && (hasOlderEvents || isLoadingOlderEvents)) {
+                if (!sortDescending && !searching && (hasOlderEvents || isLoadingOlderEvents)) {
                     item(key = "older") {
                         LoadOlderEvents(isLoadingOlderEvents, onLoadOlderEvents)
                     }
@@ -916,7 +1012,16 @@ private fun AuditTimeline(
                         },
                     )
                 }
+                if (sortDescending && !searching && (hasOlderEvents || isLoadingOlderEvents)) {
+                    item(key = "older") {
+                        LoadOlderEvents(isLoadingOlderEvents, onLoadOlderEvents)
+                    }
+                }
             }
+            KiyoriLazyListScrollHandle(
+                listState = listState,
+                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+            )
             if (unreadEventCount > 0 && !searching) {
                 val colors = LocalKiyoriSettingsColors.current
                 Surface(
@@ -927,7 +1032,9 @@ private fun AuditTimeline(
                     onClick = {
                         scope.launch {
                             if (filtered.isNotEmpty()) {
-                                listState.animateScrollToItem(filtered.lastIndex + olderItemCount)
+                                listState.animateScrollToItem(
+                                    if (sortDescending) 0 else filtered.lastIndex + olderItemCount
+                                )
                             }
                             unreadEventCount = 0
                         }
@@ -1201,12 +1308,13 @@ private fun AuditRaw(
     modifier: Modifier = Modifier,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
+    var sortDescending by rememberSaveable { mutableStateOf(false) }
     var expandedEventIds by remember { mutableStateOf(emptySet<String>()) }
     val term = query.trim()
     val list = rememberLazyListState()
     val surfaces = kiyoriSurfaceColors()
     // 未搜索时只序列化当前可见事件。全文过滤在后台执行；更换查询时不发布旧结果。
-    val filtered =
+    val filteredAsc =
         if (term.isEmpty()) events
         else key(term, events) {
             produceState<List<ConversationAuditEventEntity>?>(null) {
@@ -1221,6 +1329,9 @@ private fun AuditRaw(
                     }
             }.value
         }
+    val filtered = remember(filteredAsc, sortDescending) {
+        filteredAsc?.let { items -> if (sortDescending) items.asReversed() else items }
+    }
     fun update(value: String) {
         query = value
         expandedEventIds = emptySet()
@@ -1240,6 +1351,11 @@ private fun AuditRaw(
                     totalCount = events.size,
                     loadedOnly = true,
                     showSearch = showSearchBar,
+                    sortDescending = sortDescending,
+                    onToggleSortOrder = {
+                        sortDescending = !sortDescending
+                        list.requestScrollToItem(0)
+                    },
                     expanded = !filtered.isNullOrEmpty() && filtered.all { it.eventId in expandedEventIds },
                     onExpandAll = { expandedEventIds = filtered.orEmpty().mapTo(mutableSetOf()) { it.eventId } },
                     onCollapseAll = { expandedEventIds = emptySet() },
@@ -1248,82 +1364,93 @@ private fun AuditRaw(
             }
         }
         if (filtered == null) return@Column
-        LazyColumn(
-            state = list,
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
-        ) {
-            if (hasOlderEvents || isLoadingOlderEvents) {
-                item(key = "older") {
-                    LoadOlderEvents(isLoadingOlderEvents, onLoadOlderEvents)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            LazyColumn(
+                state = list,
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
+            ) {
+                if (!sortDescending && (hasOlderEvents || isLoadingOlderEvents)) {
+                    item(key = "older") {
+                        LoadOlderEvents(isLoadingOlderEvents, onLoadOlderEvents)
+                    }
                 }
-            }
-            if (filtered.isEmpty()) {
-                item {
-                    Box(Modifier.padding(16.dp)) {
-                        when {
-                            hasOlderEvents || isLoadingOlderEvents ->
-                                KiyoriStateMessage(stringResource(R.string.conversation_audit_no_loaded_matches))
-                            events.isEmpty() ->
-                                KiyoriStateMessage(stringResource(R.string.conversation_audit_empty), icon = Icons.Outlined.History)
-                            else -> ResetResults { update("") }
+                if (filtered.isEmpty()) {
+                    item {
+                        Box(Modifier.padding(16.dp)) {
+                            when {
+                                hasOlderEvents || isLoadingOlderEvents ->
+                                    KiyoriStateMessage(stringResource(R.string.conversation_audit_no_loaded_matches))
+                                events.isEmpty() ->
+                                    KiyoriStateMessage(stringResource(R.string.conversation_audit_empty), icon = Icons.Outlined.History)
+                                else -> ResetResults { update("") }
+                            }
                         }
                     }
                 }
-            }
-            items(filtered, key = { it.eventId }) { event ->
-                val expanded = event.eventId in expandedEventIds
-                val json = remember(event) { eventToJson(event) }
-                val formatted = remember(json, expanded) { if (expanded) prettyJson(json) else null }
-                WorkspaceExpandableRow(
-                    expanded = expanded,
-                    toggle = {
-                        expandedEventIds =
-                            if (expanded) expandedEventIds - event.eventId else expandedEventIds + event.eventId
-                    },
-                    header = {
-                        Surface(
-                            shape = KiyoriUiShapes.small,
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                        ) {
+                items(filtered, key = { it.eventId }) { event ->
+                    val expanded = event.eventId in expandedEventIds
+                    val json = remember(event) { eventToJson(event) }
+                    val formatted = remember(json, expanded) { if (expanded) prettyJson(json) else null }
+                    WorkspaceExpandableRow(
+                        expanded = expanded,
+                        toggle = {
+                            expandedEventIds =
+                                if (expanded) expandedEventIds - event.eventId else expandedEventIds + event.eventId
+                        },
+                        header = {
+                            Surface(
+                                shape = KiyoriUiShapes.small,
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                            ) {
+                                Text(
+                                    text = "#" + event.sequenceNumber,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontFamily = FontFamily.Monospace,
+                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                )
+                            }
                             Text(
-                                text = "#" + event.sequenceNumber,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                style = MaterialTheme.typography.labelMedium,
+                                text = "${event.category} / ${event.eventType}",
+                                modifier = Modifier.weight(1f),
+                                style = MaterialTheme.typography.titleSmall,
                                 fontFamily = FontFamily.Monospace,
-                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 3.dp),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
                             )
-                        }
-                        Text(
-                            text = "${event.category} / ${event.eventType}",
-                            modifier = Modifier.weight(1f),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontFamily = FontFamily.Monospace,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                            if (expanded && formatted != null) {
+                                WorkspaceCopyButton(
+                                    textToCopy = formatted,
+                                    contentDescription = stringResource(R.string.copy),
+                                )
+                            }
+                        },
+                    ) {
                         if (expanded && formatted != null) {
-                            WorkspaceCopyButton(
-                                textToCopy = formatted,
-                                contentDescription = stringResource(R.string.copy),
+                            SelectionContainer { AuditPagedText(formatted, term) }
+                        } else {
+                            Text(
+                                text = highlightFirstMatch(messageExcerpt(json, term), term),
+                                fontFamily = FontFamily.Monospace,
+                                style = MaterialTheme.typography.bodySmall,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
-                    },
-                ) {
-                    if (expanded && formatted != null) {
-                        SelectionContainer { AuditPagedText(formatted, term) }
-                    } else {
-                        Text(
-                            text = highlightFirstMatch(messageExcerpt(json, term), term),
-                            fontFamily = FontFamily.Monospace,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 3,
-                            overflow = TextOverflow.Ellipsis,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                    }
+                }
+                if (sortDescending && (hasOlderEvents || isLoadingOlderEvents)) {
+                    item(key = "older") {
+                        LoadOlderEvents(isLoadingOlderEvents, onLoadOlderEvents)
                     }
                 }
             }
+            KiyoriLazyListScrollHandle(
+                listState = list,
+                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+            )
         }
     }
 }

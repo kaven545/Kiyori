@@ -15,3 +15,8 @@
 - **架构边界与日志约定**：
   - `feature.chat.details` 不直接导入 `feature.chat.webview.workspace.editor`（通过 `AIChatScreen` 传入 `codeEditorSlot`）；`runtime.extensions.plugins.planmode` 不反向导入 `feature.chat.components`（由 `InputMenuTogglePluginRegistry` 注册状态监听并构建切换项）。
   - 新增/重写 Kiyori Kotlin 文件统一使用 `com.kiyori.platform.logging.KiyoriLogger`，同步更新 `m05b-kiyori-logger-consumers.txt`、`m05a2-semantic-consumer-imports.txt`、`critical-file-hashes.txt`、`stable-identifiers.txt`、`check_architecture_boundaries.py` 与 `test_architecture_boundaries.py`。
+- **2026-12-14 深度精修补充（输入抽屉、通用右侧拉链、Diff 缩放与终端零黑闪）**：
+  - 删除 `apps/android/src/main/assets/packages/plan_mode.toolpkg`，重打包 `deepsearching.toolpkg`，并在 `PackageManager` 中对 `RETIRED_PLAN_MODE_PACKAGES` 与 `.plan_mode_bundle` 后缀做启动过滤与老设备缓存清理，根除重复计划模式开关。
+  - 输入框左下角模型与右下角 `Tune`/`+` 全部升级为 `KiyoriModalBottomDrawer` + `KiyoriDrawerScaffold`（模型抽屉与对话控制中心抽屉合并保留在 `AgentChatInputSection.kt` 内以遵守 `ARCH002` 继承边），去掉重复插件槽位与双重否定文案。
+  - `KiyoriScrollHandle.kt` 抽出 `KiyoriLazyListScrollHandle` 与 `KiyoriScrollStateHandle`，统一接入工作台、变更、消息、审计、Diff、扩展脚本/插件及内置工具管理抽屉；「变更 / 消息 / 审计」全部支持正序/倒序切换；`FileDiffAndEditDialog` 补齐 `statusBarsPadding()` + `navigationBarsPadding()`、`UnifiedDiffViewer` 支持双指缩放字号、变更块上下跳转、自动换行与多文件切换。
+  - `libraries/terminal` 子模块将滚动偏移从 `SessionManager` 的 `StateFlow<TerminalState>` 抽离至独立 `SessionScrollOffsetStore`，并将 `CanvasTerminalView` 从 `SurfaceView + RenderThread(lockCanvas + sleep)` 重构为硬件加速 VSync `View`（`onDraw` + `postInvalidateOnAnimation`）+ 幂等 setter，彻底消除滑动黑屏闪烁，并新增 `TerminalScrollHandle.kt`（右侧拉链与回到底部胶囊）及 `TerminalHome`/`SetupScreen`/`SettingsScreen`/弹窗现代 UI 精修。

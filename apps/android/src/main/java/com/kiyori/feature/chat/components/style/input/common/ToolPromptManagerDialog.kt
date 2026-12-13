@@ -1,21 +1,33 @@
 package com.kiyori.feature.chat.components.style.input.common
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Clear
+import androidx.compose.material.icons.outlined.Extension
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.rounded.DragIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,13 +35,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.design.theme.KiyoriMotion
@@ -37,7 +47,10 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.platform.util.LocaleUtils
 import com.kiyori.runtime.config.SystemToolPrompts
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriSearchField
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -64,133 +77,175 @@ fun ToolPromptManagerDialog(
     var localToolPromptVisibility by remember(toolPromptVisibility) {
         mutableStateOf(toolPromptVisibility)
     }
-
-    // State for current ordered tools displayed in the list
+    var searchQuery by remember { mutableStateOf("") }
     var orderedTools by remember(manageableTools) {
         mutableStateOf(manageableTools)
     }
+    val trimmedQuery = searchQuery.trim()
+    val displayedTools = remember(orderedTools, trimmedQuery) {
+        if (trimmedQuery.isEmpty()) orderedTools
+        else orderedTools.filter { tool ->
+            tool.name.contains(trimmedQuery, ignoreCase = true) ||
+                tool.categoryName.contains(trimmedQuery, ignoreCase = true)
+        }
+    }
+    val enabledCount = remember(orderedTools, localToolPromptVisibility) {
+        orderedTools.count { localToolPromptVisibility[it.name] ?: true }
+    }
 
-    val lazyListState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val lazyListState = rememberLazyListState()
     val reorderableState = rememberReorderableLazyListState(lazyListState) { from, to ->
+        if (trimmedQuery.isNotEmpty()) return@rememberReorderableLazyListState
         orderedTools = orderedTools.toMutableList().apply {
             add(to.index, removeAt(from.index))
         }
-        // Persist the new order immediately
-        val newOrder = orderedTools.map { it.name }
-        onSaveToolOrder(newOrder)
+        onSaveToolOrder(orderedTools.map { it.name })
     }
 
-    KiyoriAlertDialog(
+    KiyoriModalBottomDrawer(
         onDismissRequest = onDismissRequest,
-        confirmButton = {
-            TextButton(onClick = onDismissRequest) {
-                Text(stringResource(R.string.common_close))
-            }
-        },
-        title = {
-            Text(
-                text = stringResource(R.string.tool_prompt_manager_title),
-                style = MaterialTheme.typography.bodyLarge,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.semantics { heading() },
-            )
-        },
-        text = {
-            LazyColumn(
-                state = lazyListState,
+        partialVisibleFraction = 0.72f,
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+            title = stringResource(R.string.tool_prompt_manager_title),
+            onClose = dismissDrawer,
+            scrollableContent = false,
+            footer = {
+                FilledTonalButton(
+                    onClick = {
+                        dismissDrawer()
+                        onManagePackagesClick()
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Icon(Icons.Outlined.Extension, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(stringResource(R.string.input_drawer_manage_extensions))
+                }
+            },
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp),
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                itemsIndexed(
-                    items = orderedTools,
-                    key = { _, tool -> tool.name }
-                ) { index, tool ->
-                    ReorderableItem(
-                        reorderableState,
-                        key = tool.name,
-                        animateItemModifier = Modifier.animateItem(
-                            fadeInSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                            placementSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
-                            fadeOutSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
-                        )
-                    ) { isDragging ->
-                        val isVisible = localToolPromptVisibility[tool.name] ?: true
-                        val elevation = if (isDragging) 8.dp else 0.dp
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .then(
-                                    if (isDragging) {
-                                        Modifier.shadow(elevation, KiyoriUiShapes.small)
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            shape = KiyoriUiShapes.small,
-                            color = if (isDragging) {
-                                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-                            } else {
-                                MaterialTheme.colorScheme.surface
-                            },
-                        ) {
-                            // Long-press anywhere on the row to drag-reorder
-                            Row(
+                Text(
+                    text = stringResource(R.string.input_drawer_tools_drag_hint, enabledCount, orderedTools.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                KiyoriSearchField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    placeholder = { Text(stringResource(R.string.input_drawer_tools_search_hint)) },
+                    leadingIcon = { Icon(Icons.Outlined.Search, null, modifier = Modifier.size(18.dp)) },
+                    trailingIcon = {
+                        if (searchQuery.isNotEmpty()) {
+                            IconButton(onClick = { searchQuery = "" }) {
+                                Icon(Icons.Outlined.Clear, stringResource(R.string.clear_search), modifier = Modifier.size(18.dp))
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = lazyListState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    itemsIndexed(
+                        items = displayedTools,
+                        key = { _, tool -> tool.name }
+                    ) { index, tool ->
+                        ReorderableItem(
+                            reorderableState,
+                            key = tool.name,
+                            enabled = trimmedQuery.isEmpty(),
+                            animateItemModifier = Modifier.animateItem(
+                                fadeInSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                                placementSpec = KiyoriMotion.spatialSpringSpec(reducedMotion),
+                                fadeOutSpec = KiyoriMotion.fastEffectsSpec(reducedMotion),
+                            )
+                        ) { isDragging ->
+                            val isVisible = localToolPromptVisibility[tool.name] ?: true
+                            Surface(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .longPressDraggableHandle()
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .then(
+                                        if (isDragging) Modifier.shadow(6.dp, KiyoriUiShapes.control)
+                                        else Modifier
+                                    ),
+                                shape = KiyoriUiShapes.control,
+                                color = if (isDragging) {
+                                    MaterialTheme.colorScheme.surfaceContainerHigh
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                },
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = tool.name,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = FontWeight.Medium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                    )
-                                    Text(
-                                        text = tool.categoryName,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .then(if (trimmedQuery.isEmpty()) Modifier.longPressDraggableHandle() else Modifier)
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    if (trimmedQuery.isEmpty()) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DragIndicator,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(18.dp).draggableHandle(),
+                                        )
+                                    }
+                                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        Text(
+                                            text = tool.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.Medium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = tool.categoryName,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Switch(
+                                        checked = isVisible,
+                                        onCheckedChange = { checked ->
+                                            val updated = localToolPromptVisibility + (tool.name to checked)
+                                            localToolPromptVisibility = updated
+                                            onSaveToolPromptVisibilityMap(updated)
+                                        },
                                     )
                                 }
-                                Switch(
-                                    checked = isVisible,
-                                    onCheckedChange = { checked ->
-                                        val updated = localToolPromptVisibility + (tool.name to checked)
-                                        localToolPromptVisibility = updated
-                                        onSaveToolPromptVisibilityMap(updated)
-                                    },
-                                    modifier = Modifier.scale(0.8f),
+                            }
+                            if (index < displayedTools.lastIndex) {
+                                HorizontalDivider(
+                                    thickness = 0.dp,
+                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0f),
                                 )
                             }
                         }
-                        if (index < orderedTools.lastIndex) {
-                            HorizontalDivider(
-                                thickness = 0.5.dp,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.2f),
-                            )
-                        }
                     }
                 }
-
-                item {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 48.dp)
-                            .clickable(onClick = onManagePackagesClick),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.manage_packages),
-                            color = MaterialTheme.colorScheme.primary,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
+                KiyoriLazyListScrollHandle(
+                    listState = lazyListState,
+                    modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                )
             }
-        },
-    )
+        }
+    }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +26,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
@@ -77,7 +81,9 @@ import com.kiyori.design.theme.rememberKiyoriReducedMotion
 import com.kiyori.integration.camera.launchPhotoAttachmentWorkbench
 import com.kiyori.runtime.extensions.toolpkg.PackageManager as ToolPackageManager
 import com.kiyori.runtime.tools.AIToolHandler
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriLazyListScrollHandle
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.kiyoriIconColor
 import kotlinx.coroutines.launch
@@ -465,67 +471,59 @@ fun AttachmentSelectorPopupPanel(
                     )
             )
 
-    Popup(
-            alignment = Alignment.TopStart,
-            onDismissRequest = onDismiss,
-            properties =
-                    PopupProperties(
-                            focusable = true,
-                            dismissOnBackPress = true,
-                            dismissOnClickOutside = false
-                    )
-    ) {
-        Box(
-                modifier =
-                        Modifier.fillMaxSize()
-                                .clickable(
-                                        interactionSource = remember { MutableInteractionSource() },
-                                        indication = null,
-                                        onClick = onDismiss
-                                ),
-                contentAlignment = Alignment.BottomEnd
-        ) {
-            Surface(
-                    shape = com.kiyori.design.theme.KiyoriUiShapes.control,
-                    color = kiyoriSurfaceColors().popup,
-                    shadowElevation = KiyoriSurfaceTokens.popupElevation,
-                    modifier =
-                            Modifier.padding(bottom = 44.dp, end = 12.dp)
-                                    .width(200.dp)
-                                    .heightIn(max = 420.dp)
-                                    .clickable(
-                                            interactionSource = remember { MutableInteractionSource() },
-                                            indication = null,
-                                            onClick = {}
-                                    )
+    if (!showPackageDialog) {
+        KiyoriModalBottomDrawer(
+                onDismissRequest = onDismiss,
+                partialVisibleFraction = 0.44f,
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                    title = localizedResources.getString(R.string.input_drawer_attachment_title),
+                    onClose = dismissDrawer,
             ) {
-                Column(
-                        modifier =
-                                Modifier.fillMaxWidth()
-                                        .padding(vertical = 4.dp)
-                                        .verticalScroll(rememberScrollState())
-                ) {
-                    panelItems.forEach { item ->
-                        Row(
-                                modifier =
-                                        Modifier.fillMaxWidth()
-                                                .heightIn(min = 40.dp)
-                                                .clickable(onClick = item.onClick)
-                                                .padding(horizontal = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Icon(
-                                    imageVector = item.icon,
-                                    contentDescription = item.label,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                                    modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                    text = item.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurface
-                            )
+                panelItems.chunked(4).forEach { rowItems ->
+                    Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        rowItems.forEach { item ->
+                            val iconColors = com.kiyori.ui.components.kiyoriIconColors(item.icon)
+                            Surface(
+                                    onClick = item.onClick,
+                                    shape = KiyoriUiShapes.control,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    modifier = Modifier.weight(1f),
+                            ) {
+                                Column(
+                                        modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp, horizontal = 6.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                            modifier = Modifier
+                                                    .size(44.dp)
+                                                    .clip(KiyoriUiShapes.control)
+                                                    .background(iconColors.container),
+                                            contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                                imageVector = item.icon,
+                                                contentDescription = item.label,
+                                                tint = iconColors.icon,
+                                                modifier = Modifier.size(22.dp),
+                                        )
+                                    }
+                                    Text(
+                                            text = item.label,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                        repeat((4 - rowItems.size).coerceAtLeast(0)) {
+                            Spacer(modifier = Modifier.weight(1f))
                         }
                     }
                 }
@@ -533,7 +531,7 @@ fun AttachmentSelectorPopupPanel(
         }
     }
 
-    // 包选择对话框
+    // 包选择抽屉
     PackageSelectorDialog(
         visible = showPackageDialog,
         onDismiss = { showPackageDialog = false },
@@ -677,113 +675,131 @@ fun PackageSelectorDialog(
         }
     }
 
-    KiyoriAlertDialog(
+    val listState = rememberLazyListState()
+    KiyoriModalBottomDrawer(
             onDismissRequest = onDismiss,
-            title = {
-                Text(
-                        text = localizedResources.getString(R.string.attachment_package_select_title),
-                        style = MaterialTheme.typography.titleMedium
-                )
-            },
-            text = {
-                if (packageOptions.isEmpty()) {
-                    Box(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                            contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                                text = localizedResources.getString(R.string.attachment_package_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    Column(
-                            modifier = Modifier.fillMaxWidth().heightIn(max = 400.dp).verticalScroll(rememberScrollState())
-                    ) {
-                        KiyoriSearchField(
-                                value = searchQuery,
-                                onValueChange = { searchQuery = it },
-                                singleLine = true,
-                                placeholder = {
-                                    Text(localizedResources.getString(R.string.attachment_package_search_placeholder))
-                                },
-                                leadingIcon = {
+            partialVisibleFraction = 0.68f,
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+                title = localizedResources.getString(R.string.attachment_package_select_title),
+                onClose = dismissDrawer,
+                scrollableContent = false,
+        ) {
+            if (packageOptions.isEmpty()) {
+                Box(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 36.dp),
+                        contentAlignment = Alignment.Center,
+                ) {
+                    Text(
+                            text = localizedResources.getString(R.string.attachment_package_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                KiyoriSearchField(
+                        value = searchQuery,
+                        onValueChange = { searchQuery = it },
+                        singleLine = true,
+                        placeholder = {
+                            Text(localizedResources.getString(R.string.attachment_package_search_placeholder))
+                        },
+                        leadingIcon = {
+                            Icon(
+                                    imageVector = Icons.Outlined.Search,
+                                    contentDescription = localizedResources.getString(R.string.search),
+                                    modifier = Modifier.size(18.dp),
+                            )
+                        },
+                        trailingIcon = {
+                            if (searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { searchQuery = "" }) {
                                     Icon(
-                                            imageVector = Icons.Outlined.Search,
-                                            contentDescription = localizedResources.getString(R.string.search)
+                                            imageVector = Icons.Outlined.Clear,
+                                            contentDescription = localizedResources.getString(R.string.clear_search),
+                                            modifier = Modifier.size(18.dp),
                                     )
-                                },
-                                trailingIcon = {
-                                    if (searchQuery.isNotEmpty()) {
-                                        IconButton(onClick = { searchQuery = "" }) {
-                                            Icon(
-                                                    imageVector = Icons.Outlined.Clear,
-                                                    contentDescription = localizedResources.getString(R.string.clear_search)
-                                            )
-                                        }
-                                    }
-                                },
-                                modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                        )
-
-                        if (filteredPackageOptions.isEmpty()) {
-                            Box(
-                                    modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp),
-                                    contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                        text = localizedResources.getString(R.string.attachment_package_search_empty),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                                }
                             }
-                        } else {
-                            filteredPackageOptions.forEach { option ->
+                        },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 4.dp),
+                )
+                Spacer(Modifier.height(6.dp))
+                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                    if (filteredPackageOptions.isEmpty()) {
+                        Box(
+                                modifier = Modifier.fillMaxSize(),
+                                contentAlignment = Alignment.Center,
+                        ) {
+                            Text(
+                                    text = localizedResources.getString(R.string.attachment_package_search_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else {
+                        LazyColumn(
+                                state = listState,
+                                modifier = Modifier.fillMaxSize(),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 4.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(filteredPackageOptions, key = { "${it.kind.name}:${it.packageName}" }) { option ->
                                 Surface(
-                                        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-                                        shape = KiyoriUiShapes.small,
-                                        color = Color.Transparent,
-                                        onClick = { onPackageSelected(option.packageName) }
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = KiyoriUiShapes.control,
+                                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                        onClick = { onPackageSelected(option.packageName) },
                                 ) {
                                     Row(
-                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 10.dp),
-                                            verticalAlignment = Alignment.CenterVertically
+                                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     ) {
-                                        Icon(
-                                                imageVector = Icons.Outlined.AutoAwesome,
-                                                contentDescription = null,
-                                                tint = kiyoriIconColor(Icons.Outlined.AutoAwesome),
-                                                modifier = Modifier.size(20.dp)
-                                        )
-                                        Spacer(modifier = Modifier.width(12.dp))
-                                        Column(modifier = Modifier.weight(1f)) {
+                                        val iconColors = com.kiyori.ui.components.kiyoriIconColors(Icons.Outlined.AutoAwesome)
+                                        Box(
+                                                modifier = Modifier
+                                                        .size(36.dp)
+                                                        .clip(KiyoriUiShapes.small)
+                                                        .background(iconColors.container),
+                                                contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                    imageVector = Icons.Outlined.AutoAwesome,
+                                                    contentDescription = null,
+                                                    tint = iconColors.icon,
+                                                    modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                             Text(
                                                     text = option.title,
                                                     style = MaterialTheme.typography.bodyMedium,
-                                                    color = MaterialTheme.colorScheme.onSurface
+                                                    color = MaterialTheme.colorScheme.onSurface,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis,
                                             )
                                             Text(
                                                     text = buildAttachmentPackageSubtitle(option),
                                                     style = MaterialTheme.typography.bodySmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                                     maxLines = 2,
-                                                    overflow = TextOverflow.Ellipsis
+                                                    overflow = TextOverflow.Ellipsis,
                                             )
                                         }
                                     }
                                 }
                             }
                         }
+                        KiyoriLazyListScrollHandle(
+                                listState = listState,
+                                modifier = Modifier.fillMaxSize().padding(vertical = 8.dp),
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(localizedResources.getString(R.string.cancel))
-                }
             }
-    )
+        }
+    }
 }
 
 private fun buildAttachmentPackageOptions(

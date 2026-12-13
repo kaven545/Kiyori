@@ -410,4 +410,63 @@
     <string name="audit_toggle_raw_view">切换原始记录</string>
     <string name="audit_toggle_timeline_view">切换时间线</string>
     <string name="audit_toggle_search">搜索审计事件</string>
+
+    <!-- 输入框抽屉与对话控制中心重构 -->
+    <string name="input_drawer_model_title">模型与推理</string>
+    <string name="input_drawer_model_search_hint">搜索模型或配置名称</string>
+    <string name="input_drawer_context_window">上下文 %1$sK / %2$sK</string>
+    <string name="input_drawer_reasoning_section">深度思考</string>
+    <string name="input_drawer_reasoning_subtitle">允许模型在作答前先进行多步推理</string>
+    <string name="input_drawer_controls_title">对话控制</string>
+    <string name="input_drawer_modes_plugins_section">模式与扩展</string>
+    <string name="input_drawer_scope_current_chat">当前对话</string>
+    <string name="input_drawer_manage_extensions">管理脚本与插件</string>
+    <string name="input_drawer_tools_section">工具与授权</string>
+    <string name="input_drawer_tools_forbid">禁止</string>
+    <string name="input_drawer_tools_ask">询问</string>
+    <string name="input_drawer_tools_allow">自动允许</string>
+    <string name="input_drawer_tools_forbid_desc">当前对话禁用 AI 调用工具，仅进行纯文本交流</string>
+    <string name="input_drawer_tools_ask_desc">每次执行敏感工具前先弹出确认框</string>
+    <string name="input_drawer_tools_allow_desc">默认自动放行工具调用（单工具例外规则仍优先）</string>
+    <string name="input_drawer_manage_builtin_tools">内置工具可见性与排序</string>
+    <string name="input_drawer_memory_section">记忆与偏好</string>
+    <string name="input_drawer_inject_preference_title">注入个人偏好</string>
+    <string name="input_drawer_inject_preference_desc">对话时自动携带你的偏好设置与画像说明</string>
+    <string name="input_drawer_output_section">输出体验</string>
+    <string name="input_drawer_streaming_title">流式输出</string>
+    <string name="input_drawer_streaming_desc">实时逐字展示 AI 回复，关闭后将整段返回</string>
+    <string name="input_drawer_attachment_title">添加附件与上下文</string>
+    <string name="input_drawer_tools_search_hint">搜索工具或分类</string>
+    <string name="input_drawer_tools_drag_hint">长按或拖动右侧图标调整顺序，已启用 %1$d / %2$d</string>
+
+    <!-- 四页签深度优化：工作区卡片、排序、差异缩放与变更块跳转 -->
+    <string name="sort_order_ascending">正序</string>
+    <string name="sort_order_descending">倒序</string>
+    <string name="changes_sort_by_path">按路径</string>
+    <string name="changes_sort_by_delta">按改动量</string>
+    <string name="changes_sort_by_kind">按状态</string>
+    <string name="changes_filter_search_hint">筛选变更文件路径…</string>
+    <string name="changes_diff_wrap_toggle">自动换行</string>
+    <string name="changes_diff_prev_hunk">上一处改动</string>
+    <string name="changes_diff_next_hunk">下一处改动</string>
+    <string name="changes_diff_prev_file">上一文件</string>
+    <string name="changes_diff_next_file">下一文件</string>
+    <string name="changes_diff_reset_zoom">复位缩放</string>
+    <string name="changes_unsaved_title">有未保存的编辑</string>
+    <string name="changes_unsaved_desc">当前文件的修改尚未保存，确定放弃并关闭吗？</string>
+    <string name="changes_discard_close">放弃并关闭</string>
+    <string name="messages_filter_all">全部</string>
+    <string name="messages_filter_user">我</string>
+    <string name="messages_filter_ai">AI</string>
+    <string name="workbench_workspace_quick_switch">从当前项目一键切换工作区</string>
+    <string name="workbench_workspace_copy_path">复制路径</string>
+    <string name="workbench_workspace_path_copied">已复制工作区路径</string>
+    <string name="workbench_workspace_browse_files">浏览文件</string>
+    <string name="workbench_workspace_change_action">切换工作区</string>
+    <string name="workbench_workspace_status_ready">目录就绪</string>
+    <string name="workbench_workspace_status_missing">目录不存在</string>
+    <string name="workbench_plan_mode_title">只读计划模式</string>
+    <string name="workbench_plan_mode_desc">开启后 AI 仅读取与分析，先给出方案再批准落库</string>
+    <string name="workbench_tasks_filter_active">仅看未完成</string>
+    <string name="workbench_tasks_filter_all">全部任务</string>
 </resources>

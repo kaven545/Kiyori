@@ -171,6 +171,8 @@ fun PackageManagerScreen(
 
     // Tab selection state
     var selectedTab by rememberSaveable { mutableStateOf(PackageTab.PACKAGES) }
+    var scriptEnabledOnly by rememberSaveable { mutableStateOf(false) }
+    var pluginEnabledOnly by rememberSaveable { mutableStateOf(false) }
     var selectedScriptCategoryKey by rememberSaveable { mutableStateOf<String?>(null) }
     // 分类来自完整目录，搜索无结果时仍保留选项，避免筛选状态来回跳变。
     val scriptCategories = remember(availablePackages.value) {
@@ -802,18 +804,32 @@ fun PackageManagerScreen(
             }
 
             if (selectedTab == PackageTab.PACKAGES) {
+                val enabledScriptCount = remember(availablePackages.value, visibleImportedPackages.value) {
+                    val enabledSet = visibleImportedPackages.value.toSet()
+                    availablePackages.value.keys.count { it in enabledSet }
+                }
                 PackageCategoryFilterRow(
                     allPackageCount = availablePackages.value.size,
                     categories = scriptCategories,
                     selectedCategoryKey = effectiveScriptCategoryKey,
                     onCategorySelected = { selectedScriptCategoryKey = it },
+                    enabledOnly = scriptEnabledOnly,
+                    enabledCount = enabledScriptCount,
+                    onToggleEnabledOnly = { scriptEnabledOnly = !scriptEnabledOnly },
                 )
             } else if (selectedTab == PackageTab.PLUGINS) {
+                val enabledPluginCount = remember(pluginContainers.value, visibleImportedPackages.value) {
+                    val enabledSet = visibleImportedPackages.value.toSet()
+                    pluginContainers.value.keys.count { it in enabledSet }
+                }
                 PackageCategoryFilterRow(
                     allPackageCount = pluginContainers.value.size,
                     categories = pluginCategories,
                     selectedCategoryKey = effectivePluginCategoryKey,
                     onCategorySelected = { selectedPluginCategoryKey = it },
+                    enabledOnly = pluginEnabledOnly,
+                    enabledCount = enabledPluginCount,
+                    onToggleEnabledOnly = { pluginEnabledOnly = !pluginEnabledOnly },
                 )
             }
 
@@ -833,11 +849,24 @@ fun PackageManagerScreen(
             ) {
                 when (selectedTab) {
                     PackageTab.PLUGINS -> {
+                        val visiblePlugins = remember(
+                            filteredPluginContainers,
+                            effectivePluginCategoryKey,
+                            pluginEnabledOnly,
+                            visibleImportedPackages.value,
+                        ) {
+                            val byCategory = filterPluginsByCategory(filteredPluginContainers, effectivePluginCategoryKey)
+                            if (!pluginEnabledOnly) byCategory
+                            else {
+                                val enabledSet = visibleImportedPackages.value.toSet()
+                                byCategory.filterKeys { it in enabledSet }
+                            }
+                        }
                         PluginTabContent(
-                            plugins = filterPluginsByCategory(filteredPluginContainers, effectivePluginCategoryKey),
+                            plugins = visiblePlugins,
                             enabledPackageNames = visibleImportedPackages.value,
                             isLoading = isLoading,
-                            isSearchActive = pluginSearchQuery.isNotBlank() || effectivePluginCategoryKey != null,
+                            isSearchActive = pluginSearchQuery.isNotBlank() || effectivePluginCategoryKey != null || pluginEnabledOnly,
                             onPluginClick = { packageName ->
                                 selectedPackage = packageName
                                 showDetails = true
@@ -915,12 +944,22 @@ fun PackageManagerScreen(
 
                     PackageTab.PACKAGES -> {
                         PackageTabContent(
-                            packages = remember(filteredAvailablePackages, effectiveScriptCategoryKey) {
-                                filterScriptPackagesByCategory(filteredAvailablePackages, effectiveScriptCategoryKey)
+                            packages = remember(
+                                filteredAvailablePackages,
+                                effectiveScriptCategoryKey,
+                                scriptEnabledOnly,
+                                visibleImportedPackages.value,
+                            ) {
+                                val byCategory = filterScriptPackagesByCategory(filteredAvailablePackages, effectiveScriptCategoryKey)
+                                if (!scriptEnabledOnly) byCategory
+                                else {
+                                    val enabledSet = visibleImportedPackages.value.toSet()
+                                    byCategory.filterKeys { it in enabledSet }
+                                }
                             },
                             enabledPackageNames = visibleImportedPackages.value,
                             isLoading = isLoading,
-                            isSearchActive = packageSearchQuery.isNotBlank() || effectiveScriptCategoryKey != null,
+                            isSearchActive = packageSearchQuery.isNotBlank() || effectiveScriptCategoryKey != null || scriptEnabledOnly,
                             onPackageClick = { packageName ->
                                 selectedPackage = packageName
                                 showDetails = true
