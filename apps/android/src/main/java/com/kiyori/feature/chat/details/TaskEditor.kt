@@ -29,8 +29,8 @@ private enum class EditorPage(val title: Int) {
 /** 一个草稿贯穿四步，只有最后一页可以写入。外层对话框隔离壳返回、页签切换和输入法。 */
 @Composable
 internal fun TaskEditor(
-    task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, error: Int, owner: String?,
-    chooseAgain: (() -> Unit)? = null, onSave: (TaskDraft) -> Unit,
+    task: AgentTask?, busy: Boolean, onDismiss: () -> Unit, error: Int, owner: TaskDestination,
+    chooseAgain: (() -> Unit)? = null, destinationChanged: Boolean = false, onSave: (TaskDraft) -> Unit,
 ) {
     val plan = task?.plan
     val accepted = plan?.steps.orEmpty().filter { it.acceptedRun != null }
@@ -41,7 +41,7 @@ internal fun TaskEditor(
     var advanced by rememberSaveable { mutableStateOf(false) }
     var perStep by rememberSaveable { mutableStateOf(false) }
     val revision by rememberSaveable { mutableStateOf(task?.revision) }
-    val stale = revision != task?.revision
+    val stale = revision != task?.revision || destinationChanged
     var goal by rememberSaveable { mutableStateOf(plan?.goal.orEmpty()) }
     var criteria by rememberSaveable { mutableStateOf(plan?.criteria.orEmpty()) }
     val template = plan?.steps?.filter { it.acceptedRun == null }?.joinToString("\n") { it.text } ?: initial
@@ -99,26 +99,34 @@ internal fun TaskEditor(
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(if (page == EditorPage.GOAL) stringResource(R.string.agent_task_goal) + " · " +
                     stringResource(R.string.agent_task_criteria) else stringResource(page.title), style = MaterialTheme.typography.headlineSmall)
-                if (owner != null && (page == EditorPage.GOAL || page == EditorPage.CHECK)) {
-                    WorkspaceMeta(owner)
+                if (page == EditorPage.GOAL || page == EditorPage.CHECK) {
+                    WorkspaceMeta(listOfNotNull(
+                        owner.projectTitle ?: stringResource(R.string.agent_center_unbound),
+                        owner.title, owner.characterCardName?.takeIf { it.isNotBlank() },
+                        owner.workspaceEnv?.takeIf { !owner.workspace.isNullOrBlank() && it.isNotBlank() },
+                        owner.workspace?.takeIf { it.isNotBlank() } ?: stringResource(R.string.agent_no_workspace),
+                    ).joinToString(" · "))
                     if (chooseAgain != null) TextButton(chooseAgain, enabled = !busy) {
                         Text(stringResource(R.string.agent_choose_again))
                     }
                 }
                 when (page) {
                     EditorPage.GOAL -> {
-                        KiyoriOutlinedTextField(goal, { if (it.length <= 1200) goal = it }, Modifier.fillMaxWidth(),
+                        KiyoriOutlinedTextField(goal, { goal = it }, Modifier.fillMaxWidth(),
                             enabled = !busy && !locked, label = { Text(stringResource(R.string.agent_task_goal)) },
+                            isError = goal.length > 1200, supportingText = { Text("${goal.length} / 1200") },
                             minLines = 2, maxLines = 5)
-                        KiyoriOutlinedTextField(criteria, { if (it.length <= 800) criteria = it }, Modifier.fillMaxWidth(),
+                        KiyoriOutlinedTextField(criteria, { criteria = it }, Modifier.fillMaxWidth(),
                             enabled = !busy && !locked, label = { Text(stringResource(R.string.agent_task_criteria)) },
+                            isError = criteria.length > 800, supportingText = { Text("${criteria.length} / 800") },
                             minLines = 2, maxLines = 5)
                         WorkspaceMeta(stringResource(R.string.agent_save_only))
                     }
                     EditorPage.STEPS -> {
                         accepted.forEach { WorkspaceMeta(stringResource(R.string.agent_task_done) + " · " + it.text) }
-                        if (!perStep) KiyoriOutlinedTextField(pending, { if (it.length <= 2400) pending = it },
+                        if (!perStep) KiyoriOutlinedTextField(pending, { pending = it },
                             Modifier.fillMaxWidth(), enabled = !busy, isError = !validSteps,
+                            supportingText = { Text("${pending.length} / 2400") },
                             label = { Text(stringResource(R.string.agent_task_plan)) }, minLines = 4, maxLines = 12)
                         TextButton({ perStep = !perStep }, enabled = !busy && (perStep || pending.lines().size <= 12)) {
                             Text(stringResource(R.string.agent_step_edit))
@@ -162,7 +170,8 @@ internal fun TaskEditor(
                                 LimitInput(minutes, R.string.agent_auto_minutes, editable) { minutes = it }
                                 WorkspaceMeta(stringResource(R.string.agent_auto_usage))
                             } else LimitInput(limit, R.string.agent_task_budget, !busy) { limit = it }
-                            KiyoriOutlinedTextField(artifact, { if (it.length <= 240) artifact = it }, Modifier.fillMaxWidth(),
+                            KiyoriOutlinedTextField(artifact, { artifact = it }, Modifier.fillMaxWidth(),
+                                isError = artifact.length > 240, supportingText = { Text("${artifact.length} / 240") },
                                 enabled = !busy && !locked, label = { Text(stringResource(R.string.agent_task_artifact)) }, singleLine = true)
                         }
                         if (!draft.valid) Text(stringResource(R.string.agent_task_limits), color = MaterialTheme.colorScheme.error)
@@ -195,7 +204,7 @@ internal fun TaskEditor(
         }
         HorizontalDivider()
         val valid = when (page) {
-            EditorPage.GOAL -> goal.isNotBlank() && criteria.isNotBlank()
+            EditorPage.GOAL -> goal.isNotBlank() && goal.length <= 1200 && criteria.isNotBlank() && criteria.length <= 800
             EditorPage.STEPS -> validSteps
             else -> draft.valid && validSteps && !stale
         }
@@ -217,14 +226,14 @@ internal fun TaskEditor(
 private fun StepInputs(pending: String, accepted: Int, enabled: Boolean, update: (String) -> Unit) {
     val lines = pending.lines()
     fun edit(change: MutableList<String>.() -> Unit) {
-        val result = lines.toMutableList().apply(change).joinToString("\n")
-        if (result.length <= 2400) update(result)
+        update(lines.toMutableList().apply(change).joinToString("\n"))
     }
     lines.take(12).forEachIndexed { index, line ->
         val label = stringResource(R.string.agent_step_label, accepted + index + 1)
         KiyoriOutlinedTextField(line, { value ->
-            if ('\n' !in value && '\r' !in value && value.length <= 400) edit { this[index] = value }
-        }, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) }, maxLines = 4)
+            if ('\n' !in value && '\r' !in value) edit { this[index] = value }
+        }, Modifier.fillMaxWidth(), enabled = enabled, label = { Text(label) }, maxLines = 4,
+            isError = line.length > 400, supportingText = { Text("${line.length} / 400") })
         FlowRow {
             for (delta in listOf(-1, 1)) {
                 val target = index + delta

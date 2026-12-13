@@ -248,7 +248,6 @@ private fun KiyoriAiDrawerGroupTitle(title: String) {
 internal fun resolveKiyoriAiDrawerTone(entry: NavigationEntrySpec): KiyoriSemanticTone =
     when (entry.entryId) {
         "main.ai_chat" -> KiyoriSemanticTone.BLUE
-        "main.projects" -> KiyoriSemanticTone.CYAN
         "main.memory_base" -> KiyoriSemanticTone.PURPLE
         "main.packages" -> KiyoriSemanticTone.PINK
         "main.workflow" -> KiyoriSemanticTone.CYAN

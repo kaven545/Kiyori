@@ -1005,7 +1005,11 @@ private fun AIChatScreenContent(
                     })
                 KiyoriToolbarAction(Icons.AutoMirrored.Outlined.Article, stringResource(R.string.conversation_details_title),
                     KiyoriActionRole.CONFIGURE, enabled = !isWorkspacePreparing, selected = showConversationDetails,
-                    badge = hasConversationAuditWarning, onClick = { actualViewModel.onConversationDetailsButtonClick() })
+                    badge = hasConversationAuditWarning, onClick = {
+                        screenFocusManager.clearFocus(force = true)
+                        screenKeyboardController?.hide()
+                        actualViewModel.onConversationDetailsButtonClick()
+                    })
             }
         }
     }

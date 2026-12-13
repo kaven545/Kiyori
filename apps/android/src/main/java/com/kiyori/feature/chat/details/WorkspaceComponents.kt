@@ -1,13 +1,13 @@
 package com.kiyori.feature.chat.details
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -15,15 +15,25 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.agent.AgentTask
 import com.kiyori.data.agent.TaskPhase
+import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import java.text.DateFormat
@@ -41,59 +51,189 @@ internal fun WorkspaceHeading(title: String) {
         style = MaterialTheme.typography.titleMedium)
 }
 
+/** 两栏沿用同一阅读与滚动顺序，紧凑窗把次要信息放在当前行动下方。 */
 @Composable
-internal fun WorkspaceMeta(value: String) {
-    Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@Composable
-internal fun WorkspaceSearch(query: String, label: Int, change: (String) -> Unit) {
-    KiyoriSearchField(query, { if (it.length <= 80) change(it) }, Modifier.fillMaxWidth(),
-        placeholder = { Text(stringResource(label)) },
-        leadingIcon = { Icon(Icons.Outlined.Search, null) },
-        trailingIcon = if (query.isEmpty()) null else ({
-            IconButton({ change("") }) { Icon(Icons.Outlined.Close, stringResource(R.string.clear_search)) }
-        }))
-}
-
-@Composable
-internal fun <T> WorkspaceTabs(options: List<T>, selected: T, label: @Composable (T) -> String, select: (T) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).selectableGroup(),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        options.forEach { option ->
-            val active = option == selected
-            Surface(shape = MaterialTheme.shapes.medium,
-                color = if (active) colors.secondaryContainer else colors.surface,
-                contentColor = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant) {
-                Box(Modifier.selectable(active, role = Role.Tab) { select(option) }
-                    .heightIn(min = 48.dp).padding(horizontal = 14.dp, vertical = 8.dp), Alignment.Center) {
-                    Text(label(option), style = MaterialTheme.typography.titleSmall)
-                }
+internal fun WorkspaceOverview(
+    main: @Composable ColumnScope.() -> Unit, related: @Composable ColumnScope.() -> Unit,
+) {
+    BoxWithConstraints(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 1080.dp).fillMaxWidth()) {
+        val wide = maxWidth >= 840.dp
+        val scroll = rememberScrollState()
+        val body = Modifier.fillMaxSize().verticalScroll(scroll).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 32.dp)
+        val spacing = Arrangement.spacedBy(12.dp)
+        if (wide) {
+            Row(body, horizontalArrangement = Arrangement.spacedBy(32.dp)) {
+                Column(Modifier.weight(1.2f), verticalArrangement = spacing, content = main)
+                Column(Modifier.weight(1f), verticalArrangement = spacing, content = related)
+            }
+        } else {
+            Column(body, verticalArrangement = spacing) {
+                main()
+                related()
             }
         }
     }
 }
 
 @Composable
+internal fun WorkspaceMeta(value: String) {
+    Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+}
+
+@Composable
+internal fun WorkspaceSearch(query: String, label: Int, limit: Int = 80, change: (String) -> Unit) {
+    val prompt = stringResource(label)
+    val focus = LocalFocusManager.current
+    KiyoriSearchField(
+        query, { if (it.length <= limit || it.length < query.length) change(it) },
+        Modifier.fillMaxWidth().semantics { contentDescription = prompt },
+        placeholder = { Text(prompt, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        leadingIcon = { Icon(Icons.Outlined.Search, null, Modifier.size(20.dp)) },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        trailingIcon = if (query.isEmpty()) null else ({
+            IconButton({ change("") }) { Icon(Icons.Outlined.Close, stringResource(R.string.clear_search)) }
+        }),
+    )
+}
+
+/** 短标题等宽对齐。按实际字体量取最长项，窄窗和长译文改用能自动定位选中项的可滚动页签。 */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun <T> WorkspaceTabs(options: List<T>, selected: T, label: @Composable (T) -> String, select: (T) -> Unit) {
+    val titles = options.map { label(it) }
+    val index = options.indexOf(selected)
+    val style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold)
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val horizontalPadding = 12.dp
+    val textWidths = remember(titles, style, measurer, density) {
+        // 同时量取两种字重，预留取整余量，避免切换选中态时相邻页签来回移动。
+        with(density) {
+            val normal = style.copy(fontWeight = FontWeight.Normal)
+            titles.map { title ->
+                val width = maxOf(measurer.measure(title, style, maxLines = 1).size.width,
+                    measurer.measure(title, normal, maxLines = 1).size.width)
+                width.toDp() + 4.dp
+            }
+        }
+    }
+    val colors = MaterialTheme.colorScheme
+    val focus = LocalFocusManager.current
+    val tabs: @Composable () -> Unit = {
+        options.forEachIndexed { i, option ->
+            Tab(selected = i == index, onClick = {
+                if (i != index) {
+                    focus.clearFocus()
+                    select(option)
+                }
+            }, selectedContentColor = colors.primary, unselectedContentColor = colors.onSurfaceVariant) {
+                Box(Modifier.heightIn(min = 48.dp).padding(horizontal = horizontalPadding, vertical = 8.dp), Alignment.Center) {
+                    // 滚动容器不限制横向最大宽度。给标题和无障碍文本布局同一有限宽度，
+                    // 否则即使文字完整可见，语义段落仍可能按无限宽计算。
+                    Text(titles[i], Modifier.width(textWidths[i]), textAlign = TextAlign.Center,
+                        style = style, fontWeight = if (i == index) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val widestTab = (textWidths.max() + horizontalPadding * 2).coerceAtLeast(48.dp)
+        if (widestTab * options.size <= maxWidth) {
+            PrimaryTabRow(index, containerColor = androidx.compose.ui.graphics.Color.Transparent, tabs = tabs)
+        } else {
+            PrimaryScrollableTabRow(index, edgePadding = 0.dp, minTabWidth = 52.dp,
+                containerColor = androidx.compose.ui.graphics.Color.Transparent, tabs = tabs)
+        }
+    }
+}
+
+@Composable
+internal fun <T> WorkspaceFilters(
+    options: List<T>, selected: T, label: @Composable (T) -> String, select: (T) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { option ->
+            val active = option == selected
+            FilterChip(active, { if (!active) select(option) },
+                label = { Text(label(option)) },
+                leadingIcon = if (active) ({ Icon(Icons.Outlined.Check, null, Modifier.size(18.dp)) }) else null)
+        }
+    }
+}
+
+@Composable
+internal fun WorkspaceProblem(message: String, retryLabel: Int = R.string.refresh, retry: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+        shape = KiyoriUiShapes.card, color = colors.errorContainer, contentColor = colors.onErrorContainer) {
+        Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Icon(Icons.Outlined.ErrorOutline, null, Modifier.size(20.dp))
+                Text(message, style = MaterialTheme.typography.bodyMedium)
+            }
+            TextButton(retry, Modifier.align(Alignment.End),
+                colors = ButtonDefaults.textButtonColors(contentColor = colors.onErrorContainer)) {
+                Text(stringResource(retryLabel))
+            }
+        }
+    }
+}
+
+@Composable
+internal fun WorkspaceGlyph(icon: ImageVector, emphasis: Boolean = false) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = KiyoriUiShapes.control,
+        color = if (emphasis) colors.primaryContainer else colors.surfaceContainerHigh,
+        contentColor = if (emphasis) colors.onPrimaryContainer else colors.onSurfaceVariant) {
+        Icon(icon, null, Modifier.padding(10.dp).size(22.dp))
+    }
+}
+
+@Composable
+internal fun WorkspaceExpandableRow(
+    expanded: Boolean, toggle: () -> Unit, header: @Composable RowScope.() -> Unit,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    // 摘要整行可展开。展开后把折叠手势限定到标题，选择正文、拖动选区或操作子按钮时不卸载正文。
+    val click = Modifier.clickable(role = Role.Button, onClick = toggle)
+    Column(Modifier.fillMaxWidth().then(if (expanded) Modifier else click)
+        .padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(Modifier.fillMaxWidth().then(if (expanded) click else Modifier).heightIn(min = 48.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            header()
+            AuditExpansionIcon(expanded)
+        }
+        content()
+    }
+    HorizontalDivider(Modifier.padding(horizontal = 16.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
 internal fun WorkspaceRow(
-    title: String, icon: ImageVector, updated: Long?, onClick: () -> Unit,
+    title: String, icon: ImageVector, updated: Long?, onClick: (() -> Unit)?,
+    emphasis: Boolean = false, trailing: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).padding(vertical = 16.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Surface(shape = MaterialTheme.shapes.medium, color = colors.surfaceContainerHigh) {
-            Icon(icon, null, Modifier.padding(9.dp).size(22.dp), tint = colors.onSurfaceVariant)
-        }
+    val click = if (onClick == null) Modifier else Modifier.clickable(role = Role.Button, onClick = onClick)
+    Row(Modifier.fillMaxWidth().then(click).padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        WorkspaceGlyph(icon, emphasis)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
             content()
             if (updated != null) Text(workspaceTime(updated), style = MaterialTheme.typography.bodySmall,
                 color = colors.onSurfaceVariant)
         }
+        if (trailing != null) trailing()
+        else if (onClick != null) Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp),
+            tint = colors.onSurfaceVariant)
     }
-    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.55f))
+    HorizontalDivider(Modifier.padding(start = 54.dp), color = colors.outlineVariant)
 }
 
 @Composable
@@ -101,7 +241,7 @@ internal fun TaskStatus(task: AgentTask) {
     val colors = MaterialTheme.colorScheme
     val (image, tone) = when (task.phase) {
         TaskPhase.UNKNOWN, TaskPhase.BLOCKED -> Icons.Outlined.ErrorOutline to colors.error
-        TaskPhase.REVIEW -> Icons.Outlined.RateReview to colors.tertiary
+        TaskPhase.REVIEW -> Icons.Outlined.RateReview to colors.primary
         TaskPhase.COMPLETED -> Icons.Outlined.CheckCircle to colors.primary
         TaskPhase.CANCELLED -> Icons.Outlined.Cancel to colors.onSurfaceVariant
         TaskPhase.PAUSED, TaskPhase.STOPPING -> Icons.Outlined.PauseCircle to colors.onSurfaceVariant
@@ -125,38 +265,46 @@ internal fun TaskProgress(task: AgentTask) {
 }
 
 @Composable
-internal fun WorkspaceTaskRow(task: AgentTask, owner: String, prominent: Boolean = false, open: () -> Unit) {
-    if (prominent) {
-        Surface(onClick = open, shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                WorkspaceMeta(owner)
-                Text(task.plan.goal, style = MaterialTheme.typography.titleLarge, maxLines = 3, overflow = TextOverflow.Ellipsis)
-                task.plan.next?.let { Text(it.text, style = MaterialTheme.typography.bodyLarge, maxLines = 3, overflow = TextOverflow.Ellipsis) }
-                TaskProgress(task)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    TaskStatus(task)
-                    Text(workspaceTime(task.updatedAt), color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-        Spacer(Modifier.height(8.dp))
-        return
+internal fun WorkspaceTaskRow(
+    task: AgentTask, owner: String, prominent: Boolean = false, expanded: Boolean? = null, open: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    val plan = task.plan
+    val step = plan.next
+    val preview = when {
+        task.terminal -> null
+        !task.running && task.phase != TaskPhase.REVIEW && plan.exhausted ->
+            stringResource(if (plan.policy == null) R.string.agent_task_exhausted else R.string.agent_auto_exhausted)
+        !task.running && task.phase != TaskPhase.REVIEW && task.needsReconciliation ->
+            stringResource(R.string.agent_task_resume_hint)
+        else -> step?.text
     }
-    WorkspaceRow(task.plan.goal, Icons.AutoMirrored.Outlined.Assignment, task.updatedAt, open) {
-        WorkspaceMeta(owner)
-        TaskStatus(task)
-        if (task.terminal) {
-            val steps = task.plan.steps
-            WorkspaceMeta(stringResource(R.string.agent_center_progress, steps.count { it.acceptedRun != null }, steps.size))
-        } else TaskProgress(task)
-        if (task.plan.exhausted && !task.running && !task.terminal && task.phase != TaskPhase.REVIEW) {
-            WorkspaceMeta(stringResource(if (task.plan.policy == null) R.string.agent_task_exhausted else R.string.agent_auto_exhausted))
-        } else if (task.needsReconciliation && !task.running && !task.terminal && task.phase != TaskPhase.REVIEW) {
-            WorkspaceMeta(stringResource(R.string.agent_task_resume_hint))
-        } else if (!task.terminal) task.plan.next?.let {
-            Text(it.text, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+    val body: @Composable () -> Unit = {
+        Column(Modifier.fillMaxWidth().padding(vertical = 14.dp, horizontal = if (prominent) 16.dp else 0.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(Modifier.weight(1f)) { TaskStatus(task) }
+                if (expanded != null) AuditExpansionIcon(expanded)
+                else Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+            }
+            Text(plan.goal, style = if (prominent) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            if (!preview.isNullOrBlank() && preview != plan.goal) {
+                Text(preview, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (!task.terminal) TaskProgress(task)
+            else WorkspaceMeta(stringResource(R.string.agent_center_progress, plan.steps.count { it.acceptedRun != null }, plan.steps.size))
+            Text(listOf(owner, workspaceTime(task.updatedAt)).filter(String::isNotBlank).joinToString("  ·  "),
+                color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
+                maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
+    }
+    if (prominent) {
+        Surface(onClick = open, modifier = Modifier.padding(vertical = 4.dp), shape = KiyoriUiShapes.card,
+            color = colors.surfaceContainerHigh, content = body)
+    } else {
+        Box(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = open)) { body() }
+        HorizontalDivider(color = colors.outlineVariant)
     }
 }
 

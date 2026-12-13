@@ -45,7 +45,7 @@ internal data class ToolboxItem(
     }
 }
 
-private data class ToolPresentation(val title: String, val category: ToolboxCategory, val keywords: String = "",
+private data class ToolPresentation(val title: String?, val category: ToolboxCategory, val keywords: String = "",
     val description: String? = null, val icon: ImageVector? = null)
 private val pluginPresentations = mapOf(
     "linux_ssh" to ToolPresentation("SSH 连接", ToolboxCategory.DEVICE, "Linux SSH 远程 tmux", "管理 SSH 连接与远程终端会话", Icons.Outlined.Dns),
@@ -65,6 +65,7 @@ private val presentations = mapOf(
         "统一专业图片编辑器：裁剪、调色、曲线、滤镜、涂鸦、文字、马赛克、虚化、水印、拼图、尺寸压缩、批量处理与本地 AI 超分",
         icon = Icons.Outlined.PhotoFilter,
     ),
+    "main.projects" to ToolPresentation(null, ToolboxCategory.AI, "项目与任务 协作项目 对话 资料 计划 验收 归档 agent projects tasks"),
     "toolbox.memory_library" to ToolPresentation("记忆库", ToolboxCategory.AI, "记忆 日记 知识 文档 关系图谱 memory diary knowledge", "分层管理个人记忆、日记、知识库与关系图谱"),
     "toolbox.anime" to ToolPresentation("番剧", ToolboxCategory.CONTENT, "Kazumi 动漫 番组 推荐 时间表 追番 规则 搜索 历史", "番剧索引、追番时间表、多源规则解析与在线播放"),
     "toolbox.bilibili" to ToolPresentation("哔哩哔哩", ToolboxCategory.CONTENT, "哔哩番剧 哔哩视频 B站 bilibili bilibilias bangumi 推荐 热门 动漫 国创 番剧 影视 电影 电视剧 纪录片 综艺 我的 搜索 点赞 投币 收藏 历史 追番 追剧 稍后再看 投稿 视频 音频 字幕 下载", "推荐、热门、番剧与影视浏览，支持字幕解析与离线下载"),

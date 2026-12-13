@@ -18,14 +18,13 @@ import com.kiyori.platform.services.core.AgentTaskController
 import kotlinx.coroutines.CancellationException
 
 @Composable
-internal fun TaskIdentity(task: AgentTask, source: WorkspaceConversation?, locating: Boolean = false) {
+internal fun TaskIdentity(task: AgentTask, source: TaskDestination, locating: Boolean = false) {
     val plan = task.plan
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        source?.let { chat ->
-            WorkspaceMeta(listOfNotNull(chat.projectTitle?.takeIf { chat.projectId == task.projectId }, chat.title)
-                .joinToString(" / "))
-        }
         Text(plan.goal, style = MaterialTheme.typography.headlineSmall)
+        WorkspaceMeta(listOfNotNull(source.projectTitle?.takeIf { source.projectId == task.projectId }, source.title,
+            plan.role?.takeIf { it.isNotBlank() })
+            .joinToString(" / "))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             TaskStatus(task)
             if (plan.comparison != null && !locating) WorkspaceMeta(plan.comparison.modelName)
@@ -39,10 +38,10 @@ internal fun TaskIdentity(task: AgentTask, source: WorkspaceConversation?, locat
 internal fun CurrentStep(task: AgentTask, content: @Composable ColumnScope.() -> Unit) {
     val plan = task.plan
     val colors = MaterialTheme.colorScheme
-    Surface(Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card, color = colors.surfaceContainerLow) {
+    Surface(Modifier.fillMaxWidth(), shape = KiyoriUiShapes.card, color = colors.surfaceContainer) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             plan.next?.let { step ->
-                Text(stringResource(R.string.agent_step_label, plan.steps.indexOf(step) + 1),
+                Text(stringResource(R.string.agent_current_step) + "  ·  " + (plan.steps.indexOf(step) + 1) + " / " + plan.steps.size,
                     color = colors.primary, style = MaterialTheme.typography.labelLarge)
                 Text(step.text, style = MaterialTheme.typography.titleLarge)
             }
@@ -62,7 +61,16 @@ internal fun ExecutionPlan(
     val colors = MaterialTheme.colorScheme
     var expanded by rememberSaveable(task.id, task.revision) { mutableStateOf<String?>(null) }
     val plan = task.plan
-    WorkspaceHeading(stringResource(R.string.agent_plan))
+    // 当前可执行的步骤已在上方独立呈现。只读预览和历史任务则直接展示计划与验收证据。
+    if (reopen == null) WorkspaceHeading(stringResource(R.string.agent_plan))
+    else {
+        var showPlan by rememberSaveable(task.id) { mutableStateOf(false) }
+        TextButton({ showPlan = !showPlan }, Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.agent_plan), Modifier.weight(1f))
+            AuditExpansionIcon(showPlan)
+        }
+        if (!showPlan) return
+    }
     plan.steps.forEachIndexed { index, step ->
         key(step.id) {
             val current = !task.terminal && step == plan.next
@@ -98,8 +106,9 @@ internal fun ExecutionPlan(
                         }
                         if (expanded == step.id) {
                             var text by remember(task.revision) { mutableStateOf<String?>(null) }
-                            var failed by remember(task.revision) { mutableStateOf(false) }
-                            LaunchedEffect(task.revision) {
+                            var retry by remember { mutableIntStateOf(0) }
+                            var failed by remember(task.revision, retry) { mutableStateOf(false) }
+                            LaunchedEffect(task.revision, retry) {
                                 try {
                                     text = repository.acceptedReply(task, step.id)
                                 } catch (cancelled: CancellationException) {
@@ -110,9 +119,9 @@ internal fun ExecutionPlan(
                                 }
                             }
                             when {
-                                failed -> Text(stringResource(R.string.agent_task_conflict), color = colors.error)
+                                failed -> WorkspaceProblem(stringResource(R.string.agent_task_conflict)) { retry++ }
                                 text == null -> LinearProgressIndicator()
-                                else -> SelectionContainer { AuditPagedText(text.orEmpty()) }
+                                else -> SelectionContainer { AuditPagedText(text.orEmpty(), prose = true) }
                             }
                             if (reopen != null && !task.running && !plan.exhausted) {
                                 TextButton({ reopen(step.id) }, enabled = enabled) {
@@ -130,14 +139,14 @@ internal fun ExecutionPlan(
 }
 
 @Composable
-internal fun TaskSettings(task: AgentTask, calls: Int?) {
+internal fun TaskSettings(task: AgentTask, calls: Int?, review: TaskReview? = null) {
     var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
     val plan = task.plan
     val run = plan.attempts.lastOrNull()
     HorizontalDivider()
-    TextButton({ expanded = !expanded }) {
-        Text(stringResource(R.string.agent_budget))
-        Icon(if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null)
+    TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.agent_budget), Modifier.weight(1f))
+        AuditExpansionIcon(expanded)
     }
     if (expanded) {
         WorkspaceHeading(stringResource(R.string.agent_task_criteria))
@@ -148,6 +157,11 @@ internal fun TaskSettings(task: AgentTask, calls: Int?) {
         }
         WorkspaceMeta(stringResource(R.string.agent_task_usage, plan.planVersion, calls ?: run?.calls ?: 0,
             run?.authorizedCalls(plan) ?: plan.runLimit))
+        if (review != null) {
+            WorkspaceMeta(if (review.reportedInput != null && review.reportedOutput != null) {
+                stringResource(R.string.agent_task_reported, review.reportedInput, review.reportedOutput)
+            } else stringResource(R.string.agent_task_usage_missing))
+        }
         plan.workspace?.let { WorkspaceMeta(listOfNotNull(plan.environment, it).joinToString(" · ")) }
         plan.artifact?.let { WorkspaceMeta(stringResource(R.string.agent_deliveries) + " · " + it) }
         plan.attempts.lastOrNull { it.acceptedChangeReason != null }?.acceptedChangeReason?.let {

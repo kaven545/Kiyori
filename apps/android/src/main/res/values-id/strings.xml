@@ -5407,7 +5407,6 @@
     <string name="conversation_audit_binary_payload">[Payload biner; hanya metadata]</string>
     <string name="conversation_audit_payload_load_failed">Gagal membaca payload. Ciutkan lalu bentangkan untuk mencoba lagi:\n%1$s</string>
     <string name="conversation_audit_speaker_user">Pengguna</string>
-    <string name="conversation_audit_speaker_ai_variant">AI · varian %1$d</string>
     <string name="conversation_audit_message_token_metadata">timestamp=%1$d · token aktual historis masuk=%2$d, keluar=%3$d</string>
     <string name="conversation_audit_edit_description">Pengeditan membuat revisi yang tidak dapat diubah serta memperbarui gelembung saat ini dan konteks mendatang. Fakta alat dan jumlah token aktual historis tidak ditulis ulang.</string>
     <string name="conversation_audit_current_version">Versi saat ini</string>
@@ -5517,16 +5516,13 @@
     <string name="chat_memory_rebuild_window_size_value">%1$d pesan</string>
     <string name="chat_memory_rebuild_confirm_action">Mulai pembangunan ulang</string>
     <string name="script_settings">Setelan skrip</string>
-    <string name="conversation_audit_header_subtitle">Diagnostik eksekusi yang mudah dibaca dan dicari</string>
     <string name="conversation_audit_header_counts">Peristiwa %1$d · Pesan %2$d · payload %3$s</string>
     <string name="conversation_audit_header_runtime_compact">Lingkungan: %1$s · Kepala rantai: %2$s</string>
     <string name="conversation_audit_match_count">Kecocokan %1$d / %2$d</string>
     <string name="conversation_audit_expand_all">Perluas semua</string>
     <string name="conversation_audit_collapse_all">Ciutkan semua</string>
     <string name="conversation_audit_search_timeline">Cari jenis peristiwa, kategori, ringkasan, atau ID</string>
-    <string name="conversation_audit_search_conversation">Cari pesan, peran, penyedia, atau model</string>
     <string name="conversation_audit_conversation_empty">Percakapan ini belum memiliki pesan untuk ditampilkan</string>
-    <string name="conversation_audit_message_index">Timestamp pesan=%1$d</string>
     <string name="conversation_audit_export_title">Ekspor detail percakapan</string>
     <string name="conversation_audit_export_description">Ekspor selalu menggunakan snapshot konsisten yang telah diverifikasi, terlepas dari pencarian atau pembagian halaman saat ini.</string>
     <string name="conversation_audit_export_ai_title">Ekspor diagnostik AI (Markdown teks biasa)</string>

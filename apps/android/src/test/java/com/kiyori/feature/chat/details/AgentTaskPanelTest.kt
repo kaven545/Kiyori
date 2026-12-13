@@ -157,17 +157,27 @@ class AgentTaskPanelTest {
             compose.setContent {
                 KiyoriSettingsTheme {
                     Surface(Modifier.fillMaxSize()) {
-                        AgentTaskPanel("a", controller, {}, true, { error("unexpected creation") }, { false })
+                        ConversationDetailsScreen(
+                            audit = null, events = emptyList(), messages = emptyList(), storedPayloadBytes = 0L,
+                            hasOlderEvents = false, isLoadingOlderEvents = false, isGenerating = false,
+                            onEditMessage = { _, _ -> error("edit") }, onLoadPayloads = { error("read") },
+                            onSearchEvents = { _, _ -> error("search") }, onLoadOlderEvents = {},
+                            onExport = { error("export") }, onAddAnnotation = { error("note") },
+                            onClose = { fail() }, isLoading = false, loadError = null, onRetryLoading = {},
+                            taskChatId = "a", taskController = controller,
+                            createProjectChat = { error("unexpected creation") }, switchProjectChat = { false },
+                        )
                     }
                 }
             }
+            compose.onNodeWithText("任务").performClick()
             waitFor("协作项目")
             compose.onNodeWithText("协作项目").performClick()
             waitFor("创建并关联当前对话")
             compose.onNodeWithText("创建并关联当前对话").performClick()
             compose.onNodeWithText("项目名称").performTextInput("阅读清单")
             compose.onNodeWithText("项目指令（可选）").performTextInput("记录作者与来源")
-            compose.onNodeWithText("保存").performScrollTo().performClick()
+            compose.onNodeWithText("保存").assertIsDisplayed().performClick()
             waitFor("阅读清单")
             compose.onNodeWithContentDescription("设置").performClick()
             waitFor("归档项目")
@@ -187,9 +197,20 @@ class AgentTaskPanelTest {
             val bitmap = compose.onRoot().captureToImage().asAndroidBitmap()
             output.outputStream().use { assertTrue(bitmap.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it)) }
             compose.onNodeWithText("概览").performClick()
-            compose.onAllNodesWithText("任务").onLast().performScrollTo().performClick()
+            compose.onNodeWithText("任务").performClick()
+            waitFor("搜索目标或对话")
+            compose.onNodeWithContentDescription("返回").performClick()
+            waitFor("搜索项目名称")
+            compose.onNodeWithContentDescription("返回").performClick()
             waitFor("创建任务")
             compose.onNodeWithText("协作项目 · 阅读清单").assertIsDisplayed()
+            compose.onNodeWithText("协作项目 · 阅读清单").performClick()
+            waitFor("阅读清单")
+            compose.onNodeWithText("概览").assertIsSelected()
+            compose.onNodeWithText("搜索项目名称").assertDoesNotExist()
+            compose.onNodeWithContentDescription("返回").performClick()
+            waitFor("协作项目 · 阅读清单")
+            compose.onNodeWithText("任务").assertIsSelected()
         } finally {
             scope.cancel()
             db.close()
@@ -235,8 +256,12 @@ class AgentTaskPanelTest {
             compose.onNodeWithText("下一步").assertIsEnabled().performClick()
             compose.onNodeWithText("保存").assertIsDisplayed().performClick()
             waitFor("核对数据")
+            compose.onNodeWithText("核对数据").assertIsDisplayed()
+            compose.onNodeWithText("检查引文").assertDoesNotExist()
+            compose.onNodeWithText("执行计划").performScrollTo().performClick()
             compose.onAllNodesWithText("核对数据").assertCountEquals(2)
             compose.onNodeWithText("检查引文").assertExists()
+            compose.onNodeWithText("执行计划").performClick()
             compose.onNodeWithText("执行当前步骤").performScrollTo().performClick()
             waitFor("执行中")
             compose.onNodeWithText("暂停").performScrollTo().performClick()

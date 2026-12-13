@@ -5512,7 +5512,6 @@
     <string name="conversation_audit_binary_payload">[Payload binario; solo metadatos]</string>
     <string name="conversation_audit_payload_load_failed">No se pudo leer el payload. Contrae y expande para reintentar:\n%1$s</string>
     <string name="conversation_audit_speaker_user">Usuario</string>
-    <string name="conversation_audit_speaker_ai_variant">IA · variante %1$d</string>
     <string name="conversation_audit_message_token_metadata">timestamp=%1$d · tokens reales históricos de entrada=%2$d, salida=%3$d</string>
     <string name="conversation_audit_edit_description">La edición crea una revisión inmutable y actualiza la burbuja actual y el contexto futuro. Los hechos de herramientas y los recuentos históricos reales de tokens no se reescriben.</string>
     <string name="conversation_audit_current_version">Versión actual</string>
@@ -5622,16 +5621,13 @@
     <string name="chat_memory_rebuild_window_size_value">%1$d mensajes</string>
     <string name="chat_memory_rebuild_confirm_action">Iniciar reconstrucción</string>
     <string name="script_settings">Ajustes de scripts</string>
-    <string name="conversation_audit_header_subtitle">Diagnóstico de ejecución legible y con búsqueda</string>
     <string name="conversation_audit_header_counts">Eventos %1$d · Mensajes %2$d · payload %3$s</string>
     <string name="conversation_audit_header_runtime_compact">Entorno: %1$s · Cabecera de la cadena: %2$s</string>
     <string name="conversation_audit_match_count">Coincidencias %1$d / %2$d</string>
     <string name="conversation_audit_expand_all">Expandir todo</string>
     <string name="conversation_audit_collapse_all">Contraer todo</string>
     <string name="conversation_audit_search_timeline">Buscar tipo de evento, categoría, resumen o ID</string>
-    <string name="conversation_audit_search_conversation">Buscar mensajes, roles, proveedores o modelos</string>
     <string name="conversation_audit_conversation_empty">Esta conversación aún no tiene mensajes para mostrar</string>
-    <string name="conversation_audit_message_index">Marca de tiempo del mensaje=%1$d</string>
     <string name="conversation_audit_export_title">Exportar detalles de la conversación</string>
     <string name="conversation_audit_export_description">La exportación siempre usa una instantánea consistente y verificada, sin depender de la búsqueda ni de la paginación actuales.</string>
     <string name="conversation_audit_export_ai_title">Exportar diagnóstico para IA (Markdown en texto sin formato)</string>

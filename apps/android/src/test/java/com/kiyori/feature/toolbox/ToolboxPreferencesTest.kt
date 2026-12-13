@@ -61,15 +61,27 @@ class ToolboxPreferencesTest {
         owner.setViewMode(ToolboxViewMode.CAPSULES)
         val state = ToolboxPreferences(disk).data.first()
         assertEquals(ToolboxViewMode.CAPSULES, state.viewMode)
-        assertEquals(listOf("toolbox.memory_library"), state.aiDrawerShortcuts)
+        assertEquals(listOf("main.projects", "toolbox.memory_library"), state.aiDrawerShortcuts)
         assertEquals(defaultToolboxFavorites, state.favorites)
     }
 
-    @Test fun `memory is the only default drawer shortcut and explicit removal survives reload`() = runBlocking {
-        assertEquals(listOf("toolbox.memory_library"), preferences.data.first().aiDrawerShortcuts)
+    @Test fun `projects precede memory and explicit removal survives reload`() = runBlocking {
+        assertEquals(listOf("main.projects", "toolbox.memory_library"), preferences.data.first().aiDrawerShortcuts)
         preferences.updateAiDrawerShortcuts { emptyList() }
         assertTrue(ToolboxPreferences(store).data.first().aiDrawerShortcuts.isEmpty())
         assertEquals(defaultToolboxFavorites, preferences.data.first().favorites)
+    }
+
+    @Test fun `former fixed projects row joins legacy lists once without restoring deleted tools`() = runBlocking {
+        val key = stringPreferencesKey("ai_drawer_shortcuts_v1")
+        store.edit { it[key] = "[]" }
+        assertEquals(listOf("main.projects"), preferences.data.first().aiDrawerShortcuts)
+        store.edit { it[key] = """["custom","disabled","custom"]""" }
+        assertEquals(listOf("main.projects", "custom", "disabled"), preferences.data.first().aiDrawerShortcuts)
+        preferences.updateAiDrawerShortcuts { it.reversed() }
+        assertEquals(listOf("disabled", "custom", "main.projects"), ToolboxPreferences(store).data.first().aiDrawerShortcuts)
+        preferences.updateAiDrawerShortcuts { it - "main.projects" }
+        assertEquals(listOf("disabled", "custom"), ToolboxPreferences(store).data.first().aiDrawerShortcuts)
     }
 
     @Test fun `concurrent shortcut additions are idempotent and preserve unrelated display preferences`() = runBlocking {
@@ -79,8 +91,8 @@ class ToolboxPreferencesTest {
             preferences.updateAiDrawerShortcuts { it + "tool-$index" + "tool-$index" }
         } }.awaitAll()
         val state = preferences.data.first()
-        assertEquals(21, state.aiDrawerShortcuts.size)
-        assertEquals((1..20).map { "tool-$it" }.toSet() + "toolbox.memory_library", state.aiDrawerShortcuts.toSet())
+        assertEquals(22, state.aiDrawerShortcuts.size)
+        assertEquals((1..20).map { "tool-$it" }.toSet() + setOf("main.projects", "toolbox.memory_library"), state.aiDrawerShortcuts.toSet())
         assertEquals("BROWSER", state.colors["toolbox.memory_library"])
         assertEquals(listOf("custom"), state.favorites)
     }
@@ -100,7 +112,7 @@ class ToolboxPreferencesTest {
     @Test fun `invalid shortcut writes do not change persisted state and legacy aliases migrate once`() = runBlocking {
         store.edit { it[stringPreferencesKey("ai_drawer_shortcuts_v1")] =
             "[\"toolbox.bilibili_library\",\"disabled\",\"toolbox.bilibili_bangumi\"]" }
-        assertEquals(listOf("toolbox.bilibili", "disabled"), preferences.data.first().aiDrawerShortcuts)
+        assertEquals(listOf("main.projects", "toolbox.bilibili", "disabled"), preferences.data.first().aiDrawerShortcuts)
         assertFalse(store.data.first()[stringPreferencesKey("ai_drawer_shortcuts_v1")]!!.contains("bilibili_library"))
         val before = preferences.data.first()
         try { preferences.updateAiDrawerShortcuts { it + " " }; fail("blank ID accepted") }

@@ -122,6 +122,29 @@ class AgentProjectTest {
         assertEquals("same title", tasks.page(TaskFilter.ALL, 0).first().single().chatTitle)
     }
 
+    @Test fun linkingOnlyListsEligibleChatsAndValidatesTheConfirmedSnapshotInTheTransaction() = fixture { db, tasks ->
+        val projects = tasks.projects
+        val red = projects.create("red", "Red", "")
+        val blue = projects.create(null, "Blue", "")
+        tasks.create("blue", draft)
+        val first = projects.availableChats(folder.root.path, 0).first().single()
+        assertEquals("unbound", first.id)
+        assertNull(projects.membership(first.id).first())
+        db.chatDao().updateChatTitle(first.id, "Team %_")
+        assertTrue(runCatching { projects.link(first.id, red, first) }.exceptionOrNull() is TaskConflict)
+        val candidate = projects.availableChats("team %_", 0).first().single()
+        assertEquals(first.id, candidate.id)
+        projects.link(first.id, blue, candidate)
+        assertTrue(runCatching { projects.link(first.id, red, candidate) }.exceptionOrNull() is TaskConflict)
+        assertEquals(blue, projects.membership(first.id).first())
+        assertTrue(projects.availableChats("", 0).first().isEmpty())
+        repeat(24) { db.chatDao().insertChat(ChatEntity("pick-$it", "pick", updatedAt = it.toLong())) }
+        val page = projects.availableChats("", 0).first()
+        assertEquals(CENTER_PAGE_SIZE + 1, page.size)
+        assertEquals("pick-23", page.first().id)
+        assertEquals(page.last(), projects.availableChats("", 1).first().first())
+    }
+
     @Test fun goalSearchNeverMatchesCriteriaOrStepsAndRanksWorkBeforeHistory() = fixture { _, tasks ->
         val history = tasks.stop(tasks.create("blue", draft.copy(goal = "Old 100%_")), true)
         val ready = tasks.create("red", draft.copy(goal = "A \"报价\" 100%_", criteria = "secret term", pending = "secret term"))
@@ -180,6 +203,15 @@ class AgentProjectTest {
         val running = tasks.page(TaskFilter.RUNNING, 0).first().single()
         assertEquals("Red", running.projectTitle)
         assertEquals(run, running.task)
+        // 全局队列可以按项目查找。项目内的搜索只匹配目标或对话，项目名本身不应命中每一项。
+        assertEquals(run, tasks.page(TaskFilter.ALL, 0, "Red").first().single().task)
+        assertTrue(tasks.page(TaskFilter.ALL, 0, "Red", project.projectId).first().isEmpty())
+        assertEquals(run, tasks.page(TaskFilter.ALL, 0, "same", project.projectId).first().single().task)
+        assertEquals(run, tasks.page(TaskFilter.ALL, 0, "goal", project.projectId).first().single().task)
+        assertEquals(run, tasks.projectPriority(project.projectId).first().single().task)
+        assertEquals(run, tasks.observe("red", activeOnly = true).first().single())
+        assertTrue(tasks.observe("unbound", activeOnly = true).first().isEmpty())
+        assertEquals(20, tasks.observe("unbound").first().size)
         assertEquals(ready, tasks.page(TaskFilter.ACTION, 0).first().single().task)
         assertTrue(tasks.page(TaskFilter.REVIEW, 0).first().isEmpty())
         assertEquals(21, tasks.page(TaskFilter.CLOSED, 0).first().size)

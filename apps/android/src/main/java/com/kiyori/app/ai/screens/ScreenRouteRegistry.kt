@@ -125,10 +125,11 @@ object ScreenRouteRegistry {
             hostEntryDefinition(
                 entryId = "main.projects",
                 screen = Screen.Projects,
-                surface = NavigationSurface.MAIN_SIDEBAR_AI,
+                surface = NavigationSurface.TOOLBOX,
+                descriptionResId = R.string.agent_center_description,
                 launchNavItem = NavItem.Projects,
                 icon = NavItem.Projects.icon,
-                order = 40
+                order = 10
             ),
             hostEntryDefinition(
                 entryId = "main.memory_base",

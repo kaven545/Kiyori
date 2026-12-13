@@ -144,6 +144,16 @@ interface AgentProjectDao {
     """)
     fun chats(projectId: String): Flow<List<ProjectChatSummary>>
 
+    // 只挑选尚未归属项目、没有未结束任务的对话。列表不读取消息正文，也不接管当前聊天。
+    @Query("""
+        SELECT c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt FROM chats c
+        WHERE NOT EXISTS (SELECT 1 FROM agent_project_chats l WHERE l.chatId = c.id)
+          AND NOT EXISTS (SELECT 1 FROM agent_tasks t WHERE t.chatId = c.id AND t.phase NOT IN ('COMPLETED', 'CANCELLED'))
+          AND (:query = '' OR instr(lower(c.title), lower(:query)) > 0 OR instr(lower(c.workspace), lower(:query)) > 0)
+        ORDER BY c.updatedAt DESC, c.id LIMIT :limit OFFSET :offset
+    """)
+    fun availableChats(query: String, limit: Int, offset: Int): Flow<List<ProjectChatSummary>>
+
     @Query("""
         SELECT EXISTS(SELECT 1 FROM agent_tasks WHERE projectId = :projectId AND phase NOT IN ('COMPLETED','CANCELLED'))
     """)
@@ -169,6 +179,8 @@ internal class AgentProjectRepository(private val db: AppDatabase) {
     fun membership(chatId: String) = dao.observeMembership(chatId)
     fun materials(projectId: String) = dao.materials(projectId)
     fun chats(projectId: String) = dao.chats(projectId)
+    fun availableChats(query: String, page: Int) =
+        dao.availableChats(query.trim(), CENTER_PAGE_SIZE + 1, pageOffset(page))
 
     private fun validate(title: String, instructions: String) {
         require(title.isNotBlank() && title.length <= 80 && instructions.length <= 1600)
@@ -222,12 +234,13 @@ internal class AgentProjectRepository(private val db: AppDatabase) {
         check(dao.removeMaterial(material) == 1)
     }
 
-    suspend fun link(chatId: String, project: AgentProject) = db.withTransaction {
+    suspend fun link(chatId: String, project: AgentProject, expected: ProjectChatSummary? = null) = db.withTransaction {
         requireCurrent(project)
         if (db.agentTaskDao().active(chatId) != null) throw ProjectBusy()
-        if (project.archived || dao.forChat(chatId) != null || db.chatDao().getChatById(chatId) == null) {
-            throw TaskConflict()
-        }
+        if (project.archived || dao.forChat(chatId) != null) throw TaskConflict()
+        val chat = db.chatDao().getChatById(chatId) ?: throw TaskConflict()
+        if (expected != null && expected != ProjectChatSummary(chat.id, chat.title, chat.workspace,
+                chat.workspaceEnv, chat.updatedAt)) throw TaskConflict()
         dao.link(AgentProjectChat(chatId, project.projectId))
     }
 

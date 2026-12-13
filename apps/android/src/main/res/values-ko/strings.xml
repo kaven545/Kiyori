@@ -5259,7 +5259,6 @@
     <string name="conversation_audit_binary_payload">[바이너리 payload; 메타데이터만 표시]</string>
     <string name="conversation_audit_payload_load_failed">Payload를 읽지 못했습니다. 접었다가 펼쳐 다시 시도하세요:\n%1$s</string>
     <string name="conversation_audit_speaker_user">사용자</string>
-    <string name="conversation_audit_speaker_ai_variant">AI · variant %1$d</string>
     <string name="conversation_audit_message_token_metadata">timestamp=%1$d · 과거 실제 토큰 입력=%2$d, 출력=%3$d</string>
     <string name="conversation_audit_edit_description">편집하면 덮어쓸 수 없는 개정 기록이 생성되고 현재 말풍선과 이후 컨텍스트가 갱신됩니다. 도구 사실과 과거 실제 토큰 수는 다시 작성되지 않습니다.</string>
     <string name="conversation_audit_current_version">현재 버전</string>
@@ -5369,16 +5368,13 @@
     <string name="chat_memory_rebuild_window_size_value">메시지 %1$d개</string>
     <string name="chat_memory_rebuild_confirm_action">재구성 시작</string>
     <string name="script_settings">스크립트 설정</string>
-    <string name="conversation_audit_header_subtitle">읽고 검색할 수 있는 실행 진단</string>
     <string name="conversation_audit_header_counts">이벤트 %1$d · 메시지 %2$d · payload %3$s</string>
     <string name="conversation_audit_header_runtime_compact">실행 환경: %1$s · 체인 헤드: %2$s</string>
     <string name="conversation_audit_match_count">일치 %1$d / %2$d</string>
     <string name="conversation_audit_expand_all">모두 펼치기</string>
     <string name="conversation_audit_collapse_all">모두 접기</string>
     <string name="conversation_audit_search_timeline">이벤트 유형, 범주, 요약 또는 ID 검색</string>
-    <string name="conversation_audit_search_conversation">메시지, 역할, 제공업체 또는 모델 검색</string>
     <string name="conversation_audit_conversation_empty">이 대화에는 아직 표시할 메시지가 없습니다</string>
-    <string name="conversation_audit_message_index">메시지 timestamp=%1$d</string>
     <string name="conversation_audit_export_title">대화 세부정보 내보내기</string>
     <string name="conversation_audit_export_description">내보내기는 현재 검색이나 페이지 구분과 관계없이 검증된 일관성 있는 스냅샷을 사용합니다.</string>
     <string name="conversation_audit_export_ai_title">AI 진단 내보내기(일반 텍스트 Markdown)</string>

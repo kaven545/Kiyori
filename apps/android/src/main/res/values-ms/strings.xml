@@ -5402,7 +5402,6 @@
     <string name="conversation_audit_binary_payload">[Payload binari; metadata sahaja]</string>
     <string name="conversation_audit_payload_load_failed">Gagal membaca payload. Runtuhkan dan kembangkan untuk mencuba semula:\n%1$s</string>
     <string name="conversation_audit_speaker_user">Pengguna</string>
-    <string name="conversation_audit_speaker_ai_variant">AI · varian %1$d</string>
     <string name="conversation_audit_message_token_metadata">timestamp=%1$d · token sebenar sejarah masuk=%2$d, keluar=%3$d</string>
     <string name="conversation_audit_edit_description">Penyuntingan mencipta semakan yang tidak boleh ditindih serta mengemas kini gelembung semasa dan konteks akan datang. Fakta alat dan bilangan token sebenar sejarah tidak ditulis semula.</string>
     <string name="conversation_audit_current_version">Versi semasa</string>
@@ -5512,16 +5511,13 @@
     <string name="chat_memory_rebuild_window_size_value">%1$d mesej</string>
     <string name="chat_memory_rebuild_confirm_action">Mulakan bina semula</string>
     <string name="script_settings">Tetapan skrip</string>
-    <string name="conversation_audit_header_subtitle">Diagnostik pelaksanaan yang boleh dibaca dan dicari</string>
     <string name="conversation_audit_header_counts">Peristiwa %1$d · Mesej %2$d · payload %3$s</string>
     <string name="conversation_audit_header_runtime_compact">Persekitaran: %1$s · Kepala rantaian: %2$s</string>
     <string name="conversation_audit_match_count">Padanan %1$d / %2$d</string>
     <string name="conversation_audit_expand_all">Kembangkan semua</string>
     <string name="conversation_audit_collapse_all">Runtuhkan semua</string>
     <string name="conversation_audit_search_timeline">Cari jenis peristiwa, kategori, ringkasan atau ID</string>
-    <string name="conversation_audit_search_conversation">Cari mesej, peranan, penyedia atau model</string>
     <string name="conversation_audit_conversation_empty">Perbualan ini belum mempunyai mesej untuk dipaparkan</string>
-    <string name="conversation_audit_message_index">Cap masa mesej=%1$d</string>
     <string name="conversation_audit_export_title">Eksport butiran perbualan</string>
     <string name="conversation_audit_export_description">Eksport sentiasa menggunakan petikan konsisten yang telah disahkan, tanpa dipengaruhi carian atau pembahagian halaman semasa.</string>
     <string name="conversation_audit_export_ai_title">Eksport diagnostik AI (Markdown teks biasa)</string>

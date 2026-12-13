@@ -1,6 +1,7 @@
 package com.kiyori.data.agent
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -47,8 +48,8 @@ data class TaskDestination(
 ) : java.io.Serializable
 
 data class WorkspaceConversation(
-    val title: String, val createdAt: Long, val updatedAt: Long, val workspace: String?,
-    val workspaceEnv: String?, val projectId: String?, val projectTitle: String?,
+    @Embedded val destination: TaskDestination,
+    val createdAt: Long, val updatedAt: Long, val projectArchived: Boolean?, val groupChat: Boolean,
 )
 
 internal enum class TaskFilter(vararg val phases: TaskPhase) {
@@ -65,7 +66,9 @@ interface AgentTaskDao {
     @Update suspend fun update(row: AgentTaskRow): Int
 
     @Query("""
-        SELECT c.title, c.createdAt, c.updatedAt, c.workspace, c.workspaceEnv, p.projectId, p.title AS projectTitle
+        SELECT c.id, c.title, c.createdAt, c.updatedAt, c.workspace, c.workspaceEnv, c.characterCardName,
+            c.characterGroupId IS NOT NULL AS groupChat, p.projectId, p.title AS projectTitle,
+            p.revision AS projectRevision, p.archived AS projectArchived
         FROM chats c LEFT JOIN agent_project_chats l ON c.id = l.chatId
         LEFT JOIN agent_projects p ON p.projectId = l.projectId WHERE c.id = :chatId
     """)
@@ -99,7 +102,8 @@ interface AgentTaskDao {
             LEFT JOIN agent_projects p ON l.projectId = p.projectId
             WHERE a.phase IN (:phases)
               AND (:projectId IS NULL OR l.projectId = :projectId)
-              AND (:query = '' OR instr(lower(c.title), lower(:query)) > 0 OR instr(lower(p.title), lower(:query)) > 0
+              AND (:query = '' OR instr(lower(c.title), lower(:query)) > 0
+                OR (:projectId IS NULL AND instr(lower(p.title), lower(:query)) > 0)
                 OR instr(lower(a.searchGoal), lower(:query)) > 0)
             ORDER BY priority, a.updatedAt DESC, a.taskId LIMIT :limit OFFSET :offset
         ) slice JOIN agent_tasks t ON t.taskId = slice.taskId
@@ -133,9 +137,10 @@ interface AgentTaskDao {
 
     @Query("""
         SELECT * FROM agent_tasks WHERE chatId = :chatId
+          AND (:activeOnly = 0 OR phase NOT IN ('COMPLETED','CANCELLED'))
         ORDER BY phase IN ('COMPLETED','CANCELLED'), updatedAt DESC, taskId LIMIT 20
     """)
-    fun observe(chatId: String): Flow<List<AgentTaskRow>>
+    fun observe(chatId: String, activeOnly: Boolean = false): Flow<List<AgentTaskRow>>
 
     @Query("""
         SELECT EXISTS(SELECT 1 FROM provider_executions e

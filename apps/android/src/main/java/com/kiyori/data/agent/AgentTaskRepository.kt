@@ -21,6 +21,16 @@ import kotlinx.serialization.json.Json
 internal class TaskConflict : IllegalStateException()
 internal class ArtifactUnavailable : IllegalStateException()
 
+// 对话标题可以单独修改。已经保存的计划只认创建时的项目版本、工作区和角色。
+// 界面据此说明不可执行的原因，写入前仍须在事务内核对最新记录。
+internal fun AgentTask.matchesBinding(source: TaskDestination): Boolean =
+    chatId == source.id && projectId == source.projectId && plan.projectRevision == source.projectRevision &&
+        plan.workspace == source.workspace && plan.environment == source.workspaceEnv && plan.role == source.characterCardName
+
+private fun ChatEntity.destination(project: AgentProject?) = TaskDestination(
+    id, title, project?.projectId, project?.title, project?.revision, workspace, workspaceEnv, characterCardName,
+)
+
 internal class AgentTaskRepository(private val database: AppDatabase) {
     private val dao get() = database.agentTaskDao()
     val projects = AgentProjectRepository(database)
@@ -39,13 +49,20 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
 
     fun conversation(chatId: String) = dao.conversation(chatId)
 
-    fun observe(chatId: String) = dao.observe(chatId).map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
+    fun observe(chatId: String, activeOnly: Boolean = false) = dao.observe(chatId, activeOnly)
+        .map { rows -> rows.map { it.decode() } }.flowOn(Dispatchers.IO)
 
     fun destinations(query: String, projectId: String?, page: Int) =
         dao.destinations(query.trim(), projectId, CENTER_PAGE_SIZE + 1, pageOffset(page))
 
     fun page(filter: TaskFilter, page: Int, query: String = "", projectId: String? = null) =
-        dao.page(filter.phases.map { it.name }, CENTER_PAGE_SIZE + 1, pageOffset(page), query.trim(), projectId)
+        taskPage(filter, page, query, projectId, CENTER_PAGE_SIZE + 1)
+
+    // 概览和任务列表共享优先级，概览不必解码整页的历史检查点。
+    fun projectPriority(projectId: String) = taskPage(TaskFilter.ALL, 0, "", projectId, 1)
+
+    private fun taskPage(filter: TaskFilter, page: Int, query: String, projectId: String?, limit: Int) =
+        dao.page(filter.phases.map { it.name }, limit, pageOffset(page), query.trim(), projectId)
             .map { rows -> rows.map { TaskItem(it.row.decode(), it.linkedId, it.projectTitle, it.chatTitle) } }.flowOn(Dispatchers.IO)
 
     fun detail(id: String, chatId: String, projectId: String?) =
@@ -68,13 +85,10 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
         val plan = task.plan
         val project = database.agentProjectDao().forChat(task.chatId)
-        if (project?.projectId != task.projectId || project?.revision != plan.projectRevision ||
-            project?.archived == true
+        if (project?.archived == true || chat.characterGroupId != null ||
+            !task.matchesBinding(chat.destination(project))
         ) throw TaskConflict()
-        if (chat.workspace != plan.workspace || chat.workspaceEnv != plan.environment ||
-            chat.characterCardName != plan.role || chat.characterGroupId != null
-        ) throw TaskConflict()
-        task.plan.comparison?.let {
+        plan.comparison?.let {
             if (project == null) throw TaskConflict()
             comparisonLinks(project, it)
         }
@@ -119,8 +133,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         if (task.running || task.terminal || plan.exhausted) throw TaskConflict()
         val project = requireBinding(task) ?: throw TaskConflict()
         val chat = database.chatDao().getChatById(task.chatId) ?: throw TaskConflict()
-        Triple(project, comparisonLinks(project, comparison), TaskDestination(chat.id, chat.title, project.projectId,
-            project.title, project.revision, chat.workspace, chat.workspaceEnv, chat.characterCardName))
+        Triple(project, comparisonLinks(project, comparison), chat.destination(project))
     }
 
     suspend fun reviseComparison(
@@ -238,8 +251,7 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
         if (chat.characterGroupId != null || dao.active(chatId) != null) throw TaskConflict()
         val project = database.agentProjectDao().forChat(chatId)
         if (project?.archived == true) throw TaskConflict()
-        if (expected != null && expected != TaskDestination(chat.id, chat.title, project?.projectId, project?.title,
-                project?.revision, chat.workspace, chat.workspaceEnv, chat.characterCardName)) throw TaskConflict()
+        if (expected != null && expected != chat.destination(project)) throw TaskConflict()
         val task = AgentTask(
             UUID.randomUUID().toString(), chatId, 1, TaskPhase.READY,
             draft.toPlan(chat, null).copy(projectRevision = project?.revision), System.currentTimeMillis(), project?.projectId,
@@ -458,6 +470,8 @@ internal class AgentTaskRepository(private val database: AppDatabase) {
     suspend fun reject(task: AgentTask) = database.withTransaction {
         requireCurrent(task)
         if (task.phase != TaskPhase.REVIEW) throw TaskConflict()
+        // 确认框关闭和 Room 通知之间仍有竞态，旧角色或工作区不能退回这次验收。
+        requireBinding(task)
         task.save(TaskPhase.PAUSED, task.plan.closeReview())
     }
 

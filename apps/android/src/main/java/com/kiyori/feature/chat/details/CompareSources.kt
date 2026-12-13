@@ -151,7 +151,7 @@ internal fun CompareSources(
                     key(query, page) {
                         CenterPage(source = { repository.destinations(query, project.projectId, page) },
                             state = rememberLazyListState(), page = page, onPage = { page = it },
-                            empty = R.string.no_matching_chats_adjust_filter,
+                            empty = if (query.isBlank()) R.string.agent_task_source_empty else R.string.no_matching_chats_adjust_filter,
                             header = { WorkspaceMeta(stringResource(R.string.agent_pick_hint)) }, id = { it.id }) { chat ->
                             WorkspaceRow(chat.title, Icons.Outlined.ChatBubbleOutline, null, {
                                 perform { choice = chat to controller.comparisonPlan(chat.id, checkNotNull(versions)) }

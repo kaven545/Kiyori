@@ -23,7 +23,7 @@ import kotlinx.serialization.json.Json
 private val Context.toolboxDataStore by preferencesDataStore(name = "kiyori_toolbox")
 
 internal val defaultToolboxFavorites = listOf("kiyori.document_workbench", "kiyori.music")
-internal val defaultAiDrawerShortcuts = listOf("toolbox.memory_library")
+internal val defaultAiDrawerShortcuts = listOf("main.projects", "toolbox.memory_library")
 
 /** 名称为持久化协议，不能保存ordinal；旧数据没有此键时保留当前列表布局。 */
 internal enum class ToolboxViewMode { LIST, CAPSULES }
@@ -47,6 +47,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
     private val colorsKey = stringPreferencesKey("tool_colors")
     private val layoutKey = stringPreferencesKey("layout_v1")
     private val aiDrawerShortcutsKey = stringPreferencesKey("ai_drawer_shortcuts_v1")
+    private val projectShortcutManagedKey = booleanPreferencesKey("ai_drawer_projects_managed_v1")
     private val imageGroupMigrationKey = booleanPreferencesKey("image_group_v1")
     private val viewModeKey = stringPreferencesKey("view_mode_v1")
     private fun readLayout(values: Preferences): ToolboxLayout =
@@ -61,7 +62,10 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             colors = values[colorsKey]?.let { Json.decodeFromString<Map<String, String>>(it) }.orEmpty(),
             layout = readLayout(values),
             aiDrawerShortcuts = values[aiDrawerShortcutsKey]?.let {
-                Json.decodeFromString<List<String>>(it).filter(String::isNotBlank).distinct()
+                // 旧版项目是清单外的固定行，旧空清单也只移除了其他工具。第一次主动调整后完全尊重用户顺序和空值。
+                val stored = Json.decodeFromString<List<String>>(it).filter(String::isNotBlank)
+                if (values[projectShortcutManagedKey] == true) stored.distinct()
+                else (listOf("main.projects") + stored).distinct()
             } ?: defaultAiDrawerShortcuts,
             viewMode = values[viewModeKey]?.let(ToolboxViewMode::valueOf) ?: ToolboxViewMode.LIST,
         )
@@ -129,6 +133,7 @@ internal class ToolboxPreferences(private val store: DataStore<Preferences>) {
             val updated = transform(current)
             require(updated.all(String::isNotBlank))
             values[aiDrawerShortcutsKey] = Json.encodeToString(updated.distinct())
+            values[projectShortcutManagedKey] = true
         }
     }
 

@@ -21,6 +21,7 @@ private fun projectBackEnabled() = LocalIsCurrentScreen.current && LocalKiyoriAi
 @Composable
 internal fun ProjectCenterRoute(navigateTo: ScreenNavigationHandler) {
     ProjectCenter(mainChatViewModel().agentTasks.repository,
+        active = projectBackEnabled(),
         openProject = { navigateTo(Screen.ProjectDetails(it)) },
         openTask = { navigateTo(Screen.TaskDetails(it.task.id, it.task.chatId, it.linkedId)) })
 }
@@ -36,7 +37,11 @@ internal fun ProjectDetailsRoute(
     AgentProjectPanel(
         current, model.agentTasks.repository, projectBackEnabled(), model::createProjectChat,
         switchChat = { id -> model.openProjectChat(id).also { if (it) navigateTo(Screen.AiChat) } },
-        onConversation = { navigateTo(Screen.AiChat) }, onBack = onGoBack, initialProjectId = screen.projectId,
+        onConversation = {
+            // 已选中同一会话时不会触发 switchChat，仍要收起之前留在聊天上的详情或工作区面板。
+            model.closeActiveChatPanel()
+            navigateTo(Screen.AiChat)
+        }, onBack = onGoBack, initialProjectId = screen.projectId,
         controller = model.agentTasks,
         openTask = { navigateTo(Screen.TaskDetails(it.id, it.chatId, it.projectId)) },
     )
@@ -46,6 +51,9 @@ internal fun ProjectDetailsRoute(
 internal fun TaskDetailsRoute(screen: Screen.TaskDetails, navigateTo: ScreenNavigationHandler) {
     val model = mainChatViewModel()
     val current = model.currentChatId.collectAsState().value
-    AgentTaskPanel(screen.chatId, model.agentTasks, { navigateTo(Screen.AiChat) }, projectBackEnabled(),
+    AgentTaskPanel(screen.chatId, model.agentTasks, {
+        model.closeActiveChatPanel()
+        navigateTo(Screen.AiChat)
+    }, projectBackEnabled(),
         switchChat = model::openProjectChat, focus = TaskFocus(screen.taskId, screen.projectId, current == screen.chatId))
 }

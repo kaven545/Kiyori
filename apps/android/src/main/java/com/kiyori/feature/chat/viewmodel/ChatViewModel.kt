@@ -3137,11 +3137,9 @@ class ChatViewModel(
     }
 
     private suspend fun openConversationDetails(chatId: String, openingPanelGeneration: Long): Boolean {
-        withContext(Dispatchers.IO) { conversationAuditRepository.reconstructLegacyAuditIfNeeded(chatId) }
-        val messages = chatHistoryDelegate.getChatHistory(chatId)
         currentCoroutineContext().ensureActive()
         if (currentChatId.value != chatId || panelGeneration != openingPanelGeneration) return false
-        _currentConversationAuditMessages.value = messages
+        // 先展示概览和任务，再按会话加载历史。预读的消息会被分页观察器清空并重复加载。
         setPanelMode(ChatPanelMode.DETAILS)
         return true
     }
@@ -3171,6 +3169,9 @@ class ChatViewModel(
                     return@collectLatest
                 }
                 try {
+                    // 历史审计重建依然先于事件读取，但失败可以在详情内重试，不再挡住项目和任务入口。
+                    withContext(Dispatchers.IO) { conversationAuditRepository.reconstructLegacyAuditIfNeeded(chatId) }
+                    currentCoroutineContext().ensureActive()
                     val latestPage =
                         conversationAuditRepository.getEventPage(
                             chatId = chatId,

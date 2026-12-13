@@ -5,6 +5,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -13,11 +19,15 @@ import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.kiyori.data.agent.AgentTask
 import com.kiyori.data.agent.ArtifactUnavailable
+import com.kiyori.data.agent.PlanSuggestion
 import com.kiyori.data.agent.TaskConflict
 import com.kiyori.data.agent.TaskPhase
 import com.kiyori.data.agent.TaskAcceptance
 import com.kiyori.data.agent.hasDelivery
+import com.kiyori.data.agent.matchesBinding
+import com.kiyori.data.agent.TaskReview
 import com.kiyori.data.agent.TaskVerification
+import com.kiyori.data.agent.WorkspaceConversation
 import com.kiyori.platform.services.core.AgentTaskController
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriOutlinedTextField
@@ -25,10 +35,26 @@ import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
+internal fun WorkspaceConversation.taskUnavailableReason(): Int? = when {
+    projectArchived == true -> R.string.agent_project_archived
+    groupChat -> R.string.agent_task_unsupported
+    else -> null
+}
+
 internal data class TaskFocus(val id: String, val projectId: String?, val current: Boolean)
+
+private sealed interface TaskConfirmation {
+    data object Reject : TaskConfirmation
+    data object Authorize : TaskConfirmation
+    data object Delegate : TaskConfirmation
+    data object Cancel : TaskConfirmation
+    data class Reopen(val stepId: String) : TaskConfirmation
+    data class Accept(val suggestion: PlanSuggestion? = null) : TaskConfirmation
+}
 
 @Composable
 internal fun AgentTaskPanel(
@@ -36,9 +62,11 @@ internal fun AgentTaskPanel(
     controller: AgentTaskController,
     onConversation: () -> Unit,
     systemBackEnabled: Boolean,
-    createChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
     switchChat: (suspend (String) -> Boolean)? = null,
     focus: TaskFocus? = null,
+    onShowProject: ((String?) -> Unit)? = null,
+    startCreation: Boolean = false,
+    creationHandled: () -> Unit = {},
 ) {
     if (chatId == null) {
         Text(stringResource(R.string.chat_no_active_conversation), Modifier.padding(16.dp))
@@ -46,78 +74,72 @@ internal fun AgentTaskPanel(
     }
     var refresh by remember { mutableIntStateOf(0) }
     var loadFailure by remember { mutableStateOf(false) }
-    val source by key(controller, chatId, refresh) {
-        remember { controller.repository.conversation(chatId).catch {
-            AgentTaskController.reportFailure("conversation", it)
-            loadFailure = true
-        } }.collectAsState(initial = null)
+    // 一次会话投影包含角色、工作区和项目版本，避免两条订阅短时拼出错误的任务归属。
+    val snapshot by key(controller, chatId, focus?.id, focus?.projectId, refresh) {
+        remember {
+            val records = if (focus == null) controller.observe(chatId) else
+                controller.repository.detail(focus.id, chatId, focus.projectId).map { listOfNotNull(it) }
+            combine(controller.repository.conversation(chatId), records) { chat, list -> chat to list }.catch {
+                AgentTaskController.reportFailure("task panel", it)
+                loadFailure = true
+            }
+        }.collectAsState(initial = null)
     }
-    val tasks by key(controller, chatId, focus?.id, focus?.projectId, refresh) { remember {
-        val records = if (focus == null) controller.observe(chatId) else
-            controller.repository.detail(focus.id, chatId, focus.projectId).map { listOfNotNull(it) }
-        records.catch {
-            AgentTaskController.reportFailure("load", it)
-            loadFailure = true
-        }
-    }.collectAsState(initial = null) }
-    val list = tasks
-    if (loadFailure) {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.agent_task_error), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { loadFailure = false; refresh++ }) {
-                Text(stringResource(R.string.conversation_audit_retry_payload))
+    val chat = snapshot?.first
+    val list = snapshot?.second
+    if (loadFailure || (focus != null && list?.isEmpty() == true) || (snapshot != null && chat == null)) {
+        Box(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+            WorkspaceProblem(stringResource(if (loadFailure) R.string.agent_task_error else R.string.agent_task_conflict)) {
+                loadFailure = false
+                refresh++
             }
         }
         return
     }
-    if (list == null) {
+    if (list == null || chat == null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
         return
     }
+    val source = chat.destination
+    val unavailable = chat.taskUnavailableReason()
     val task = list.firstOrNull { !it.terminal }
-    if (focus != null && list.isEmpty()) {
-        Column(Modifier.padding(16.dp)) {
-            Text(stringResource(R.string.agent_task_conflict), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.refresh)) }
-        }
-        return
-    }
-    var showProjects by rememberSaveable(chatId) { mutableStateOf(false) }
-    val member by remember(controller, chatId, refresh) {
-        controller.repository.projects.membership(chatId).catch {
-            AgentTaskController.reportFailure("membership", it)
-            loadFailure = true
-        }
-    }.collectAsState(initial = null)
-    if (showProjects && createChat != null && switchChat != null) {
-        EmbeddedProjects(chatId, controller, systemBackEnabled, createChat, switchChat, onConversation) {
-            showProjects = false
-        }
-        return
-    }
+    val bindingChanged = task != null && (unavailable != null || !task.matchesBinding(source))
     var editing by rememberSaveable(task?.id) { mutableStateOf(false) }
+    LaunchedEffect(startCreation, task?.id, unavailable) {
+        if (startCreation) {
+            if (focus == null && task == null && unavailable == null) editing = true
+            creationHandled()
+        }
+    }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableIntStateOf(0) }
-    var rejecting by remember(task?.id, task?.revision) { mutableStateOf(false) }
-    var confirm by remember(task?.id, task?.revision) { mutableStateOf<TaskPhase?>(null) }
-    var authorize by remember(task?.id, task?.revision) { mutableStateOf(false) }
-    var delegate by remember(task?.id, task?.revision) { mutableStateOf(false) }
+    // 同时只能确认一个动作。切走所属对话或绑定失效都要撤销旧确认，切回时也不能自动恢复。
+    var confirmation by remember(task?.id, task?.revision, bindingChanged, focus?.current) {
+        mutableStateOf<TaskConfirmation?>(null)
+    }
     val activeReview by controller.reviewing.collectAsState()
-    var reopen by remember(task?.id, task?.revision) { mutableStateOf<String?>(null) }
-    var review by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.TaskReview?>(null) }
-    var proposed by remember(task?.id, task?.revision) { mutableStateOf<com.kiyori.data.agent.PlanSuggestion?>(null) }
+    var review by remember(task?.id, task?.revision, bindingChanged) { mutableStateOf<TaskReview?>(null) }
+    var reviewError by remember(task?.id, task?.revision, bindingChanged) { mutableIntStateOf(0) }
     var reviewRetry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(task?.id, task?.revision, reviewRetry) {
-        if (task?.phase == TaskPhase.REVIEW) {
+    LaunchedEffect(task?.id, task?.revision, bindingChanged, reviewRetry) {
+        if (task?.phase == TaskPhase.REVIEW && !bindingChanged) {
             try {
                 review = controller.repository.review(task)
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (failure: Exception) {
                 AgentTaskController.reportFailure("review", failure)
-                error = if (failure is TaskConflict) R.string.agent_task_conflict else R.string.agent_task_error
+                reviewError = if (failure is TaskConflict) R.string.agent_task_conflict else R.string.agent_task_error
             }
         }
+    }
+    @Composable fun reviewPending() {
+        if (reviewError == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
+        else WorkspaceProblem(stringResource(reviewError)) { reviewError = 0; reviewRetry++ }
+    }
+    @Composable fun replyPreview(evidence: TaskReview) {
+        Text(stringResource(R.string.agent_reply), style = MaterialTheme.typography.labelLarge)
+        androidx.compose.foundation.text.selection.SelectionContainer { AuditPagedText(evidence.reply, prose = true) }
     }
     var note by rememberSaveable(task?.id, task?.revision) { mutableStateOf("") }
     val scope = rememberCoroutineScope()
@@ -142,23 +164,23 @@ internal fun AgentTaskPanel(
                 }
             } finally {
                 busy = false
-                confirm = null
-                rejecting = false
-                authorize = false
-                delegate = false
-                reopen = null
+                confirmation = null
             }
         }
     }
-    if (editing && systemBackEnabled) {
+    if (editing && systemBackEnabled && focus?.current != false) {
         androidx.compose.ui.window.Dialog(
             onDismissRequest = {}, properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false),
         ) {
             Surface(Modifier.fillMaxSize()) {
                 Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()) {
-                    TaskEditor(task, busy, { editing = false; error = 0 }, error = error, owner = listOfNotNull(member?.title, source?.title, source?.workspace).joinToString(" · ")) { draft ->
+                    // 归属在打开编辑器时固定下来。即使保存前一瞬间又有变化，事务也会校验同一份快照。
+                    val original = rememberSaveable { source }
+                    TaskEditor(task, busy, { editing = false; error = 0 }, error = error,
+                        owner = original,
+                        destinationChanged = original != source || unavailable != null || bindingChanged) { draft ->
                         perform {
-                            if (task == null) controller.repository.create(chatId, draft)
+                            if (task == null) controller.repository.create(chatId, draft, original)
                             else controller.repository.revise(task, draft)
                         }
                     }
@@ -172,18 +194,26 @@ internal fun AgentTaskPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-        if (createChat != null && switchChat != null) {
-            OutlinedButton(onClick = { showProjects = true }, enabled = !busy) {
+        if (onShowProject != null) {
+            TextButton(onClick = { onShowProject(source.projectId) }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+                Icon(Icons.Outlined.FolderOpen, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
                 Text(listOfNotNull(
-                    stringResource(R.string.agent_project_section), member?.title,
-                    if (member?.archived == true) stringResource(R.string.agent_project_archived) else null,
-                ).joinToString(" · "))
+                    stringResource(R.string.agent_project_section), source.projectTitle,
+                    if (chat.projectArchived == true) stringResource(R.string.agent_project_archived) else null,
+                ).joinToString(" · "), Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Icon(Icons.AutoMirrored.Outlined.KeyboardArrowRight, null, Modifier.size(20.dp))
             }
         }
         val displayed = task ?: list.singleOrNull()?.takeIf { focus != null }
         val session by controller.locationSession.collectAsState()
         val locating = session != null && session == displayed?.plan?.attempts?.lastOrNull()?.sessionId
         if (displayed != null) TaskIdentity(displayed, source, locating)
+        if (bindingChanged) {
+            Text(stringResource(R.string.agent_task_binding_changed), color = MaterialTheme.colorScheme.error)
+            WorkspaceMeta(listOfNotNull(task.plan.environment,
+                task.plan.workspace ?: stringResource(R.string.agent_no_workspace)).joinToString(" · "))
+        }
         if (focus != null) {
             if (!focus.current && task != null) WorkspaceMeta(stringResource(R.string.agent_center_select))
             val go: () -> Unit = {
@@ -195,11 +225,22 @@ internal fun AgentTaskPanel(
             if (focus.current) TextButton(go, enabled = !busy) { Text(stringResource(R.string.agent_center_open_chat)) }
             else Button(go, enabled = !busy) { Text(stringResource(R.string.agent_center_open_chat)) }
         }
-        if (task == null && focus != null) {
+        // 切到别的会话前只读计划与证据。隔离整组操作，避免单独禁用执行按钮却仍能修改或取消。
+        if (focus?.current == false && task != null) {
+            if (task.phase == TaskPhase.REVIEW && !bindingChanged) {
+                CurrentStep(task) {
+                    val evidence = review
+                    if (evidence == null) reviewPending() else replyPreview(evidence)
+                }
+            }
+            ExecutionPlan(task, controller.repository, false)
+            TaskSettings(task, null)
+            AttemptHistory(task)
+        } else if (task == null && focus != null) {
             val closed = list.single()
             WorkspaceMeta(stringResource(R.string.agent_updated, workspaceTime(closed.updatedAt)))
             if (closed.plan.comparison != null && closed.phase == TaskPhase.COMPLETED) {
-                ComparisonAction(closed, controller, true, "", null)
+                ComparisonAction(closed, controller, !busy, "", null)
             }
             ExecutionPlan(closed, controller.repository, false)
             if (closed.hasDelivery && closed.projectId != null) {
@@ -208,11 +249,11 @@ internal fun AgentTaskPanel(
             }
             TaskSettings(closed, null)
             AttemptHistory(closed)
-        } else if (task == null && member?.archived == true) {
-            Text(stringResource(R.string.agent_project_archived))
+        } else if (task == null && unavailable != null) {
+            WorkspaceMeta(stringResource(unavailable))
         } else if (task == null) {
             com.kiyori.ui.components.KiyoriStateMessage(stringResource(R.string.agent_empty_tasks),
-                stringResource(R.string.agent_task_intro), action = {
+                stringResource(R.string.agent_task_intro), icon = Icons.Outlined.Checklist, action = {
                     Button(onClick = { error = 0; editing = true }) { Text(stringResource(R.string.agent_task_new)) }
                 })
         } else {
@@ -231,50 +272,45 @@ internal fun AgentTaskPanel(
                     WorkspaceMeta(stringResource(R.string.agent_task_usage, plan.planVersion,
                         progress?.calls ?: run?.calls ?: 0, run?.authorizedCalls(plan) ?: plan.runLimit))
                 }
-                if (!task.running) {
+                if (!task.running && (!bindingChanged || locating)) {
                     if (locating) {
                         WorkspaceMeta(stringResource(R.string.agent_locating))
                         Button(onClick = { perform { controller.stop(task, false) } }, enabled = !busy) {
                             Text(stringResource(R.string.pause))
                         }
+                    } else if (task.phase == TaskPhase.REVIEW && review == null) {
+                        reviewPending()
                     } else if (plan.comparison != null) {
                         if (task.needsReconciliation && task.phase != TaskPhase.REVIEW) {
                             WorkspaceMeta(stringResource(R.string.agent_task_resume_hint))
                             KiyoriOutlinedTextField(note, { if (it.length <= 500) note = it }, Modifier.fillMaxWidth(),
                                 label = { Text(stringResource(R.string.agent_task_handoff)) }, enabled = !busy)
                         }
-                        ComparisonAction(task, controller, !busy && focus?.current != false, note, review?.reply)
+                        ComparisonAction(task, controller, !busy, note, review?.reply)
                         if (task.phase == TaskPhase.REVIEW) {
-                            TextButton({ rejecting = true }, enabled = !busy && focus?.current != false) {
+                            TextButton({ confirmation = TaskConfirmation.Reject }, enabled = !busy) {
                                 Text(stringResource(R.string.agent_reject))
                             }
                         }
                     } else if (task.phase == TaskPhase.REVIEW) {
-                        if (review == null && error == 0) LinearProgressIndicator(Modifier.fillMaxWidth())
-                        if (review == null && error != 0) TextButton({ error = 0; reviewRetry++ }) {
-                            Text(stringResource(R.string.refresh))
-                        }
-                        review?.let {
-                            WorkspaceHeading(stringResource(R.string.agent_reply))
-                            androidx.compose.foundation.text.selection.SelectionContainer { AuditPagedText(it.reply) }
-                        }
+                        review?.let { replyPreview(it) }
                         run?.advice?.let { ReviewReceipt(it, reviewing) }
                         if (reviewing) TextButton(onClick = { controller.cancelReview(task) }, enabled = !busy) {
                             Text(stringResource(R.string.agent_review_stop))
                         }
                         review?.let { evidence ->
                             evidence.reviewInput?.let { preview ->
-                                OutlinedButton(onClick = { delegate = true },
-                                    enabled = !busy && activeReview == null && focus?.current != false) {
+                                OutlinedButton(onClick = { confirmation = TaskConfirmation.Delegate },
+                                    enabled = !busy && activeReview == null) {
                                     Text(stringResource(R.string.agent_review_action))
                                 }
-                                if (delegate && systemBackEnabled && focus?.current != false) {
+                                if (confirmation == TaskConfirmation.Delegate && systemBackEnabled) {
                                     KiyoriConfirmDialog(
                                         title = stringResource(R.string.agent_review_action),
                                         message = stringResource(R.string.agent_review_notice),
                                         extraContent = { Text(preview, style = MaterialTheme.typography.bodySmall) },
                                         busy = busy,
-                                        onDismiss = { delegate = false },
+                                        onDismiss = { confirmation = null },
                                         onConfirm = { perform { controller.delegate(task, preview) } },
                                     )
                                 }
@@ -282,14 +318,6 @@ internal fun AgentTaskPanel(
                             if (plan.autonomous) Text(stringResource(evidence.verification.label()),
                                 color = if (evidence.verification == TaskVerification.FAILED) MaterialTheme.colorScheme.error
                                 else MaterialTheme.colorScheme.onSurfaceVariant)
-                            Text(
-                                if (evidence.reportedInput == null || evidence.reportedOutput == null) {
-                                    stringResource(R.string.agent_task_usage_missing)
-                                } else {
-                                    stringResource(R.string.agent_task_reported, evidence.reportedInput, evidence.reportedOutput)
-                                },
-                                style = MaterialTheme.typography.bodySmall,
-                            )
                             evidence.suggestion?.let { suggestion ->
                                 OutlinedCard {
                                     Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -297,19 +325,20 @@ internal fun AgentTaskPanel(
                                         Text(suggestion.reason)
                                         suggestion.pending.forEachIndexed { i, step -> Text("${i + 1}. $step") }
                                         OutlinedButton(
-                                            onClick = { proposed = suggestion; confirm = TaskPhase.REVIEW }, enabled = !busy && !reviewing && focus?.current != false,
+                                            onClick = { confirmation = TaskConfirmation.Accept(suggestion) }, enabled = !busy && !reviewing,
                                         ) { Text(stringResource(R.string.agent_task_adopt)) }
                                     }
                                 }
                             }
                         }
-                        Text(stringResource(R.string.agent_task_review_hint))
+                        if (plan.artifact != null) WorkspaceMeta(stringResource(R.string.agent_task_review_hint))
+                        else WorkspaceMeta(stringResource(R.string.agent_review_step_hint))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { proposed = null; confirm = TaskPhase.REVIEW },
-                                enabled = !busy && !reviewing && review != null && focus?.current != false) {
+                            Button(onClick = { confirmation = TaskConfirmation.Accept() },
+                                enabled = !busy && !reviewing && review != null) {
                                 Text(stringResource(R.string.agent_task_accept))
                             }
-                            TextButton({ rejecting = true }, enabled = !busy && !reviewing && focus?.current != false) {
+                            TextButton({ confirmation = TaskConfirmation.Reject }, enabled = !busy && !reviewing) {
                                 Text(stringResource(R.string.agent_reject))
                             }
                         }
@@ -325,35 +354,39 @@ internal fun AgentTaskPanel(
                             )
                         }
                         Button(
-                            onClick = { if (plan.autonomous) authorize = true else perform { controller.start(task, note) } },
-                            enabled = !busy && focus?.current != false && (!task.needsReconciliation || note.isNotBlank()),
+                            onClick = { if (plan.autonomous) confirmation = TaskConfirmation.Authorize else perform { controller.start(task, note) } },
+                            enabled = !busy && (!task.needsReconciliation || note.isNotBlank()),
                         ) { Text(stringResource(if (plan.autonomous) R.string.agent_auto_start else R.string.agent_task_run)) }
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    if (focus == null) TextButton(onClick = onConversation) { Text(stringResource(R.string.conversation_audit_tab_conversation)) }
-                    if (!task.running && plan.comparison == null) {
+                    if (focus == null) TextButton(onClick = onConversation, enabled = !busy) { Text(stringResource(R.string.agent_back_chat)) }
+                    if (!task.running && plan.comparison == null && !bindingChanged) {
                         TextButton(onClick = { error = 0; editing = true }, enabled = !busy && !reviewing) { Text(stringResource(R.string.edit)) }
                     }
-                    TextButton(onClick = { confirm = TaskPhase.CANCELLED }, enabled = !busy && !plan.cancelRequested) {
+                    TextButton(onClick = { confirmation = TaskConfirmation.Cancel }, enabled = !busy && !plan.cancelRequested,
+                        colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
                         Text(stringResource(R.string.agent_task_cancel))
                     }
                 }
             }
-            ExecutionPlan(task, controller.repository, !busy && !reviewing && focus?.current != false) { reopen = it }
-            TaskSettings(task, progress?.calls)
+            ExecutionPlan(task, controller.repository, !busy && !reviewing && !bindingChanged) {
+                confirmation = TaskConfirmation.Reopen(it)
+            }
+            TaskSettings(task, progress?.calls, review)
             AttemptHistory(task)
-            if (rejecting && systemBackEnabled) KiyoriConfirmDialog(
+            val action = confirmation.takeIf { systemBackEnabled }
+            if (action == TaskConfirmation.Reject) KiyoriConfirmDialog(
                 title = stringResource(R.string.agent_reject), message = stringResource(R.string.agent_reject_hint),
-                busy = busy, onDismiss = { rejecting = false },
+                busy = busy, onDismiss = { confirmation = null },
                 onConfirm = { perform { controller.repository.reject(task) } },
             )
-            if (authorize && systemBackEnabled && focus?.current != false) {
+            if (action == TaskConfirmation.Authorize) {
                 KiyoriConfirmDialog(
                     title = stringResource(R.string.agent_auto_start),
                     message = plan.goal + "\n" + plan.criteria,
                     busy = busy,
-                    onDismiss = { authorize = false },
+                    onDismiss = { confirmation = null },
                     onConfirm = { perform { controller.start(task, note) } },
                     extraContent = {
                         Text(stringResource(R.string.agent_auto_rules))
@@ -367,20 +400,19 @@ internal fun AgentTaskPanel(
                     },
                 )
             }
-            if (reopen != null && systemBackEnabled) {
-                val from = checkNotNull(reopen)
+            if (action is TaskConfirmation.Reopen) {
                 KiyoriConfirmDialog(
                     title = stringResource(R.string.agent_task_restart_step),
                     message = stringResource(if (plan.comparison != null) R.string.agent_relocate_hint else R.string.agent_task_reopen_hint),
                     destructive = false,
                     busy = busy,
-                    onDismiss = { reopen = null },
-                    onConfirm = { perform { controller.repository.reopen(task, from) } },
+                    onDismiss = { confirmation = null },
+                    onConfirm = { perform { controller.repository.reopen(task, action.stepId) } },
                 )
             }
-            if (confirm != null && systemBackEnabled) {
-                val cancelTask = confirm == TaskPhase.CANCELLED
-                val change = proposed?.takeUnless { cancelTask }
+            if (action == TaskConfirmation.Cancel || action is TaskConfirmation.Accept) {
+                val cancelTask = action == TaskConfirmation.Cancel
+                val change = (action as? TaskConfirmation.Accept)?.suggestion
                 KiyoriConfirmDialog(
                     title = stringResource(when {
                         cancelTask -> R.string.agent_task_cancel
@@ -395,7 +427,7 @@ internal fun AgentTaskPanel(
                     },
                     destructive = cancelTask,
                     busy = busy,
-                    onDismiss = { confirm = null },
+                    onDismiss = { confirmation = null },
                     onConfirm = {
                         perform {
                             if (cancelTask) controller.stop(task, true) else controller.repository.accept(task, change)
@@ -409,7 +441,7 @@ internal fun AgentTaskPanel(
             list.filter { it.terminal }.forEach { previous ->
                 key(previous.id) {
                     var show by rememberSaveable { mutableStateOf(false) }
-                    WorkspaceTaskRow(previous, source?.title.orEmpty()) { show = !show }
+                    WorkspaceTaskRow(previous, source.title, expanded = show) { show = !show }
                     if (show) {
                         if (previous.plan.comparison != null && previous.phase == TaskPhase.COMPLETED) {
                             ComparisonAction(previous, controller, true, "", null)
@@ -439,7 +471,7 @@ private fun TaskVerification.label() = when (this) {
 internal fun EmbeddedProjects(
     chatId: String?, controller: AgentTaskController, systemBackEnabled: Boolean,
     createChat: suspend (com.kiyori.data.agent.ProjectChatRequest) -> String,
-    switchChat: suspend (String) -> Boolean, onConversation: () -> Unit, close: () -> Unit,
+    switchChat: suspend (String) -> Boolean, onConversation: () -> Unit, linkedProjectId: String?, close: () -> Unit,
 ) {
     var projectTask by rememberSaveable(
         chatId,
@@ -450,13 +482,19 @@ internal fun EmbeddedProjects(
     if (target == null) projectState.SaveableStateProvider("project") {
         AgentProjectPanel(
             chatId, controller.repository, systemBackEnabled,
-            createChat, switchChat, onConversation, onBack = close, controller = controller,
+            createChat, switchChat, onConversation, onBack = close, controller = controller, linkedProjectId = linkedProjectId,
             openTask = { projectTask = listOf(it.id, it.chatId, it.projectId.orEmpty()) },
         )
     } else {
         BackHandler(enabled = systemBackEnabled) { projectTask = null }
-        AgentTaskPanel(target[1], controller, onConversation, systemBackEnabled, switchChat = switchChat,
-            focus = TaskFocus(target[0], target[2].ifEmpty { null }, target[1] == chatId))
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                IconButton({ projectTask = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back)) }
+                Text(stringResource(R.string.agent_task_tab), style = MaterialTheme.typography.titleLarge)
+            }
+            AgentTaskPanel(target[1], controller, onConversation, systemBackEnabled, switchChat = switchChat,
+                focus = TaskFocus(target[0], target[2].ifEmpty { null }, target[1] == chatId))
+        }
     }
 }
 
@@ -465,9 +503,11 @@ internal fun AttemptHistory(task: AgentTask) {
     val attempts = task.plan.attempts
     if (attempts.isEmpty()) return
     var expanded by rememberSaveable(task.id) { mutableStateOf(false) }
-    TextButton({ expanded = !expanded }) { Text(stringResource(R.string.agent_auto_history, attempts.size)) }
+    TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.agent_auto_history, attempts.size), Modifier.weight(1f))
+        AuditExpansionIcon(expanded)
+    }
     if (!expanded) return
-    val format = remember { DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT) }
     Text(if (attempts.all { it.reportedInput != null && it.reportedOutput != null })
         stringResource(R.string.agent_auto_totals, attempts.sumOf { checkNotNull(it.reportedInput) },
             attempts.sumOf { checkNotNull(it.reportedOutput) })
@@ -480,22 +520,33 @@ internal fun AttemptHistory(task: AgentTask) {
                 TaskAcceptance.USER -> R.string.agent_auto_user
                 null -> attempt.verification?.label()
             }
-            Text(listOfNotNull(format.format(Date(attempt.startedAt)), "v${attempt.planVersion}",
-                attempt.stepId.take(8), attempt.submissionId?.take(8), attempt.timestamp?.toString(),
-                stringResource(attemptResult(attempt.outcome)), accepted?.let { stringResource(it) },
-                attempt.acceptedAt?.let { format.format(Date(it)) }).joinToString(" · "),
-                style = MaterialTheme.typography.bodySmall)
-            Text(if (attempt.reportedInput != null && attempt.reportedOutput != null)
-                stringResource(R.string.agent_task_reported, attempt.reportedInput, attempt.reportedOutput)
-            else stringResource(R.string.agent_task_usage_missing), style = MaterialTheme.typography.labelSmall)
-            attempt.evidence?.let { evidence ->
-                androidx.compose.foundation.text.selection.SelectionContainer {
-                    Text((evidence.executions + evidence.operations).joinToString("\n"),
-                        style = MaterialTheme.typography.bodySmall)
+            var showDetails by rememberSaveable { mutableStateOf(false) }
+            TextButton({ showDetails = !showDetails }, Modifier.fillMaxWidth()) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(listOfNotNull(stringResource(attemptResult(attempt.outcome)), accepted?.let { stringResource(it) })
+                        .joinToString(" · "), style = MaterialTheme.typography.titleSmall)
+                    Text(workspaceTime(attempt.startedAt) + " · v" + attempt.planVersion,
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+                AuditExpansionIcon(showDetails)
             }
-            if (task.phase != TaskPhase.REVIEW || attempt.id != attempts.last().id) {
-                attempt.advice?.let { ReviewReceipt(it, false) }
+            if (showDetails) {
+                attempt.acceptedAt?.let { WorkspaceMeta(stringResource(R.string.agent_task_done) + " · " + workspaceTime(it)) }
+                WorkspaceMeta(if (attempt.reportedInput != null && attempt.reportedOutput != null)
+                    stringResource(R.string.agent_task_reported, attempt.reportedInput, attempt.reportedOutput)
+                else stringResource(R.string.agent_task_usage_missing))
+                androidx.compose.foundation.text.selection.SelectionContainer {
+                    Text(buildString {
+                        appendLine("stepId=${attempt.stepId}")
+                        attempt.submissionId?.let { appendLine("submissionId=$it") }
+                        attempt.timestamp?.let { appendLine("timestamp=$it") }
+                        attempt.evidence?.let { append((it.executions + it.operations).joinToString("\n")) }
+                    }.trimEnd(), style = MaterialTheme.typography.bodySmall,
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace)
+                }
+                if (task.phase != TaskPhase.REVIEW || attempt.id != attempts.last().id) {
+                    attempt.advice?.let { ReviewReceipt(it, false) }
+                }
             }
         }
     }

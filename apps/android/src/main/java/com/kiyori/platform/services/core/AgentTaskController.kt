@@ -174,9 +174,11 @@ class AgentTaskController internal constructor(
         }
     }
 
-    fun observe(chatId: String) = flow {
+    fun observe(chatId: String) = observe(chatId, activeOnly = false)
+
+    internal fun observe(chatId: String, activeOnly: Boolean) = flow {
         startup.await().getOrThrow()
-        emitAll(repository.observe(chatId))
+        emitAll(repository.observe(chatId, activeOnly))
     }
 
     fun progress(task: AgentTask) = task.plan.attempts.lastOrNull()?.let { live.value[it.id]?.run?.progress }

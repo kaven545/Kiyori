@@ -3828,7 +3828,6 @@
     <string name="conversation_audit_annotation_append">追加注释</string>
     <string name="conversation_audit_export_content_description">导出对话审计</string>
     <string name="conversation_audit_annotation_content_description">添加诊断备注</string>
-    <string name="conversation_audit_header_subtitle">可读、可搜索的执行诊断</string>
     <string name="conversation_audit_header_counts">%1$d 条事件 · %2$d 条消息 · %3$s</string>
     <string name="conversation_audit_header_runtime_compact">运行环境：%1$s · 链头：%2$s</string>
     <string name="conversation_audit_match_count">匹配 %1$d / %2$d</string>
@@ -3840,9 +3839,7 @@
     <string name="conversation_audit_search_failed">搜索未完成，已找到的结果保留；请重试，不能将此状态视为没有匹配。</string>
     <string name="conversation_audit_search_more">继续搜索</string>
     <string name="conversation_audit_search_running">正在搜索历史记录…</string>
-    <string name="conversation_audit_search_conversation">搜索消息、角色、Provider 或模型</string>
     <string name="conversation_audit_conversation_empty">当前对话还没有可显示的消息</string>
-    <string name="conversation_audit_message_index">消息 timestamp=%1$d</string>
     <string name="conversation_audit_export_title">导出对话详情</string>
     <string name="conversation_audit_export_short">导出</string>
     <string name="conversation_audit_text_page">第 %1$d / %2$d 页 · 全文 %3$d 字符（导出保留全文）</string>
@@ -3875,7 +3872,6 @@
     <string name="conversation_audit_binary_payload">[二进制 payload，仅显示元数据]</string>
     <string name="conversation_audit_payload_load_failed">读取 payload 失败，可再次展开重试：\n%1$s</string>
     <string name="conversation_audit_speaker_user">用户</string>
-    <string name="conversation_audit_speaker_ai_variant">AI · variant %1$d</string>
     <string name="conversation_audit_message_token_metadata">timestamp=%1$d · 历史实际 Token in=%2$d, out=%3$d</string>
     <string name="conversation_audit_edit_description">保存后更新当前消息，影响后续发送给 AI 的上下文与缓存前缀。原文和修订永久保留；不会重新生成后续回答、撤销已执行工具或改写历史用量。编辑工具标记可能使历史无法重放。</string>
     <string name="conversation_audit_current_version">当前版本</string>

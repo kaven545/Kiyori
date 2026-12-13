@@ -3566,7 +3566,6 @@
     <string name="conversation_audit_binary_payload">[Binary payload; metadata only]</string>
     <string name="conversation_audit_payload_load_failed">Failed to read payload. Collapse and expand to retry:\n%1$s</string>
     <string name="conversation_audit_speaker_user">User</string>
-    <string name="conversation_audit_speaker_ai_variant">AI · variant %1$d</string>
     <string name="conversation_audit_message_token_metadata">timestamp=%1$d · historical actual tokens in=%2$d, out=%3$d</string>
     <string name="conversation_audit_edit_description">Saving updates this message and future AI context, including the cache prefix. Original text and revisions remain. It does not regenerate later answers, undo tools or rewrite usage. Editing tool markup may make history impossible to replay.</string>
     <string name="conversation_audit_current_version">Current version</string>
@@ -6317,16 +6316,13 @@
     <string name="chat_memory_rebuild_window_size">Messages per window</string>
     <string name="chat_memory_rebuild_window_size_value">Message count: %1$d</string>
     <string name="chat_memory_rebuild_confirm_action">Start rebuild</string>
-    <string name="conversation_audit_header_subtitle">Readable, searchable execution diagnostics</string>
     <string name="conversation_audit_header_counts">Events: %1$d · Messages: %2$d · %3$s</string>
     <string name="conversation_audit_header_runtime_compact">Runtime: %1$s · Chain head: %2$s</string>
     <string name="conversation_audit_match_count">Matches %1$d / %2$d</string>
     <string name="conversation_audit_expand_all">Expand all</string>
     <string name="conversation_audit_collapse_all">Collapse all</string>
     <string name="conversation_audit_search_timeline">Search errors, tool results, text or IDs</string>
-    <string name="conversation_audit_search_conversation">Search messages, roles, providers, or models</string>
     <string name="conversation_audit_conversation_empty">This conversation has no messages to display yet</string>
-    <string name="conversation_audit_message_index">Message timestamp=%1$d</string>
     <string name="conversation_audit_export_title">Export conversation details</string>
     <string name="conversation_audit_export_description">Saved to Download/Kiyori/exports/conversation-audit. Includes all persisted records at export time, regardless of search or pagination. Active output may not be recorded yet.</string>
     <string name="conversation_audit_export_ai_title">Export AI diagnostics (plain-text Markdown)</string>

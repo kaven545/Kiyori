@@ -3,14 +3,19 @@ package com.kiyori.feature.chat.details
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.material.icons.automirrored.outlined.ArrowBack
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import com.kiyori.ui.components.KiyoriStateMessage
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.kiyori.data.agent.TaskFilter
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
@@ -25,7 +30,6 @@ import com.kiyori.data.agent.ProjectChatSummary
 import com.kiyori.data.agent.ProjectChatRequest
 import com.kiyori.data.agent.AgentTask
 import com.kiyori.data.agent.AgentTaskRepository
-import com.kiyori.data.agent.hasDelivery
 import com.kiyori.data.agent.ArtifactUnavailable
 import com.kiyori.data.agent.ProjectBusy
 import com.kiyori.data.agent.TaskConflict
@@ -38,7 +42,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 private enum class ProjectArea(val label: Int) {
@@ -56,6 +59,7 @@ internal fun AgentProjectPanel(
     onConversation: () -> Unit,
     onBack: () -> Unit,
     initialProjectId: String? = null,
+    linkedProjectId: String? = null,
     openTask: ((AgentTask) -> Unit)? = null,
     controller: AgentTaskController? = null,
 ) {
@@ -66,22 +70,32 @@ internal fun AgentProjectPanel(
     var refresh by remember { mutableIntStateOf(0) }
     var loadFailed by remember { mutableStateOf(false) }
     val standalone = initialProjectId != null
-    var selectedId by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId?.ifEmpty { null }) }
+    var selectedId by rememberSaveable(initialProjectId) { mutableStateOf((initialProjectId ?: linkedProjectId)?.ifEmpty { null }) }
+    var settings by rememberSaveable(selectedId) { mutableStateOf(false) }
     var editing by rememberSaveable(initialProjectId) { mutableStateOf(initialProjectId == "") }
     var detach by remember(chatId, selectedId) { mutableStateOf<Pair<AgentProject, ProjectChatSummary>?>(null) }
-    var discarded by remember { mutableStateOf(false) }
 
     fun back() {
         if (busy) return
         error = 0
         when {
-            standalone && (selectedId == null || !editing) -> onBack()
-            editing -> discarded = true
-            selectedId != null -> selectedId = null
+            editing -> Unit // 编辑弹窗单独处理草稿与返回。
+            settings -> settings = false
+            standalone -> onBack()
+            selectedId != null && selectedId != linkedProjectId -> selectedId = null
             else -> onBack()
         }
     }
     BackHandler(enabled = backEnabled && detach == null) { back() }
+    if (standalone && backEnabled && (settings || busy || editing)) {
+        com.kiyori.ui.components.RegisterRouteBackGuard {
+            when {
+                busy || editing -> false
+                settings -> { settings = false; false }
+                else -> true
+            }
+        }
+    }
 
     fun <T> Flow<T>.checked() = catch {
         AgentTaskController.reportFailure("project load", it)
@@ -117,376 +131,267 @@ internal fun AgentProjectPanel(
         else if (!switchChat(id)) error = R.string.chat_selection_failed
     }
 
-    val detail = selectedId.takeIf { standalone }
+    val detail = selectedId
     val model by key(chatId, detail, refresh) {
         remember {
-            val source: Flow<List<AgentProject>> = when {
-                detail != null -> projects.project(detail).map { listOfNotNull(it) }
-                standalone -> flowOf(emptyList())
-                else -> projects.observe()
-            }
-            combine(source, chatId?.let(projects::membership) ?: flowOf(null)) { all, member -> all to member }.checked()
+            val source = detail?.let(projects::project) ?: flowOf(null)
+            combine(source, chatId?.let(projects::membership) ?: flowOf(null)) { project, member ->
+                project to member
+            }.checked()
         }.collectAsState(initial = null)
     }
-    val selected = model?.first?.firstOrNull { it.projectId == selectedId }
+    val selected = model?.first
     val member = model?.second
-    Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
-        if (!standalone && !editing) {
-            TextButton(onClick = ::back, enabled = !busy) { Text(stringResource(R.string.back)) }
-        }
-        if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-        if (loadFailed) {
-            Text(stringResource(R.string.agent_task_error), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { loadFailed = false; refresh++ }) { Text(stringResource(R.string.refresh)) }
-            return@Column
-        }
-        if (model == null) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            return@Column
-        }
-        if (selectedId != null && selected == null) {
-            Text(stringResource(R.string.agent_task_conflict), color = MaterialTheme.colorScheme.error)
-            TextButton(onClick = { refresh++ }) { Text(stringResource(R.string.refresh)) }
-            return@Column
-        }
-        if (editing) {
-            fun closeEditor() {
-                discarded = false
-                editing = false
-                error = 0
-                if (standalone && selectedId == null) onBack()
+    val browserState = rememberSaveableStateHolder()
+    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+        Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 1080.dp).fillMaxWidth()) {
+            if (!standalone || selected != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    if (!standalone) IconButton(::back, enabled = !busy) {
+                        Icon(Icons.AutoMirrored.Outlined.ArrowBack, stringResource(R.string.back))
+                    }
+                    Text(selected?.title ?: stringResource(R.string.agent_project_section),
+                        Modifier.weight(1f).padding(horizontal = 8.dp).semantics { heading() },
+                        style = MaterialTheme.typography.titleLarge, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    if (selected != null) IconToggleButton(settings, { settings = it }, enabled = !busy) {
+                        Icon(if (settings) Icons.Outlined.Close else Icons.Outlined.Settings, stringResource(R.string.settings))
+                    }
+                }
             }
-            Dialog({ if (!busy) discarded = true }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-                Surface(Modifier.fillMaxSize()) {
-                    Column(Modifier.imePadding().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth().padding(16.dp)) {
-                        if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-                        ProjectEditor(selected, busy, { discarded = true }) { title, instructions ->
-                            perform {
-                                selectedId = if (selected == null) projects.create(if (standalone) null else chatId, title, instructions).projectId
-                                else projects.change(selected, title, instructions).projectId
+            if (error != 0 && !editing) Text(stringResource(error), Modifier.padding(horizontal = 16.dp),
+                color = MaterialTheme.colorScheme.error)
+            if (loadFailed || (model != null && detail != null && selected == null)) {
+                Box(Modifier.padding(16.dp).verticalScroll(rememberScrollState())) {
+                    WorkspaceProblem(stringResource(if (loadFailed) R.string.agent_task_error else R.string.agent_task_conflict)) {
+                        loadFailed = false
+                        refresh++
+                    }
+                }
+                return@Column
+            }
+            if (model == null) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                return@Column
+            }
+            if (editing && backEnabled) {
+                ProjectEditor(selected, standalone, busy, error, cancel = {
+                    editing = false
+                    error = 0
+                    if (standalone && selectedId == null) onBack()
+                }) { title, instructions ->
+                    perform {
+                        selectedId = if (selected == null) projects.create(if (standalone) null else chatId, title, instructions).projectId
+                        else projects.change(selected, title, instructions).projectId
+                        settings = false
+                    }
+                }
+            }
+            if (selected == null) {
+                if (!standalone) browserState.SaveableStateProvider("chooser") {
+                    ProjectBrowser(tasks, open = { selectedId = it; error = 0 },
+                        create = if (member == null && chatId != null) ({ editing = true }) else null,
+                        memberId = member?.projectId, embedded = true)
+                }
+                return@Column
+            }
+            key(selected.projectId) {
+                val id = selected.projectId
+                val chats by remember(id, refresh) { projects.chats(id).checked() }.collectAsState(initial = null)
+                val materials by remember(id, refresh) { projects.materials(id).checked() }.collectAsState(initial = null)
+                val workspace = chats?.firstOrNull { it.id == selected.workspaceSource && it.androidDirectory }
+                var confirmSource by remember(selected.revision) { mutableStateOf<ProjectChatSummary?>(null) }
+                var choosingSource by rememberSaveable(selected.revision) { mutableStateOf(false) }
+                var adding by rememberSaveable(selected.revision) { mutableStateOf<ProjectChatSummary?>(null) }
+                var path by rememberSaveable(adding?.id) { mutableStateOf("") }
+                val directory = com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory.current
+                var area by rememberSaveable(id) { mutableStateOf(ProjectArea.HOME) }
+                val areaState = rememberSaveableStateHolder()
+                var creating by rememberSaveable(id) { mutableStateOf(false) }
+                var linking by rememberSaveable(selected.revision) { mutableStateOf(false) }
+                var query by rememberSaveable(id) { mutableStateOf("") }
+                var linkedChat by rememberSaveable(id) { mutableStateOf<String?>(null) }
+                var archive by remember(selected) { mutableStateOf(false) }
+                var removing by remember(selected) { mutableStateOf<com.kiyori.data.agent.ProjectMaterial?>(null) }
+                var comparing by remember(selected) { mutableStateOf(false) }
+                val byChat = remember(chats) { chats.orEmpty().associateBy { it.id } }
+                fun view(task: AgentTask) {
+                    if (busy) return
+                    if (openTask != null) openTask(task) else perform { open(task.chatId) }
+                }
+                val canCreate = !selected.archived && openTask != null && !chats.isNullOrEmpty()
+                val link: (() -> Unit)? = if (chatId != null && member == null && !selected.archived) ({
+                    perform { projects.link(chatId, selected) }
+                }) else null
+
+                @Composable fun chatActions(includeTask: Boolean = false) {
+                    if (selected.archived) return
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Button({ perform { open(createChat(ProjectChatRequest(selected))) } }, enabled = !busy) {
+                            Icon(Icons.Outlined.Add, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.new_conversation))
+                        }
+                        if (includeTask && canCreate) FilledTonalButton({ creating = true }, enabled = !busy) {
+                            Icon(Icons.Outlined.Checklist, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.agent_task_new))
+                        }
+                        if (workspace != null) OutlinedButton({ confirmSource = workspace }, enabled = !busy) {
+                            Text(stringResource(R.string.agent_workspace_use))
+                        }
+                        if (includeTask && link != null) TextButton(link, enabled = !busy) {
+                            Text(stringResource(R.string.agent_project_link))
+                        }
+                        if (!includeTask || (chats?.isEmpty() == true && link == null)) {
+                            OutlinedButton({ error = 0; linking = true }, enabled = !busy) {
+                                Icon(Icons.Outlined.AddLink, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text(stringResource(R.string.agent_link_existing))
                             }
                         }
                     }
                 }
-                if (discarded) DiscardWorkspaceChanges(::closeEditor) { discarded = false }
-            }
-        } else if (selected == null) {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                item { Text(stringResource(R.string.agent_project_section), style = MaterialTheme.typography.titleLarge) }
-                item { Text(stringResource(R.string.agent_project_privacy), style = MaterialTheme.typography.bodyMedium) }
-                if (member == null) item {
-                    Button(onClick = { editing = true }, enabled = !busy) {
-                        Text(stringResource(R.string.agent_project_create))
-                    }
-                }
-                items(model?.first.orEmpty(), key = { it.projectId }) { project ->
-                    OutlinedCard(onClick = { selectedId = project.projectId; error = 0 }, enabled = !busy) {
-                        Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                            Text(project.title, style = MaterialTheme.typography.titleMedium)
-                            if (member?.projectId == project.projectId) Text(stringResource(R.string.agent_project_current))
-                            if (project.archived) Text(stringResource(R.string.agent_project_archived))
+
+                if (!settings) WorkspaceTabs(ProjectArea.entries, area, { stringResource(it.label) }) { area = it }
+                areaState.SaveableStateProvider(if (settings) "settings" else area.name) {
+                    when {
+                        settings -> ProjectSettings(selected, workspace, busy,
+                            edit = { editing = true },
+                            choose = { settings = false; area = ProjectArea.CHATS },
+                            clear = { perform { projects.setWorkspaceSource(selected, null) } },
+                            toggleArchive = {
+                                if (selected.archived) perform { projects.change(selected, archived = false) }
+                                else archive = true
+                            })
+                        area == ProjectArea.HOME -> {
+                            // 最近 40 项只用于资料页的交付记录。概览与全队列按同一优先级查找，避免旧待验收被新历史挤掉。
+                            val queue by remember(id, refresh) {
+                                tasks.projectPriority(id).checked()
+                            }.collectAsState(initial = null)
+                            val pending = queue?.firstOrNull()?.takeUnless { it.task.terminal }
+                            ProjectOverview(selected, pending, chats, materials?.size, workspace, chatId,
+                                loading = chats == null || queue == null || materials == null,
+                                openTask = ::view, openChat = { perform { open(it) } },
+                                openFiles = { area = ProjectArea.FILES },
+                                actions = { chatActions(includeTask = true) })
                         }
-                    }
-                }
-            }
-        } else key(selected.projectId) {
-            val id = selected.projectId
-            val chats by remember(id, refresh) { projects.chats(id).checked() }.collectAsState(initial = null)
-            val recent by remember(id, refresh) { tasks.recent(id).checked() }.collectAsState(initial = null)
-            val materials by remember(id, refresh) { projects.materials(id).checked() }.collectAsState(initial = null)
-            val workspace = chats?.firstOrNull { it.id == selected.workspaceSource && it.androidDirectory }
-            var confirmSource by remember(selected.revision) { mutableStateOf<ProjectChatSummary?>(null) }
-            var adding by rememberSaveable(selected.revision) { mutableStateOf<ProjectChatSummary?>(null) }
-            var path by rememberSaveable(adding?.id) { mutableStateOf("") }
-            val directory = com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory.current
-            val isMember = member?.projectId == id
-            var area by rememberSaveable(id) { mutableStateOf(ProjectArea.HOME) }
-            val areaState = rememberSaveableStateHolder()
-            var creating by rememberSaveable(id) { mutableStateOf(false) }
-            var settings by rememberSaveable(id) { mutableStateOf(false) }
-            var archive by remember(selected) { mutableStateOf(false) }
-            var removing by remember(selected) { mutableStateOf<com.kiyori.data.agent.ProjectMaterial?>(null) }
-            var comparing by remember(selected) { mutableStateOf(false) }
-            val byChat = remember(chats) { chats.orEmpty().associateBy { it.id } }
-            val pending = remember(recent) { recent.orEmpty().filterNot { it.terminal }.sortedBy { it.phase != TaskPhase.REVIEW } }
-            fun view(task: AgentTask) {
-                if (busy) return
-                if (openTask != null) openTask(task) else perform { open(task.chatId) }
-            }
-            @Composable fun newChat() {
-                if (!selected.archived) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button({ perform { open(createChat(ProjectChatRequest(selected))) } }, enabled = !busy) {
-                        Text(stringResource(R.string.new_conversation))
-                    }
-                    if (workspace != null) OutlinedButton({ confirmSource = workspace }, enabled = !busy) {
-                        Text(stringResource(R.string.agent_workspace_use))
-                    }
-                }
-            }
-            @Composable fun newTask() {
-                if (!selected.archived && openTask != null) {
-                    TextButton({ creating = true }, enabled = !busy && !chats.isNullOrEmpty()) {
-                        Icon(Icons.Outlined.Add, null)
-                        Text(stringResource(R.string.agent_task_new))
-                    }
-                }
-            }
-            if (area != ProjectArea.HOME) {
-                Text(selected.title, style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(top = 8.dp, bottom = 4.dp),
-                    maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-                if (selected.archived) WorkspaceMeta(stringResource(R.string.agent_project_archived))
-            }
-            WorkspaceTabs(ProjectArea.entries, area, { stringResource(it.label) }) { area = it }
-            areaState.SaveableStateProvider(area.name) {
-                if (area == ProjectArea.TASKS) {
-                    var page by rememberSaveable { mutableIntStateOf(0) }
-                    var filter by rememberSaveable { mutableStateOf(TaskFilter.ALL) }
-                    key(filter, page, id) {
-                        CenterPage(source = { tasks.page(filter, page, projectId = id) },
-                            state = rememberLazyListState(), page = page, onPage = { page = it },
-                            empty = R.string.agent_none, id = { it.task.id }, contentPadding = PaddingValues(vertical = 12.dp),
-                            header = {
-                                Column {
-                                    newTask()
-                                    Row(Modifier.horizontalScroll(rememberScrollState()),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        TaskFilter.entries.forEach { option ->
-                                            FilterChip(filter == option, { filter = option; page = 0 },
-                                                label = { Text(stringResource(option.label())) })
-                                        }
+                        area == ProjectArea.TASKS -> TaskBrowser(tasks, id,
+                            create = if (canCreate && !busy) ({ creating = true }) else null,
+                            open = { view(it.task) },
+                            addChat = if (!selected.archived && chats?.isEmpty() == true) ({ area = ProjectArea.CHATS }) else null)
+                        area == ProjectArea.CHATS -> {
+                            val entries = remember(chats, query) {
+                                val term = query.trim()
+                                chats.orEmpty().filter { it.title.contains(term, ignoreCase = true) ||
+                                    it.workspace?.contains(term, ignoreCase = true) == true }
+                            }
+                            Column(Modifier.fillMaxSize().wrapContentWidth().widthIn(max = 760.dp).fillMaxWidth().padding(horizontal = 16.dp)) {
+                                if (!chats.isNullOrEmpty() || query.isNotEmpty()) {
+                                    Box(Modifier.padding(top = 8.dp)) { WorkspaceSearch(query, R.string.agent_chat_search) { query = it } }
+                                }
+                                val state = key(query) { rememberLazyListState() }
+                                LaunchedEffect(linkedChat, entries) {
+                                    val target = linkedChat ?: return@LaunchedEffect
+                                    val index = entries.indexOfFirst { it.id == target }
+                                    if (index >= 0) {
+                                        // 列表第零项是新建与关联操作，等待 Room 返回实际成员后再定位。
+                                        state.scrollToItem(index + 1)
+                                        linkedChat = null
                                     }
                                 }
-                            }) { entry ->
-                            WorkspaceTaskRow(entry.task, entry.chatTitle) { view(entry.task) }
-                        }
-                    }
-                } else LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(top = 12.dp, bottom = 32.dp)) {
-                    when (area) {
-                        ProjectArea.HOME -> {
-                            item {
-                                Row(Modifier.fillMaxWidth()) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(selected.title, style = MaterialTheme.typography.headlineSmall)
-                                        WorkspaceMeta(stringResource(if (selected.archived) R.string.agent_project_archived
-                                            else R.string.agent_center_active) + " · " + workspaceTime(selected.updatedAt))
+                                LazyColumn(state = state,
+                                    contentPadding = PaddingValues(top = 8.dp, bottom = 32.dp)) {
+                                    item { chatActions() }
+                                    if (chats == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                                    else if (entries.isEmpty()) item {
+                                        if (query.isNotBlank()) ResetResults { query = "" }
+                                        else KiyoriStateMessage(stringResource(R.string.chat_history_empty_title), icon = Icons.Outlined.ChatBubbleOutline)
                                     }
-                                    IconToggleButton(settings, { settings = it }) {
-                                        Icon(Icons.Outlined.Settings, stringResource(R.string.settings))
-                                    }
-                                }
-                            }
-                            if (settings) item {
-                                Surface(shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surfaceContainerLow) {
-                                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        WorkspaceMeta(stringResource(R.string.agent_project_privacy))
-                                        if (!selected.archived) {
-                                            TextButton({ editing = true }, enabled = !busy) { Text(stringResource(R.string.edit)) }
-                                            WorkspaceMeta(stringResource(R.string.agent_change_source))
-                                            if (selected.workspaceSource != null) {
-                                                TextButton({ perform { projects.setWorkspaceSource(selected, null) } }, enabled = !busy) {
-                                                    Text(stringResource(R.string.agent_workspace_clear))
-                                                }
-                                            }
-                                            TextButton({ area = ProjectArea.CHATS }, enabled = !busy) {
-                                                Text(stringResource(R.string.agent_workspace_default))
-                                            }
-                                        }
-                                        TextButton({
-                                            if (selected.archived) perform { projects.change(selected, archived = false) }
-                                            else archive = true
-                                        }, enabled = !busy) {
-                                            Text(stringResource(if (selected.archived) R.string.agent_project_restore else R.string.agent_project_archive))
-                                        }
-                                    }
-                                }
-                            }
-                            if (selected.instructions.isNotEmpty()) item {
-                                WorkspaceHeading(stringResource(R.string.agent_project_instructions))
-                                Text(selected.instructions, style = MaterialTheme.typography.bodyLarge)
-                            }
-                            item {
-                                newChat()
-                                FlowRow {
-                                    newTask()
-                                    if (isMember && !standalone) TextButton(onBack, enabled = !busy) {
-                                        Text(stringResource(R.string.agent_task_tab))
-                                    }
-                                    if (chatId != null && member == null && !selected.archived) {
-                                        TextButton({ perform { projects.link(chatId, selected) } }, enabled = !busy) {
-                                            Text(stringResource(R.string.agent_project_link))
-                                        }
-                                    }
-                                }
-                            }
-                            if (chats == null || recent == null || materials == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                            if (pending.isNotEmpty()) item {
-                                WorkspaceHeading(stringResource(R.string.agent_recent))
-                                val task = pending.first()
-                                WorkspaceTaskRow(task, byChat[task.chatId]?.title.orEmpty()) { view(task) }
-                            }
-                            item {
-                                WorkspaceHeading(stringResource(R.string.agent_project_chats))
-                                val latest = chats?.firstOrNull()
-                                if (latest != null) {
-                                    WorkspaceRow(latest.title, Icons.Outlined.ChatBubbleOutline, latest.updatedAt,
-                                        { perform { open(latest.id) } }) {
-                                        if (latest.id == chatId) WorkspaceMeta(stringResource(R.string.agent_project_current))
-                                    }
-                                } else if (chats != null) WorkspaceMeta(stringResource(R.string.chat_history_empty_title))
-                            }
-                            item {
-                                WorkspaceHeading(stringResource(R.string.workspace))
-                                if (chats != null) WorkspaceMeta(when {
-                                    selected.workspaceSource == null -> stringResource(R.string.agent_no_workspace)
-                                    workspace == null -> stringResource(R.string.agent_workspace_gone)
-                                    else -> workspace.title + " · " + workspace.workspace
-                                })
-                                materials?.let {
-                                    TextButton({ area = ProjectArea.FILES }) {
-                                        Text(stringResource(R.string.agent_materials) + " · " + it.size)
+                                    items(entries, key = { "chat:" + it.id }) { chat ->
+                                        ProjectChatRow(chat, chat.id == chatId, chat == workspace, selected.archived,
+                                            busy, canAttach = materials?.size?.let { it < 40 } == true,
+                                            open = { perform { open(chat.id) } },
+                                            setDefault = { perform { projects.setWorkspaceSource(selected, chat) } },
+                                            attach = { adding = chat }, unlink = { detach = selected to chat })
                                     }
                                 }
                             }
                         }
-                        ProjectArea.CHATS -> {
-                            item {
-                                newChat()
-                                if (chatId != null && member == null && !selected.archived) {
-                                    TextButton({ perform { projects.link(chatId, selected) } }, enabled = !busy) {
-                                        Text(stringResource(R.string.agent_project_link))
-                                    }
-                                }
-                                WorkspaceMeta(stringResource(R.string.agent_change_source))
-                            }
-                            if (chats == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                            if (chats?.isEmpty() == true) item { WorkspaceMeta(stringResource(R.string.chat_history_empty_title)) }
-                            items(chats.orEmpty(), key = { "chat:" + it.id }) { chat ->
-                                WorkspaceRow(chat.title, Icons.Outlined.ChatBubbleOutline, chat.updatedAt,
-                                    { perform { open(chat.id) } }) {
-                                    if (chat.id == chatId) Text(stringResource(R.string.agent_project_current))
-                                    WorkspaceMeta(chat.workspace ?: stringResource(R.string.agent_no_workspace))
-                                    if (chat == workspace) Text(stringResource(R.string.workspace), color = MaterialTheme.colorScheme.primary)
-                                }
-                                FlowRow {
-                                    if (chat.androidDirectory && !selected.archived) {
-                                        if (chat != workspace) TextButton({ perform { projects.setWorkspaceSource(selected, chat) } }, enabled = !busy) {
-                                            Text(stringResource(R.string.agent_workspace_default))
-                                        }
-                                        TextButton({ adding = chat }, enabled = !busy && materials.orEmpty().size < 40) {
-                                            Text(stringResource(R.string.agent_material_add))
-                                        }
-                                    }
-                                    TextButton({ detach = selected to chat }, enabled = !busy) {
-                                        Text(stringResource(if (chat.id == chatId) R.string.agent_project_detach else R.string.agent_unlink))
-                                    }
-                                }
-                            }
+                        else -> {
+                            val recent by remember(id, refresh) { tasks.recent(id).checked() }.collectAsState(initial = null)
+                            ProjectFiles(selected.archived, materials, recent, byChat, tasks, directory, busy,
+                                add = { choosingSource = true }, compare = { comparing = true }, remove = { removing = it },
+                                openTask = ::view, openChat = { perform { open(it) } }, perform = ::perform)
                         }
-                        ProjectArea.FILES -> {
-                            item {
-                                WorkspaceHeading(stringResource(R.string.agent_materials))
-                                WorkspaceMeta(stringResource(R.string.agent_material_info))
-                                if (!selected.archived) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    if (materials.orEmpty().size >= 2) Button({ comparing = true }, enabled = !busy) {
-                                        Text(stringResource(R.string.agent_compare))
-                                    }
-                                    TextButton({ area = ProjectArea.CHATS }) { Text(stringResource(R.string.agent_material_add)) }
-                                }
-                            }
-                            if (materials == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                            if (materials?.isEmpty() == true) item { WorkspaceMeta(stringResource(R.string.agent_none)) }
-                            items(materials.orEmpty(), key = { "material:${it.chatId.length}:${it.chatId}:${it.relativePath}" }) { material ->
-                                val chat = byChat[material.chatId]
-                                var result by remember(material, chat) { mutableIntStateOf(0) }
-                                Text(material.relativePath, style = MaterialTheme.typography.titleSmall)
-                                Text(listOfNotNull(chat?.title, material.environment?.ifBlank { null } ?: "Android", material.relativePath.substringAfterLast('.', "").uppercase(),
-                                    workspaceTime(material.observedAt))
-                                    .joinToString(" · "), style = MaterialTheme.typography.bodySmall)
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    OutlinedButton({
-                                        result = 0
-                                        perform {
-                                            result = if (tasks.materialMatches(material)) R.string.agent_project_same
-                                                else R.string.agent_project_changed
-                                        }
-                                    }, enabled = !busy) { Text(stringResource(R.string.agent_project_check)) }
-                                    if (directory != null) TextButton({
-                                        perform {
-                                            // 文件可能已经改变，打开前仍要复核对话绑定与本地路径。
-                                            val parent = tasks.materialDirectory(material)
-                                            directory(parent)
-                                        }
-                                    }, enabled = !busy) { Text(stringResource(R.string.agent_material_directory)) }
-                                    if (!selected.archived) TextButton(
-                                        { removing = material }, enabled = !busy,
-                                    ) { Text(stringResource(R.string.agent_material_remove)) }
-                                }
-                                if (result != 0) Text(stringResource(result), style = MaterialTheme.typography.bodySmall)
-                            }
-                            val deliveries = recent.orEmpty().filter { it.hasDelivery }
-                            if (deliveries.isNotEmpty()) item {
-                                WorkspaceHeading(stringResource(R.string.agent_report_records))
-                                WorkspaceMeta(stringResource(R.string.agent_project_recent))
-                            }
-                            items(deliveries, key = { "delivery:" + it.id }) { task ->
-                                ProjectTaskItem(task, tasks, byChat[task.chatId]?.title, directory) { perform { open(task.chatId) } }
-                                if (openTask != null) TextButton({ view(task) }) { Text(stringResource(R.string.agent_task_tab)) }
-                            }
-                        }
-                        ProjectArea.TASKS -> Unit
                     }
                 }
-            }
-            if (backEnabled && comparing) {
-                key(materials, selected) {
-                    CompareSources(selected, materials.orEmpty(), byChat, tasks, controller,
-                        dismiss = { comparing = false }, created = { comparing = false; view(it) })
+                if (backEnabled && choosingSource && !selected.archived) {
+                    ProjectSourcePicker(chats?.filter { it.androidDirectory }, dismiss = { choosingSource = false },
+                        choose = { choosingSource = false; adding = it },
+                        manageChats = { choosingSource = false; area = ProjectArea.CHATS })
                 }
-            }
-            if (backEnabled && creating && !selected.archived && openTask != null) {
-                NewTaskDialog(tasks, id, { creating = false }) { creating = false; view(it.task) }
-            }
-            if (backEnabled && archive) KiyoriConfirmDialog(
-                title = stringResource(R.string.agent_project_archive), message = stringResource(R.string.agent_archive_hint),
-                busy = busy, onDismiss = { archive = false }, onConfirm = {
-                    perform { projects.change(selected, archived = true); archive = false }
-                }, extraContent = { if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error) },
-            )
-            if (backEnabled) removing?.let { entry ->
-                KiyoriConfirmDialog(title = stringResource(R.string.agent_material_remove), message = entry.relativePath,
-                    busy = busy, destructive = true, onDismiss = { removing = null },
-                    onConfirm = { perform { projects.removeMaterial(selected, entry); removing = null } },
-                    extraContent = { if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error) })
-            }
-            if (backEnabled) confirmSource?.let { source ->
-                KiyoriConfirmDialog(
-                    title = stringResource(R.string.agent_workspace_use),
-                    message = stringResource(R.string.agent_workspace_hint) + "\n\n" + source.title + "\n" + source.workspace,
-                    busy = busy, onDismiss = { confirmSource = null },
-                    extraContent = { if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error) },
-                    onConfirm = {
+                if (backEnabled && comparing && !selected.archived) {
+                    key(materials, selected) {
+                        CompareSources(selected, materials.orEmpty(), byChat, tasks, controller,
+                            dismiss = { comparing = false }, created = { comparing = false; view(it) })
+                    }
+                }
+                if (backEnabled && creating && !selected.archived && openTask != null) {
+                    NewTaskDialog(tasks, id, { creating = false }) { creating = false; view(it.task) }
+                }
+                if (backEnabled && linking && !selected.archived) {
+                    LinkConversationDialog(selected, projects, chatId, busy, error,
+                        clearError = { error = 0 }, close = { linking = false; error = 0 }) { target ->
                         perform {
-                            val created = createChat(ProjectChatRequest(selected, source))
-                            confirmSource = null
-                            open(created)
+                            projects.link(target.id, selected, target)
+                            linking = false
+                            query = ""
+                            linkedChat = target.id
+                            area = ProjectArea.CHATS
                         }
-                    },
+                    }
+                }
+                if (backEnabled && archive) KiyoriConfirmDialog(
+                    title = stringResource(R.string.agent_project_archive), message = stringResource(R.string.agent_archive_hint),
+                    busy = busy, onDismiss = { archive = false }, onConfirm = {
+                        perform { projects.change(selected, archived = true); archive = false }
+                    }, extraContent = { if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error) },
                 )
-            }
-            if (backEnabled) adding?.let { source ->
-                KiyoriConfirmDialog(
-                    title = stringResource(R.string.agent_material_add),
-                    message = stringResource(R.string.agent_material_info) + "\n\n" + source.title + "\n" + source.workspace,
-                    busy = busy, confirmEnabled = path.isNotBlank(), onDismiss = { adding = null },
-                    extraContent = {
-                        KiyoriOutlinedTextField(path, { if (it.length <= 240) path = it }, Modifier.fillMaxWidth(),
-                            singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.agent_material_path)) })
-                        if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
-                    },
-                    onConfirm = { perform { tasks.attachMaterial(selected, source, path); adding = null } },
-                )
+                if (backEnabled) removing?.let { entry ->
+                    KiyoriConfirmDialog(title = stringResource(R.string.agent_material_remove), message = entry.relativePath,
+                        busy = busy, destructive = true, onDismiss = { removing = null },
+                        onConfirm = { perform { projects.removeMaterial(selected, entry); removing = null } },
+                        extraContent = { if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error) })
+                }
+                if (backEnabled) confirmSource?.let { source ->
+                    KiyoriConfirmDialog(
+                        title = stringResource(R.string.agent_workspace_use),
+                        message = stringResource(R.string.agent_workspace_hint) + "\n\n" + source.title + "\n" + source.workspace,
+                        busy = busy, onDismiss = { confirmSource = null },
+                        extraContent = { if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error) },
+                        onConfirm = {
+                            perform {
+                                val created = createChat(ProjectChatRequest(selected, source))
+                                confirmSource = null
+                                open(created)
+                            }
+                        },
+                    )
+                }
+                if (backEnabled) adding?.let { source ->
+                    KiyoriConfirmDialog(
+                        title = stringResource(R.string.agent_material_add),
+                        message = stringResource(R.string.agent_material_info) + "\n\n" + source.title + "\n" + source.workspace,
+                        busy = busy, confirmEnabled = path.isNotBlank(), onDismiss = { adding = null },
+                        extraContent = {
+                            KiyoriOutlinedTextField(path, { if (it.length <= 240) path = it }, Modifier.fillMaxWidth(),
+                                singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.agent_material_path)) })
+                            if (error != 0) Text(stringResource(error), color = MaterialTheme.colorScheme.error)
+                        },
+                        onConfirm = { perform { tasks.attachMaterial(selected, source, path); adding = null } },
+                    )
+                }
             }
         }
     }
@@ -494,7 +399,7 @@ internal fun AgentProjectPanel(
         KiyoriConfirmDialog(
             title = target.title,
             message = stringResource(R.string.agent_project_detach_hint) + "\n" + stringResource(R.string.agent_material_info),
-            destructive = false,
+            destructive = true,
             busy = busy,
             onDismiss = { detach = null },
             onConfirm = { perform { projects.detach(target.id, project); if (!standalone && target.id == chatId) selectedId = null } },
@@ -503,40 +408,67 @@ internal fun AgentProjectPanel(
 }
 
 @Composable
-private fun ProjectEditor(project: AgentProject?, busy: Boolean, cancel: () -> Unit, onSave: (String, String) -> Unit) {
-    var title by rememberSaveable { mutableStateOf(project?.title.orEmpty()) }
-    var instructions by rememberSaveable { mutableStateOf(project?.instructions.orEmpty()) }
-    // 保存时仍比较打开编辑器时的版本，不允许观察流刚好刷新后覆盖别人已提交的修订。
+private fun ProjectEditor(
+    project: AgentProject?, standalone: Boolean, busy: Boolean, error: Int,
+    cancel: () -> Unit, onSave: (String, String) -> Unit,
+) {
+    val initialTitle = rememberSaveable { project?.title.orEmpty() }
+    val initialInstructions = rememberSaveable { project?.instructions.orEmpty() }
+    var title by rememberSaveable { mutableStateOf(initialTitle) }
+    var instructions by rememberSaveable { mutableStateOf(initialInstructions) }
+    var discard by rememberSaveable { mutableStateOf(false) }
+    val dirty = title != initialTitle || instructions != initialInstructions
+    // 保存时仍比较打开编辑器时的版本，不允许观察流刷新后覆盖别人已提交的修订。
     val originalRevision by rememberSaveable { mutableStateOf(project?.revision) }
     val stale = originalRevision != project?.revision
-    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-        item {
-            KiyoriOutlinedTextField(
-                title, { if (it.length <= 80) title = it }, Modifier.fillMaxWidth(),
-                singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.agent_project_title)) },
-            )
-        }
-        item {
-            KiyoriOutlinedTextField(
-                instructions, { if (it.length <= 1600) instructions = it }, Modifier.fillMaxWidth(),
-                minLines = 3, maxLines = 8, enabled = !busy,
-                label = { Text(stringResource(R.string.agent_project_instructions)) },
-            )
-        }
-        item { Text(stringResource(R.string.agent_project_privacy), style = MaterialTheme.typography.bodyMedium) }
-        if (stale) item { Text(stringResource(R.string.agent_task_conflict), color = MaterialTheme.colorScheme.error) }
-        item {
-            FlowRow {
-                Button(onClick = { onSave(title, instructions) }, enabled = !busy && title.isNotBlank() && !stale) {
-                    Text(stringResource(R.string.save))
+    fun close() {
+        if (busy) return
+        if (dirty) discard = true else cancel()
+    }
+    Dialog(::close, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize()) {
+            Column(Modifier.fillMaxSize().imePadding().wrapContentWidth().widthIn(max = 640.dp).fillMaxWidth()
+                .padding(horizontal = 16.dp)) {
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(vertical = 20.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Text(stringResource(when {
+                        project != null -> R.string.edit
+                        standalone -> R.string.agent_center_new
+                        else -> R.string.agent_project_create
+                    }), style = MaterialTheme.typography.headlineSmall)
+                    KiyoriOutlinedTextField(
+                        title, { title = it }, Modifier.fillMaxWidth(),
+                        singleLine = true, enabled = !busy, label = { Text(stringResource(R.string.agent_project_title)) },
+                        isError = title.length > 80, supportingText = { Text("${title.length} / 80") },
+                        keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = androidx.compose.ui.text.input.ImeAction.Next),
+                    )
+                    KiyoriOutlinedTextField(
+                        instructions, { instructions = it }, Modifier.fillMaxWidth(),
+                        minLines = 4, maxLines = 8, enabled = !busy,
+                        isError = instructions.length > 1600, supportingText = { Text("${instructions.length} / 1600") },
+                        label = { Text(stringResource(R.string.agent_project_instructions)) },
+                    )
+                    WorkspaceMeta(stringResource(R.string.agent_project_privacy))
+                    if (stale || error != 0) Text(stringResource(if (stale) R.string.agent_task_conflict else error),
+                        color = MaterialTheme.colorScheme.error)
                 }
-                TextButton(cancel, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+                HorizontalDivider()
+                FlowRow(Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
+                    TextButton(::close, enabled = !busy) { Text(stringResource(R.string.cancel)) }
+                    Button(onClick = { onSave(title, instructions) },
+                        enabled = !busy && title.isNotBlank() && title.length <= 80 &&
+                            instructions.length <= 1600 && dirty && !stale) {
+                        Text(stringResource(if (busy) R.string.processing else R.string.save))
+                    }
+                }
             }
         }
+        if (discard) DiscardWorkspaceChanges(cancel) { discard = false }
     }
 }
 
-private val ProjectChatSummary.androidDirectory: Boolean
+internal val ProjectChatSummary.androidDirectory: Boolean
     get() = !workspace.isNullOrBlank() && (workspaceEnv.isNullOrBlank() || workspaceEnv.equals("android", true))
 
 @Composable
