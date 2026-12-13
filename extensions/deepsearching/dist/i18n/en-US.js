@@ -3,7 +3,7 @@ Object.defineProperty(exports, "__esModule", { value: true });
 exports.DEEPSEARCH_EN_US = void 0;
 exports.DEEPSEARCH_EN_US = {
     menuTitle: "Deep Search",
-    menuDescription: "Enable planning mode for deeper analysis and decomposition",
+    menuDescription: "Enable multi-step research and synthesis for complex queries",
     executionPlanTitle: "Deep Search",
     executionPlanPreparing: "Preparing execution plan...",
     executionPlanParseFailed: "Execution plan parsing failed. Please check the plan data format.",

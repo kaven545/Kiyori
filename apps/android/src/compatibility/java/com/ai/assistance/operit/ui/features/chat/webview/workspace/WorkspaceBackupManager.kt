@@ -1160,4 +1160,153 @@ class WorkspaceBackupManager(private val context: Context) {
             changes.sortedBy { it.path }
         }
     }
+
+    data class SessionFileChange(
+        val path: String,
+        val changeType: ChangeType,
+        val addedLines: Int,
+        val deletedLines: Int,
+    )
+
+    private fun countAddedDeletedLines(beforeText: String, afterText: String): Pair<Int, Int> {
+        if (beforeText == afterText) return 0 to 0
+        return try {
+            val beforeLines = normalizeTextLinesForDiff(beforeText)
+            val afterLines = normalizeTextLinesForDiff(afterText)
+            val patch = DiffUtils.diff(beforeLines, afterLines)
+            var added = 0
+            var deleted = 0
+            for (delta in patch.deltas) {
+                when (delta.type) {
+                    com.github.difflib.patch.DeltaType.INSERT -> added += delta.target.lines.size
+                    com.github.difflib.patch.DeltaType.DELETE -> deleted += delta.source.lines.size
+                    com.github.difflib.patch.DeltaType.CHANGE -> {
+                        deleted += delta.source.lines.size
+                        added += delta.target.lines.size
+                    }
+                    else -> Unit
+                }
+            }
+            added to deleted
+        } catch (e: Exception) {
+            AppLogger.e(TAG, "Failed to count added/deleted lines", e)
+            0 to 0
+        }
+    }
+
+    /**
+     * 汇总本对话自最早工作区快照到当前态的全部文件变动及精确增删行（用于非 Git 工作区的「变更」页签）。
+     */
+    suspend fun previewSessionChanges(
+        workspacePath: String,
+        workspaceEnv: String?,
+        chatId: String?,
+    ): List<SessionFileChange> = withContext(Dispatchers.IO) {
+        val exists = fileExistsProvider(workspacePath, workspaceEnv)
+        if (exists == null || !exists.exists || !exists.isDirectory) return@withContext emptyList()
+        val backupRootDir = joinPath(workspacePath, BACKUP_DIR_NAME)
+        val backupDir = resolveChatBackupDir(backupRootDir, chatId)
+        val objectsDir = joinPath(backupRootDir, OBJECTS_DIR_NAME)
+        val timestamps = listBackupsInBackupDir(backupDir, workspaceEnv)
+        val baselineTimestamp = timestamps.firstOrNull() ?: return@withContext emptyList()
+        val baselineManifest = loadBackupManifestProvider(backupDir, baselineTimestamp, workspaceEnv)
+            ?: return@withContext emptyList()
+        val currentState = loadCurrentStateForDiffProvider(backupDir, workspaceEnv)
+
+        val baselineFiles = baselineManifest.files
+        val currentFiles = currentState.files
+        val changes = mutableListOf<SessionFileChange>()
+
+        for ((relativePath, currentHash) in currentFiles) {
+            val baselineHash = baselineFiles[relativePath]
+            if (baselineHash == null) {
+                val added = runCatching {
+                    estimateLineCountFromHashProvider(objectsDir, currentHash, workspaceEnv)
+                }.getOrDefault(0)
+                changes += SessionFileChange(relativePath, ChangeType.ADDED, addedLines = added, deletedLines = 0)
+            } else if (baselineHash != currentHash) {
+                val (added, deleted) = runCatching {
+                    val beforeText = readTextFromObjectHashProvider(objectsDir, baselineHash, workspaceEnv).orEmpty()
+                    val afterText = readTextFromObjectHashProvider(objectsDir, currentHash, workspaceEnv).orEmpty()
+                    countAddedDeletedLines(beforeText, afterText)
+                }.getOrDefault(0 to 0)
+                changes += SessionFileChange(relativePath, ChangeType.MODIFIED, addedLines = added, deletedLines = deleted)
+            }
+        }
+        for ((relativePath, baselineHash) in baselineFiles) {
+            if (currentFiles.containsKey(relativePath)) continue
+            val deleted = runCatching {
+                estimateLineCountFromHashProvider(objectsDir, baselineHash, workspaceEnv)
+            }.getOrDefault(0)
+            changes += SessionFileChange(relativePath, ChangeType.DELETED, addedLines = 0, deletedLines = deleted)
+        }
+        changes.sortedBy { it.path }
+    }
+
+    /** 读取指定文件在本次对话初始快照中的基线文本（若为新文件则返回 null）。 */
+    suspend fun readSessionBaselineText(
+        workspacePath: String,
+        workspaceEnv: String?,
+        chatId: String?,
+        relativePath: String,
+    ): String? = withContext(Dispatchers.IO) {
+        val backupRootDir = joinPath(workspacePath, BACKUP_DIR_NAME)
+        val backupDir = resolveChatBackupDir(backupRootDir, chatId)
+        val objectsDir = joinPath(backupRootDir, OBJECTS_DIR_NAME)
+        val baselineTimestamp = listBackupsInBackupDir(backupDir, workspaceEnv).firstOrNull() ?: return@withContext null
+        val baselineManifest = loadBackupManifestProvider(backupDir, baselineTimestamp, workspaceEnv) ?: return@withContext null
+        val hash = baselineManifest.files[relativePath] ?: return@withContext null
+        runCatching { readTextFromObjectHashProvider(objectsDir, hash, workspaceEnv) }.getOrNull()
+    }
+
+    /** 将单个文件恢复到本对话初始快照状态（若初始快照不存在则删除该新增文件）。 */
+    suspend fun revertFileToSessionBaseline(
+        workspacePath: String,
+        workspaceEnv: String?,
+        chatId: String?,
+        relativePath: String,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val backupRootDir = joinPath(workspacePath, BACKUP_DIR_NAME)
+        val backupDir = resolveChatBackupDir(backupRootDir, chatId)
+        val objectsDir = joinPath(backupRootDir, OBJECTS_DIR_NAME)
+        val baselineTimestamp = listBackupsInBackupDir(backupDir, workspaceEnv).firstOrNull() ?: return@withContext false
+        val baselineManifest = loadBackupManifestProvider(backupDir, baselineTimestamp, workspaceEnv) ?: return@withContext false
+        val targetPath = joinPath(workspacePath, relativePath)
+        val hash = baselineManifest.files[relativePath]
+        if (hash == null) {
+            deleteFileProvider(targetPath, workspaceEnv)
+        } else {
+            val objectPath = resolveObjectPathForRead(objectsDir, hash, workspaceEnv) ?: return@withContext false
+            val base64 = readBinaryBase64(objectPath, workspaceEnv) ?: return@withContext false
+            val parent = targetPath.substringBeforeLast('/', "")
+            if (parent.isNotBlank()) ensureDirectory(parent, workspaceEnv)
+            writeBinaryBase64(targetPath, base64, workspaceEnv)
+        }
+        val currentState = loadCurrentStateManifestProvider(backupDir, workspaceEnv)
+        if (currentState != null) {
+            val nextFiles = currentState.files.toMutableMap()
+            val nextStats = currentState.fileStats.toMutableMap()
+            if (hash == null) {
+                nextFiles.remove(relativePath)
+                nextStats.remove(relativePath)
+            } else {
+                nextFiles[relativePath] = hash
+                baselineManifest.fileStats[relativePath]?.let { nextStats[relativePath] = it }
+            }
+            saveCurrentStateManifestProvider(
+                backupDir,
+                workspaceEnv,
+                BackupManifest(System.currentTimeMillis(), nextFiles, nextStats),
+            )
+        }
+        WorkspacePreviewRefreshBus.tryEmit(
+            WorkspacePreviewRefreshEvent(
+                workspacePath = workspacePath,
+                workspaceEnv = workspaceEnv,
+                affectedPaths = listOf(targetPath),
+                source = "revert_file",
+            )
+        )
+        true
+    }
 }

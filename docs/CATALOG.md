@@ -12,7 +12,7 @@
 | [2026-12-11-performance-lifecycle-size-optimization.md](../.agents/project-memory/2026-12-11-performance-lifecycle-size-optimization.md) | 性能优化、模块生命周期加固与首包瘦身规范（2026-12-11） |
 | [2026-12-11-performance-monitor-workbench.md](../.agents/project-memory/2026-12-11-performance-monitor-workbench.md) | 性能监控内置工作台架构与规范（2026-12-11） |
 | [2026-12-11-webtoapp-refactor-and-entitlements.md](../.agents/project-memory/2026-12-11-webtoapp-refactor-and-entitlements.md) | 应用工坊（WebToApp）重构、IPC 契约、动效与激活码策略（2026-12-11） |
-| [2026-12-13-projects-drawer-and-conversation-inspector-redesign.md](../.agents/project-memory/2026-12-13-projects-drawer-and-conversation-inspector-redesign.md) | 2026-12-13 对话抽屉（对话/项目）与三页签对话工作台架构重构（Room v31） |
+| [2026-12-13-projects-drawer-and-conversation-inspector-redesign.md](../.agents/project-memory/2026-12-13-projects-drawer-and-conversation-inspector-redesign.md) | 2026-12-13 对话抽屉（最近/项目/归档）、原生计划模式与四页签对话工作台架构（Room v32） |
 
 ## .agents/rules
 

@@ -219,3 +219,7 @@ apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriOnboarding
 apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionDisclosure.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt	com.kiyori.design.theme.KiyoriSemanticTone
 apps/android/src/main/java/com/kiyori/integration/ai/onboarding/KiyoriPermissionsSettingsPage.kt	com.kiyori.design.theme.resolveColors
+apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationChangesTab.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationChangesTab.kt	com.kiyori.design.theme.resolveColors
+apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceSetup.kt	com.kiyori.design.theme.KiyoriSemanticTone
+apps/android/src/main/java/com/kiyori/feature/chat/webview/workspace/WorkspaceSetup.kt	com.kiyori.design.theme.resolveColors

@@ -837,6 +837,14 @@ abstract class AppDatabase : RoomDatabase() {
             }
         }
 
+        internal val MIGRATION_31_32 = object : Migration(31, 32) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chats` ADD COLUMN `archived` INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE `chats` ADD COLUMN `archivedAt` INTEGER DEFAULT NULL")
+                db.execSQL("ALTER TABLE `chats` ADD COLUMN `planModeEnabled` INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -1004,7 +1012,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 31
+        const val CURRENT_SCHEMA_VERSION: Int = 32
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -1036,7 +1044,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_27_28,
             MIGRATION_28_29,
             MIGRATION_29_30,
-            MIGRATION_30_31
+            MIGRATION_30_31,
+            MIGRATION_31_32
         )
 
         /**

@@ -152,6 +152,26 @@ interface ChatDao {
     @Query("UPDATE chats SET pinned = :pinned, updatedAt = :timestamp WHERE id = :chatId")
     suspend fun updateChatPinned(chatId: String, pinned: Boolean, timestamp: Long = System.currentTimeMillis()): Int
 
+    /** 更新聊天归档状态（保留原分组与项目关联，还原后无损恢复） */
+    @Query("UPDATE chats SET archived = :archived, archivedAt = :archivedAt WHERE id = :chatId")
+    suspend fun updateChatArchived(chatId: String, archived: Boolean, archivedAt: Long?): Int
+
+    /** 查询所有已归档且未锁定的聊天 ID（供安全批量清空归档） */
+    @Query("SELECT id FROM chats WHERE archived = 1 AND locked = 0")
+    suspend fun getArchivedUnlockedChatIds(): List<String>
+
+    /** 更新聊天原生只读计划模式开关 */
+    @Query("UPDATE chats SET planModeEnabled = :enabled WHERE id = :chatId")
+    suspend fun updateChatPlanMode(chatId: String, enabled: Boolean): Int
+
+    /** 查询单个聊天是否启用计划模式 */
+    @Query("SELECT planModeEnabled FROM chats WHERE id = :chatId LIMIT 1")
+    suspend fun isChatPlanModeEnabled(chatId: String): Boolean?
+
+    /** 观察单个聊天是否启用计划模式 */
+    @Query("SELECT planModeEnabled FROM chats WHERE id = :chatId LIMIT 1")
+    fun observeChatPlanModeEnabled(chatId: String): Flow<Boolean?>
+
     /** 更新单个聊天的顺序和分组 */
     @Query("UPDATE chats SET displayOrder = :displayOrder, `group` = :group, updatedAt = :timestamp WHERE id = :chatId")
     suspend fun updateChatOrderAndGroup(chatId: String, displayOrder: Long, group: String?, timestamp: Long = System.currentTimeMillis())

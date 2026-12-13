@@ -99,6 +99,8 @@ data class ProjectChatMember(
     val workspaceEnv: String?,
     val updatedAt: Long = 0L,
     val locked: Boolean = false,
+    val pinned: Boolean = false,
+    val displayOrder: Long = 0L,
 )
 
 data class ChatProjectLink(
@@ -183,7 +185,9 @@ interface AgentProjectDao {
     @Query(
         """
         SELECT p.projectId, p.title, p.description, p.createdAt, p.updatedAt,
-          (SELECT COUNT(*) FROM agent_project_chats c WHERE c.projectId = p.projectId) AS chatCount,
+          (SELECT COUNT(*) FROM agent_project_chats c
+             JOIN chats ch ON ch.id = c.chatId
+             WHERE c.projectId = p.projectId AND ch.archived = 0) AS chatCount,
           (SELECT COUNT(*) FROM agent_project_folders f WHERE f.projectId = p.projectId) AS folderCount
         FROM agent_projects p
         WHERE :query = ''
@@ -229,21 +233,22 @@ interface AgentProjectDao {
 
     @Query(
         """
-        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt, c.locked
+        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt, c.locked, c.pinned, c.displayOrder
         FROM agent_project_chats l
         JOIN chats c ON c.id = l.chatId
-        ORDER BY c.updatedAt DESC, c.id ASC
+        WHERE c.archived = 0
+        ORDER BY c.pinned DESC, c.displayOrder ASC, c.updatedAt DESC, c.id ASC
         """
     )
     fun observeAllProjectChats(): Flow<List<ProjectChatMember>>
 
     @Query(
         """
-        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt, c.locked
+        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt, c.locked, c.pinned, c.displayOrder
         FROM agent_project_chats l
         JOIN chats c ON c.id = l.chatId
-        WHERE l.projectId = :projectId
-        ORDER BY c.updatedAt DESC, c.id ASC
+        WHERE l.projectId = :projectId AND c.archived = 0
+        ORDER BY c.pinned DESC, c.displayOrder ASC, c.updatedAt DESC, c.id ASC
         """
     )
     suspend fun getProjectChats(projectId: String): List<ProjectChatMember>

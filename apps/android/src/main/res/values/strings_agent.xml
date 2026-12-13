@@ -315,4 +315,99 @@
     <string name="workbench_meta_messages">%1$d 条消息</string>
     <string name="workbench_meta_tokens">%1$s tokens</string>
     <string name="workbench_meta_audit_events">%1$d 条审计</string>
+
+    <!-- 三分类左抽屉：最近 / 项目 / 归档 & 统一底部抽屉 -->
+    <string name="history_mode_recent">最近</string>
+    <string name="history_mode_archived">归档</string>
+    <string name="chat_archive_action">归档对话</string>
+    <string name="chat_unarchive_action">还原对话</string>
+    <string name="chat_archived_toast">已归档对话</string>
+    <string name="chat_unarchived_toast">已还原对话</string>
+    <string name="chat_archived_banner">此对话已归档</string>
+    <string name="chat_archived_empty_title">还没有归档对话</string>
+    <string name="chat_archived_empty_desc">归档后的对话会收纳在这里，不占用「最近」和「项目」空间，可随时还原或彻底删除。</string>
+    <string name="chat_archived_clear_action">清空已归档</string>
+    <string name="chat_archived_clear_confirm_title">清空所有未锁定归档？</string>
+    <string name="chat_archived_clear_confirm_desc">将彻底删除 %1$d 个未锁定的已归档对话，已锁定对话将被保留。此操作不可撤销。</string>
+    <string name="chat_archived_cleared_toast">已彻底删除 %1$d 个归档对话</string>
+    <string name="chat_archived_cleared_with_locked_toast">已删除 %1$d 个归档对话（跳过 %2$d 个已锁定对话）</string>
+    <string name="chat_permanent_delete_action">彻底删除</string>
+    <string name="chat_move_to_project">移动到其他项目</string>
+    <string name="chat_unlink_project_action">解除当前项目绑定</string>
+    <string name="chat_move_to_group_action">移动到对话分组</string>
+    <string name="chat_quick_sort_label">排序位置</string>
+    <string name="chat_archived_at_meta">归档于 %1$s</string>
+
+    <!-- 原生只读计划模式胶囊 -->
+    <string name="plan_mode_banner_title">计划模式（只读规划中）</string>
+    <string name="plan_mode_exit_action">退出</string>
+
+    <!-- 设置工作区与文件浏览器优化 -->
+    <string name="workspace_setup_subtitle">为当前对话绑定运行环境与工作目录，启用代码编辑、实时预览与变更追踪。</string>
+    <string name="workspace_setup_project_folders_section">当前项目目录（一键绑定）</string>
+    <string name="workspace_setup_existing_section">选择已有目录</string>
+    <string name="workspace_setup_create_section">创建新工作区</string>
+    <string name="workspace_setup_android_title">Android 本地目录</string>
+    <string name="workspace_setup_android_desc">浏览手机存储或应用工作目录</string>
+    <string name="workspace_setup_linux_title">Linux 终端目录</string>
+    <string name="workspace_setup_linux_desc">绑定内置 Linux 环境路径，支持完整 Git 与命令行</string>
+    <string name="workspace_setup_saf_title">外部目录书签 (SAF)</string>
+    <string name="workspace_setup_saf_desc">通过系统文档选择器授权外部或同步目录</string>
+    <string name="workspace_setup_template_sheet_title">选择新工作区模板</string>
+    <string name="workspace_setup_template_sheet_subtitle">在应用工作区目录下初始化一个新目录并自动绑定</string>
+    <string name="workspace_browser_jump_path">输入绝对路径跳转</string>
+    <string name="workspace_browser_jump_path_hint">输入以 / 开头的目录绝对路径</string>
+    <string name="workspace_browser_jump_action">跳转</string>
+    <string name="workspace_browser_bind_current">绑定当前目录</string>
+    <string name="workspace_browser_project_shortcuts">项目目录</string>
+
+    <!-- 对话详情「变更」页签（Git / 快照 Diff / 人工编辑） -->
+    <string name="changes_tab_label">变更</string>
+    <string name="changes_env_section">运行环境与仓库</string>
+    <string name="changes_mode_git">Git 仓库</string>
+    <string name="changes_mode_snapshot">快照追踪</string>
+    <string name="changes_branch_label">分支</string>
+    <string name="changes_worktree_action">工作树</string>
+    <string name="changes_commit_action">提交</string>
+    <string name="changes_push_action">推送</string>
+    <string name="changes_pull_action">拉取</string>
+    <string name="changes_init_git_action">初始化 Git</string>
+    <string name="changes_files_header">文件更改（%1$d）</string>
+    <string name="changes_empty_title">工作区暂无文件更改</string>
+    <string name="changes_empty_git_desc">当前 Git 工作树干净，AI 或你手动修改文件后会实时汇总在这里。</string>
+    <string name="changes_empty_snapshot_desc">本次对话尚无记录到的文件变更。AI 修改工作区文件后可在此查看逐行 Diff 并人工编辑。</string>
+    <string name="changes_unbound_title">尚未绑定工作区</string>
+    <string name="changes_unbound_desc">绑定 Android、Linux 或外部书签工作区后，可实时查看增删行统计、审阅 Diff、人工编辑以及执行 Git 提交与推送。</string>
+    <string name="changes_audit_touched_section">本次对话工具触及的路径</string>
+    <string name="changes_view_diff">查看差异</string>
+    <string name="changes_manual_edit">人工编辑</string>
+    <string name="changes_revert_file">撤销更改</string>
+    <string name="changes_revert_confirm_title">撤销「%1$s」的更改？</string>
+    <string name="changes_revert_confirm_desc">将恢复该文件到未修改状态（新增未跟踪文件将被移除）。此操作不可撤销。</string>
+    <string name="changes_diff_mode">差异</string>
+    <string name="changes_edit_mode">编辑</string>
+    <string name="changes_save_action">保存</string>
+    <string name="changes_saved_toast">已保存更改</string>
+    <string name="changes_reverted_toast">已撤销文件更改</string>
+    <string name="changes_binary_or_large_diff">二进制文件或内容过大，暂不支持文本逐行差异预览。</string>
+    <string name="changes_branch_sheet_title">分支管理</string>
+    <string name="changes_new_branch_label">新建并切换分支</string>
+    <string name="changes_new_branch_placeholder">例如：feat/ui-polish</string>
+    <string name="changes_create_switch_action">创建并切换</string>
+    <string name="changes_commit_sheet_title">提交更改 (Git Commit)</string>
+    <string name="changes_commit_message_label">提交说明</string>
+    <string name="changes_commit_message_placeholder">简述本次变更意图，例如：feat: 优化工作台与变更审阅</string>
+    <string name="changes_commit_select_all">全选</string>
+    <string name="changes_commit_submit_action">暂存并提交</string>
+    <string name="changes_worktree_sheet_title">工作树管理 (Git Worktree)</string>
+    <string name="changes_worktree_create_label">新建工作树并切换当前对话工作区</string>
+    <string name="changes_worktree_branch_placeholder">分支名，例如：wt/experiment</string>
+    <string name="changes_worktree_path_placeholder">目标绝对路径，例如：/root/worktrees/exp</string>
+    <string name="changes_worktree_create_action">创建并切换过去</string>
+    <string name="changes_worktree_switch_action">切到此工作树</string>
+    <string name="changes_worktree_current_badge">当前</string>
+    <string name="changes_git_output_title">Git 执行结果</string>
+    <string name="audit_toggle_raw_view">切换原始记录</string>
+    <string name="audit_toggle_timeline_view">切换时间线</string>
+    <string name="audit_toggle_search">搜索审计事件</string>
 </resources>

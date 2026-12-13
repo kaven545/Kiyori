@@ -492,22 +492,23 @@ DeepSeek 已知别名在通用兼容入口按模型及显式所选协议编译�
 
 AI 对话模型由五个正交实体组成，统一由 `ConversationWorkspaceRepository`（位于 `com.kiyori.data.agent`）作为唯一状态所有者：
 
-- **对话（`chats`）**：基础交互单元。无论是否绑定项目，均显示在左抽屉「对话」列表中；已绑定项目的对话展示项目色标与任务进度徽标。
-- **工作区（`chats.workspace` + `chats.workspaceEnv`）**：运行环境（Android 本地、Linux 终端、远程 `repo:...`），绑定在单个对话上而非项目上；一个运行环境可承载多个项目目录。
-- **项目（`agent_projects` + `agent_project_folders` + `agent_project_chats`）**：每个项目必须绑定 1..24 个规范化的文件夹绝对路径（以 `/` 开头、不含控制字符与 `..` 跳转片段），支持新建、编辑、删除及在项目下新建/删除对话。删除项目仅移除数据库记录与路径绑定，绝不删除磁盘真实文件夹；默认保留其下对话并解除归属，用户可显式勾选同时删除未锁定对话。
+- **对话（`chats`）**：基础交互单元。左抽屉提供「最近 / 项目 / 归档」三分类：`最近`展示所有未归档对话（含未绑定与已绑定项目的对话）；`归档`集中收纳已归档对话，归档字段（`archived` / `archivedAt`）与分组、项目关联正交，还原后无损归位，支持安全批量清空未锁定归档。三分类共享统一紧凑底部操作抽屉（含单行三键排序条）。
+- **工作区（`chats.workspace` + `chats.workspaceEnv`）**：运行环境（Android 本地、Linux 终端、远程 `repo:...`），绑定在单个对话上而非项目上；一个运行环境可承载多个项目目录。工作区设置页支持当前项目目录一键绑定、按环境直达与绝对路径直跳。
+- **项目（`agent_projects` + `agent_project_folders` + `agent_project_chats`）**：每个项目必须绑定 1..24 个规范化的文件夹绝对路径（以 `/` 开头、不含控制字符与 `..` 跳转片段），支持新建、编辑、删除及在项目下新建/排序/归档/删除对话。删除项目仅移除数据库记录与路径绑定，绝不删除磁盘真实文件夹；默认保留其下对话并解除归属，用户可显式勾选同时删除未锁定对话。
 - **目标（`chat_goals`）**：参考 Codex Goal，每个对话至多绑定 1 个目标（`ACTIVE` / `COMPLETED` / `PAUSED`），可由用户在工作台设定或由 AI 提炼维护。
 - **任务（`chat_tasks`）**：只绑定单个对话（`PENDING` / `IN_PROGRESS` / `DONE` / `BLOCKED` / `SKIPPED`，最多 40 项），由 AI 通过内置工具 `manage_conversation_plan` 根据目标自主拆解并实时更新状态；同名任务替换时保留原 `taskId` 与创建时间。
 
-### 上下文注入与规划工具
+### 上下文注入、规划工具与原生计划模式
 
 - `SystemPromptConfig` 在构建系统提示词时读取当前对话的项目名、项目说明、文件夹绝对路径列表、唯一目标与任务清单并注入轻量上下文块；日常无项目、无目标且无任务的对话不注入任何额外文本。
 - `manage_conversation_plan` 工具严格绑定当前执行回合的 `callerChatId`（来自 `ArtifactStorageAccess.currentChatId()`），仅操作本对话元数据，不触碰文件系统或外部权限；在 `ToolPermissionSystem` 中未显式覆盖时默认放行，仍严格服从用户或角色卡的显式 `ASK` / `FORBID` 规则。
-- 聊天页顶栏下方挂载 `ChatPlanProgressCapsule`，仅当当前对话存在目标或任务时显示，支持展开快速勾选与一键进入工作台；顶栏最右侧图标严格绑定当前对话，以「工作台 / 消息 / 审计」三页签承载项目、工作区、目标、任务、消息修订与审计诊断。
+- 原生只读计划模式（`NativePlanModePlugin`，持久化于 `chats.planModeEnabled`）取代旧独立 `extensions/plan_mode` 插件：不强制绑定工作区，开启后同时在 `PromptHookRegistry` 与 `ToolExecutionManager` 双重拦截写入/命令执行/设置修改等副作用工具，并原生渲染 `<planask>` 与 `<plantodo>` 交互卡片；用户点击「批准并开始实施」时原子性将计划同步到本对话的 Goal + Tasks 并关闭只读门禁。
+- 聊天页顶栏下方挂载 `ChatPlanProgressCapsule`，按需展示归档提示条、计划模式只读胶囊及目标/任务实时进度条；顶栏最右侧图标严格绑定当前对话，以「工作台 / 变更 / 消息 / 审计」四页签承载项目、工作区、目标、任务、双引擎文件变更审阅（Git 分支/工作树/提交/拉取/推送或工作区快照 Diff + 内置 `CodeEditor` 人工编辑 + 单文件撤销）、消息修订与单行横向筛选的高可视审计诊断。
 
 ### 数据库迁移与恢复边界
 
-Room 注解与 `RoomDatabaseRestoreManager` 共享 `AppDatabase.CURRENT_SCHEMA_VERSION`（当前为 31）。
-`MIGRATION_30_31` 清理已废弃的 `agent_tasks` 与 `agent_project_materials` 表，重建 `agent_projects` 与带 `ON DELETE CASCADE` 外键的 `agent_project_chats`，并新增 `agent_project_folders`、`chat_goals`、`chat_tasks`；历史项目关联对话中的有效工作区绝对路径自动回填为项目路径。
+Room 注解与 `RoomDatabaseRestoreManager` 共享 `AppDatabase.CURRENT_SCHEMA_VERSION`（当前为 32）。
+`MIGRATION_30_31` 清理已废弃的 `agent_tasks` 与 `agent_project_materials` 表，重建 `agent_projects` 与带 `ON DELETE CASCADE` 外键的 `agent_project_chats`，并新增 `agent_project_folders`、`chat_goals`、`chat_tasks`；`MIGRATION_31_32` 在 `chats` 表新增 `archived`、`archivedAt` 与 `planModeEnabled`。
 备份恢复继续在隔离副本执行完整迁移与 `PRAGMA foreign_key_check`，降级须使用升级前兼容备份。
 
 ## 工作区规则引用

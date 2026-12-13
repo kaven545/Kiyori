@@ -54,3 +54,6 @@ apps/android/src/main/java/com/kiyori/feature/toolbox/screens/questionbank/Quest
 apps/android/src/main/java/com/kiyori/integration/http/ExternalChatAsyncJobStore.kt
 apps/android/src/main/java/com/kiyori/runtime/api/speech/SherpaSttModels.kt
 apps/android/src/main/java/com/kiyori/runtime/performance/monitor/PerformanceMonitor.kt
+apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationChangesTab.kt
+apps/android/src/main/java/com/kiyori/feature/chat/details/WorkspaceChangesEngine.kt
+apps/android/src/main/java/com/kiyori/runtime/extensions/plugins/planmode/NativePlanModePlugin.kt

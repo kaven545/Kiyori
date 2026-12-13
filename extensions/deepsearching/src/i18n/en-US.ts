@@ -2,7 +2,7 @@ import type { DeepSearchI18n } from "./types";
 
 export const DEEPSEARCH_EN_US: DeepSearchI18n = {
   menuTitle: "Deep Search",
-  menuDescription: "Enable planning mode for deeper analysis and decomposition",
+  menuDescription: "Enable multi-step research and synthesis for complex queries",
 
   executionPlanTitle: "Deep Search",
   executionPlanPreparing: "Preparing execution plan...",

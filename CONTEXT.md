@@ -76,11 +76,12 @@ GitHub 默认使用 Kiyori 公开 Client ID 的设备验证码授权，普通用
 等待任务与验证码展示状态由 `GitHubAuthPreferences` 在进程内持有，离开弹窗/设置或切换浏览器不取消；
 明确取消、改用其他登录方式或退出会停止等待，不跨进程恢复。账号凭据与代际仍归同一 owner，身份验证后整体提交。
 
-AI 对话历史抽屉提供「对话 / 项目」双模式：`对话`展示全部对话（含未绑定与已绑定项目的对话）；`项目`由 `ConversationWorkspaceRepository` 持有，每个项目绑定 1..N 个文件夹绝对路径并支持新建、编辑、删除（绝不删磁盘真实文件）以及项目内新建或删除对话。
-工作区（Android / Linux / 远程）继续由 `ChatEntity` 绑定在单个对话上；每个对话至多绑定 1 个目标（Goal）与 0..N 个由 AI 经 `manage_conversation_plan` 工具自主拆解维护的任务（Tasks），主聊天页顶栏下方展示实时进度条胶囊。
-顶栏最右侧图标只绑定当前对话，以三页签「工作台 / 消息 / 审计」统一承载当前对话的项目、工作区、目标、任务、消息修订与审计诊断；旧的独立项目中心、资料对照与手工审批流已移除。
+AI 对话历史抽屉提供「最近 / 项目 / 归档」三分类切换：`最近`展示全部未归档对话（含未绑定与已绑定项目的对话）；`项目`由 `ConversationWorkspaceRepository` 持有，每个项目绑定 1..N 个文件夹绝对路径并支持新建、编辑、删除（绝不删磁盘真实文件）以及项目内新建、排序、归档或删除对话；`归档`集中收纳已归档对话，归档不破坏原分组与项目关联，支持随时还原或彻底删除。三分类共享统一紧凑底部操作抽屉。
+工作区（Android / Linux / 远程）继续由 `ChatEntity` 绑定在单个对话上，设置页置顶支持当前项目目录一键绑定与升级版文件浏览器（支持直接输入绝对路径跳转）；每个对话至多绑定 1 个目标（Goal）与 0..N 个由 AI 经 `manage_conversation_plan` 工具自主拆解维护的任务（Tasks），主聊天页顶栏下方展示实时进度条胶囊、归档提示条与原生计划模式提示条。
+原生只读计划模式（`NativePlanModePlugin`）取代旧独立 `extensions/plan_mode` 插件，不强制依赖工作区，开启后同时在提示词与 `ToolExecutionManager` 实施只读工具门禁，原生渲染 `<planask>` / `<plantodo>` 卡片并在批准实施时原子性写入本对话 Goal + Tasks。
+顶栏最右侧图标只绑定当前对话，以四页签「工作台 / 变更 / 消息 / 审计」统一承载当前对话的项目、工作区、目标、任务、双引擎文件变更审阅（Git 分支/工作树/提交/拉取/推送或工作区快照 Diff + 内置 `CodeEditor` 人工编辑 + 单文件撤销）、消息修订与单行横向筛选的高可视审计诊断；旧的独立项目中心、资料对照与手工审批流已移除。
 
-Room 31 新增 `agent_project_folders`、`chat_goals`、`chat_tasks` 并通过 `MIGRATION_30_31` 保留历史项目及回填有效工作区目录；恢复旧备份先验证迁移副本，降级须使用升级前兼容备份。详见[对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划)。
+Room 32 在 Room 31（`agent_project_folders`、`chat_goals`、`chat_tasks`）基础上通过 `MIGRATION_31_32` 新增 `chats.archived`、`chats.archivedAt`、`chats.planModeEnabled`；恢复旧备份先验证迁移副本，降级须使用升级前兼容备份。详见[对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划)。
 
 ## 高频不变量
 

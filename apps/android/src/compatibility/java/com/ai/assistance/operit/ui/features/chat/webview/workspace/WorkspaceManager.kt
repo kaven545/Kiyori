@@ -173,6 +173,24 @@ private fun WorkspaceMarkdownPreview(
     }
 }
 
+/** 供对话「变更」审阅页复用的轻量内联代码编辑器入口（复用工作区同款 CodeEditor 与语言探测）。 */
+@Composable
+fun WorkspaceInlineCodeEditor(
+    code: String,
+    fileName: String,
+    onCodeChange: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val language = remember(fileName) { LanguageDetector.detectLanguage(fileName) }
+    CodeEditor(
+        code = code,
+        language = language,
+        onCodeChange = onCodeChange,
+        modifier = modifier,
+        showLineNumbers = true,
+    )
+}
+
 /** VSCode风格的工作区管理器组件 集成了WebView预览和文件管理功能 */
 @SuppressLint("ClickableViewAccessibility")
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)

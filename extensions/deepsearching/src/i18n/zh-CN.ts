@@ -2,7 +2,7 @@ import type { DeepSearchI18n } from "./types";
 
 export const DEEPSEARCH_ZH_CN: DeepSearchI18n = {
   menuTitle: "深度搜索",
-  menuDescription: "启用计划模式进行更深入的分析与分解",
+  menuDescription: "启用多步分解与并发检索，适合复杂调研任务",
 
   executionPlanTitle: "深度搜索",
   executionPlanPreparing: "正在准备执行计划...",

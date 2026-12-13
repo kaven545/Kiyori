@@ -1,18 +1,17 @@
-# 2026-12-13 对话抽屉（对话/项目）与三页签对话工作台架构重构（Room v31）
+# 2026-12-13 对话抽屉（最近/项目/归档）、原生计划模式与四页签对话工作台架构（Room v32）
 
 ## 关键决策与事实
 
-- **五实体正交模型（Room v31，`ConversationWorkspaceRepository` 为唯一状态所有者）**：
-  - **对话（`chats`）**：无论是否绑定项目，均显示在左抽屉「对话」列表中；已绑定项目的对话展示项目色标、工作区环境与任务进度徽标。
-  - **工作区（`chats.workspace` + `chats.workspaceEnv`）**：运行环境（Android 本地 / Linux 终端 / 远程 `repo:...`），绑定在单个对话而非项目上；一个环境可承载多个项目目录。
-  - **项目（`agent_projects` + `agent_project_folders` + `agent_project_chats`）**：每个项目强制绑定 1..24 个规范化绝对路径（以 `/` 开头、禁止 `..` 与控制字符），支持在左抽屉直接新建、编辑、删除（绝不删磁盘真实文件夹；默认保留对话、可选勾选同时删除未锁定对话）以及项目下新建/删除对话。
-  - **目标（`chat_goals`）**：参考 Codex Goal，每个对话至多绑定 1 个目标（`ACTIVE` / `COMPLETED` / `PAUSED`），可由用户或 AI 设定。
-  - **任务（`chat_tasks`）**：仅绑定单个对话（`PENDING` / `IN_PROGRESS` / `DONE` / `BLOCKED` / `SKIPPED`，最多 40 项），由 AI 通过内置工具 `manage_conversation_plan`（严格绑定 `ArtifactStorageAccess.currentChatId()`，未显式覆盖时默认放行）自主规划并更新状态。
-- **两层扁平交互界面与零遗留入口**：
-  - 左抽屉（`ChatHistorySelector` + `ChatHistoryProjectDrawer.kt`）提供「对话 / 项目」双模式切换，内置多目录可视化选择器（`FileBrowser`）与手输绝对路径。
-  - 主聊天页顶栏下方挂载 `ChatPlanProgressCapsule`，仅在当前对话存在目标或任务时显示。
-  - 顶栏最右侧图标严格绑定当前对话，采用方案 A 三页签「工作台 / 消息 / 审计」（`ConversationDetailsScreen` + `ConversationWorkbench.kt`）；彻底移除独立项目中心、`Screen.Projects` / `Screen.ProjectDetails` / `Screen.TaskDetails`、`NavItem.Projects`、`main.projects` / `native.projects`、4 步任务向导、资料对照与手工审批流。
+- **五实体正交模型与 Room v32（`ConversationWorkspaceRepository` 为唯一状态所有者）**：
+  - **对话（`chats`）**：Room v32（`MIGRATION_31_32`）新增 `archived`、`archivedAt` 与 `planModeEnabled`。左抽屉升级为「最近 / 项目 / 归档」三分类：`最近`显示所有未归档对话；`项目`显示项目及未归档成员对话；`归档`集中收纳已归档对话，归档不破坏原分组与项目关联，还原后无损归位，支持安全批量清空未锁定归档。三分类共享统一紧凑底部操作抽屉（含单行三键排序条、编辑标题、置顶、锁定、查看工作台、移动项目/解除项目绑定、移动分组、归档/还原、删除）。
+  - **工作区（`chats.workspace` + `chats.workspaceEnv`）**：运行环境（Android 本地 / Linux 终端 / SAF `repo:` 书签）绑定在单个对话上。`WorkspaceSetup` 已现代化并支持当前项目目录一键绑定，子页面 `FileBrowser` 支持环境徽标、项目目录快捷入口、绝对路径直跳弹窗与 `KiyoriModalBottomDrawer` 文件操作。
+  - **项目（`agent_projects` + `agent_project_folders` + `agent_project_chats`）**：每个项目强制绑定 1..24 个规范化绝对路径，删除绝不删磁盘文件。
+  - **目标（`chat_goals`）与任务（`chat_tasks`）**：每对话至多 1 个 Goal + 0..40 个 AI 经 `manage_conversation_plan` 维护的 Tasks，主聊天页顶栏下方展示进度条胶囊、归档提示条与计划模式提示条。
+- **原生只读计划模式（`NativePlanModePlugin`，已退役 `extensions/plan_mode`）**：
+  - 移除独立外部 `extensions/plan_mode` 插件包与白名单条目；原生计划模式不再强制要求绑定工作区，经 `InputMenuTogglePluginRegistry` 暴露开关、在 `PromptHookRegistry` 与 `ToolExecutionManager` 双重实施只读工具门禁，经 `XmlRenderPluginRegistry` 原生渲染 `<planask>` / `<plantodo>` 卡片；批准实施时原子性写入本对话 Goal + Tasks 并退出只读门禁。
+- **四页签当前对话详情（`工作台 / 变更 / 消息 / 审计`）**：
+  - **变更（`ConversationChangesTab` + `WorkspaceChangesEngine`）**：双引擎自适应——Git 仓库提供分支切换/新建、工作树管理与一键切换工作区、暂存提交、拉取/推送及真实增删行；非 Git 本地或 SAF 目录无缝走 `WorkspaceBackupManager` 快照追踪；点击文件支持全屏「差异（Unified Diff）| 编辑（通过 `codeEditorSlot` 注入 `CodeEditor`）」双模式与单文件撤销。
+  - **审计（`ConversationDetailsScreen`）**：搜索开关、时间线/原始视图切换与更多菜单收拢至顶栏右侧，筛选改为单行横向可滚动条（`WorkspaceHorizontalFilters`），大幅提升时间线上下可视高度。
 - **架构边界与日志约定**：
-  - `feature.chat.components` 与 `feature.chat.details` 禁止跨切片互引（`ARCH002`）。
-  - 新增/重写 Kiyori Kotlin 文件统一使用 `com.kiyori.platform.logging.KiyoriLogger`，并同步登记至 `config/architecture/m05b-kiyori-logger-consumers.txt`、`check_architecture_boundaries.py` 与 `test_architecture_boundaries.py`。
-  - 修改 `AppDatabase.kt` 或 `KiyoriApp.kt` 后同步更新 `critical-file-hashes.txt`、`stable-identifiers.txt` 与 `m04-root-sha256.txt`。
+  - `feature.chat.details` 不直接导入 `feature.chat.webview.workspace.editor`（通过 `AIChatScreen` 传入 `codeEditorSlot`）；`runtime.extensions.plugins.planmode` 不反向导入 `feature.chat.components`（由 `InputMenuTogglePluginRegistry` 注册状态监听并构建切换项）。
+  - 新增/重写 Kiyori Kotlin 文件统一使用 `com.kiyori.platform.logging.KiyoriLogger`，同步更新 `m05b-kiyori-logger-consumers.txt`、`m05a2-semantic-consumer-imports.txt`、`critical-file-hashes.txt`、`stable-identifiers.txt`、`check_architecture_boundaries.py` 与 `test_architecture_boundaries.py`。

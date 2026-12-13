@@ -39,6 +39,7 @@ import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Build
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Compress
+import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.FileDownload
@@ -48,6 +49,7 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Inventory2
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StickyNote2
 import androidx.compose.material.icons.outlined.UnfoldLess
 import androidx.compose.material.icons.outlined.UnfoldMore
@@ -127,7 +129,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private enum class ConversationDetailsTab {
-    WORKBENCH, CONVERSATION, AUDIT,
+    WORKBENCH, CHANGES, CONVERSATION, AUDIT,
 }
 
 private enum class AuditCategoryFilter(val labelRes: Int) {
@@ -164,6 +166,8 @@ fun ConversationDetailsScreen(
     chatTitle: String? = null,
     onOpenWorkspace: (() -> Unit)? = null,
     onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
+    onSwitchWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
+    codeEditorSlot: (@Composable (code: String, fileName: String, onCodeChange: (String) -> Unit, modifier: Modifier) -> Unit)? = null,
 ) = key(chatId ?: audit?.chatId) {
     // 备注、消息草稿、搜索、导出弹窗和未完成的读操作必须随所属对话一并离开组合。
     val tabs = ConversationDetailsTab.entries
@@ -171,6 +175,8 @@ fun ConversationDetailsScreen(
     val selected = tabs.firstOrNull { it.name == selectedKey } ?: ConversationDetailsTab.WORKBENCH
     LaunchedEffect(selected) { if (selectedKey != selected.name) selectedKey = selected.name }
     var raw by rememberSaveable(chatId) { mutableStateOf(false) }
+    var auditSearchVisible by rememberSaveable(chatId) { mutableStateOf(false) }
+    var auditMenuOpen by remember { mutableStateOf(false) }
     var auditInfo by rememberSaveable(chatId) { mutableStateOf(false) }
     var annotationDiscard by remember { mutableStateOf(false) }
     var showAnnotationDialog by rememberSaveable { mutableStateOf(false) }
@@ -252,7 +258,7 @@ fun ConversationDetailsScreen(
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                    modifier = Modifier.weight(1f).padding(end = 4.dp),
                                 )
                             } else {
                                 Box(Modifier.weight(1f)) {
@@ -264,6 +270,76 @@ fun ConversationDetailsScreen(
                                     ) { selectedKey = it.name }
                                 }
                             }
+                            // 审计专属操作收拢进顶栏右侧，彻底消除独立二级工具条，释放时间线上下可视高度
+                            if (selected == ConversationDetailsTab.AUDIT) {
+                                IconButton(
+                                    onClick = { auditSearchVisible = !auditSearchVisible },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Search,
+                                        contentDescription = stringResource(R.string.audit_toggle_search),
+                                        tint = if (auditSearchVisible) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                IconButton(
+                                    onClick = { raw = !raw },
+                                    modifier = Modifier.size(40.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = if (raw) Icons.Outlined.History else Icons.Outlined.DataObject,
+                                        contentDescription = stringResource(
+                                            if (raw) R.string.audit_toggle_timeline_view else R.string.audit_toggle_raw_view
+                                        ),
+                                        tint = if (raw) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                                Box {
+                                    IconButton(
+                                        onClick = { auditMenuOpen = true },
+                                        enabled = auditWritable,
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Icon(
+                                            Icons.Outlined.MoreVert,
+                                            stringResource(R.string.more),
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = auditMenuOpen && auditWritable,
+                                        onDismissRequest = { auditMenuOpen = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.agent_audit_info)) },
+                                            leadingIcon = { Icon(Icons.Outlined.Info, null) },
+                                            onClick = {
+                                                auditMenuOpen = false
+                                                auditInfo = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.conversation_audit_annotation_content_description)) },
+                                            leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) },
+                                            onClick = {
+                                                auditMenuOpen = false
+                                                annotationFailed = false
+                                                showAnnotationDialog = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.conversation_audit_export_content_description)) },
+                                            leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
+                                            onClick = {
+                                                auditMenuOpen = false
+                                                showExportDialog = true
+                                            },
+                                        )
+                                    }
+                                }
+                            }
                         }
                         if (!chatTitle.isNullOrBlank()) {
                             WorkspaceTabs(
@@ -272,19 +348,6 @@ fun ConversationDetailsScreen(
                                 label = { tabLabel(it) },
                                 badge = { tab -> tab == ConversationDetailsTab.AUDIT && hasAuditWarning },
                             ) { selectedKey = it.name }
-                        }
-                        if (selected == ConversationDetailsTab.AUDIT) {
-                            AuditModes(
-                                raw = raw,
-                                change = { raw = it },
-                                writable = auditWritable,
-                                info = { auditInfo = true },
-                                annotate = {
-                                    annotationFailed = false
-                                    showAnnotationDialog = true
-                                },
-                                export = { showExportDialog = true },
-                            )
                         }
                     }
                 }
@@ -331,6 +394,15 @@ fun ConversationDetailsScreen(
                                     onOpenWorkspace = onOpenWorkspace,
                                     onUnbindWorkspace = onUnbindWorkspace,
                                 )
+                            ConversationDetailsTab.CHANGES ->
+                                ConversationChangesTab(
+                                    chatId = chatId ?: audit?.chatId,
+                                    repository = workspaceRepository,
+                                    auditEvents = events,
+                                    onOpenWorkspace = onOpenWorkspace,
+                                    onSwitchWorkspace = onSwitchWorkspace,
+                                    codeEditorSlot = codeEditorSlot,
+                                )
                             ConversationDetailsTab.CONVERSATION ->
                                 AuditConversation(
                                     messages = messages,
@@ -348,6 +420,7 @@ fun ConversationDetailsScreen(
                                         hasOlderEvents = hasOlderEvents,
                                         isLoadingOlderEvents = isLoadingOlderEvents,
                                         onLoadOlderEvents = onLoadOlderEvents,
+                                        showSearchBar = auditSearchVisible,
                                         systemBackEnabled = childBack,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -359,6 +432,7 @@ fun ConversationDetailsScreen(
                                         onLoadOlderEvents = onLoadOlderEvents,
                                         onLoadPayloads = onLoadPayloads,
                                         onSearchEvents = onSearchEvents,
+                                        showSearchBar = auditSearchVisible,
                                         systemBackEnabled = childBack,
                                         modifier = Modifier.weight(1f),
                                     )
@@ -527,64 +601,6 @@ private fun AuditHeader(
 }
 
 @Composable
-private fun AuditModes(
-    raw: Boolean,
-    change: (Boolean) -> Unit,
-    writable: Boolean,
-    info: () -> Unit,
-    annotate: () -> Unit,
-    export: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Box(Modifier.weight(1f)) {
-            WorkspaceFilters(
-                listOf(false, true),
-                raw,
-                {
-                    stringResource(if (it) R.string.conversation_audit_tab_raw else R.string.conversation_audit_tab_timeline)
-                },
-                change,
-            )
-        }
-        Box {
-            IconButton({ menu = true }, enabled = writable) {
-                Icon(Icons.Outlined.MoreVert, stringResource(R.string.more))
-            }
-            DropdownMenu(expanded = menu && writable, onDismissRequest = { menu = false }) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.agent_audit_info)) },
-                    leadingIcon = { Icon(Icons.Outlined.Info, null) },
-                    onClick = {
-                        menu = false
-                        info()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.conversation_audit_annotation_content_description)) },
-                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.NoteAdd, null) },
-                    onClick = {
-                        menu = false
-                        annotate()
-                    },
-                )
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.conversation_audit_export_content_description)) },
-                    leadingIcon = { Icon(Icons.Outlined.FileDownload, null) },
-                    onClick = {
-                        menu = false
-                        export()
-                    },
-                )
-            }
-        }
-    }
-}
-
-@Composable
 internal fun AuditSectionToolbar(
     query: String,
     onQueryChange: (String) -> Unit,
@@ -595,54 +611,56 @@ internal fun AuditSectionToolbar(
     onExpandAll: () -> Unit,
     onCollapseAll: () -> Unit,
     loadedOnly: Boolean = false,
+    showSearch: Boolean = true,
     filters: (@Composable () -> Unit)? = null,
 ) {
     Column(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        WorkspaceSearch(query, placeholder, limit = Int.MAX_VALUE, change = onQueryChange)
-        // 可用宽度不足时让统计和全展开一起换行，避免大字号把“用户 / AI”截在行中间。
-        FlowRow(
+        if (showSearch || query.isNotEmpty()) {
+            WorkspaceSearch(query, placeholder, limit = Int.MAX_VALUE, change = onQueryChange)
+        }
+        if (filters != null) {
+            filters()
+        }
+        Row(
             modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (filters != null) filters()
-            Row(
-                modifier = if (filters == null) Modifier.fillMaxWidth() else Modifier,
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            if (matchingCount == null) {
+                LinearProgressIndicator(Modifier.width(72.dp))
+            } else {
+                Text(
+                    text =
+                        stringResource(
+                            if (loadedOnly) R.string.conversation_audit_loaded_match_count
+                            else R.string.conversation_audit_match_count,
+                            matchingCount,
+                            totalCount,
+                        ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            IconButton(
+                onClick = if (expanded) onCollapseAll else onExpandAll,
+                enabled = matchingCount != null && matchingCount > 0,
+                modifier = Modifier.size(34.dp),
             ) {
-                if (matchingCount == null) {
-                    LinearProgressIndicator(Modifier.width(72.dp))
-                } else {
-                    Text(
-                        text =
-                            stringResource(
-                                if (loadedOnly) R.string.conversation_audit_loaded_match_count
-                                else R.string.conversation_audit_match_count,
-                                matchingCount,
-                                totalCount,
-                            ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = if (filters == null) Modifier.weight(1f) else Modifier.widthIn(max = 152.dp),
-                    )
-                }
-                IconButton(
-                    onClick = if (expanded) onCollapseAll else onExpandAll,
-                    enabled = matchingCount != null && matchingCount > 0,
-                ) {
-                    Icon(
-                        imageVector = if (expanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
-                        contentDescription =
-                            stringResource(
-                                if (expanded) R.string.conversation_audit_collapse_all
-                                else R.string.conversation_audit_expand_all,
-                            ),
-                    )
-                }
+                Icon(
+                    imageVector = if (expanded) Icons.Outlined.UnfoldLess else Icons.Outlined.UnfoldMore,
+                    contentDescription =
+                        stringResource(
+                            if (expanded) R.string.conversation_audit_collapse_all
+                            else R.string.conversation_audit_expand_all,
+                        ),
+                    modifier = Modifier.size(18.dp),
+                )
             }
         }
     }
@@ -666,6 +684,7 @@ private fun AuditTimeline(
     onLoadOlderEvents: () -> Unit,
     onLoadPayloads: suspend (eventId: String) -> List<ConversationAuditLoadedPayload>,
     onSearchEvents: suspend (String, Long?) -> ConversationAuditSearchPage,
+    showSearchBar: Boolean,
     systemBackEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -786,11 +805,12 @@ private fun AuditTimeline(
                         expandedEventIds = emptySet()
                     },
                     placeholder = R.string.conversation_audit_search_timeline,
+                    showSearch = showSearchBar,
                     filters = {
-                        WorkspaceFilters(
-                            AuditCategoryFilter.entries,
-                            categoryFilter,
-                            { stringResource(it.labelRes) },
+                        WorkspaceHorizontalFilters(
+                            options = AuditCategoryFilter.entries,
+                            selected = categoryFilter,
+                            label = { stringResource(it.labelRes) },
                         ) {
                             categoryFilter = it
                             expandedEventIds = emptySet()
@@ -1176,6 +1196,7 @@ private fun AuditRaw(
     hasOlderEvents: Boolean,
     isLoadingOlderEvents: Boolean,
     onLoadOlderEvents: () -> Unit,
+    showSearchBar: Boolean,
     systemBackEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -1218,6 +1239,7 @@ private fun AuditRaw(
                     matchingCount = filtered?.size,
                     totalCount = events.size,
                     loadedOnly = true,
+                    showSearch = showSearchBar,
                     expanded = !filtered.isNullOrEmpty() && filtered.all { it.eventId in expandedEventIds },
                     onExpandAll = { expandedEventIds = filtered.orEmpty().mapTo(mutableSetOf()) { it.eventId } },
                     onCollapseAll = { expandedEventIds = emptySet() },
@@ -1542,6 +1564,7 @@ internal fun AuditTextEditor(
 private fun tabLabel(tab: ConversationDetailsTab): String =
     when (tab) {
         ConversationDetailsTab.WORKBENCH -> stringResource(R.string.workbench_tab_label)
+        ConversationDetailsTab.CHANGES -> stringResource(R.string.changes_tab_label)
         ConversationDetailsTab.CONVERSATION -> stringResource(R.string.settings_total_messages)
         ConversationDetailsTab.AUDIT -> stringResource(R.string.agent_audit)
     }

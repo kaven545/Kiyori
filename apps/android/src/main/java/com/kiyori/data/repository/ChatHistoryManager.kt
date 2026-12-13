@@ -814,7 +814,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
             characterCardName = this.characterCardName, // 映射characterCardName字段
             characterGroupId = this.characterGroupId, // 映射characterGroupId字段
             locked = this.locked,
-            pinned = this.pinned
+            pinned = this.pinned,
+            archived = this.archived,
+            archivedAt = this.archivedAt,
+            planModeEnabled = this.planModeEnabled
         )
     }
 
@@ -1041,6 +1044,38 @@ class ChatHistoryManager private constructor(private val context: Context) {
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
                 AppLogger.e(TAG, "Failed to update chat pinned state for chat $chatId", e)
+                throw e
+            }
+        }
+    }
+
+    /** 更新聊天归档状态（不破坏原分组与项目绑定，还原后即回原位） */
+    suspend fun updateChatArchived(chatId: String, archived: Boolean) {
+        chatMutex(chatId).withLock {
+            try {
+                val archivedAt = if (archived) System.currentTimeMillis() else null
+                check(chatDao.updateChatArchived(chatId, archived, archivedAt) == 1) { "Chat no longer exists" }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLogger.e(TAG, "Failed to update chat archived state for chat $chatId", e)
+                throw e
+            }
+        }
+    }
+
+    /** 查询所有已归档且未锁定的对话 ID */
+    suspend fun getArchivedUnlockedChatIds(): List<String> = withContext(Dispatchers.IO) {
+        chatDao.getArchivedUnlockedChatIds()
+    }
+
+    /** 更新聊天原生只读计划模式开关 */
+    suspend fun updateChatPlanMode(chatId: String, enabled: Boolean) {
+        chatMutex(chatId).withLock {
+            try {
+                check(chatDao.updateChatPlanMode(chatId, enabled) == 1) { "Chat no longer exists" }
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                AppLogger.e(TAG, "Failed to update chat plan mode for chat $chatId", e)
                 throw e
             }
         }

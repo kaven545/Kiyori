@@ -1591,6 +1591,17 @@ private fun AIChatScreenContent(
                     onUnbindWorkspace = detailsChatId?.let { cid ->
                         { ws, env -> actualViewModel.unbindChatFromWorkspace(cid, ws, env) }
                     },
+                    onSwitchWorkspace = detailsChatId?.let { cid ->
+                        { ws, env -> actualViewModel.bindChatToWorkspace(cid, ws, env) }
+                    },
+                    codeEditorSlot = { code, fileName, onCodeChange, editorModifier ->
+                        com.ai.assistance.operit.ui.features.chat.webview.workspace.WorkspaceInlineCodeEditor(
+                            code = code,
+                            fileName = fileName,
+                            onCodeChange = onCodeChange,
+                            modifier = editorModifier,
+                        )
+                    },
                     systemBackEnabled = aiHostSystemBackEnabled,
                     modifier =
                         Modifier

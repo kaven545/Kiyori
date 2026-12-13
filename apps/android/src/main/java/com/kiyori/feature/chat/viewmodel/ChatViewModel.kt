@@ -873,6 +873,44 @@ class ChatViewModel(
         }
     }.await()
 
+    suspend fun archiveChatAwait(chatId: String, archived: Boolean): Boolean = viewModelScope.async {
+        val manager = com.kiyori.data.repository.ChatHistoryManager.getInstance(context)
+        val wasCurrent = currentChatId.value == chatId
+        manager.updateChatArchived(chatId, archived)
+        if (archived && wasCurrent) {
+            val nextActive = chatHistories.value.firstOrNull { it.id != chatId && !it.archived }
+            if (nextActive != null) {
+                switchChatAwait(nextActive.id)
+            } else {
+                createNewChat()
+            }
+        }
+        true
+    }.await()
+
+    suspend fun clearArchivedChatsAwait(): Pair<Int, Int> = viewModelScope.async {
+        val archivedAll = chatHistories.value.filter { it.archived }
+        val lockedCount = archivedAll.count { it.locked }
+        var deletedCount = 0
+        for (chat in archivedAll) {
+            if (chat.locked) continue
+            runCatching {
+                if (deleteChatHistoryAwait(chat.id)) {
+                    deletedCount++
+                }
+            }
+        }
+        deletedCount to lockedCount
+    }.await()
+
+    suspend fun setChatPlanModeAwait(chatId: String, enabled: Boolean): Boolean = viewModelScope.async {
+        val updated = conversationWorkspace.setPlanModeEnabled(chatId, enabled)
+        if (updated) {
+            com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(chatId, enabled)
+        }
+        updated
+    }.await()
+
     fun clearCurrentChat() {
         chatHistoryDelegate.clearCurrentChat { deleted ->
             if (deleted) {

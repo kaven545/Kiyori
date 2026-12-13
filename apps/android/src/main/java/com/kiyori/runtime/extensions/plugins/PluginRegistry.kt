@@ -6,6 +6,7 @@ import com.kiyori.runtime.extensions.plugins.memory.MemoryLibraryPlugin
 import com.kiyori.runtime.extensions.plugins.anima.AnimaGenerationPlugin
 import com.kiyori.runtime.tools.AIToolHandler
 import kotlinx.coroutines.CoroutineScope
+import com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
 import com.kiyori.runtime.extensions.plugins.toolbox.ToolboxPlugin
 import com.kiyori.runtime.extensions.plugins.toolpkg.ToolPkgCommonBridgePlugin
 import com.kiyori.runtime.extensions.plugins.workflow.WorkflowLifecyclePlugin
@@ -58,6 +59,7 @@ object PluginRegistry {
 
         register(ToolboxPlugin)
         register(ToolPkgCommonBridgePlugin)
+        register(NativePlanModePlugin)
         register(WorkflowLifecyclePlugin)
         capabilities.forEach(::register)
         installAll()

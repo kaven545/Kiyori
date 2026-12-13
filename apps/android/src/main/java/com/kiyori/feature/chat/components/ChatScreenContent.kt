@@ -420,10 +420,27 @@ fun ChatScreenContent(
                         chatHeaderPipIconColor = chatHeaderPipIconColor,
                         onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
                     )
+                    val activeChatArchived = chatHistories.firstOrNull { it.id == currentChatId }?.archived == true
                     ChatPlanProgressCapsule(
                         chatId = currentChatId,
                         repository = actualViewModel.conversationWorkspace,
                         onOpenWorkbench = { actualViewModel.onConversationDetailsButtonClick() },
+                        isArchived = activeChatArchived,
+                        onRestoreArchived = {
+                            val cid = currentChatId ?: return@ChatPlanProgressCapsule
+                            coroutineScope.launch {
+                                runCatching { actualViewModel.archiveChatAwait(cid, false) }
+                            }
+                        },
+                        onExitPlanMode = {
+                            val cid = currentChatId ?: return@ChatPlanProgressCapsule
+                            coroutineScope.launch {
+                                runCatching {
+                                    actualViewModel.setChatPlanModeAwait(cid, false)
+                                    com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(cid, false)
+                                }
+                            }
+                        },
                     )
                 }
             }
@@ -437,10 +454,27 @@ fun ChatScreenContent(
                     chatHeaderPipIconColor = chatHeaderPipIconColor,
                     onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
                 )
+                val activeChatArchived = chatHistories.firstOrNull { it.id == currentChatId }?.archived == true
                 ChatPlanProgressCapsule(
                     chatId = currentChatId,
                     repository = actualViewModel.conversationWorkspace,
                     onOpenWorkbench = { actualViewModel.onConversationDetailsButtonClick() },
+                    isArchived = activeChatArchived,
+                    onRestoreArchived = {
+                        val cid = currentChatId ?: return@ChatPlanProgressCapsule
+                        coroutineScope.launch {
+                            runCatching { actualViewModel.archiveChatAwait(cid, false) }
+                        }
+                    },
+                    onExitPlanMode = {
+                        val cid = currentChatId ?: return@ChatPlanProgressCapsule
+                        coroutineScope.launch {
+                            runCatching {
+                                actualViewModel.setChatPlanModeAwait(cid, false)
+                                com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.updateCachedState(cid, false)
+                            }
+                        }
+                    },
                 )
                 renderChatArea(0.dp)
             }
@@ -1166,6 +1200,8 @@ fun ChatHistorySelectorPanel(
                 workspaceRepository = actualViewModel.conversationWorkspace,
                 onCreateProjectChat = { projectId -> actualViewModel.createProjectChat(projectId, switchToNewChat = true) },
                 onDeleteProject = actualViewModel::deleteProject,
+                onArchiveChat = actualViewModel::archiveChatAwait,
+                onClearArchivedChats = actualViewModel::clearArchivedChatsAwait,
         )
     }
 }

@@ -7,6 +7,7 @@ import android.os.Environment
 import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -20,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Article
@@ -28,7 +30,10 @@ import androidx.compose.material.icons.automirrored.filled.TextSnippet
 import androidx.compose.material.icons.automirrored.outlined.Sort
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.EditLocationAlt
+import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -36,10 +41,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
@@ -48,12 +57,19 @@ import com.ai.assistance.operit.core.tools.FileContentData
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ToolParameter
 import com.ai.assistance.operit.data.preferences.ApiPreferences
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.feature.chat.webview.workspace.isWorkspaceEntryNameValid
 import com.kiyori.feature.chat.webview.workspace.workspaceMimeTypeForPath
 import com.kiyori.feature.chat.webview.workspace.workspaceShouldOpenAsDirectPreview
 import com.kiyori.platform.util.AppLogger
 import com.kiyori.runtime.tools.AIToolHandler
+import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriFolderIcon
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.*
@@ -96,10 +112,13 @@ fun FileBrowser(
         onBindWorkspace: (suspend (String, String?) -> Unit)? = null,
         onCancel: () -> Unit,
         isManageMode: Boolean = false,
-        onFileOpen: ((OpenFileInfo) -> Unit)? = null
+        onFileOpen: ((OpenFileInfo) -> Unit)? = null,
+        projectFolderPaths: List<String> = emptyList(),
 ) {
     val context = LocalContext.current
     val observableResources = LocalResources.current
+    @Suppress("DEPRECATION")
+    val clipboard = LocalClipboardManager.current
     val toolHandler = remember { AIToolHandler.getInstance(context) }
     // executeTool 是同步入口；文件 provider 的 I/O 不应阻塞输入、滚动与取消反馈。
     suspend fun executeFileTool(tool: AITool) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -132,6 +151,8 @@ fun FileBrowser(
     var showSortMenu by remember { mutableStateOf(false) }
     // 是否显示隐藏文件（以.开头）
     var showHiddenFiles by remember { mutableStateOf(false) }
+    var showPathJumpDialog by remember { mutableStateOf(false) }
+    var pathJumpInput by remember { mutableStateOf("") }
 
 
     fun queryRepoBookmarkName(uri: Uri): String {
@@ -244,16 +265,16 @@ fun FileBrowser(
     }
 
     if (showRepoBookmarkNameDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = {
-                if (isSavingBookmark) return@AlertDialog
+                if (isSavingBookmark) return@KiyoriAlertDialog
                 showRepoBookmarkNameDialog = false
                 pendingRepoBookmarkUri = null
                 repoBookmarkNameError = null
             },
             title = { Text(stringResource(R.string.repo_bookmark_name)) },
             text = {
-                TextField(
+                KiyoriOutlinedTextField(
                     value = repoBookmarkNameInput,
                     enabled = !isSavingBookmark,
                     onValueChange = {
@@ -263,9 +284,8 @@ fun FileBrowser(
                     label = { Text(stringResource(R.string.repo_bookmark_name_label)) },
                     singleLine = true,
                     isError = repoBookmarkNameError != null,
-                    supportingText = {
-                        repoBookmarkNameError?.let { Text(it) }
-                    }
+                    supportingText = repoBookmarkNameError?.let { msg -> { Text(msg) } },
+                    modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
@@ -442,27 +462,52 @@ fun FileBrowser(
 
     LaunchedEffect(initialPath, environment) { loadDirectory(initialPath, environment) }
 
+    if (showPathJumpDialog) {
+        KiyoriAlertDialog(
+            onDismissRequest = { showPathJumpDialog = false },
+            title = { Text(stringResource(R.string.workspace_browser_jump_path)) },
+            text = {
+                KiyoriOutlinedTextField(
+                    value = pathJumpInput,
+                    onValueChange = { pathJumpInput = it },
+                    label = { Text(stringResource(R.string.workspace_browser_jump_path_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = pathJumpInput.trim().startsWith("/"),
+                    onClick = {
+                        val target = pathJumpInput.trim().ifBlank { "/" }
+                        showPathJumpDialog = false
+                        loadDirectory(target, currentEnvironment)
+                    },
+                ) { Text(stringResource(R.string.workspace_browser_jump_action)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showPathJumpDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
+
     if (showCreateFileDialog) {
-        AlertDialog(
+        KiyoriAlertDialog(
                 onDismissRequest = { if (!isLoading) showCreateFileDialog = false },
                 title = { Text(stringResource(R.string.file_manager_create_new_file)) },
                 text = {
                     Column {
-                        TextField(
+                        KiyoriOutlinedTextField(
                                 value = newFileName,
                                 enabled = !isLoading,
                                 onValueChange = { newFileName = it; operationError = null },
                                 isError = operationError != null,
-                                supportingText = { operationError?.let { Text(it) } },
+                                supportingText = operationError?.let { msg -> { Text(msg) } },
                                 label = { Text(stringResource(R.string.file_manager_file_name)) },
                                 singleLine = true,
-                                colors =
-                                        TextFieldDefaults.colors(
-                                                focusedContainerColor =
-                                                        MaterialTheme.colorScheme.surface,
-                                                unfocusedContainerColor =
-                                                        MaterialTheme.colorScheme.surface
-                                        )
+                                modifier = Modifier.fillMaxWidth(),
                         )
                     }
                 },
@@ -493,7 +538,7 @@ fun FileBrowser(
     }
 
     bookmarkToRemove?.let { bookmark ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!isSavingBookmark) bookmarkToRemove = null },
             title = { Text(stringResource(R.string.repo_bookmark_delete)) },
             text = { Column {
@@ -532,7 +577,7 @@ fun FileBrowser(
     }
 
     pendingDeletePath?.let { path ->
-        AlertDialog(
+        KiyoriAlertDialog(
             onDismissRequest = { if (!isLoading) pendingDeletePath = null },
             title = { Text(stringResource(R.string.file_manager_delete)) },
             text = { Column {
@@ -548,183 +593,319 @@ fun FileBrowser(
         )
     }
 
-    Box(
-            modifier =
-                    Modifier.fillMaxSize()
-                            .background(MaterialTheme.colorScheme.surface) // 设置不透明背景
-                            .clickable(
-                                    interactionSource = remember { MutableInteractionSource() },
-                                    indication = null, // 移除点击时的涟漪效果
-                                    enabled = true,
-                                    onClick = {}
-                            ) // 拦截点击事件，防止穿透
-    ) {
-        Column(modifier = Modifier.fillMaxSize()) {
-            operationError?.let { Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(16.dp)) }
-            // 路径导航栏 - 移除背景使其更简洁
-            Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically
+    contextMenuExpandedFor?.let { entry ->
+        val entryPath = if (isSafEnv) joinPath(currentPath, entry.name) else File(currentPath, entry.name).path
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { contextMenuExpandedFor = null },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = entry.name,
+                onClose = dismissDrawer,
             ) {
-                // 头部省略的路径显示（使用水平滚动，自动滚动到末尾）
-                val scrollState = rememberScrollState()
-                var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-                
-                LaunchedEffect(currentPath, textLayoutResult) {
-                    textLayoutResult?.let {
-                        // 滚动到末尾，显示路径的最后部分
-                        scrollState.scrollTo(scrollState.maxValue)
-                    }
-                }
-                
                 Text(
-                        text = currentPath,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, // 确保在深色模式下路径文字可见
-                        maxLines = 1,
-                        overflow = TextOverflow.Clip,
-                        onTextLayout = { textLayoutResult = it },
-                        modifier = Modifier
-                                .weight(1f)
-                                .horizontalScroll(scrollState)
+                    text = entryPath,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp),
                 )
-
-                // 显示/隐藏隐藏文件按钮
-                IconButton(
-                        onClick = { showHiddenFiles = !showHiddenFiles },
-                        modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                            if (showHiddenFiles) Icons.Default.VisibilityOff else Icons.Default.Visibility,
-                            contentDescription = if (showHiddenFiles) stringResource(R.string.file_manager_hide_dot_files) else stringResource(R.string.file_manager_show_dot_files),
-                            modifier = Modifier.size(18.dp),
-                            tint = if (showHiddenFiles) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                
-                // 排序按钮
-                Box {
-                    IconButton(
-                            onClick = { showSortMenu = true },
-                            modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                                Icons.AutoMirrored.Outlined.Sort,
-                                contentDescription = stringResource(R.string.file_manager_sort),
-                                modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    DropdownMenu(
-                            expanded = showSortMenu,
-                            onDismissRequest = { showSortMenu = false }
-                    ) {
-                        DropdownMenuItem(
-                                text = { Text(stringResource(R.string.file_manager_sort_name) + "${if (sortMode == 0) " ✓" else ""}") },
-                                onClick = { sortMode = 0; showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                                text = { Text(stringResource(R.string.file_manager_sort_size) + "${if (sortMode == 1) " ✓" else ""}") },
-                                onClick = { sortMode = 1; showSortMenu = false }
-                        )
-                        DropdownMenuItem(
-                                text = { Text(stringResource(R.string.file_manager_sort_by_modified) + "${if (sortMode == 2) " ✓" else ""}") },
-                                onClick = { sortMode = 2; showSortMenu = false }
-                        )
-                    }
-                }
-
-                if (isManageMode) {
-                    IconButton(
-                            onClick = { showCreateFileDialog = true },
-                            modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                                Icons.Outlined.Add,
-                                contentDescription = stringResource(R.string.file_manager_new),
-                                modifier = Modifier.size(18.dp)
-                        )
-                    }
-
-                    IconButton(
-                            onClick = { loadDirectory(currentPath) },
-                            modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                                Icons.Outlined.Refresh,
-                                contentDescription = stringResource(R.string.file_manager_refresh),
-                                modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-            }
-            
-            // 快速路径栏
-            LazyRow(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(quickPaths.filter { !isManageMode ||
-                    (if (environment == "linux") it.name == "Linux" else environment == null && it.name != "Linux")
-                }) { quickPath ->
-                    QuickPathChip(
-                        entry = quickPath,
-                        isActive =
-                            if (quickPath.name == "Linux") {
-                                currentEnvironment == "linux" && currentPath.startsWith(quickPath.path)
-                            } else {
-                                currentEnvironment == null && currentPath.startsWith(quickPath.path)
-                            },
-                        onClick = {
-                            if (quickPath.name == "Linux") {
-                                loadDirectory("/", "linux")
-                                return@QuickPathChip
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable {
+                                clipboard.setText(AnnotatedString(entryPath))
+                                contextMenuExpandedFor = null
                             }
-
-                            val pathFile = File(quickPath.path)
-                            if (pathFile.exists() && pathFile.isDirectory) {
-                                loadDirectory(quickPath.path, null)
-                            }
-                        }
-                    )
-                }
-
-                items(safBookmarks.filter { !isManageMode || environment == "repo:${it.name}" }) { bookmark ->
-                    var menuExpanded by remember(bookmark.uri) { mutableStateOf(false) }
-                    val repoEnv = remember(bookmark.name) { "repo:${bookmark.name}" }
-                    Box {
-                        QuickPathChipWithLongPress(
-                            entry = QuickPathEntry(name = bookmark.name, path = "/", icon = Icons.Default.Folder),
-                            isActive = currentEnvironment == repoEnv,
-                            onClick = {
-                                loadDirectory("/", repoEnv)
-                            },
-                            onLongPress = { if (!isManageMode && !isLoading) menuExpanded = true }
-                        )
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false }
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.repo_bookmark_delete)) },
-                                onClick = {
-                                    menuExpanded = false
-                                    bookmarkToRemove = bookmark
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Icon(Icons.Outlined.ContentCopy, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.copy), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    if (isManageMode) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    pendingDeletePath = entryPath
                                     operationError = null
+                                    contextMenuExpandedFor = null
                                 }
+                                .padding(horizontal = 20.dp, vertical = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Icon(
+                                Icons.Outlined.Delete,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.error,
+                                modifier = Modifier.size(20.dp),
+                            )
+                            Text(
+                                stringResource(R.string.file_manager_delete),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.error,
                             )
                         }
                     }
                 }
+            }
+        }
+    }
 
-                if (!isManageMode) item {
-                    QuickPathChip(
-                        entry = QuickPathEntry(name = "+", path = "", icon = Icons.Outlined.Add),
-                        isActive = false,
-                        onClick = { addSafLauncher.launch(null) }
-                    )
+    val browserSurfaces = kiyoriSurfaceColors()
+    Box(
+            modifier =
+                    Modifier.fillMaxSize()
+                            .background(browserSurfaces.groupedPage)
+                            .clickable(
+                                    interactionSource = remember { MutableInteractionSource() },
+                                    indication = null,
+                                    enabled = true,
+                                    onClick = {}
+                            )
+    ) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            Surface(color = MaterialTheme.colorScheme.surface) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    operationError?.let {
+                        Surface(
+                            color = MaterialTheme.colorScheme.errorContainer,
+                            shape = KiyoriUiShapes.small,
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 6.dp),
+                        ) {
+                            Text(
+                                text = it,
+                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+                    // 顶部路径栏（环境徽标 + 滚动绝对路径 + 直达跳转按钮 + 操作键）
+                    Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val envBadgeText = when {
+                            currentEnvironment.isNullOrBlank() -> stringResource(R.string.workspace_env_android)
+                            currentEnvironment.equals("linux", ignoreCase = true) -> stringResource(R.string.workspace_env_linux)
+                            else -> currentEnvironment!!.removePrefix("repo:")
+                        }
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = envBadgeText,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                maxLines = 1,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+
+                        val scrollState = rememberScrollState()
+                        var textLayoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
+
+                        LaunchedEffect(currentPath, textLayoutResult) {
+                            textLayoutResult?.let {
+                                scrollState.scrollTo(scrollState.maxValue)
+                            }
+                        }
+
+                        Text(
+                                text = currentPath,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Clip,
+                                onTextLayout = { textLayoutResult = it },
+                                modifier = Modifier
+                                        .weight(1f)
+                                        .clickable(enabled = !isSafEnv) {
+                                            pathJumpInput = currentPath
+                                            showPathJumpDialog = true
+                                        }
+                                        .horizontalScroll(scrollState)
+                        )
+
+                        if (!isSafEnv) {
+                            IconButton(
+                                onClick = {
+                                    pathJumpInput = currentPath
+                                    showPathJumpDialog = true
+                                },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    Icons.Outlined.EditLocationAlt,
+                                    contentDescription = stringResource(R.string.workspace_browser_jump_path),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+
+                        // 显示/隐藏隐藏文件按钮
+                        IconButton(
+                                onClick = { showHiddenFiles = !showHiddenFiles },
+                                modifier = Modifier.size(36.dp)
+                        ) {
+                            Icon(
+                                    if (showHiddenFiles) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = if (showHiddenFiles) stringResource(R.string.file_manager_hide_dot_files) else stringResource(R.string.file_manager_show_dot_files),
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (showHiddenFiles) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // 排序按钮
+                        Box {
+                            IconButton(
+                                    onClick = { showSortMenu = true },
+                                    modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                        Icons.AutoMirrored.Outlined.Sort,
+                                        contentDescription = stringResource(R.string.file_manager_sort),
+                                        modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            DropdownMenu(
+                                    expanded = showSortMenu,
+                                    onDismissRequest = { showSortMenu = false }
+                            ) {
+                                DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.file_manager_sort_name) + "${if (sortMode == 0) " ✓" else ""}") },
+                                        onClick = { sortMode = 0; showSortMenu = false }
+                                )
+                                DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.file_manager_sort_size) + "${if (sortMode == 1) " ✓" else ""}") },
+                                        onClick = { sortMode = 1; showSortMenu = false }
+                                )
+                                DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.file_manager_sort_by_modified) + "${if (sortMode == 2) " ✓" else ""}") },
+                                        onClick = { sortMode = 2; showSortMenu = false }
+                                )
+                            }
+                        }
+
+                        if (isManageMode) {
+                            IconButton(
+                                    onClick = { showCreateFileDialog = true },
+                                    modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                        Icons.Outlined.Add,
+                                        contentDescription = stringResource(R.string.file_manager_new),
+                                        modifier = Modifier.size(18.dp)
+                                )
+                            }
+
+                            IconButton(
+                                    onClick = { loadDirectory(currentPath) },
+                                    modifier = Modifier.size(36.dp)
+                            ) {
+                                Icon(
+                                        Icons.Outlined.Refresh,
+                                        contentDescription = stringResource(R.string.file_manager_refresh),
+                                        modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    }
+
+                    // 快速路径栏（含环境快捷入口、当前项目目录与 SAF 书签）
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        items(quickPaths.filter { !isManageMode ||
+                            (if (environment == "linux") it.name == "Linux" else environment == null && it.name != "Linux")
+                        }) { quickPath ->
+                            QuickPathChip(
+                                entry = quickPath,
+                                isActive =
+                                    if (quickPath.name == "Linux") {
+                                        currentEnvironment == "linux" && currentPath.startsWith(quickPath.path)
+                                    } else {
+                                        currentEnvironment == null && currentPath.startsWith(quickPath.path)
+                                    },
+                                onClick = {
+                                    if (quickPath.name == "Linux") {
+                                        loadDirectory("/", "linux")
+                                        return@QuickPathChip
+                                    }
+
+                                    val pathFile = File(quickPath.path)
+                                    if (pathFile.exists() && pathFile.isDirectory) {
+                                        loadDirectory(quickPath.path, null)
+                                    }
+                                }
+                            )
+                        }
+
+                        if (!isManageMode && projectFolderPaths.isNotEmpty()) {
+                            items(projectFolderPaths.distinct()) { projPath ->
+                                val label = projPath.substringAfterLast('/').ifBlank { projPath }
+                                val isLocal = File(projPath).let { it.isAbsolute && it.exists() && it.isDirectory }
+                                val inferredEnv = if (isLocal) null else if (
+                                    projPath.startsWith("/root") || projPath.startsWith("/home") || projPath.startsWith("/opt")
+                                ) "linux" else null
+                                QuickPathChip(
+                                    entry = QuickPathEntry(name = label, path = projPath, icon = Icons.Default.FolderSpecial),
+                                    isActive = currentPath == projPath && currentEnvironment == inferredEnv,
+                                    onClick = { loadDirectory(projPath, inferredEnv) },
+                                )
+                            }
+                        }
+
+                        items(safBookmarks.filter { !isManageMode || environment == "repo:${it.name}" }) { bookmark ->
+                            var menuExpanded by remember(bookmark.uri) { mutableStateOf(false) }
+                            val repoEnv = remember(bookmark.name) { "repo:${bookmark.name}" }
+                            Box {
+                                QuickPathChipWithLongPress(
+                                    entry = QuickPathEntry(name = bookmark.name, path = "/", icon = Icons.Default.Folder),
+                                    isActive = currentEnvironment == repoEnv,
+                                    onClick = {
+                                        loadDirectory("/", repoEnv)
+                                    },
+                                    onLongPress = { if (!isManageMode && !isLoading) menuExpanded = true }
+                                )
+                                DropdownMenu(
+                                    expanded = menuExpanded,
+                                    onDismissRequest = { menuExpanded = false }
+                                ) {
+                                    DropdownMenuItem(
+                                        text = { Text(stringResource(R.string.repo_bookmark_delete)) },
+                                        onClick = {
+                                            menuExpanded = false
+                                            bookmarkToRemove = bookmark
+                                            operationError = null
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        if (!isManageMode) item {
+                            QuickPathChip(
+                                entry = QuickPathEntry(name = "+", path = "", icon = Icons.Outlined.Add),
+                                isActive = false,
+                                onClick = { addSafLauncher.launch(null) }
+                            )
+                        }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
 
@@ -768,102 +949,87 @@ fun FileBrowser(
                     }
                     
                     if (filteredList.isEmpty()) item {
-                        Text(stringResource(R.string.file_manager_empty_folder),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth().padding(24.dp))
+                        Box(modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+                            KiyoriStateMessage(
+                                title = stringResource(R.string.file_manager_empty_folder),
+                                icon = Icons.Outlined.FolderOpen,
+                            )
+                        }
                     }
                     items(getSortedFileList(filteredList, sortMode), key = { it.name }) { item ->
-                        Box { // 使用Box来定位上下文菜单
-                            FileListItem(
-                                    name = item.name,
-                                    icon =
-                                            if (item.isDirectory) Icons.Default.Folder
-                                            else getFileIcon(item.name),
-                                    isDirectory = item.isDirectory,
-                                    onClick = {
-                                        if (item.isDirectory) {
-                                            val newPath =
-                                                if (isSafEnv) joinPath(currentPath, item.name)
-                                                else File(currentPath, item.name).path
-                                            loadDirectory(newPath)
-                                        } else {
-                                            val filePath =
-                                                if (isSafEnv) joinPath(currentPath, item.name)
-                                                else File(currentPath, item.name).path
-                                            openFile(filePath)
-                                        }
-                                    },
-                                    onLongPress = {
-                                        if (isManageMode && !isLoading && item.name != "." && item.name != "..") {
-                                            contextMenuExpandedFor = item
-                                        }
+                        FileListItem(
+                                name = item.name,
+                                icon =
+                                        if (item.isDirectory) Icons.Default.Folder
+                                        else getFileIcon(item.name),
+                                isDirectory = item.isDirectory,
+                                trailingMeta = if (item.isDirectory) null else formatSize(item.size),
+                                onClick = {
+                                    if (item.isDirectory) {
+                                        val newPath =
+                                            if (isSafEnv) joinPath(currentPath, item.name)
+                                            else File(currentPath, item.name).path
+                                        loadDirectory(newPath)
+                                    } else {
+                                        val filePath =
+                                            if (isSafEnv) joinPath(currentPath, item.name)
+                                            else File(currentPath, item.name).path
+                                        openFile(filePath)
                                     }
-                            )
-
-                            // 上下文菜单
-                            DropdownMenu(
-                                    expanded = contextMenuExpandedFor == item,
-                                    onDismissRequest = { contextMenuExpandedFor = null }
-                            ) {
-                                DropdownMenuItem(
-                                        text = { Text(stringResource(R.string.file_manager_delete)) },
-                                        onClick = {
-                                            val filePath =
-                                                if (isSafEnv) joinPath(currentPath, item.name)
-                                                else File(currentPath, item.name).path
-                                            pendingDeletePath = filePath
-                                            operationError = null
-                                            contextMenuExpandedFor = null
-                                        },
-                                        leadingIcon = {
-                                            Icon(
-                                                    Icons.Outlined.Delete,
-                                                    contentDescription = stringResource(R.string.file_manager_delete),
-                                                    tint = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                )
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.1f))
+                                },
+                                onLongPress = {
+                                    if (!isLoading && item.name != "." && item.name != "..") {
+                                        contextMenuExpandedFor = item
+                                    }
+                                }
+                        )
                     }
                 }
             }
 
             // 底部操作栏
             if (onBindWorkspace != null) {
-                Row(
-                        modifier =
-                                Modifier.fillMaxWidth()
-                                        .background(MaterialTheme.colorScheme.surface)
-                                        .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                Surface(
+                    color = MaterialTheme.colorScheme.surface,
+                    tonalElevation = 1.dp,
                 ) {
-                    OutlinedButton(enabled = !isBinding, onClick = onCancel) { Text(if (isManageMode) stringResource(R.string.file_manager_return) else stringResource(R.string.file_manager_cancel)) }
-                    Button(
-                        enabled = hasReadableDirectory && !isLoading && !isBinding,
-                        onClick = {
-                            val path = currentPath
-                            val env = currentEnvironment
-                            isBinding = true
-                            isLoading = true
-                            operationError = null
-                            coroutineScope.launch {
-                                try { onBindWorkspace(path, env) }
-                                catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
-                                catch (error: Exception) { operationError = error.message ?: observableResources.getString(R.string.workspace_binding_failed) }
-                                finally { isBinding = false; isLoading = false }
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                        Row(
+                                modifier =
+                                        Modifier.fillMaxWidth()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedButton(enabled = !isBinding, onClick = onCancel) {
+                                Text(if (isManageMode) stringResource(R.string.file_manager_return) else stringResource(R.string.file_manager_cancel))
+                            }
+                            Button(
+                                enabled = hasReadableDirectory && !isLoading && !isBinding,
+                                onClick = {
+                                    val path = currentPath
+                                    val env = currentEnvironment
+                                    isBinding = true
+                                    isLoading = true
+                                    operationError = null
+                                    coroutineScope.launch {
+                                        try { onBindWorkspace(path, env) }
+                                        catch (cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+                                        catch (error: Exception) { operationError = error.message ?: observableResources.getString(R.string.workspace_binding_failed) }
+                                        finally { isBinding = false; isLoading = false }
+                                    }
+                                }
+                            ) {
+                                Icon(
+                                        Icons.Default.Link,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(stringResource(if (isBinding) R.string.workspace_binding_saving else R.string.file_manager_bind_current_folder))
                             }
                         }
-                    ) {
-                        Icon(
-                                Icons.Default.Link,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(if (isBinding) R.string.workspace_binding_saving else R.string.file_manager_bind_current_folder))
                     }
                 }
             }
@@ -957,40 +1123,54 @@ private fun FileListItem(
         name: String,
         icon: androidx.compose.ui.graphics.vector.ImageVector,
         isDirectory: Boolean,
+        trailingMeta: String? = null,
         onClick: () -> Unit,
         onLongPress: (() -> Unit)? = null
 ) {
-    Row(
-            modifier =
-                    Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(4.dp))
-                            // 统一处理单击和长按手势，并使用 onClick 和 onLongPress 作为 key
-                            // 确保当 item 重用时，手势处理器能获取到最新的回调函数
-                            .pointerInput(onClick, onLongPress) {
-                                detectTapGestures(
-                                        onTap = { onClick() },
-                                        onLongPress = { onLongPress?.invoke() }
-                                )
-                            }
-                            .padding(vertical = 8.dp, horizontal = 12.dp), // 减少垂直边距
-            verticalAlignment = Alignment.CenterVertically
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 4.dp, vertical = 2.dp)
+            .clip(KiyoriUiShapes.control)
+            .pointerInput(onClick, onLongPress) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { onLongPress?.invoke() }
+                )
+            },
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surface,
     ) {
-        KiyoriFolderIcon(
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 10.dp, horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            KiyoriFolderIcon(
                 imageVector = icon,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp), // 缩小图标
-                tint =
-                        if (isDirectory) MaterialTheme.colorScheme.primary
-                        else MaterialTheme.colorScheme.secondary
-        )
-        Spacer(modifier = Modifier.width(12.dp)) // 减少间距
-        Text(
-                name,
+                modifier = Modifier.size(20.dp),
+                tint = if (isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = name,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodyMedium, // 使用更小的字号
-                color = MaterialTheme.colorScheme.onSurface // 确保在深色模式下文字可见
-        )
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            if (!trailingMeta.isNullOrBlank()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = trailingMeta,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

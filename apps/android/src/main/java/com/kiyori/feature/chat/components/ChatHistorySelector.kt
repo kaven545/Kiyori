@@ -52,6 +52,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ArrowDownward
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
@@ -61,13 +62,16 @@ import androidx.compose.material.icons.outlined.DragHandle
 import androidx.compose.material.icons.outlined.DriveFileRenameOutline
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderCopy
 import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Info
+import androidx.compose.material.icons.outlined.LinkOff
 import androidx.compose.material.icons.outlined.LockOpen
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.SearchOff
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.VerticalAlignBottom
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
@@ -574,6 +578,97 @@ private fun HistoryStatusPlaceholder(
     }
 }
 
+/** 紧凑单行排序条（上移 / 下移 / 移至底部），避免在底部抽屉占用三行高度。 */
+@Composable
+private fun CompactHistorySortStrip(
+    enabled: Boolean,
+    canMoveUp: Boolean,
+    canMoveDown: Boolean,
+    canMoveBottom: Boolean,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    onMoveBottom: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 20.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        CompactSortChip(
+            icon = Icons.Outlined.ArrowUpward,
+            label = stringResource(R.string.move_up),
+            enabled = enabled && canMoveUp,
+            onClick = onMoveUp,
+            modifier = Modifier.weight(1f),
+        )
+        CompactSortChip(
+            icon = Icons.Outlined.ArrowDownward,
+            label = stringResource(R.string.move_down),
+            enabled = enabled && canMoveDown,
+            onClick = onMoveDown,
+            modifier = Modifier.weight(1f),
+        )
+        CompactSortChip(
+            icon = Icons.Outlined.VerticalAlignBottom,
+            label = stringResource(R.string.chat_history_move_bottom),
+            enabled = enabled && canMoveBottom,
+            onClick = onMoveBottom,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun CompactSortChip(
+    icon: ImageVector,
+    label: String,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val contentColor = if (enabled) {
+        MaterialTheme.colorScheme.onSurface
+    } else {
+        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.36f)
+    }
+    Surface(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = modifier,
+        shape = KiyoriUiShapes.control,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(
+            width = 0.6.dp,
+            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = if (enabled) 0.7f else 0.35f),
+        ),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 9.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp),
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
 /** 底部抽屉里的操作行：单一命中区、固定高度、禁用时保留说明，不用 Toast 事后解释。 */
 @Composable
 private fun HistoryActionRow(
@@ -840,12 +935,19 @@ internal fun ChatHistorySelector(
         workspaceRepository: com.kiyori.data.agent.ConversationWorkspaceRepository? = null,
         onCreateProjectChat: (suspend (projectId: String) -> String)? = null,
         onDeleteProject: (suspend (projectId: String, deleteChats: Boolean) -> Boolean)? = null,
+        onArchiveChat: (suspend (chatId: String, archived: Boolean) -> Boolean)? = null,
+        onClearArchivedChats: (suspend () -> Pair<Int, Int>)? = null,
 ) {
-    var drawerMode by rememberLocal("chat_history_drawer_mode", HistoryDrawerMode.CHATS.name)
+    var drawerMode by rememberLocal("chat_history_drawer_mode", HistoryDrawerMode.RECENT.name)
+    val parsedDrawerMode = HistoryDrawerMode.parse(drawerMode)
     val activeDrawerMode =
-        if (workspaceRepository == null) HistoryDrawerMode.CHATS
-        else runCatching { HistoryDrawerMode.valueOf(drawerMode) }.getOrDefault(HistoryDrawerMode.CHATS)
+        if (workspaceRepository == null && parsedDrawerMode == HistoryDrawerMode.PROJECTS) {
+            HistoryDrawerMode.RECENT
+        } else {
+            parsedDrawerMode
+        }
     var chatToAssignProject by remember { mutableStateOf<ChatHistory?>(null) }
+    var chatToMoveGroup by remember { mutableStateOf<ChatHistory?>(null) }
 
     val projectLinksByChatId by
         remember(workspaceRepository) {
@@ -864,6 +966,8 @@ internal fun ChatHistorySelector(
     var chatToEdit by remember { mutableStateOf<ChatHistory?>(null) }
     var chatToDelete by remember { mutableStateOf<ChatHistory?>(null) }
     var chatItemActionTarget by remember { mutableStateOf<ChatHistory?>(null) }
+    var chatItemActionOrigin by remember { mutableStateOf(HistoryDrawerMode.RECENT) }
+    var projectActionSiblings by remember { mutableStateOf<List<ChatHistory>>(emptyList()) }
     var showNewGroupDialog by remember { mutableStateOf(false) }
     var newGroupName by remember { mutableStateOf("") }
     var newGroupBinding by remember { mutableStateOf<Pair<String?, String?>>(null to null) }
@@ -1155,17 +1259,20 @@ internal fun ChatHistorySelector(
         }
     }
 
-    val filteredHistories = remember(chatHistories, searchQuery, matchedChatIdsByContent) {
+    val activeHistories = remember(chatHistories) { chatHistories.filter { !it.archived } }
+    val archivedHistories = remember(chatHistories) { chatHistories.filter { it.archived } }
+
+    val filteredHistories = remember(activeHistories, searchQuery, matchedChatIdsByContent) {
         val trimmedQuery = searchQuery.trim()
         if (trimmedQuery.isNotBlank()) {
-            chatHistories.filter { history ->
+            activeHistories.filter { history ->
                 val matchesTitleOrGroup = history.title.contains(trimmedQuery, ignoreCase = true) ||
                         chatHistoryDisplayGroup(history.group).contains(trimmedQuery, ignoreCase = true)
                 val matchesContent = matchedChatIdsByContent.contains(history.id)
                 matchesTitleOrGroup || matchesContent
             }
         } else {
-            chatHistories
+            activeHistories
         }
     }
     val groupIdsInFilteredHistories = remember(filteredHistories) {
@@ -1475,11 +1582,92 @@ internal fun ChatHistorySelector(
                         }
                         if (moveSaving || actionSaving) LinearProgressIndicator(Modifier.fillMaxWidth())
                     }
+                    val isArchivedSheet = chatItemActionOrigin == HistoryDrawerMode.ARCHIVED || resolvedTargetChat.archived
+                    val isProjectSheet = chatItemActionOrigin == HistoryDrawerMode.PROJECTS && !isArchivedSheet
+                    val linkedProject = projectLinksByChatId[resolvedTargetChat.id]
+                    val existingGroups = remember(activeHistories) {
+                        activeHistories.mapNotNull { it.group?.trim()?.takeIf(String::isNotEmpty) }.distinct().sorted()
+                    }
+                    fun computeProjectMove(direction: HistoryMenuMove): ChatOrderMove? {
+                        val current = liveTarget ?: return null
+                        val bucket = projectActionSiblings
+                            .mapNotNull { latestHistoriesById[it.id] }
+                            .filter { !it.archived && it.pinned == current.pinned }
+                        val idx = bucket.indexOfFirst { it.id == current.id }
+                        if (idx < 0 || bucket.size <= 1) return null
+                        val (anchor, beforeAnchor) = when (direction) {
+                            HistoryMenuMove.UP -> if (idx > 0) bucket[idx - 1] to true else return null
+                            HistoryMenuMove.DOWN -> if (idx < bucket.lastIndex) bucket[idx + 1] to false else return null
+                            HistoryMenuMove.BOTTOM -> if (idx < bucket.lastIndex) bucket.last() to false else return null
+                        }
+                        return ChatOrderMove(
+                            original = ChatPositionSnapshot.from(current),
+                            anchor = ChatPositionSnapshot.from(anchor),
+                            beforeAnchor = beforeAnchor,
+                            targetGroup = current.group,
+                            targetCardName = current.characterCardName,
+                            targetCharacterGroupId = current.characterGroupId,
+                        )
+                    }
+
+                    // 归档对话首行提供主操作「还原对话」
+                    if (isArchivedSheet) {
+                        HistoryActionRow(
+                            icon = Icons.Outlined.Unarchive,
+                            label = stringResource(R.string.chat_unarchive_action),
+                            tone = KiyoriSemanticTone.GREEN,
+                            enabled = enabled,
+                            onClick = {
+                                updateFlag { target ->
+                                    if (onArchiveChat != null) {
+                                        onArchiveChat(target.id, false)
+                                    } else {
+                                        chatHistoryManager.updateChatArchived(target.id, false)
+                                    }
+                                    notifyMessage(observableResources.getString(R.string.chat_unarchived_toast))
+                                }
+                            },
+                        )
+                    }
+
+                    // 非归档对话：紧凑单行 3 键排序条（上移 / 下移 / 移至底部），大幅节省抽屉高度
+                    if (!isArchivedSheet) {
+                        val moveUp = liveTarget?.let {
+                            if (isProjectSheet) computeProjectMove(HistoryMenuMove.UP)
+                            else historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.UP)
+                        }
+                        val moveDown = liveTarget?.let {
+                            if (isProjectSheet) computeProjectMove(HistoryMenuMove.DOWN)
+                            else historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.DOWN)
+                        }
+                        val moveBottom = liveTarget?.let {
+                            if (isProjectSheet) computeProjectMove(HistoryMenuMove.BOTTOM)
+                            else historyMenuMove(it, filteredHistories, activeHistories, historyDisplayMode, HistoryMenuMove.BOTTOM)
+                        }
+                        CompactHistorySortStrip(
+                            enabled = enabled,
+                            canMoveUp = moveUp != null,
+                            canMoveDown = moveDown != null,
+                            canMoveBottom = moveBottom != null,
+                            onMoveUp = { if (moveUp != null) coroutineScope.launch { persistMove(moveUp) } },
+                            onMoveDown = { if (moveDown != null) coroutineScope.launch { persistMove(moveDown) } },
+                            onMoveBottom = { if (moveBottom != null) coroutineScope.launch { persistMove(moveBottom) } },
+                        )
+                    }
+
                     HistoryActionRow(
                         icon = Icons.Outlined.Edit, label = stringResource(R.string.edit_title),
                         tone = KiyoriSemanticTone.BLUE, enabled = enabled,
                         onClick = { runAndClose { chatToEdit = latestHistoriesById[actionTargetChat.id] } }
                     )
+                    if (!isArchivedSheet) {
+                        HistoryActionRow(
+                            icon = if (resolvedTargetChat.pinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
+                            label = stringResource(if (resolvedTargetChat.pinned) R.string.unpin_chat else R.string.pin_chat),
+                            tone = KiyoriSemanticTone.PURPLE, enabled = enabled,
+                            onClick = { updateFlag { chatHistoryManager.updateChatPinned(it.id, !it.pinned) } }
+                        )
+                    }
                     HistoryActionRow(
                         icon = if (resolvedTargetChat.locked) Icons.Outlined.LockOpen else Icons.Default.Lock,
                         label = stringResource(if (resolvedTargetChat.locked) R.string.unlock_chat else R.string.lock_chat),
@@ -1487,67 +1675,120 @@ internal fun ChatHistorySelector(
                         onClick = { updateFlag { chatHistoryManager.updateChatLocked(it.id, !it.locked) } }
                     )
                     HistoryActionRow(
-                        icon = if (resolvedTargetChat.pinned) Icons.Outlined.PushPin else Icons.Default.PushPin,
-                        label = stringResource(if (resolvedTargetChat.pinned) R.string.unpin_chat else R.string.pin_chat),
-                        tone = KiyoriSemanticTone.PURPLE, enabled = enabled,
-                        onClick = { updateFlag { chatHistoryManager.updateChatPinned(it.id, !it.pinned) } }
-                    )
-                    HistoryMenuMove.entries.forEach { direction ->
-                        val move = liveTarget?.let {
-                            historyMenuMove(it, filteredHistories, chatHistories, historyDisplayMode, direction)
-                        }
-                        HistoryActionRow(
-                            icon = when (direction) {
-                                HistoryMenuMove.BOTTOM -> Icons.Outlined.VerticalAlignBottom
-                                HistoryMenuMove.UP -> Icons.Outlined.ArrowUpward
-                                HistoryMenuMove.DOWN -> Icons.Outlined.ArrowDownward
-                            },
-                            label = stringResource(when (direction) {
-                                HistoryMenuMove.BOTTOM -> R.string.chat_history_move_bottom
-                                HistoryMenuMove.UP -> R.string.move_up
-                                HistoryMenuMove.DOWN -> R.string.move_down
-                            }),
-                            tone = when (direction) {
-                                HistoryMenuMove.BOTTOM -> KiyoriSemanticTone.CYAN
-                                HistoryMenuMove.UP -> KiyoriSemanticTone.GREEN
-                                HistoryMenuMove.DOWN -> KiyoriSemanticTone.BLUE
-                            },
-                            enabled = enabled && move != null,
-                            onClick = { if (move != null) coroutineScope.launch { persistMove(move) } }
-                        )
-                    }
-                    Text(stringResource(R.string.chat_history_sort_scope),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
-                    HistoryActionRow(
                         icon = Icons.Outlined.Info, label = stringResource(R.string.conversation_details_title),
                         tone = KiyoriSemanticTone.PINK, enabled = enabled,
                         onClick = { runAndClose { openDetails(actionTargetChat.id) } }
                     )
-                    if (workspaceRepository != null) {
-                        val linked = projectLinksByChatId[resolvedTargetChat.id]
+
+                    // 归属管理区（项目 / 分组）
+                    if (workspaceRepository != null && !isArchivedSheet) {
+                        HorizontalDivider(
+                            Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        )
+                        if (isProjectSheet) {
+                            HistoryActionRow(
+                                icon = Icons.Outlined.FolderCopy,
+                                label = stringResource(R.string.chat_move_to_project),
+                                tone = KiyoriSemanticTone.CYAN,
+                                enabled = enabled,
+                                onClick = {
+                                    runAndClose {
+                                        chatToAssignProject = latestHistoriesById[actionTargetChat.id]
+                                    }
+                                }
+                            )
+                            if (linkedProject != null) {
+                                HistoryActionRow(
+                                    icon = Icons.Outlined.LinkOff,
+                                    label = stringResource(R.string.chat_unlink_project_action),
+                                    tone = KiyoriSemanticTone.ORANGE,
+                                    enabled = enabled,
+                                    onClick = {
+                                        updateFlag { target ->
+                                            workspaceRepository.projects.unlinkChatFromProject(target.id)
+                                            notifyMessage(observableResources.getString(R.string.project_chat_unlinked))
+                                        }
+                                    }
+                                )
+                            }
+                        } else {
+                            HistoryActionRow(
+                                icon = if (linkedProject != null) Icons.Outlined.Folder else Icons.Outlined.CreateNewFolder,
+                                label = if (linkedProject != null) {
+                                    stringResource(R.string.history_change_project, linkedProject.projectTitle)
+                                } else {
+                                    stringResource(R.string.history_assign_to_project)
+                                },
+                                tone = if (linkedProject != null) projectToneForId(linkedProject.projectId) else KiyoriSemanticTone.CYAN,
+                                enabled = enabled,
+                                onClick = {
+                                    runAndClose {
+                                        chatToAssignProject = latestHistoriesById[actionTargetChat.id]
+                                    }
+                                }
+                            )
+                            if (linkedProject != null) {
+                                HistoryActionRow(
+                                    icon = Icons.Outlined.LinkOff,
+                                    label = stringResource(R.string.chat_unlink_project_action),
+                                    tone = KiyoriSemanticTone.ORANGE,
+                                    enabled = enabled,
+                                    onClick = {
+                                        updateFlag { target ->
+                                            workspaceRepository.projects.unlinkChatFromProject(target.id)
+                                            notifyMessage(observableResources.getString(R.string.project_chat_unlinked))
+                                        }
+                                    }
+                                )
+                            }
+                        }
+                    }
+
+                    if (!isArchivedSheet && (historyDisplayMode == ChatHistoryDisplayMode.BY_FOLDER || existingGroups.isNotEmpty())) {
                         HistoryActionRow(
-                            icon = if (linked != null) Icons.Outlined.Folder else Icons.Outlined.CreateNewFolder,
-                            label = if (linked != null) {
-                                stringResource(R.string.history_change_project, linked.projectTitle)
-                            } else {
-                                stringResource(R.string.history_assign_to_project)
-                            },
-                            tone = if (linked != null) projectToneForId(linked.projectId) else KiyoriSemanticTone.CYAN,
+                            icon = Icons.Outlined.DriveFileRenameOutline,
+                            label = stringResource(R.string.chat_move_to_group_action),
+                            tone = KiyoriSemanticTone.BLUE,
                             enabled = enabled,
                             onClick = {
                                 runAndClose {
-                                    chatToAssignProject = latestHistoriesById[actionTargetChat.id]
+                                    chatToMoveGroup = latestHistoriesById[actionTargetChat.id]
                                 }
                             }
                         )
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
-                        color = MaterialTheme.colorScheme.outlineVariant)
+
+                    // 收纳与危险区（归档 / 删除）
+                    HorizontalDivider(
+                        Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant,
+                    )
+                    if (!isArchivedSheet) {
+                        HistoryActionRow(
+                            icon = Icons.Outlined.Archive,
+                            label = stringResource(R.string.chat_archive_action),
+                            tone = KiyoriSemanticTone.ORANGE,
+                            enabled = enabled,
+                            onClick = {
+                                updateFlag { target ->
+                                    if (onArchiveChat != null) {
+                                        onArchiveChat(target.id, true)
+                                    } else {
+                                        chatHistoryManager.updateChatArchived(target.id, true)
+                                    }
+                                    notifyMessage(observableResources.getString(R.string.chat_archived_toast))
+                                }
+                            },
+                        )
+                    }
                     HistoryActionRow(
-                        icon = Icons.Outlined.Delete, label = stringResource(R.string.chat_history_delete_chat),
-                        destructive = true, enabled = enabled && !resolvedTargetChat.locked,
+                        icon = Icons.Outlined.Delete,
+                        label = stringResource(
+                            if (isArchivedSheet) R.string.chat_permanent_delete_action else R.string.chat_history_delete_chat
+                        ),
+                        destructive = true,
+                        enabled = enabled && !resolvedTargetChat.locked,
                         supportingText = if (resolvedTargetChat.locked) stringResource(R.string.chat_locked_cannot_delete) else null,
                         onClick = { runAndClose { latestHistoriesById[actionTargetChat.id]?.let(::promptDeleteChat) } }
                     )
@@ -2258,7 +2499,71 @@ internal fun ChatHistorySelector(
         )
     }
 
-    val totalChatCount = chatHistories.size
+    if (chatToMoveGroup != null) {
+        val target = chatToMoveGroup!!
+        val availableGroups = remember(activeHistories) {
+            activeHistories.mapNotNull { it.group?.trim()?.takeIf(String::isNotEmpty) }.distinct().sorted()
+        }
+        var movingGroup by remember(target.id) { mutableStateOf(false) }
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { if (!movingGroup) chatToMoveGroup = null },
+            confirmDismiss = { !movingGroup },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = stringResource(R.string.chat_move_to_group_action),
+                onClose = dismissDrawer,
+                scrollableContent = false,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(bottom = 12.dp),
+                ) {
+                    val currentGroup = target.group?.trim()?.takeIf(String::isNotEmpty)
+                    HistoryActionRow(
+                        icon = Icons.Outlined.Forum,
+                        label = stringResource(R.string.ungrouped),
+                        tone = if (currentGroup == null) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.CYAN,
+                        enabled = !movingGroup && currentGroup != null,
+                        onClick = {
+                            movingGroup = true
+                            coroutineScope.launch {
+                                try {
+                                    chatHistoryManager.updateChatGroup(target.id, null)
+                                    chatToMoveGroup = null
+                                } finally {
+                                    movingGroup = false
+                                }
+                            }
+                        },
+                    )
+                    availableGroups.forEach { groupName ->
+                        HistoryActionRow(
+                            icon = Icons.Outlined.Folder,
+                            label = groupName,
+                            tone = if (currentGroup == groupName) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.PURPLE,
+                            enabled = !movingGroup && currentGroup != groupName,
+                            onClick = {
+                                movingGroup = true
+                                coroutineScope.launch {
+                                    try {
+                                        chatHistoryManager.updateChatGroup(target.id, groupName)
+                                        chatToMoveGroup = null
+                                    } finally {
+                                        movingGroup = false
+                                    }
+                                }
+                            },
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    val totalChatCount = activeHistories.size
     val visibleChatCount = filteredHistories.size
     val isFilteringHistories = searchQuery.trim().isNotEmpty()
     val focusManager = LocalFocusManager.current
@@ -2276,10 +2581,10 @@ internal fun ChatHistorySelector(
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text =
-                        if (activeDrawerMode == HistoryDrawerMode.PROJECTS) {
-                            stringResource(R.string.history_mode_projects)
-                        } else {
-                            stringResource(R.string.chat_history)
+                        when (activeDrawerMode) {
+                            HistoryDrawerMode.PROJECTS -> stringResource(R.string.history_mode_projects)
+                            HistoryDrawerMode.ARCHIVED -> stringResource(R.string.history_mode_archived)
+                            HistoryDrawerMode.RECENT -> stringResource(R.string.history_mode_recent)
                         },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
@@ -2290,16 +2595,19 @@ internal fun ChatHistorySelector(
                 )
                 Text(
                     text =
-                        if (activeDrawerMode == HistoryDrawerMode.PROJECTS) {
-                            stringResource(R.string.history_projects_header_count, activeProjectCards.size)
-                        } else if (isFilteringHistories) {
-                            stringResource(
-                                R.string.chat_history_filtered_count,
-                                visibleChatCount,
-                                totalChatCount
-                            )
-                        } else {
-                            stringResource(R.string.chat_history_total_count, totalChatCount)
+                        when {
+                            activeDrawerMode == HistoryDrawerMode.PROJECTS ->
+                                stringResource(R.string.history_projects_header_count, activeProjectCards.size)
+                            activeDrawerMode == HistoryDrawerMode.ARCHIVED ->
+                                stringResource(R.string.chat_history_total_count, archivedHistories.size)
+                            isFilteringHistories ->
+                                stringResource(
+                                    R.string.chat_history_filtered_count,
+                                    visibleChatCount,
+                                    totalChatCount
+                                )
+                            else ->
+                                stringResource(R.string.chat_history_total_count, totalChatCount)
                         },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -2307,7 +2615,7 @@ internal fun ChatHistorySelector(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            if (activeDrawerMode == HistoryDrawerMode.CHATS) {
+            if (activeDrawerMode == HistoryDrawerMode.RECENT) {
                 IconButton(
                     onClick = { showSettingsDialog = true },
                     modifier = Modifier.size(48.dp)
@@ -2335,15 +2643,15 @@ internal fun ChatHistorySelector(
             }
         }
 
-        if (workspaceRepository != null) {
-            HistoryDrawerModeSwitcher(
-                mode = activeDrawerMode,
-                projectCount = activeProjectCards.size,
-                onModeChange = { drawerMode = it.name },
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
-        }
+        HistoryDrawerModeSwitcher(
+            mode = activeDrawerMode,
+            projectCount = activeProjectCards.size,
+            archivedCount = archivedHistories.size,
+            showProjects = workspaceRepository != null,
+            onModeChange = { drawerMode = it.name },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+        Spacer(modifier = Modifier.height(6.dp))
 
         // 搜索常驻。折叠式搜索会在收起时保留查询词，列表继续被一个看不见的条件过滤；
         // 常驻输入框让过滤条件始终可见，清空也只需要一次点击。
@@ -2352,8 +2660,8 @@ internal fun ChatHistorySelector(
         HistorySearchField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            searching = isSearching && activeDrawerMode == HistoryDrawerMode.CHATS,
-            failed = searchFailed && activeDrawerMode == HistoryDrawerMode.CHATS,
+            searching = isSearching && activeDrawerMode == HistoryDrawerMode.RECENT,
+            failed = searchFailed && activeDrawerMode == HistoryDrawerMode.RECENT,
             onClear = {
                 onSearchQueryChange("")
                 focusManager.clearFocus()
@@ -2385,6 +2693,56 @@ internal fun ChatHistorySelector(
                     true
                 },
                 onCloseDrawer = { onBack?.invoke() },
+                onNotify = notifyMessage,
+                onOpenChatActionSheet = { member, siblings ->
+                    val targetHistory = latestHistoriesById[member.id]
+                    if (targetHistory != null) {
+                        chatItemActionOrigin = HistoryDrawerMode.PROJECTS
+                        projectActionSiblings = siblings.mapNotNull { latestHistoriesById[it.id] }
+                        chatItemActionTarget = targetHistory
+                    }
+                },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
+
+        if (activeDrawerMode == HistoryDrawerMode.ARCHIVED) {
+            ChatHistoryArchivedPane(
+                archivedHistories = archivedHistories,
+                currentChatId = currentId,
+                projectLinksByChatId = projectLinksByChatId,
+                planBadgesByChatId = planBadgesByChatId,
+                nowMillis = nowMillis,
+                searchQuery = searchQuery,
+                onSelectChat = { id -> selectChat(id) },
+                onRestoreChat = { target ->
+                    coroutineScope.launch {
+                        runCatching {
+                            if (onArchiveChat != null) {
+                                onArchiveChat(target.id, false)
+                            } else {
+                                chatHistoryManager.updateChatArchived(target.id, false)
+                            }
+                            notifyMessage(observableResources.getString(R.string.chat_unarchived_toast))
+                        }
+                    }
+                },
+                onOpenChatActions = { target ->
+                    chatItemActionOrigin = HistoryDrawerMode.ARCHIVED
+                    projectActionSiblings = emptyList()
+                    chatItemActionTarget = target
+                },
+                onClearArchived = onClearArchivedChats ?: {
+                    val locked = archivedHistories.count { it.locked }
+                    var deleted = 0
+                    for (chat in archivedHistories) {
+                        if (!chat.locked && onDeleteChat(chat.id)) {
+                            deleted++
+                        }
+                    }
+                    deleted to locked
+                },
                 onNotify = notifyMessage,
                 modifier = Modifier.weight(1f),
             )
@@ -2904,7 +3262,11 @@ internal fun ChatHistorySelector(
                                                         .semantics {
                                                             contentDescription = dragDescription
                                                         },
-                                                    onClick = { chatItemActionTarget = item.history },
+                                                    onClick = {
+                                                        chatItemActionOrigin = HistoryDrawerMode.RECENT
+                                                        projectActionSiblings = emptyList()
+                                                        chatItemActionTarget = item.history
+                                                    },
                                                     enabled = !moveSaving && !selectingChat
                                                 ) {
                                                     Icon(
@@ -2925,7 +3287,11 @@ internal fun ChatHistorySelector(
                                                         .combinedClickable(
                                                             enabled = !selectingChat && !moveSaving,
                                                             onClick = { selectChat(item.history.id) },
-                                                            onLongClick = { chatItemActionTarget = item.history }
+                                                            onLongClick = {
+                                                                chatItemActionOrigin = HistoryDrawerMode.RECENT
+                                                                projectActionSiblings = emptyList()
+                                                                chatItemActionTarget = item.history
+                                                            }
                                                         )
                                                         .heightIn(min = 48.dp)
                                                         .padding(start = 4.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
@@ -3059,7 +3425,11 @@ internal fun ChatHistorySelector(
                                                 // 条目操作此前只有长按一个入口。显式“更多”按钮让重命名、
                                                 // 置顶、锁定和删除在不知道手势的情况下同样可达。
                                                 IconButton(
-                                                    onClick = { chatItemActionTarget = item.history },
+                                                    onClick = {
+                                                        chatItemActionOrigin = HistoryDrawerMode.RECENT
+                                                        projectActionSiblings = emptyList()
+                                                        chatItemActionTarget = item.history
+                                                    },
                                                     enabled = !moveSaving && !selectingChat,
                                                     modifier = Modifier.size(48.dp)
                                                 ) {

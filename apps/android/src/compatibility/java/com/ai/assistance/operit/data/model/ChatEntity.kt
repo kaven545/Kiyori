@@ -36,7 +36,10 @@ data class ChatEntity(
         val characterCardName: String? = null,
         val characterGroupId: String? = null,
         val locked: Boolean = false,
-        val pinned: Boolean = false
+        val pinned: Boolean = false,
+        @androidx.room.ColumnInfo(defaultValue = "0") val archived: Boolean = false,
+        val archivedAt: Long? = null,
+        @androidx.room.ColumnInfo(defaultValue = "0") val planModeEnabled: Boolean = false
 ) {
     /** 转换为ChatHistory对象（供UI层使用） */
     fun toChatHistory(messages: List<ChatMessage>): ChatHistory {
@@ -77,7 +80,10 @@ data class ChatEntity(
                 characterCardName = characterCardName,
                 characterGroupId = characterGroupId,
                 locked = locked,
-                pinned = pinned
+                pinned = pinned,
+                archived = archived,
+                archivedAt = archivedAt,
+                planModeEnabled = planModeEnabled
         )
     }
 
@@ -126,7 +132,10 @@ data class ChatEntity(
                     characterCardName = chatHistory.characterCardName,
                     characterGroupId = chatHistory.characterGroupId,
                     locked = chatHistory.locked,
-                    pinned = chatHistory.pinned
+                    pinned = chatHistory.pinned,
+                    archived = chatHistory.archived,
+                    archivedAt = chatHistory.archivedAt,
+                    planModeEnabled = chatHistory.planModeEnabled
             )
         }
     }

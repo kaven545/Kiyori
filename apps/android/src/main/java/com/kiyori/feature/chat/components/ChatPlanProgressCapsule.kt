@@ -20,14 +20,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
+import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ErrorOutline
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.Pending
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -73,6 +76,9 @@ internal fun ChatPlanProgressCapsule(
     chatId: String?,
     repository: ConversationWorkspaceRepository,
     onOpenWorkbench: () -> Unit,
+    isArchived: Boolean = false,
+    onRestoreArchived: (() -> Unit)? = null,
+    onExitPlanMode: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val plan by remember(chatId, repository) {
@@ -80,35 +86,156 @@ internal fun ChatPlanProgressCapsule(
         else repository.observePlan(chatId)
     }.collectAsState(initial = null)
 
+    val planModeEnabled by remember(chatId, repository) {
+        if (chatId.isNullOrBlank()) flowOf(false)
+        else repository.observePlanModeEnabled(chatId)
+    }.collectAsState(initial = false)
+
     var expanded by rememberSaveable(chatId) { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
 
-    AnimatedVisibility(
-        visible = plan?.hasContent == true,
-        enter = expandVertically() + fadeIn(),
-        exit = shrinkVertically() + fadeOut(),
-        modifier = modifier,
-    ) {
-        val snapshot = plan ?: return@AnimatedVisibility
-        ChatPlanCapsuleBody(
-            plan = snapshot,
-            expanded = expanded,
-            onToggleExpand = { expanded = !expanded },
-            onToggleTaskDone = { task ->
-                val next = if (task.taskStatus == ChatTaskStatus.DONE) {
-                    ChatTaskStatus.PENDING
-                } else {
-                    ChatTaskStatus.DONE
+    Column(modifier = modifier.fillMaxWidth()) {
+        // 归档对话顶部柔和提示条（支持 1 键还原回「最近」及原项目）
+        AnimatedVisibility(
+            visible = isArchived && !chatId.isNullOrBlank(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            val orange = KiyoriSemanticTone.ORANGE.resolveColors()
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = CircleShape,
+                color = orange.container.copy(alpha = 0.9f),
+                border = BorderStroke(1.dp, orange.icon.copy(alpha = 0.35f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Archive,
+                        contentDescription = null,
+                        tint = orange.icon,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.chat_archived_banner),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Medium,
+                        color = orange.icon,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onRestoreArchived != null) {
+                        TextButton(
+                            onClick = onRestoreArchived,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Unarchive,
+                                contentDescription = null,
+                                tint = orange.icon,
+                                modifier = Modifier.size(15.dp),
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = stringResource(R.string.chat_unarchive_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = orange.icon,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
-                scope.launch {
-                    runCatching { repository.updateTask(task.taskId, status = next) }
+            }
+        }
+
+        // 原生只读计划模式激活胶囊（随时提示只读门禁状态并可一键退出）
+        AnimatedVisibility(
+            visible = planModeEnabled && !chatId.isNullOrBlank(),
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            val purple = KiyoriSemanticTone.PURPLE.resolveColors()
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 4.dp),
+                shape = CircleShape,
+                color = purple.container.copy(alpha = 0.92f),
+                border = BorderStroke(1.dp, purple.icon.copy(alpha = 0.38f)),
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.FactCheck,
+                        contentDescription = null,
+                        tint = purple.icon,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.plan_mode_banner_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = purple.icon,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (onExitPlanMode != null) {
+                        TextButton(
+                            onClick = onExitPlanMode,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.plan_mode_exit_action),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = purple.icon,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
                 }
-            },
-            onOpenWorkbench = {
-                expanded = false
-                onOpenWorkbench()
-            },
-        )
+            }
+        }
+
+        AnimatedVisibility(
+            visible = plan?.hasContent == true,
+            enter = expandVertically() + fadeIn(),
+            exit = shrinkVertically() + fadeOut(),
+        ) {
+            val snapshot = plan ?: return@AnimatedVisibility
+            ChatPlanCapsuleBody(
+                plan = snapshot,
+                expanded = expanded,
+                onToggleExpand = { expanded = !expanded },
+                onToggleTaskDone = { task ->
+                    val next = if (task.taskStatus == ChatTaskStatus.DONE) {
+                        ChatTaskStatus.PENDING
+                    } else {
+                        ChatTaskStatus.DONE
+                    }
+                    scope.launch {
+                        runCatching { repository.updateTask(task.taskId, status = next) }
+                    }
+                },
+                onOpenWorkbench = {
+                    expanded = false
+                    onOpenWorkbench()
+                },
+            )
+        }
     }
 }
 

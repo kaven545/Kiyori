@@ -47,6 +47,7 @@ fun WorkspaceScreen(
             WorkspaceSetup(
                 chatId = currentChat.id,
                 isVisible = isVisible,
+                workspaceRepository = actualViewModel.conversationWorkspace,
                 onBindWorkspace = { workspacePath, workspaceEnv ->
                     actualViewModel.bindChatToWorkspace(currentChat.id, workspacePath, workspaceEnv)
                 }

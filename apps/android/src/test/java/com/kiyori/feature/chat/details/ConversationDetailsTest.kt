@@ -160,17 +160,18 @@ class ConversationDetailsTest {
         compose.onNodeWithText(event.summary).performClick()
         compose.waitForIdle()
         assertEquals(2, reads)
-        compose.onNodeWithText("原始事件").performClick()
+        compose.onNodeWithContentDescription("切换原始记录").performClick()
+        compose.onNodeWithContentDescription("搜索审计事件").performClick()
         compose.onNode(hasSetTextAction()).performTextInput("未加载的内容")
         compose.waitUntil(10_000) { compose.onAllNodesWithText("加载更早事件").fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText("加载更早事件").performClick()
         assertEquals(1, older)
         assertEquals(0, searches)
-        compose.onNodeWithText("时间线").performClick()
+        compose.onNodeWithContentDescription("切换时间线").performClick()
         compose.onNode(hasSetTextAction()).performTextReplacement("日期")
         compose.waitUntil(10_000) { compose.onAllNodesWithText("第二份访谈的日期").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, searches)
-        compose.onNodeWithText("原始事件").performClick()
+        compose.onNodeWithContentDescription("切换原始记录").performClick()
         compose.onNodeWithText("未加载的内容").assertExists()
         compose.onNodeWithContentDescription("更多").performClick()
         compose.onNodeWithText("添加诊断备注").performClick()
@@ -219,8 +220,10 @@ class ConversationDetailsTest {
         compose.runOnIdle { loading = false }
         compose.onNodeWithText("AI").assertIsDisplayed()
         capture("messages-large")
+        compose.onNodeWithText("变更").assertIsDisplayed().performClick()
+        compose.onNodeWithText("尚未绑定工作区").assertIsDisplayed()
         compose.onNodeWithText("审计").assertIsDisplayed().performClick()
-        compose.onNodeWithText("原始事件").assertIsDisplayed().performClick()
+        compose.onNodeWithContentDescription("切换原始记录").assertIsDisplayed().performClick()
         compose.onNodeWithText("加载更早事件").performScrollTo().assertIsEnabled()
         capture("audit-raw-large")
     }

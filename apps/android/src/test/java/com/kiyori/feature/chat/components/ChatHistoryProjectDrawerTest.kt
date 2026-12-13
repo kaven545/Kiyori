@@ -57,7 +57,7 @@ class ChatHistoryProjectDrawerTest {
                 db.chatDao().insertChat(ChatEntity(id = "c1", title = "现有对话", createdAt = now, updatedAt = now))
             }
 
-            var mode by mutableStateOf(HistoryDrawerMode.CHATS)
+            var mode by mutableStateOf(HistoryDrawerMode.RECENT)
             val createdProjectChats = mutableListOf<String>()
             val deletedChats = mutableListOf<String>()
             val deletedProjects = mutableListOf<Pair<String, Boolean>>()
@@ -65,10 +65,11 @@ class ChatHistoryProjectDrawerTest {
 
             compose.setContent {
                 KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
-                    if (mode == HistoryDrawerMode.CHATS) {
+                    if (mode == HistoryDrawerMode.RECENT) {
                         HistoryDrawerModeSwitcher(
                             mode = mode,
                             projectCount = 0,
+                            archivedCount = 1,
                             onModeChange = { mode = it },
                         )
                     } else {
@@ -109,7 +110,9 @@ class ChatHistoryProjectDrawerTest {
                 }
             }
 
-            // 1. 切换到项目模式
+            // 1. 验证三段切换（最近 / 项目 / 归档）并切换到项目模式
+            compose.onNodeWithText("最近").assertIsDisplayed()
+            compose.onNodeWithText("归档").assertIsDisplayed()
             compose.onNodeWithText("项目").performClick()
             compose.waitForIdle()
             compose.onNodeWithText("还没有项目").assertIsDisplayed()

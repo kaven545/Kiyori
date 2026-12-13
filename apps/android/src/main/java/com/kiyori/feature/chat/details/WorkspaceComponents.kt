@@ -3,6 +3,7 @@ package com.kiyori.feature.chat.details
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -536,6 +537,35 @@ internal fun <T> WorkspaceFilters(
                 label = { Text(label(option)) },
                 leadingIcon =
                     if (active) ({ Icon(Icons.Outlined.Check, null, Modifier.size(16.dp)) }) else null,
+            )
+        }
+    }
+}
+
+/** 单行横向可滚动选择条（避免筛选标签折行挤压下方列表可视高度）。 */
+@Composable
+internal fun <T> WorkspaceHorizontalFilters(
+    options: List<T>,
+    selected: T,
+    label: @Composable (T) -> String,
+    modifier: Modifier = Modifier,
+    select: (T) -> Unit,
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        options.forEach { option ->
+            val active = option == selected
+            FilterChip(
+                selected = active,
+                onClick = { if (!active) select(option) },
+                label = { Text(label(option), maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                leadingIcon =
+                    if (active) ({ Icon(Icons.Outlined.Check, null, Modifier.size(15.dp)) }) else null,
             )
         }
     }

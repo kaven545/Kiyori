@@ -498,6 +498,78 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
         dao.clearFinishedTasks(chatId)
     }
 
+    suspend fun isPlanModeEnabled(chatId: String): Boolean = withContext(Dispatchers.IO) {
+        database.chatDao().isChatPlanModeEnabled(chatId) == true
+    }
+
+    fun observePlanModeEnabled(chatId: String): Flow<Boolean> =
+        database.chatDao().observeChatPlanModeEnabled(chatId)
+            .let { flow -> combine(flow) { array -> array[0] == true } }
+            .flowOn(Dispatchers.IO)
+
+    suspend fun setPlanModeEnabled(chatId: String, enabled: Boolean): Boolean = withContext(Dispatchers.IO) {
+        database.chatDao().updateChatPlanMode(chatId, enabled) == 1
+    }
+
+    /**
+     * 将用户批准的 `<plantodo>` 实施计划原子性写入当前对话的 Goal + Tasks，
+     * 并自动退出只读计划模式，使顶部进度胶囊与工作台立即接管执行进度。
+     */
+    suspend fun approvePlanToConversation(
+        chatId: String,
+        goalTitle: String,
+        goalDetails: String,
+        taskDrafts: List<ChatTaskDraft>,
+        now: Long = System.currentTimeMillis(),
+    ): ChatPlanSnapshot = withContext(Dispatchers.IO) {
+        val cleanGoalTitle = goalTitle.trim().take(GOAL_TITLE_LIMIT).ifBlank { "实施已批准计划" }
+        val cleanGoalDetails = goalDetails.trim().take(GOAL_DETAILS_LIMIT)
+        val cleanDrafts = taskDrafts
+            .mapNotNull { draft ->
+                val t = draft.title.trim().take(TASK_TITLE_LIMIT)
+                if (t.isEmpty()) null
+                else ChatTaskDraft(
+                    title = t,
+                    status = draft.status,
+                    note = draft.note.trim().take(TASK_NOTE_LIMIT),
+                )
+            }
+            .take(MAX_TASKS_PER_CHAT)
+
+        database.withTransaction {
+            val existingGoal = dao.getGoal(chatId)
+            val goal = ChatGoal(
+                chatId = chatId,
+                title = cleanGoalTitle,
+                details = cleanGoalDetails,
+                status = GoalStatus.ACTIVE.name,
+                updatedBy = PlanAuthor.AI.name,
+                createdAt = existingGoal?.createdAt ?: now,
+                updatedAt = now,
+            )
+            dao.upsertGoal(goal)
+            if (cleanDrafts.isNotEmpty()) {
+                dao.clearTasks(chatId)
+                val entities = cleanDrafts.mapIndexed { index, draft ->
+                    ChatTask(
+                        taskId = UUID.randomUUID().toString(),
+                        chatId = chatId,
+                        title = draft.title,
+                        note = draft.note,
+                        status = draft.status.name,
+                        sortOrder = index,
+                        createdBy = PlanAuthor.AI.name,
+                        createdAt = now + index,
+                        updatedAt = now + index,
+                    )
+                }
+                dao.upsertTasks(entities)
+            }
+            database.chatDao().updateChatPlanMode(chatId, false)
+        }
+        getPlan(chatId)
+    }
+
     /**
      * 为系统提示词构建当前对话的上下文块（项目 + 文件夹绝对路径 + Goal + Tasks）。
      * 日常无项目/无目标/无任务对话返回空串，零额外 Token 消耗。

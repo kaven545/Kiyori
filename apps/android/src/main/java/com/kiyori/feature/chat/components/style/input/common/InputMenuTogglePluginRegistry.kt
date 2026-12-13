@@ -75,6 +75,44 @@ object InputMenuTogglePluginRegistry {
     }
 
     fun createToggles(params: InputMenuToggleHookParams): List<InputMenuToggleDefinition> {
-        return plugins.flatMap { plugin -> plugin.createToggles(params) }
+        com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin.setOnStateChangedListener {
+            notifyChanged()
+        }
+        val nativePlanToggle = buildNativePlanModeToggle(params)
+        return listOf(nativePlanToggle) + plugins.flatMap { plugin -> plugin.createToggles(params) }
+    }
+
+    private fun buildNativePlanModeToggle(params: InputMenuToggleHookParams): InputMenuToggleDefinition {
+        val plugin = com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
+        plugin.attachContext(params.context)
+        val chatId = params.chatId?.takeIf { it.isNotBlank() }
+        val english = params.context.resources.configuration.locales[0].language
+            .lowercase(java.util.Locale.ROOT)
+            .startsWith("en")
+        val checked = chatId != null && plugin.isPlanModeEnabledSync(params.context, chatId)
+        return InputMenuToggleDefinition(
+            id = plugin.TOGGLE_ID,
+            title = if (english) "Plan Mode" else "计划模式",
+            description = when {
+                chatId == null ->
+                    if (english) "Select or create a chat to enable Plan Mode."
+                    else "请先选择或创建对话以开启计划模式。"
+                checked ->
+                    if (english) "Read-only planning active: edits blocked until plan approval."
+                    else "已开启：只读规划中，批准 <plantodo> 后自动写入目标与任务并开始实施。"
+                else ->
+                    if (english) "Analyze & align on a plan first before editing files or running commands."
+                    else "开启后先只读调研、澄清并制定计划，批准后再自动同步到任务清单并实施。"
+            },
+            icon = "fact_check",
+            isChecked = checked,
+            isEnabled = chatId != null,
+            slot = InputMenuToggleSlots.GENERAL,
+            onToggle = {
+                if (chatId != null) {
+                    plugin.togglePlanModeAsync(params.context, chatId)
+                }
+            },
+        )
     }
 }
