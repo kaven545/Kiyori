@@ -160,6 +160,11 @@ sealed class Screen(
                     onNavigateToModelConfig = { navigateTo(ModelConfig) },
                     onNavigateToModelPrompts = { navigateTo(ModelPromptsSettings) },
                     onNavigateToPackageManager = { navigateTo(Packages) },
+                    onNavigateToProjects = { navigateTo(Projects) },
+                    onNavigateToProjectDetails = { projectId -> navigateTo(ProjectDetails(projectId)) },
+                    onNavigateToTaskDetails = { taskId, chatId, projectId ->
+                        navigateTo(TaskDetails(taskId, chatId, projectId))
+                    },
                     onLoading = onLoading,
                     onError = onError,
                     onGestureConsumed = onGestureConsumed

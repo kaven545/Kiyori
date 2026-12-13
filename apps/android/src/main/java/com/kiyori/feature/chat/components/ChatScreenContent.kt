@@ -1077,7 +1077,10 @@ fun ChatHistorySelectorPanel(
         autoSwitchCharacterCard: Boolean,
         onAutoSwitchCharacterCardChange: (Boolean) -> Unit,
         autoSwitchChatOnCharacterSelect: Boolean,
-        onAutoSwitchChatOnCharacterSelectChange: (Boolean) -> Unit
+        onAutoSwitchChatOnCharacterSelectChange: (Boolean) -> Unit,
+        onOpenProjectCenter: () -> Unit = {},
+        onOpenProjectDetails: (String) -> Unit = {},
+        onOpenTaskDetails: (taskId: String, chatId: String, projectId: String?) -> Unit = { _, _, _ -> },
 ) {
     // 历史选择器面板（不再包含遮罩层，遮罩层已在外部处理）。
     // 宽度改用与文件存储抽屉同一份几何，不再硬编码 280dp：窄屏不再挤压标题与操作，
@@ -1147,7 +1150,12 @@ fun ChatHistorySelectorPanel(
                     onChatScreenGestureConsumed(consumed)
                 },
                 activePrompt = activePrompt,
-                onShowToast = actualViewModel::showToast
+                onShowToast = actualViewModel::showToast,
+                projectRepository = actualViewModel.agentTasks.repository,
+                onCreateProjectChat = actualViewModel::createProjectChat,
+                onOpenProjectCenter = onOpenProjectCenter,
+                onOpenProjectDetails = onOpenProjectDetails,
+                onOpenTaskDetails = onOpenTaskDetails,
         )
     }
 }

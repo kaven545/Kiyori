@@ -1,7 +1,14 @@
 package com.kiyori.feature.chat.details
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -9,18 +16,39 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.Person
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.data.model.ChatMessage
+import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.ui.components.KiyoriStateMessage
+import com.kiyori.ui.components.KiyoriStatusBadge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -47,38 +75,45 @@ internal fun AuditConversation(
     var isSaving by remember { mutableStateOf(false) }
     fun closeMessage() {
         if (isSaving) return
-        if (editingMessage?.content != editingText) discardMessage = true else {
+        if (editingMessage?.content != editingText) {
+            discardMessage = true
+        } else {
             editingMessage = null
             editingText = ""
         }
     }
     var saveFailed by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val surfaces = kiyoriSurfaceColors()
     val visibleMessages =
         remember(messages) {
             messages.filter { message -> message.sender == "user" || message.sender == "ai" }
         }
     val normalized = query.trim()
-    val bySpeaker = remember(visibleMessages, speaker) {
-        if (speaker.isEmpty()) visibleMessages else visibleMessages.filter { it.sender == speaker }
-    }
+    val bySpeaker =
+        remember(visibleMessages, speaker) {
+            if (speaker.isEmpty()) visibleMessages else visibleMessages.filter { it.sender == speaker }
+        }
     // 大段正文不在 UI 线程逐键扫全表。切换查询或对话会取消旧扫描，等待期间不显示旧匹配数或“无结果”。
-    val filtered = if (normalized.isEmpty()) bySpeaker else key(bySpeaker, normalized) {
-        produceState<List<ChatMessage>?>(null) {
-            delay(180)
-            value = withContext(Dispatchers.Default) {
-                bySpeaker.filter { message ->
-                    ensureActive()
-                    message.sender.contains(normalized, ignoreCase = true) ||
-                        message.roleName.contains(normalized, ignoreCase = true) ||
-                        message.provider.contains(normalized, ignoreCase = true) ||
-                        message.modelName.contains(normalized, ignoreCase = true) ||
-                        message.content.contains(normalized, ignoreCase = true) ||
-                        message.timestamp.toString().contains(normalized)
-                }
-            }
-        }.value
-    }
+    val filtered =
+        if (normalized.isEmpty()) bySpeaker
+        else key(bySpeaker, normalized) {
+            produceState<List<ChatMessage>?>(null) {
+                delay(180)
+                value =
+                    withContext(Dispatchers.Default) {
+                        bySpeaker.filter { message ->
+                            ensureActive()
+                            message.sender.contains(normalized, ignoreCase = true) ||
+                                message.roleName.contains(normalized, ignoreCase = true) ||
+                                message.provider.contains(normalized, ignoreCase = true) ||
+                                message.modelName.contains(normalized, ignoreCase = true) ||
+                                message.content.contains(normalized, ignoreCase = true) ||
+                                message.timestamp.toString().contains(normalized)
+                        }
+                    }
+            }.value
+        }
     val keyOf: (ChatMessage) -> String = { message ->
         "${message.timestamp}:${message.selectedVariantIndex}:${message.sender}"
     }
@@ -99,47 +134,79 @@ internal fun AuditConversation(
     }
 
     BackHandler(
-        enabled = systemBackEnabled && (editingMessage != null || expandedMessageKeys.isNotEmpty() || query.isNotEmpty() || speaker.isNotEmpty())
+        enabled =
+            systemBackEnabled &&
+                (editingMessage != null || expandedMessageKeys.isNotEmpty() || query.isNotEmpty() || speaker.isNotEmpty()),
     ) {
         when {
             editingMessage != null -> closeMessage()
             expandedMessageKeys.isNotEmpty() -> expandedMessageKeys = emptySet()
-            else -> { query = ""; speaker = ""; resetMatches() }
+            else -> {
+                query = ""
+                speaker = ""
+                resetMatches()
+            }
         }
     }
 
-    Column(modifier = modifier.fillMaxSize()) {
-        AuditSectionToolbar(
-            query = query,
-            onQueryChange = { query = it; resetMatches() },
-            placeholder = R.string.agent_message_search,
-            filters = {
-                WorkspaceFilters(listOf("", "user", "ai"), speaker, {
-                    stringResource(when (it) {
-                        "user" -> R.string.conversation_audit_speaker_user
-                        "ai" -> R.string.chat_sender_ai
-                        else -> R.string.agent_center_all
-                    })
-                }) { speaker = it; resetMatches() }
-            },
-            matchingCount = filtered?.size,
-            totalCount = visibleMessages.size,
-            expanded = !filtered.isNullOrEmpty() && filtered.all { keyOf(it) in expandedMessageKeys },
-            onExpandAll = { expandedMessageKeys = expandedMessageKeys + filtered.orEmpty().map(keyOf) },
-            onCollapseAll = { expandedMessageKeys = expandedMessageKeys - filtered.orEmpty().map(keyOf).toSet() },
-        )
+    Column(modifier = modifier.fillMaxSize().background(surfaces.groupedPage)) {
+        Surface(color = MaterialTheme.colorScheme.surface) {
+            Column {
+                AuditSectionToolbar(
+                    query = query,
+                    onQueryChange = {
+                        query = it
+                        resetMatches()
+                    },
+                    placeholder = R.string.agent_message_search,
+                    filters = {
+                        WorkspaceFilters(
+                            listOf("", "user", "ai"),
+                            speaker,
+                            {
+                                stringResource(
+                                    when (it) {
+                                        "user" -> R.string.conversation_audit_speaker_user
+                                        "ai" -> R.string.chat_sender_ai
+                                        else -> R.string.agent_center_all
+                                    },
+                                )
+                            },
+                        ) {
+                            speaker = it
+                            resetMatches()
+                        }
+                    },
+                    matchingCount = filtered?.size,
+                    totalCount = visibleMessages.size,
+                    expanded = !filtered.isNullOrEmpty() && filtered.all { keyOf(it) in expandedMessageKeys },
+                    onExpandAll = { expandedMessageKeys = expandedMessageKeys + filtered.orEmpty().map(keyOf) },
+                    onCollapseAll = { expandedMessageKeys = expandedMessageKeys - filtered.orEmpty().map(keyOf).toSet() },
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
+        }
         if (filtered == null) return@Column
         if (filtered.isEmpty()) {
-            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-                if (visibleMessages.isEmpty()) KiyoriStateMessage(stringResource(R.string.conversation_audit_conversation_empty),
-                    icon = Icons.Outlined.ChatBubbleOutline)
-                else ResetResults { query = ""; speaker = ""; resetMatches() }
+            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
+                if (visibleMessages.isEmpty()) {
+                    KiyoriStateMessage(
+                        stringResource(R.string.conversation_audit_conversation_empty),
+                        icon = Icons.Outlined.ChatBubbleOutline,
+                    )
+                } else {
+                    ResetResults {
+                        query = ""
+                        speaker = ""
+                        resetMatches()
+                    }
+                }
             }
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
                 state = listState,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 18.dp),
+                contentPadding = PaddingValues(top = 8.dp, bottom = 28.dp),
             ) {
                 items(
                     items = filtered,
@@ -147,7 +214,8 @@ internal fun AuditConversation(
                 ) { message ->
                     val messageKey = keyOf(message)
                     AuditMessageRow(
-                        message = message, query = normalized,
+                        message = message,
+                        query = normalized,
                         expanded = messageKey in expandedMessageKeys,
                         isGenerating = isGenerating,
                         onEdit = {
@@ -169,33 +237,44 @@ internal fun AuditConversation(
         }
     }
 
-    if (systemBackEnabled && discardMessage) DiscardWorkspaceChanges({
-        discardMessage = false
-        editingMessage = null
-        editingText = ""
-    }) { discardMessage = false }
-    if (systemBackEnabled && !discardMessage) editingMessage?.let { original ->
-        AuditTextEditor(
-            title = R.string.edit_message, label = R.string.conversation_audit_current_version,
-            subtitle = messageAuthor(original) + " · " + workspaceTime(original.timestamp),
-            description = R.string.conversation_audit_edit_description,
-            confirmLabel = R.string.conversation_audit_save_revision,
-            value = editingText, onValueChange = { editingText = it; saveFailed = false },
-            error = if (saveFailed) stringResource(R.string.conversation_audit_write_failed_draft_kept) else null,
-            busy = isSaving, canSubmit = !isGenerating && editingText != original.content, onDismiss = ::closeMessage,
-        ) {
-            if (!isSaving && !isGenerating) {
-                isSaving = true
-                saveFailed = false
-                val submitted = editingText
-                scope.launch {
-                    try {
-                        if (onEditMessage(original, submitted)) {
-                            editingMessage = null
-                            editingText = ""
-                        } else saveFailed = true
-                    } finally {
-                        isSaving = false
+    if (systemBackEnabled && discardMessage) {
+        DiscardWorkspaceChanges({
+            discardMessage = false
+            editingMessage = null
+            editingText = ""
+        }) { discardMessage = false }
+    }
+    if (systemBackEnabled && !discardMessage) {
+        editingMessage?.let { original ->
+            AuditTextEditor(
+                title = R.string.edit_message,
+                label = R.string.conversation_audit_current_version,
+                subtitle = messageAuthor(original) + " · " + workspaceTime(original.timestamp),
+                description = R.string.conversation_audit_edit_description,
+                confirmLabel = R.string.conversation_audit_save_revision,
+                value = editingText,
+                onValueChange = {
+                    editingText = it
+                    saveFailed = false
+                },
+                error = if (saveFailed) stringResource(R.string.conversation_audit_write_failed_draft_kept) else null,
+                busy = isSaving,
+                canSubmit = !isGenerating && editingText != original.content,
+                onDismiss = ::closeMessage,
+            ) {
+                if (!isSaving && !isGenerating) {
+                    isSaving = true
+                    saveFailed = false
+                    val submitted = editingText
+                    scope.launch {
+                        try {
+                            if (onEditMessage(original, submitted)) {
+                                editingMessage = null
+                                editingText = ""
+                            } else saveFailed = true
+                        } finally {
+                            isSaving = false
+                        }
                     }
                 }
             }
@@ -225,39 +304,107 @@ internal fun messageExcerpt(text: String, query: String): String {
 
 @Composable
 private fun AuditMessageRow(
-    message: ChatMessage, query: String, expanded: Boolean, isGenerating: Boolean, onEdit: () -> Unit, onClick: () -> Unit,
+    message: ChatMessage,
+    query: String,
+    expanded: Boolean,
+    isGenerating: Boolean,
+    onEdit: () -> Unit,
+    onClick: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val user = message.sender == "user"
     val author = messageAuthor(message)
-    WorkspaceExpandableRow(expanded, onClick, header = {
-        WorkspaceGlyph(if (user) Icons.Outlined.Person else Icons.Outlined.AutoAwesome, emphasis = !user)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(author, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(workspaceTime(message.timestamp), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
-        }
-        if (expanded) IconButton(enabled = !isGenerating, onClick = onEdit) {
-            Icon(Icons.Outlined.Edit, stringResource(R.string.edit_message))
-        }
-    }) {
-        if (!user && message.variantCount > 1) {
-            Text(stringResource(R.string.agent_message_version, message.selectedVariantIndex + 1, message.variantCount),
-                color = colors.primary, style = MaterialTheme.typography.labelMedium)
-        }
-        if (expanded) SelectionContainer { AuditPagedText(message.content, query, prose = true) }
-        else {
+    WorkspaceExpandableRow(
+        expanded = expanded,
+        toggle = onClick,
+        header = {
+            WorkspaceGlyph(
+                icon = if (user) Icons.Outlined.Person else Icons.Outlined.AutoAwesome,
+                tone = if (user) KiyoriSemanticTone.BLUE else KiyoriSemanticTone.PURPLE,
+            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = author,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (!user && message.variantCount > 1) {
+                        KiyoriStatusBadge(
+                            label =
+                                stringResource(
+                                    R.string.agent_message_version,
+                                    message.selectedVariantIndex + 1,
+                                    message.variantCount,
+                                ),
+                            containerColor = colors.primaryContainer,
+                            contentColor = colors.onPrimaryContainer,
+                        )
+                    }
+                }
+                Text(
+                    text = workspaceTime(message.timestamp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
+            if (expanded) {
+                WorkspaceCopyButton(
+                    textToCopy = message.content,
+                    contentDescription = stringResource(R.string.copy),
+                )
+                IconButton(enabled = !isGenerating, onClick = onEdit) {
+                    Icon(Icons.Outlined.Edit, stringResource(R.string.edit_message))
+                }
+            }
+        },
+    ) {
+        if (expanded) {
+            SelectionContainer { AuditPagedText(message.content, query, prose = true) }
+        } else {
             val excerpt = remember(message.content, query) { messageExcerpt(message.content, query) }
-            Text(highlightFirstMatch(excerpt, query), style = MaterialTheme.typography.bodyLarge,
-                maxLines = 4, overflow = TextOverflow.Ellipsis)
+            Text(
+                text = highlightFirstMatch(excerpt, query),
+                style = MaterialTheme.typography.bodyMedium,
+                color = colors.onSurface,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (message.inputTokens > 0 || message.outputTokens > 0) {
+                Text(
+                    text = "↑${message.inputTokens} · ↓${message.outputTokens} tokens",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = colors.onSurfaceVariant,
+                )
+            }
         }
         if (expanded) {
-            Surface(shape = KiyoriUiShapes.control, color = colors.surfaceContainer) {
-                Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Surface(shape = KiyoriUiShapes.control, color = colors.surfaceContainerLow) {
+                Column(
+                    modifier = Modifier.fillMaxWidth().padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
                     val model = listOf(message.provider, message.modelName).filter(String::isNotBlank).joinToString(" / ")
-                    if (model.isNotEmpty()) Text(model, style = MaterialTheme.typography.labelLarge)
-                    Text(stringResource(R.string.conversation_audit_message_token_metadata,
-                        message.timestamp, message.inputTokens, message.outputTokens),
-                        style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                    if (model.isNotEmpty()) {
+                        Text(model, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Medium)
+                    }
+                    Text(
+                        text =
+                            stringResource(
+                                R.string.conversation_audit_message_token_metadata,
+                                message.timestamp,
+                                message.inputTokens,
+                                message.outputTokens,
+                            ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant,
+                    )
                 }
             }
         }

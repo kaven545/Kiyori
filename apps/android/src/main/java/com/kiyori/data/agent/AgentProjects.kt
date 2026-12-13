@@ -83,6 +83,44 @@ data class ProjectSummary(
     val projectId: String, val title: String, val updatedAt: Long, val chats: Int, val pending: Int,
 )
 
+data class ChatProjectLink(
+    val chatId: String,
+    val projectId: String,
+    val projectTitle: String,
+    val archived: Boolean,
+)
+
+data class ChatTaskBadge(
+    val chatId: String,
+    val openCount: Int,
+    val reviewCount: Int,
+    val runningCount: Int,
+)
+
+data class ProjectCardSummary(
+    val projectId: String,
+    val title: String,
+    val instructions: String,
+    val updatedAt: Long,
+    val archived: Boolean,
+    val workspaceSource: String?,
+    val chats: Int,
+    val pending: Int,
+    val review: Int,
+    val materials: Int,
+)
+
+data class ProjectChatMember(
+    val projectId: String,
+    val id: String,
+    val title: String,
+    val workspace: String?,
+    val workspaceEnv: String?,
+    val updatedAt: Long = 0,
+) {
+    fun toSummary() = ProjectChatSummary(id, title, workspace, workspaceEnv, updatedAt)
+}
+
 internal const val CENTER_PAGE_SIZE = 20
 
 internal fun pageOffset(page: Int): Int {
@@ -166,6 +204,49 @@ interface AgentProjectDao {
         WHERE t.projectId = :projectId ORDER BY t.updatedAt DESC, t.taskId LIMIT 40
     """)
     fun recent(projectId: String): Flow<List<AgentTaskRow>>
+
+    @Query("""
+        SELECT l.chatId, p.projectId, p.title AS projectTitle, p.archived
+        FROM agent_project_chats l
+        JOIN agent_projects p ON p.projectId = l.projectId
+    """)
+    fun observeChatProjectLinks(): Flow<List<ChatProjectLink>>
+
+    @Query("""
+        SELECT chatId,
+          COUNT(*) AS openCount,
+          SUM(CASE WHEN phase = 'REVIEW' THEN 1 ELSE 0 END) AS reviewCount,
+          SUM(CASE WHEN phase IN ('RUNNING', 'STOPPING') THEN 1 ELSE 0 END) AS runningCount
+        FROM agent_tasks
+        WHERE phase NOT IN ('COMPLETED', 'CANCELLED')
+        GROUP BY chatId
+    """)
+    fun observeChatTaskBadges(): Flow<List<ChatTaskBadge>>
+
+    @Query("""
+        SELECT p.projectId, p.title, p.instructions, p.updatedAt, p.archived, p.workspaceSource,
+          (SELECT COUNT(*) FROM agent_project_chats c WHERE c.projectId = p.projectId) AS chats,
+          (SELECT COUNT(*) FROM agent_tasks t WHERE t.projectId = p.projectId
+            AND t.phase NOT IN ('COMPLETED', 'CANCELLED')) AS pending,
+          (SELECT COUNT(*) FROM agent_tasks t WHERE t.projectId = p.projectId
+            AND t.phase = 'REVIEW') AS review,
+          (SELECT COUNT(*) FROM agent_project_materials m JOIN agent_project_chats l
+            ON l.chatId = m.chatId AND l.projectId = m.projectId
+            WHERE m.projectId = p.projectId) AS materials
+        FROM agent_projects p
+        WHERE p.archived = :archived
+          AND (:query = '' OR instr(lower(p.title), lower(:query)) > 0 OR instr(lower(p.instructions), lower(:query)) > 0)
+        ORDER BY p.updatedAt DESC, p.projectId
+    """)
+    fun observeProjectCards(query: String, archived: Boolean): Flow<List<ProjectCardSummary>>
+
+    @Query("""
+        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt
+        FROM agent_project_chats l
+        JOIN chats c ON c.id = l.chatId
+        ORDER BY c.updatedAt DESC, c.id
+    """)
+    fun observeAllProjectChats(): Flow<List<ProjectChatMember>>
 }
 
 internal class ProjectBusy : IllegalStateException()
@@ -181,6 +262,11 @@ internal class AgentProjectRepository(private val db: AppDatabase) {
     fun chats(projectId: String) = dao.chats(projectId)
     fun availableChats(query: String, page: Int) =
         dao.availableChats(query.trim(), CENTER_PAGE_SIZE + 1, pageOffset(page))
+    fun chatProjectLinks() = dao.observeChatProjectLinks()
+    fun chatTaskBadges() = dao.observeChatTaskBadges()
+    fun projectCards(query: String = "", archived: Boolean = false) =
+        dao.observeProjectCards(query.trim(), archived)
+    fun allProjectChats() = dao.observeAllProjectChats()
 
     private fun validate(title: String, instructions: String) {
         require(title.isNotBlank() && title.length <= 80 && instructions.length <= 1600)

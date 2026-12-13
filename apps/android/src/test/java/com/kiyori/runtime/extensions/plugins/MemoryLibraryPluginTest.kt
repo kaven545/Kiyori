@@ -24,13 +24,15 @@ class MemoryLibraryPluginTest {
         assertEquals(1, entries.size)
         assertEquals(NavigationSurface.TOOLBOX, entries.single().surface)
         assertEquals(MemoryLibraryPlugin.TOOLBOX_ENTRY_ID, entries.single().entryId)
-        val shortcuts = aiDrawerShortcutTools(buildToolboxCatalog(model.navigationEntries), defaultAiDrawerShortcuts)
-        assertEquals(listOf("main.projects", MemoryLibraryPlugin.TOOLBOX_ENTRY_ID), shortcuts.map { it.id })
-        assertEquals(route, shortcuts.last().entry?.routeId)
-        assertEquals("native.projects", shortcuts.first().entry?.routeId)
+        val catalog = buildToolboxCatalog(model.navigationEntries)
+        val shortcuts = aiDrawerShortcutTools(catalog, defaultAiDrawerShortcuts)
+        assertEquals(listOf(MemoryLibraryPlugin.TOOLBOX_ENTRY_ID), shortcuts.map { it.id })
+        assertEquals(route, shortcuts.single().entry?.routeId)
+        val projectsTool = catalog.single { it.id == "main.projects" }
+        assertEquals("native.projects", projectsTool.entry?.routeId)
         assertEquals(1, model.navigationEntries.count { it.routeId == "native.projects" })
-        assertEquals(com.kiyori.feature.toolbox.ToolboxCategory.AI, shortcuts.first().category)
-        assertTrue(shortcuts.first().matches("项目与任务"))
+        assertEquals(com.kiyori.feature.toolbox.ToolboxCategory.AI, projectsTool.category)
+        assertTrue(projectsTool.matches("项目与任务"))
         assertEquals(Screen.MemoryBase, ScreenRouteRegistry.buildScreen(route, emptyMap()))
     }
 

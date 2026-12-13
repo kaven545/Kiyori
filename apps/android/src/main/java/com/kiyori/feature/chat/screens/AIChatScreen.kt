@@ -186,6 +186,9 @@ fun AIChatScreen(
         onNavigateToModelConfig: () -> Unit = {},
         onNavigateToModelPrompts: () -> Unit = {},
         onNavigateToPackageManager: () -> Unit = {},
+        onNavigateToProjects: () -> Unit = {},
+        onNavigateToProjectDetails: (String) -> Unit = {},
+        onNavigateToTaskDetails: (taskId: String, chatId: String, projectId: String?) -> Unit = { _, _, _ -> },
         onGestureConsumed: (Boolean) -> Unit = {}
 ) {
     // 同一聊天宿主覆盖输入面板及其在外层挂载的角色、记忆等弹窗，避免分支重新回到灰色。
@@ -204,6 +207,9 @@ fun AIChatScreen(
             onNavigateToModelConfig = onNavigateToModelConfig,
             onNavigateToModelPrompts = onNavigateToModelPrompts,
             onNavigateToPackageManager = onNavigateToPackageManager,
+            onNavigateToProjects = onNavigateToProjects,
+            onNavigateToProjectDetails = onNavigateToProjectDetails,
+            onNavigateToTaskDetails = onNavigateToTaskDetails,
             onGestureConsumed = onGestureConsumed,
         )
     }
@@ -224,6 +230,9 @@ private fun AIChatScreenContent(
     onNavigateToModelConfig: () -> Unit,
     onNavigateToModelPrompts: () -> Unit,
     onNavigateToPackageManager: () -> Unit,
+    onNavigateToProjects: () -> Unit,
+    onNavigateToProjectDetails: (String) -> Unit,
+    onNavigateToTaskDetails: (taskId: String, chatId: String, projectId: String?) -> Unit,
     onGestureConsumed: (Boolean) -> Unit,
 ) {
     val context = LocalContext.current
@@ -1476,7 +1485,10 @@ private fun AIChatScreenContent(
                                     autoSwitchChatOnCharacterSelect = autoSwitchChatOnCharacterSelect,
                                     onAutoSwitchChatOnCharacterSelectChange = {
                                         autoSwitchChatOnCharacterSelect = it
-                                    }
+                                    },
+                                    onOpenProjectCenter = onNavigateToProjects,
+                                    onOpenProjectDetails = onNavigateToProjectDetails,
+                                    onOpenTaskDetails = onNavigateToTaskDetails,
                             )
                         }
                     }
@@ -1588,6 +1600,8 @@ private fun AIChatScreenContent(
                         detailsChatId != null && actualViewModel.addConversationAuditAnnotation(detailsChatId, text)
                     },
                     onClose = { actualViewModel.closeActiveChatPanel() },
+                    chatTitle = currentChatView?.title,
+                    onOpenWorkspace = { actualViewModel.onWorkspaceButtonClick() },
                     systemBackEnabled = aiHostSystemBackEnabled,
                     modifier =
                         Modifier

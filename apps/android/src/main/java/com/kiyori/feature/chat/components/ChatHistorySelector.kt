@@ -488,7 +488,7 @@ private fun HistoryBranchRail(railHeight: Dp) {
  * 是否已经重试成功，也没有关闭入口。
  */
 @Composable
-private fun HistoryInlineBanner(
+internal fun HistoryInlineBanner(
     message: String,
     onDismiss: () -> Unit
 ) {
@@ -810,7 +810,7 @@ private fun HistorySettingsToggle(
     ExperimentalMaterial3Api::class
 )
 @Composable
-fun ChatHistorySelector(
+internal fun ChatHistorySelector(
         modifier: Modifier = Modifier,
         onNewChat: (characterCardName: String?, characterGroupId: String?) -> Unit,
         onSelectChat: suspend (String) -> Boolean,
@@ -836,8 +836,36 @@ fun ChatHistorySelector(
         onAutoSwitchChatOnCharacterSelectChange: (Boolean) -> Unit,
         onQuickScrollInteractionChange: (Boolean) -> Unit = {},
         activePrompt: ActivePrompt,
-        onShowToast: ((String) -> Unit)? = null
+        onShowToast: ((String) -> Unit)? = null,
+        projectRepository: com.kiyori.data.agent.AgentTaskRepository? = null,
+        onCreateProjectChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
+        onOpenProjectCenter: (() -> Unit)? = null,
+        onOpenProjectDetails: ((String) -> Unit)? = null,
+        onOpenTaskDetails: ((taskId: String, chatId: String, projectId: String?) -> Unit)? = null,
 ) {
+    var drawerMode by rememberLocal("chat_history_drawer_mode", HistoryDrawerMode.CHATS.name)
+    val activeDrawerMode =
+        if (projectRepository == null) HistoryDrawerMode.CHATS
+        else runCatching { HistoryDrawerMode.valueOf(drawerMode) }.getOrDefault(HistoryDrawerMode.CHATS)
+    var chatToAssignProject by remember { mutableStateOf<ChatHistory?>(null) }
+
+    val projectLinksList by
+        remember(projectRepository) {
+            projectRepository?.projects?.chatProjectLinks() ?: flowOf(emptyList())
+        }.collectAsState(initial = emptyList())
+    val projectLinksByChatId = remember(projectLinksList) { projectLinksList.associateBy { it.chatId } }
+
+    val taskBadgesList by
+        remember(projectRepository) {
+            projectRepository?.projects?.chatTaskBadges() ?: flowOf(emptyList())
+        }.collectAsState(initial = emptyList())
+    val taskBadgesByChatId = remember(taskBadgesList) { taskBadgesList.associateBy { it.chatId } }
+    val pendingReviewTotal = remember(taskBadgesList) { taskBadgesList.sumOf { it.reviewCount } }
+
+    val activeProjectCards by
+        remember(projectRepository) {
+            projectRepository?.projects?.projectCards("", false) ?: flowOf(emptyList())
+        }.collectAsState(initial = emptyList())
     var chatToEdit by remember { mutableStateOf<ChatHistory?>(null) }
     var chatToDelete by remember { mutableStateOf<ChatHistory?>(null) }
     var chatItemActionTarget by remember { mutableStateOf<ChatHistory?>(null) }
@@ -1502,6 +1530,37 @@ fun ChatHistorySelector(
                         tone = KiyoriSemanticTone.PINK, enabled = enabled,
                         onClick = { runAndClose { openDetails(actionTargetChat.id) } }
                     )
+                    if (projectRepository != null) {
+                        val linked = projectLinksByChatId[resolvedTargetChat.id]
+                        val hasOpenTask = (taskBadgesByChatId[resolvedTargetChat.id]?.openCount ?: 0) > 0
+                        if (linked != null && onOpenProjectDetails != null) {
+                            HistoryActionRow(
+                                icon = Icons.Outlined.Folder,
+                                label = stringResource(R.string.history_open_linked_project, linked.projectTitle),
+                                tone = projectToneForId(linked.projectId),
+                                enabled = enabled,
+                                onClick = {
+                                    runAndClose {
+                                        onBack?.invoke()
+                                        onOpenProjectDetails(linked.projectId)
+                                    }
+                                }
+                            )
+                        } else if (linked == null) {
+                            HistoryActionRow(
+                                icon = Icons.Outlined.CreateNewFolder,
+                                label = stringResource(R.string.history_assign_to_project),
+                                tone = KiyoriSemanticTone.CYAN,
+                                enabled = enabled && !hasOpenTask,
+                                supportingText = if (hasOpenTask) stringResource(R.string.agent_project_busy) else null,
+                                onClick = {
+                                    runAndClose {
+                                        chatToAssignProject = latestHistoriesById[actionTargetChat.id]
+                                    }
+                                }
+                            )
+                        }
+                    }
                     HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                         color = MaterialTheme.colorScheme.outlineVariant)
                     HistoryActionRow(
@@ -2198,6 +2257,19 @@ fun ChatHistorySelector(
         }
     }
 
+    if (chatToAssignProject != null && projectRepository != null) {
+        val target = chatToAssignProject!!
+        AssignChatToProjectSheet(
+            chatId = target.id,
+            chatTitle = target.title,
+            repository = projectRepository,
+            onDismiss = { chatToAssignProject = null },
+            onLinked = { projectTitle ->
+                notifyMessage(observableResources.getString(R.string.history_assigned_to_project, projectTitle))
+            },
+        )
+    }
+
     val totalChatCount = chatHistories.size
     val visibleChatCount = filteredHistories.size
     val isFilteringHistories = searchQuery.trim().isNotEmpty()
@@ -2215,7 +2287,12 @@ fun ChatHistorySelector(
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = stringResource(R.string.chat_history),
+                    text =
+                        if (activeDrawerMode == HistoryDrawerMode.PROJECTS) {
+                            stringResource(R.string.history_mode_projects)
+                        } else {
+                            stringResource(R.string.chat_history)
+                        },
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -2224,31 +2301,36 @@ fun ChatHistorySelector(
                     modifier = Modifier.semantics { heading() }
                 )
                 Text(
-                    text = if (isFilteringHistories) {
-                        stringResource(
-                            R.string.chat_history_filtered_count,
-                            visibleChatCount,
-                            totalChatCount
-                        )
-                    } else {
-                        stringResource(R.string.chat_history_total_count, totalChatCount)
-                    },
+                    text =
+                        if (activeDrawerMode == HistoryDrawerMode.PROJECTS) {
+                            stringResource(R.string.history_projects_header_count, activeProjectCards.size)
+                        } else if (isFilteringHistories) {
+                            stringResource(
+                                R.string.chat_history_filtered_count,
+                                visibleChatCount,
+                                totalChatCount
+                            )
+                        } else {
+                            stringResource(R.string.chat_history_total_count, totalChatCount)
+                        },
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            IconButton(
-                onClick = { showSettingsDialog = true },
-                modifier = Modifier.size(48.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Tune,
-                    contentDescription = stringResource(R.string.chat_history_settings),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(20.dp)
-                )
+            if (activeDrawerMode == HistoryDrawerMode.CHATS) {
+                IconButton(
+                    onClick = { showSettingsDialog = true },
+                    modifier = Modifier.size(48.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Tune,
+                        contentDescription = stringResource(R.string.chat_history_settings),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
             if (onBack != null) {
                 IconButton(
@@ -2265,6 +2347,17 @@ fun ChatHistorySelector(
             }
         }
 
+        if (projectRepository != null) {
+            HistoryDrawerModeSwitcher(
+                mode = activeDrawerMode,
+                projectCount = activeProjectCards.size,
+                pendingReviewCount = pendingReviewTotal,
+                onModeChange = { drawerMode = it.name },
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
+
         // 搜索常驻。折叠式搜索会在收起时保留查询词，列表继续被一个看不见的条件过滤；
         // 常驻输入框让过滤条件始终可见，清空也只需要一次点击。
         // 高度与浏览器顶栏地址/搜索框取齐（HISTORY_SEARCH_FIELD_HEIGHT）：Material 默认输入框
@@ -2272,8 +2365,8 @@ fun ChatHistorySelector(
         HistorySearchField(
             value = searchQuery,
             onValueChange = onSearchQueryChange,
-            searching = isSearching,
-            failed = searchFailed,
+            searching = isSearching && activeDrawerMode == HistoryDrawerMode.CHATS,
+            failed = searchFailed && activeDrawerMode == HistoryDrawerMode.CHATS,
             onClear = {
                 onSearchQueryChange("")
                 focusManager.clearFocus()
@@ -2283,6 +2376,30 @@ fun ChatHistorySelector(
         )
 
         Spacer(modifier = Modifier.height(10.dp))
+
+        if (activeDrawerMode == HistoryDrawerMode.PROJECTS && projectRepository != null) {
+            ChatHistoryProjectsPane(
+                repository = projectRepository,
+                currentChatId = currentId,
+                currentChatBoundToProject = currentId != null && projectLinksByChatId.containsKey(currentId),
+                activeStreamingChatIds = activeStreamingChatIds,
+                nowMillis = nowMillis,
+                searchQuery = searchQuery,
+                onSelectChat = onSelectChat,
+                onCreateProjectChat = onCreateProjectChat ?: { throw IllegalStateException("Project chat creation unavailable") },
+                onOpenProjectCenter = { onOpenProjectCenter?.invoke() },
+                onOpenProjectDetails = { onOpenProjectDetails?.invoke(it) },
+                onOpenTaskDetails = { taskId, chatId, projectId ->
+                    onOpenTaskDetails?.invoke(taskId, chatId, projectId)
+                },
+                onCloseDrawer = { onBack?.invoke() },
+                onNotify = { title ->
+                    notifyMessage(observableResources.getString(R.string.history_project_created, title))
+                },
+                modifier = Modifier.weight(1f),
+            )
+            return@Column
+        }
 
         Row(
             modifier = Modifier
@@ -2869,9 +2986,11 @@ fun ChatHistorySelector(
                                                             )
                                                         }
                                                     }
+                                                    val linkedProject = projectLinksByChatId[item.history.id]
+                                                    val taskBadge = taskBadgesByChatId[item.history.id]
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
-                                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                         modifier = Modifier.clearAndSetSemantics {}
                                                     ) {
                                                         if (parentChat != null) {
@@ -2891,8 +3010,56 @@ fun ChatHistorySelector(
                                                             style = MaterialTheme.typography.labelSmall,
                                                             color = metaColor,
                                                             maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis
+                                                            overflow = TextOverflow.Ellipsis,
+                                                            modifier = Modifier.weight(1f, fill = false)
                                                         )
+                                                        if (!item.history.workspace.isNullOrBlank()) {
+                                                            Icon(
+                                                                imageVector = Icons.Outlined.Folder,
+                                                                contentDescription = null,
+                                                                tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                                                                modifier = Modifier.size(12.dp)
+                                                            )
+                                                        }
+                                                        if (linkedProject != null) {
+                                                            val pTone = projectToneForId(linkedProject.projectId).resolveColors()
+                                                            Surface(
+                                                                shape = KiyoriUiShapes.extraSmall,
+                                                                color = pTone.container,
+                                                            ) {
+                                                                Text(
+                                                                    text = linkedProject.projectTitle,
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color = pTone.icon,
+                                                                    maxLines = 1,
+                                                                    overflow = TextOverflow.Ellipsis,
+                                                                    modifier = Modifier
+                                                                        .widthIn(max = 86.dp)
+                                                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                                                )
+                                                            }
+                                                        }
+                                                        if (taskBadge != null && taskBadge.openCount > 0) {
+                                                            Surface(
+                                                                shape = KiyoriUiShapes.extraSmall,
+                                                                color =
+                                                                    if (taskBadge.reviewCount > 0) MaterialTheme.colorScheme.primaryContainer
+                                                                    else MaterialTheme.colorScheme.tertiaryContainer,
+                                                            ) {
+                                                                Text(
+                                                                    text =
+                                                                        if (taskBadge.reviewCount > 0) stringResource(R.string.agent_center_review)
+                                                                        else if (taskBadge.runningCount > 0) stringResource(R.string.agent_task_running)
+                                                                        else stringResource(R.string.agent_task_tab),
+                                                                    style = MaterialTheme.typography.labelSmall,
+                                                                    color =
+                                                                        if (taskBadge.reviewCount > 0) MaterialTheme.colorScheme.onPrimaryContainer
+                                                                        else MaterialTheme.colorScheme.onTertiaryContainer,
+                                                                    maxLines = 1,
+                                                                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                                                                )
+                                                            }
+                                                        }
                                                     }
                                                 }
                                                 // 条目操作此前只有长按一个入口。显式“更多”按钮让重命名、
