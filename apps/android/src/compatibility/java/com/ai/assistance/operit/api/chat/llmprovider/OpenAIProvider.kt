@@ -3164,14 +3164,6 @@ open class OpenAIProvider(
         )
 
         val fingerprint = LlmLogPrivacy.fingerprintRequestBody(requestBody)
-        providerRequestContext.taskRun?.takeIf { it.isolatedInput != null }?.let { run ->
-            check(!enableRetry && availableTools.isNullOrEmpty() && providerRequestContext.hopOrdinal == 0)
-            val buffer = okio.Buffer()
-            requestBody.writeTo(buffer)
-            check(buffer.sha256().hex() == fingerprint.sha256)
-            val responses = this as com.kiyori.runtime.api.chat.llmprovider.OpenAIResponsesProvider
-            run.verifyComparisonPost(buffer.readUtf8(), fingerprint.sha256, modelName, responses.isolatedCacheKey())
-        }
         val repository = createResponsesExecutionPersistence(context)
         val createdAt = System.currentTimeMillis()
         val executionState =
@@ -3200,7 +3192,6 @@ open class OpenAIProvider(
                     ),
                 initialMessageState = executionState.toMessageProviderState(createdAt),
             )
-            providerRequestContext.taskRun?.registeredExecution(providerRequestContext.localExecutionId)
         } catch (failure: Throwable) {
             // Room 初始化失败也必须释放新建的 Rust 会话，不能耗尽有界句柄注册表。
             executionState.close()
@@ -3822,7 +3813,6 @@ open class OpenAIProvider(
                     "resumableResponses=$useResumableResponses"
             )
 
-            if (providerRequestContext?.taskRun?.isolatedInput != null) check(useResumableResponses)
             if (useResumableResponses) {
                 executeResumableResponsesStream(
                     context = context,

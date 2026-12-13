@@ -37,10 +37,6 @@ class ChatRuntimeHolder private constructor(context: Context) {
         ChatRuntimeSlot.values().forEach { slot ->
             getCore(slot)
         }
-        // 只启动一次主聊天的任务恢复。悬浮窗、相机与详情页不拥有调度权。
-        if (com.kiyori.platform.android.KiyoriProcessIdentity.currentProcessName(appContext) == appContext.packageName) {
-            getCore(ChatRuntimeSlot.MAIN).agentTasks
-        }
         setupCrossSessionSync()
         observeStats()
         observeRuntimeHooks()

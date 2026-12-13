@@ -401,21 +401,31 @@ fun ChatScreenContent(
 
     Box(modifier = modifier.fillMaxSize().padding(paddingValues)) {
         if (chatHeaderOverlayMode && chatHeaderTransparent) {
-            // 覆盖模式：Header浮动在ChatArea之上
+            // 覆盖模式：Header + 进度胶囊浮动在ChatArea之上
             Box(modifier = Modifier.fillMaxSize()) {
                 renderChatArea(headerHeight)
-                ChatScreenHeader(
+                Column(
                     modifier =
-                        Modifier.onGloballyPositioned { coordinates ->
-                            headerHeight = with(density) { coordinates.size.height.toDp() }
-                        },
-                    actualViewModel = actualViewModel,
-                    showChatHistorySelector = showChatHistorySelector,
-                    chatHeaderTransparent = chatHeaderTransparent,
-                    chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
-                    chatHeaderPipIconColor = chatHeaderPipIconColor,
-                    onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
-                )
+                        Modifier
+                            .fillMaxWidth()
+                            .onGloballyPositioned { coordinates ->
+                                headerHeight = with(density) { coordinates.size.height.toDp() }
+                            },
+                ) {
+                    ChatScreenHeader(
+                        actualViewModel = actualViewModel,
+                        showChatHistorySelector = showChatHistorySelector,
+                        chatHeaderTransparent = chatHeaderTransparent,
+                        chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
+                        chatHeaderPipIconColor = chatHeaderPipIconColor,
+                        onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
+                    )
+                    ChatPlanProgressCapsule(
+                        chatId = currentChatId,
+                        repository = actualViewModel.conversationWorkspace,
+                        onOpenWorkbench = { actualViewModel.onConversationDetailsButtonClick() },
+                    )
+                }
             }
         } else {
             Column(modifier = Modifier.fillMaxSize()) {
@@ -426,6 +436,11 @@ fun ChatScreenContent(
                     chatHeaderHistoryIconColor = chatHeaderHistoryIconColor,
                     chatHeaderPipIconColor = chatHeaderPipIconColor,
                     onCharacterSwitcherClick = { onShowCharacterSelectorChange(true) }
+                )
+                ChatPlanProgressCapsule(
+                    chatId = currentChatId,
+                    repository = actualViewModel.conversationWorkspace,
+                    onOpenWorkbench = { actualViewModel.onConversationDetailsButtonClick() },
                 )
                 renderChatArea(0.dp)
             }
@@ -1078,9 +1093,6 @@ fun ChatHistorySelectorPanel(
         onAutoSwitchCharacterCardChange: (Boolean) -> Unit,
         autoSwitchChatOnCharacterSelect: Boolean,
         onAutoSwitchChatOnCharacterSelectChange: (Boolean) -> Unit,
-        onOpenProjectCenter: () -> Unit = {},
-        onOpenProjectDetails: (String) -> Unit = {},
-        onOpenTaskDetails: (taskId: String, chatId: String, projectId: String?) -> Unit = { _, _, _ -> },
 ) {
     // 历史选择器面板（不再包含遮罩层，遮罩层已在外部处理）。
     // 宽度改用与文件存储抽屉同一份几何，不再硬编码 280dp：窄屏不再挤压标题与操作，
@@ -1151,11 +1163,9 @@ fun ChatHistorySelectorPanel(
                 },
                 activePrompt = activePrompt,
                 onShowToast = actualViewModel::showToast,
-                projectRepository = actualViewModel.agentTasks.repository,
-                onCreateProjectChat = actualViewModel::createProjectChat,
-                onOpenProjectCenter = onOpenProjectCenter,
-                onOpenProjectDetails = onOpenProjectDetails,
-                onOpenTaskDetails = onOpenTaskDetails,
+                workspaceRepository = actualViewModel.conversationWorkspace,
+                onCreateProjectChat = { projectId -> actualViewModel.createProjectChat(projectId, switchToNewChat = true) },
+                onDeleteProject = actualViewModel::deleteProject,
         )
     }
 }

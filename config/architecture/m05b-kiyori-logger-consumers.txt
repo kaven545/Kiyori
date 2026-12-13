@@ -21,6 +21,8 @@ apps/android/src/main/java/com/kiyori/feature/camera/PhotoImageEditors.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoQuestionFloatingService.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchScreen.kt
 apps/android/src/main/java/com/kiyori/feature/camera/PhotoWorkbenchViewModel.kt
+apps/android/src/main/java/com/kiyori/feature/chat/components/ChatHistoryProjectDrawer.kt
+apps/android/src/main/java/com/kiyori/feature/chat/details/ConversationWorkbench.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/CodeScannerCamera.kt
 apps/android/src/main/java/com/kiyori/feature/scanner/KiyoriCodeScannerPage.kt
 apps/android/src/main/java/com/kiyori/feature/toolbox/screens/imageprocessing/ImageEditorViewModel.kt
@@ -32,7 +34,6 @@ apps/android/src/main/java/com/kiyori/integration/http/SseWriter.kt
 apps/android/src/main/java/com/kiyori/platform/accessibility/KiyoriAccessibilityService.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriMihomoRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/network/KiyoriNetworkProxyConfigStore.kt
-apps/android/src/main/java/com/kiyori/platform/services/core/AgentTaskController.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowHost.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowRuntime.kt
 apps/android/src/main/java/com/kiyori/platform/services/floating/ToolPkgFloatingWindowSession.kt

@@ -821,24 +821,13 @@ class MessageCoordinationDelegate(
         val proxySenderName = proxySenderNameOverride?.takeIf { it.isNotBlank() }
 
         // 如果是proxy sender，视为关闭记忆自动更新
-        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank() && turnOptions.taskRun?.autonomous != true) {
+        val shouldEnableMemoryAutoUpdate = if (proxySenderName.isNullOrBlank()) {
             apiConfigDelegate.enableMemoryAutoUpdate.value
         } else {
             false
         }
 
         val dispatchMessage: () -> Unit = dispatch@{
-            if (turnOptions.taskRun != null) {
-                val latest = chatHistoryDelegate.chatHistories.value.find { it.id == chatId }
-                if (turnOptions.taskRun.progress.value.stop != null ||
-                    chatHistoryDelegate.currentChatId.value != chatId || latest == null ||
-                    latest.workspace != workspacePath || latest.workspaceEnv != workspaceEnv ||
-                    latest.characterCardName != currentChat?.characterCardName || latest.characterGroupId != null
-                ) {
-                    submissionDeferred?.complete(ChatTurnSubmissionResult.Rejected(chatId, "Task no longer current"))
-                    return@dispatch
-                }
-            }
             // 调用messageProcessingDelegate原子受理并获取本次提交专属回执，杜绝猜测全局流身份。
             val result = messageProcessingDelegate.submitUserMessage(
                 attachments = currentAttachments,
@@ -857,7 +846,7 @@ class MessageCoordinationDelegate(
                 tokenUsageThreshold = tokenUsageThresholdForSend,
                 replyToMessage = replyForSend,
                 isAutoContinuation = isAutoContinuation,
-                enableSummary = turnOptions.taskRun?.isolatedInput == null && !forceDisableSummary &&
+                enableSummary = !forceDisableSummary &&
                     !isBackgroundSend && chatContextSettings.enableSummary,
                 chatModelConfigIdOverride = resolvedChatModelConfigIdOverride,
                 chatModelIndexOverride = resolvedChatModelIndexOverride,
@@ -887,8 +876,7 @@ class MessageCoordinationDelegate(
         }
 
         // 如果不是续写，检查是否需要总结
-        // 对照回合的窗口只由已批准选段组成，不能触发独立的历史压缩请求。
-        if (turnOptions.taskRun?.isolatedInput == null && turnOptions.persistTurn && !forceDisableSummary &&
+        if (turnOptions.persistTurn && !forceDisableSummary &&
             !isBackgroundSend && !isContinuation && !skipSummaryCheck) {
             val currentMessages = runBlocking { chatHistoryDelegate.getCurrentRuntimeChatHistorySnapshot() }
             val currentTokens = (tokenStatsDelegate.getLastCurrentWindowSize(chatId) + pendingInputTokens)

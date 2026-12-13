@@ -106,7 +106,6 @@ interface ChatDao {
     @Query("""
         UPDATE chats SET workspace = :workspace, workspaceEnv = :workspaceEnv, updatedAt = :timestamp
         WHERE id = :chatId AND workspace IS :expectedWorkspace AND workspaceEnv IS :expectedEnvironment
-        AND NOT EXISTS (SELECT 1 FROM agent_tasks WHERE chatId = :chatId AND phase IN ('RUNNING', 'STOPPING'))
     """)
     suspend fun updateChatWorkspace(chatId: String, workspace: String?, workspaceEnv: String?, expectedWorkspace: String?, expectedEnvironment: String?, timestamp: Long = System.currentTimeMillis()): Int
 

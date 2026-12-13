@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -29,41 +29,44 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.Assignment
-import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Add
-import androidx.compose.material.icons.outlined.Archive
 import androidx.compose.material.icons.outlined.ChatBubbleOutline
-import androidx.compose.material.icons.outlined.Checklist
-import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.Workspaces
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.Lock
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -72,110 +75,139 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.ai.assistance.operit.R
-import com.kiyori.data.agent.AgentProject
-import com.kiyori.data.agent.AgentTask
-import com.kiyori.data.agent.AgentTaskRepository
-import com.kiyori.data.agent.ProjectBusy
+import com.ai.assistance.operit.ui.features.chat.webview.workspace.FileBrowser
+import com.kiyori.data.agent.AgentProjectFolder
+import com.kiyori.data.agent.ChatPlanBadgeRow
+import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.PROJECT_DESCRIPTION_LIMIT
+import com.kiyori.data.agent.PROJECT_MAX_FOLDERS
+import com.kiyori.data.agent.PROJECT_TITLE_LIMIT
 import com.kiyori.data.agent.ProjectCardSummary
 import com.kiyori.data.agent.ProjectChatMember
-import com.kiyori.data.agent.ProjectChatRequest
-import com.kiyori.data.agent.TaskConflict
-import com.kiyori.data.agent.TaskFilter
-import com.kiyori.data.agent.TaskItem
-import com.kiyori.data.agent.TaskPhase
+import com.kiyori.data.agent.normalizeProjectFolderPath
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory
-import com.kiyori.platform.services.core.AgentTaskController
-import com.kiyori.ui.components.KiyoriAlertDialog
+import com.kiyori.platform.logging.KiyoriLogger
 import com.kiyori.ui.components.KiyoriConfirmDialog
-import com.kiyori.ui.components.KiyoriDialogConfirmButton
-import com.kiyori.ui.components.KiyoriDialogDismissButton
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
 import com.kiyori.ui.components.KiyoriOutlinedTextField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
 import com.kiyori.ui.components.KiyoriStateMessage
-import com.kiyori.ui.components.KiyoriStatusBadge
 import java.io.File
-import kotlinx.coroutines.CancellationException
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.math.abs
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 
-/** 历史抽屉双模式：日常对话（Chat）与项目空间（Codex 风格协作工作区）。 */
 internal enum class HistoryDrawerMode {
     CHATS,
     PROJECTS,
 }
 
-private enum class ProjectDrawerSubView {
-    WORKSPACE_TREE,
-    TASK_QUEUE,
+private val PROJECT_TONES = listOf(
+    KiyoriSemanticTone.BLUE,
+    KiyoriSemanticTone.PURPLE,
+    KiyoriSemanticTone.CYAN,
+    KiyoriSemanticTone.ORANGE,
+    KiyoriSemanticTone.PINK,
+    KiyoriSemanticTone.GREEN,
+)
+
+internal fun projectToneForId(projectId: String): KiyoriSemanticTone =
+    PROJECT_TONES[abs(projectId.hashCode()) % PROJECT_TONES.size]
+
+internal fun workspaceEnvironmentKind(workspaceEnv: String?): WorkspaceEnvKind {
+    val env = workspaceEnv?.trim().orEmpty()
+    return when {
+        env.isEmpty() || env.equals("android", ignoreCase = true) -> WorkspaceEnvKind.ANDROID
+        env.equals("linux", ignoreCase = true) -> WorkspaceEnvKind.LINUX
+        else -> WorkspaceEnvKind.REMOTE
+    }
 }
 
-private val PROJECT_CARD_TONES =
-    listOf(
-        KiyoriSemanticTone.BLUE,
-        KiyoriSemanticTone.PURPLE,
-        KiyoriSemanticTone.CYAN,
-        KiyoriSemanticTone.GREEN,
-        KiyoriSemanticTone.ORANGE,
-        KiyoriSemanticTone.PINK,
-    )
-
-internal fun projectToneForId(projectId: String): KiyoriSemanticTone {
-    val index = (projectId.hashCode() and Int.MAX_VALUE) % PROJECT_CARD_TONES.size
-    return PROJECT_CARD_TONES[index]
+internal enum class WorkspaceEnvKind {
+    ANDROID,
+    LINUX,
+    REMOTE,
 }
 
-/** ChatGPT × Codex 风格的顶部双模式切换胶囊。 */
+internal fun WorkspaceEnvKind.icon(): ImageVector = when (this) {
+    WorkspaceEnvKind.ANDROID -> Icons.Outlined.PhoneAndroid
+    WorkspaceEnvKind.LINUX -> Icons.Outlined.Terminal
+    WorkspaceEnvKind.REMOTE -> Icons.Outlined.CloudQueue
+}
+
+@Composable
+internal fun WorkspaceEnvKind.label(): String = when (this) {
+    WorkspaceEnvKind.ANDROID -> stringResource(R.string.workspace_env_android)
+    WorkspaceEnvKind.LINUX -> stringResource(R.string.workspace_env_linux)
+    WorkspaceEnvKind.REMOTE -> stringResource(R.string.workspace_env_remote)
+}
+
+internal fun isLikelyLocalAndroidDirectory(path: String): Boolean {
+    val file = File(path)
+    return file.isAbsolute && file.exists() && file.isDirectory
+}
+
+/**
+ * 顶部「对话 | 项目」极简双模式切换胶囊（参考 ChatGPT × Codex）。
+ */
 @Composable
 internal fun HistoryDrawerModeSwitcher(
     mode: HistoryDrawerMode,
     projectCount: Int,
-    pendingReviewCount: Int,
     onModeChange: (HistoryDrawerMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
     Surface(
         modifier = modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.control,
-        color = colors.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(3.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            ModeSegmentItem(
-                label = stringResource(R.string.history_mode_daily_chats),
-                icon = Icons.Outlined.Forum,
+            ModeSegment(
                 selected = mode == HistoryDrawerMode.CHATS,
-                badgeCount = 0,
-                highlightBadge = false,
+                icon = Icons.Outlined.Forum,
+                label = stringResource(R.string.history_mode_chats),
+                badgeText = null,
                 onClick = { onModeChange(HistoryDrawerMode.CHATS) },
                 modifier = Modifier.weight(1f),
             )
-            ModeSegmentItem(
-                label = stringResource(R.string.history_mode_projects),
-                icon = Icons.Outlined.Workspaces,
+            ModeSegment(
                 selected = mode == HistoryDrawerMode.PROJECTS,
-                badgeCount = if (pendingReviewCount > 0) pendingReviewCount else projectCount,
-                highlightBadge = pendingReviewCount > 0,
+                icon = Icons.Outlined.FolderOpen,
+                label = stringResource(R.string.history_mode_projects),
+                badgeText = projectCount.takeIf { it > 0 }?.toString(),
                 onClick = { onModeChange(HistoryDrawerMode.PROJECTS) },
                 modifier = Modifier.weight(1f),
             )
@@ -184,66 +216,57 @@ internal fun HistoryDrawerModeSwitcher(
 }
 
 @Composable
-private fun ModeSegmentItem(
-    label: String,
-    icon: ImageVector,
+private fun ModeSegment(
     selected: Boolean,
-    badgeCount: Int,
-    highlightBadge: Boolean,
+    icon: ImageVector,
+    label: String,
+    badgeText: String?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val containerColor = if (selected) colors.surface else Color.Transparent
-    val contentColor = if (selected) colors.primary else colors.onSurfaceVariant
     Surface(
-        modifier =
-            modifier
-                .heightIn(min = 40.dp)
-                .clip(KiyoriUiShapes.small)
-                .selectable(selected = selected, role = Role.Tab, onClick = onClick),
-        shape = KiyoriUiShapes.small,
-        color = containerColor,
+        modifier = modifier
+            .clip(KiyoriUiShapes.extraSmall)
+            .semantics { this.selected = selected }
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick),
+        shape = KiyoriUiShapes.extraSmall,
+        color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface.copy(alpha = 0f),
         shadowElevation = if (selected) 1.dp else 0.dp,
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
-                tint = contentColor,
-                modifier = Modifier.size(16.dp).clearAndSetSemantics {},
+                tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = contentColor,
+                color = if (selected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            if (badgeCount > 0) {
-                Spacer(modifier = Modifier.width(5.dp))
+            if (badgeText != null) {
+                Spacer(modifier = Modifier.width(6.dp))
                 Surface(
                     shape = CircleShape,
-                    color =
-                        if (highlightBadge) colors.primary
-                        else if (selected) colors.primaryContainer
-                        else colors.surfaceContainerHighest,
+                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                 ) {
                     Text(
-                        text = if (badgeCount > 99) "99+" else badgeCount.toString(),
+                        text = badgeText,
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color =
-                            if (highlightBadge) colors.onPrimary
-                            else if (selected) colors.onPrimaryContainer
-                            else colors.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
                     )
                 }
             }
@@ -251,79 +274,85 @@ private fun ModeSegmentItem(
     }
 }
 
-/** 抽屉内的 Codex 风格项目空间视图：支持手风琴式展开对话、快速建项、任务队列与文件管理直达。 */
+/**
+ * 左侧抽屉「项目」视图：
+ * 零二级全屏跳转；直接在抽屉内新建/编辑/删除项目（每个项目绑定 1..N 个文件夹绝对路径），
+ * 并在每个项目下直接查看、切换、新建或删除对话。
+ */
 @Composable
 internal fun ChatHistoryProjectsPane(
-    repository: AgentTaskRepository,
+    repository: ConversationWorkspaceRepository,
     currentChatId: String?,
+    currentChatWorkspace: String?,
     currentChatBoundToProject: Boolean,
     activeStreamingChatIds: Set<String>,
+    planBadgesByChatId: Map<String, ChatPlanBadgeRow>,
     nowMillis: Long,
     searchQuery: String,
     onSelectChat: suspend (String) -> Boolean,
-    onCreateProjectChat: suspend (ProjectChatRequest) -> String,
-    onOpenProjectCenter: () -> Unit,
-    onOpenProjectDetails: (String) -> Unit,
-    onOpenTaskDetails: (taskId: String, chatId: String, projectId: String?) -> Unit,
+    onCreateProjectChat: suspend (projectId: String) -> String,
+    onDeleteChat: suspend (chatId: String) -> Boolean,
+    onDeleteProject: suspend (projectId: String, deleteChats: Boolean) -> Boolean,
     onCloseDrawer: () -> Unit,
     onNotify: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val clipboard = LocalClipboardManager.current
     val openDirectory = LocalOpenProjectDirectory.current
-    var subView by rememberSaveable { mutableStateOf(ProjectDrawerSubView.WORKSPACE_TREE) }
-    var showArchived by rememberSaveable { mutableStateOf(false) }
-    var expandedProjectIds by rememberSaveable { mutableStateOf(setOf<String>()) }
-    var showCreateDialog by rememberSaveable { mutableStateOf(false) }
-    var pendingWorkspaceConfirm by remember { mutableStateOf<Pair<AgentProject, ProjectChatMember>?>(null) }
+
+    var expandedProjectIds by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var editingProjectId by rememberSaveable { mutableStateOf<String?>(null) }
+    var showCreateSheet by rememberSaveable { mutableStateOf(false) }
+    var actionTargetProject by remember { mutableStateOf<ProjectCardSummary?>(null) }
+    var deleteTargetProject by remember { mutableStateOf<ProjectCardSummary?>(null) }
+    var deleteTargetChat by remember { mutableStateOf<ProjectChatMember?>(null) }
+    var chatMenuTarget by remember { mutableStateOf<ProjectChatMember?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var inlineError by remember { mutableIntStateOf(0) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
 
-    val projectCards by
-        remember(repository, searchQuery, showArchived) {
-            repository.projects
-                .projectCards(searchQuery, showArchived)
-                .catch { AgentTaskController.reportFailure("drawer projects", it) }
-        }.collectAsState(initial = null)
+    val projectCards by remember(repository, searchQuery) {
+        repository.projects.observeProjectSummaries(searchQuery)
+            .catch { error ->
+                KiyoriLogger.e("ChatHistoryProjectsPane", "Failed to observe projects", error)
+                errorMessage = resources.getString(R.string.history_projects_load_failed)
+            }
+    }.collectAsState(initial = emptyList())
 
-    val allMembers by
-        remember(repository) {
-            repository.projects
-                .allProjectChats()
-                .catch { AgentTaskController.reportFailure("drawer project chats", it) }
-        }.collectAsState(initial = emptyList())
+    val foldersByProject by remember(repository) {
+        repository.projects.observeAllFolders()
+            .catch { KiyoriLogger.e("ChatHistoryProjectsPane", "Failed to observe project folders", it) }
+    }.collectAsState(initial = emptyMap())
 
-    val openTasks by
-        remember(repository, searchQuery) {
-            repository
-                .page(TaskFilter.ACTION, 0, searchQuery, null)
-                .catch { AgentTaskController.reportFailure("drawer tasks", it) }
-        }.collectAsState(initial = emptyList())
+    val chatsByProject by remember(repository) {
+        repository.projects.observeAllProjectChats()
+            .catch { KiyoriLogger.e("ChatHistoryProjectsPane", "Failed to observe project chats", it) }
+    }.collectAsState(initial = emptyMap())
 
-    val chatsByProject = remember(allMembers) { allMembers.groupBy { it.projectId } }
-    val currentProjectId =
-        remember(allMembers, currentChatId) {
-            if (currentChatId.isNullOrBlank()) null
-            else allMembers.firstOrNull { it.id == currentChatId }?.projectId
+    // 默认自动展开当前对话所属的项目，或仅有 1 个项目时自动展开
+    LaunchedEffect(projectCards, chatsByProject, currentChatId) {
+        if (expandedProjectIds.isEmpty() && projectCards.isNotEmpty()) {
+            val currentOwner = currentChatId?.let { cid ->
+                chatsByProject.entries.firstOrNull { entry -> entry.value.any { it.id == cid } }?.key
+            }
+            expandedProjectIds = listOfNotNull(currentOwner ?: projectCards.singleOrNull()?.projectId)
         }
+    }
 
-    fun launchAction(action: suspend () -> Unit) {
+    fun runAction(block: suspend () -> Unit) {
         if (busy) return
         busy = true
-        inlineError = 0
+        errorMessage = null
         scope.launch {
             try {
-                action()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (failure: Exception) {
-                AgentTaskController.reportFailure("drawer project action", failure)
-                inlineError =
-                    when (failure) {
-                        is TaskConflict -> R.string.agent_task_conflict
-                        is ProjectBusy -> R.string.agent_project_busy
-                        else -> R.string.agent_task_error
-                    }
+                block()
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                KiyoriLogger.e("ChatHistoryProjectsPane", "Project drawer action failed", error)
+                errorMessage = error.message?.takeIf { it.isNotBlank() }
+                    ?: resources.getString(R.string.history_project_action_failed)
             } finally {
                 busy = false
             }
@@ -331,422 +360,452 @@ internal fun ChatHistoryProjectsPane(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        // 顶部快捷操作栏：新建项目 + 项目中心 / 任务队列切换
+        // 顶部单一主操作：新建项目（保持克制，不堆叠按钮）
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Button(
-                onClick = {
-                    inlineError = 0
-                    showCreateDialog = true
-                },
+                onClick = { showCreateSheet = true },
                 enabled = !busy,
-                modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                modifier = Modifier.fillMaxWidth(),
                 shape = KiyoriUiShapes.control,
-                contentPadding = PaddingValues(horizontal = 12.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
             ) {
-                Icon(Icons.Outlined.CreateNewFolder, null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = Icons.Outlined.CreateNewFolder,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = stringResource(R.string.history_new_project_short),
+                    text = stringResource(R.string.project_create_action),
                     style = MaterialTheme.typography.labelLarge,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                )
-            }
-            FilledTonalIconButton(
-                onClick = {
-                    onCloseDrawer()
-                    onOpenProjectCenter()
-                },
-                modifier = Modifier.size(44.dp),
-                shape = KiyoriUiShapes.control,
-            ) {
-                Icon(
-                    imageVector = Icons.AutoMirrored.Outlined.OpenInNew,
-                    contentDescription = stringResource(R.string.history_open_project_hub),
-                    modifier = Modifier.size(20.dp),
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(8.dp))
 
-        // 子视图与状态筛选芯片
-        FlowRow(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            FilterChip(
-                selected = subView == ProjectDrawerSubView.WORKSPACE_TREE && !showArchived,
-                onClick = {
-                    subView = ProjectDrawerSubView.WORKSPACE_TREE
-                    showArchived = false
-                },
-                label = { Text(stringResource(R.string.agent_center_active)) },
-                leadingIcon =
-                    if (subView == ProjectDrawerSubView.WORKSPACE_TREE && !showArchived) {
-                        { Icon(Icons.Outlined.Folder, null, Modifier.size(16.dp)) }
-                    } else null,
-            )
-            FilterChip(
-                selected = subView == ProjectDrawerSubView.TASK_QUEUE,
-                onClick = { subView = ProjectDrawerSubView.TASK_QUEUE },
-                label = {
-                    val count = openTasks.size
-                    Text(
-                        if (count > 0) {
-                            "${stringResource(R.string.agent_task_tab)} · $count"
-                        } else {
-                            stringResource(R.string.agent_task_tab)
-                        }
-                    )
-                },
-                leadingIcon =
-                    if (subView == ProjectDrawerSubView.TASK_QUEUE) {
-                        { Icon(Icons.Outlined.Checklist, null, Modifier.size(16.dp)) }
-                    } else null,
-            )
-            FilterChip(
-                selected = subView == ProjectDrawerSubView.WORKSPACE_TREE && showArchived,
-                onClick = {
-                    subView = ProjectDrawerSubView.WORKSPACE_TREE
-                    showArchived = true
-                },
-                label = { Text(stringResource(R.string.agent_project_archived)) },
-                leadingIcon =
-                    if (subView == ProjectDrawerSubView.WORKSPACE_TREE && showArchived) {
-                        { Icon(Icons.Outlined.Archive, null, Modifier.size(16.dp)) }
-                    } else null,
-            )
-        }
-
-        if (busy) {
-            LinearProgressIndicator(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            )
-        }
-
-        if (inlineError != 0) {
+        if (errorMessage != null) {
             HistoryInlineBanner(
-                message = stringResource(inlineError),
-                onDismiss = { inlineError = 0 },
+                message = errorMessage!!,
+                onDismiss = { errorMessage = null },
             )
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-
-        if (subView == ProjectDrawerSubView.TASK_QUEUE) {
-            DrawerTaskQueueList(
-                tasks = openTasks,
-                onOpenTask = { item ->
-                    onCloseDrawer()
-                    onOpenTaskDetails(item.task.id, item.task.chatId, item.linkedId)
-                },
-                onOpenHub = {
-                    onCloseDrawer()
-                    onOpenProjectCenter()
-                },
-                modifier = Modifier.weight(1f),
-            )
+        if (projectCards.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                KiyoriStateMessage(
+                    title = stringResource(
+                        if (searchQuery.isNotBlank()) R.string.history_projects_empty_search
+                        else R.string.history_projects_empty_title
+                    ),
+                    description = stringResource(
+                        if (searchQuery.isNotBlank()) R.string.history_projects_empty_search_desc
+                        else R.string.project_empty_hint
+                    ),
+                    icon = Icons.Outlined.FolderOpen,
+                    action = if (searchQuery.isBlank()) {
+                        {
+                            FilledTonalButton(
+                                onClick = { showCreateSheet = true },
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.project_create_action))
+                            }
+                        }
+                    } else null,
+                )
+            }
         } else {
-            val cards = projectCards
             LazyColumn(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                when {
-                    cards == null -> {
-                        item(key = "projects-loading") {
-                            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                        }
-                    }
-                    cards.isEmpty() -> {
-                        item(key = "projects-empty") {
-                            KiyoriStateMessage(
-                                title =
-                                    stringResource(
-                                        if (showArchived) R.string.agent_archive_empty
-                                        else R.string.agent_empty_projects,
-                                    ),
-                                description =
-                                    if (showArchived) ""
-                                    else stringResource(R.string.history_projects_empty_hint),
-                                icon =
-                                    if (showArchived) Icons.Outlined.Archive
-                                    else Icons.Outlined.Workspaces,
-                                action =
-                                    if (showArchived) {
-                                        {
-                                            TextButton(onClick = { showArchived = false }) {
-                                                Text(stringResource(R.string.agent_center_active))
-                                            }
-                                        }
-                                    } else {
-                                        {
-                                            Button(onClick = { showCreateDialog = true }) {
-                                                Text(stringResource(R.string.history_new_project_short))
-                                            }
-                                        }
-                                    },
-                            )
-                        }
-                    }
-                    else -> {
-                        items(cards, key = { it.projectId }) { card ->
-                            val members = chatsByProject[card.projectId].orEmpty()
-                            val defaultWorkspace =
-                                members.firstOrNull {
-                                    it.id == card.workspaceSource &&
-                                        !it.workspace.isNullOrBlank() &&
-                                        (it.workspaceEnv.isNullOrBlank() || it.workspaceEnv.equals("android", true))
+                items(projectCards, key = { it.projectId }) { card ->
+                    val expanded = card.projectId in expandedProjectIds
+                    val folders = foldersByProject[card.projectId].orEmpty()
+                    val members = chatsByProject[card.projectId].orEmpty()
+                    DrawerProjectCard(
+                        card = card,
+                        folders = folders,
+                        chats = members,
+                        expanded = expanded,
+                        currentChatId = currentChatId,
+                        activeStreamingChatIds = activeStreamingChatIds,
+                        planBadgesByChatId = planBadgesByChatId,
+                        nowMillis = nowMillis,
+                        busy = busy,
+                        onToggleExpand = {
+                            expandedProjectIds = if (expanded) {
+                                expandedProjectIds - card.projectId
+                            } else {
+                                expandedProjectIds + card.projectId
+                            }
+                        },
+                        onCreateChat = {
+                            runAction {
+                                val createdId = onCreateProjectChat(card.projectId)
+                                if (card.projectId !in expandedProjectIds) {
+                                    expandedProjectIds = expandedProjectIds + card.projectId
                                 }
-                            val isCurrentProject = card.projectId == currentProjectId
-                            val isExpanded = card.projectId in expandedProjectIds || isCurrentProject
-                            DrawerProjectCard(
-                                card = card,
-                                members = members,
-                                defaultWorkspace = defaultWorkspace,
-                                currentChatId = currentChatId,
-                                isCurrentProject = isCurrentProject,
-                                expanded = isExpanded,
-                                activeStreamingChatIds = activeStreamingChatIds,
-                                nowMillis = nowMillis,
-                                busy = busy,
-                                onToggleExpand = {
-                                    expandedProjectIds =
-                                        if (card.projectId in expandedProjectIds) {
-                                            expandedProjectIds - card.projectId
-                                        } else {
-                                            expandedProjectIds + card.projectId
-                                        }
-                                },
-                                onOpenStudio = {
+                                if (onSelectChat(createdId)) {
                                     onCloseDrawer()
-                                    onOpenProjectDetails(card.projectId)
-                                },
-                                onSelectChat = { chatId ->
-                                    launchAction {
-                                        val ok = onSelectChat(chatId)
-                                        if (!ok) inlineError = R.string.chat_selection_failed
-                                    }
-                                },
-                                onNewBlankChat = {
-                                    launchAction {
-                                        val project = repository.projects.getOrThrow(card.projectId)
-                                        val newId = onCreateProjectChat(ProjectChatRequest(project, null))
-                                        val ok = onSelectChat(newId)
-                                        if (!ok) inlineError = R.string.chat_selection_failed
-                                    }
-                                },
-                                onNewWorkspaceChat =
-                                    defaultWorkspace?.let { source ->
-                                        {
-                                            launchAction {
-                                                val project = repository.projects.getOrThrow(card.projectId)
-                                                pendingWorkspaceConfirm = project to source
-                                            }
-                                        }
-                                    },
-                                onOpenDirectory =
-                                    defaultWorkspace?.workspace?.let { dir ->
-                                        openDirectory?.let { openDir ->
-                                            {
-                                                onCloseDrawer()
-                                                openDir(dir)
-                                            }
-                                        }
-                                    },
-                            )
-                        }
-                    }
+                                }
+                            }
+                        },
+                        onMoreActions = { actionTargetProject = card },
+                        onOpenFolder = { path ->
+                            if (openDirectory != null && isLikelyLocalAndroidDirectory(path)) {
+                                onCloseDrawer()
+                                openDirectory(path)
+                            } else {
+                                clipboard.setText(AnnotatedString(path))
+                                onNotify(resources.getString(R.string.project_path_copied, path))
+                            }
+                        },
+                        onSelectChat = { chatId ->
+                            runAction {
+                                if (onSelectChat(chatId)) {
+                                    onCloseDrawer()
+                                }
+                            }
+                        },
+                        onChatMoreActions = { member -> chatMenuTarget = member },
+                    )
                 }
             }
         }
     }
 
-    if (showCreateDialog) {
-        QuickCreateProjectDialog(
-            canLinkCurrentChat = !currentChatId.isNullOrBlank() && !currentChatBoundToProject,
+    // 新建项目底部抽屉
+    if (showCreateSheet) {
+        ProjectEditorSheet(
+            mode = ProjectEditorMode.Create(
+                linkCurrentChatId = currentChatId?.takeIf { !currentChatBoundToProject },
+                suggestedPath = currentChatWorkspace,
+            ),
             busy = busy,
-            onDismiss = { if (!busy) showCreateDialog = false },
-            onCreate = { title, instructions, linkCurrent ->
-                launchAction {
-                    val created =
-                        repository.projects.create(
-                            chatId = if (linkCurrent) currentChatId else null,
-                            title = title,
-                            instructions = instructions,
-                        )
-                    showCreateDialog = false
-                    expandedProjectIds = expandedProjectIds + created.projectId
-                    onNotify(created.title)
+            onDismiss = { if (!busy) showCreateSheet = false },
+            onSubmit = { title, paths, description, linkCurrent ->
+                runAction {
+                    val created = repository.projects.createProject(
+                        title = title,
+                        folderPaths = paths,
+                        description = description,
+                        linkChatId = if (linkCurrent) currentChatId else null,
+                    )
+                    showCreateSheet = false
+                    expandedProjectIds = (expandedProjectIds + created.projectId).distinct()
+                    onNotify(resources.getString(R.string.history_project_created, created.title))
                 }
             },
         )
     }
 
-    pendingWorkspaceConfirm?.let { (project, source) ->
+    // 编辑项目底部抽屉
+    val editingId = editingProjectId
+    if (editingId != null) {
+        val editingCard = projectCards.firstOrNull { it.projectId == editingId }
+        val editingFolders = foldersByProject[editingId].orEmpty().map { it.path }
+        if (editingCard != null) {
+            ProjectEditorSheet(
+                mode = ProjectEditorMode.Edit(
+                    projectId = editingCard.projectId,
+                    initialTitle = editingCard.title,
+                    initialPaths = editingFolders,
+                    initialDescription = editingCard.description,
+                ),
+                busy = busy,
+                onDismiss = { if (!busy) editingProjectId = null },
+                onSubmit = { title, paths, description, _ ->
+                    runAction {
+                        val updated = repository.projects.updateProject(
+                            projectId = editingCard.projectId,
+                            title = title,
+                            folderPaths = paths,
+                            description = description,
+                        )
+                        editingProjectId = null
+                        onNotify(resources.getString(R.string.project_updated, updated.title))
+                    }
+                },
+            )
+        } else {
+            LaunchedEffect(editingId) { editingProjectId = null }
+        }
+    }
+
+    // 项目操作菜单（编辑 / 删除）
+    actionTargetProject?.let { target ->
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { actionTargetProject = null },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = target.title,
+                onClose = dismissDrawer,
+            ) {
+                Text(
+                    text = stringResource(R.string.project_card_meta, target.folderCount, target.chatCount),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                )
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    DrawerMenuActionRow(
+                        icon = Icons.Outlined.Edit,
+                        label = stringResource(R.string.project_edit_action),
+                        tone = projectToneForId(target.projectId),
+                        onClick = {
+                            actionTargetProject = null
+                            editingProjectId = target.projectId
+                        },
+                    )
+                    DrawerMenuActionRow(
+                        icon = Icons.Outlined.Delete,
+                        label = stringResource(R.string.project_delete_action),
+                        destructive = true,
+                        onClick = {
+                            actionTargetProject = null
+                            deleteTargetProject = target
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    // 项目内对话操作菜单（移出项目 / 删除对话）
+    chatMenuTarget?.let { member ->
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { chatMenuTarget = null },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = member.title,
+                onClose = dismissDrawer,
+            ) {
+                Text(
+                    text = member.workspace ?: stringResource(R.string.workspace_not_bound),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
+                )
+                Column(modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                    DrawerMenuActionRow(
+                        icon = Icons.Outlined.LinkOff,
+                        label = stringResource(R.string.project_remove_chat_from_project),
+                        tone = KiyoriSemanticTone.ORANGE,
+                        onClick = {
+                            chatMenuTarget = null
+                            runAction {
+                                repository.projects.unlinkChatFromProject(member.id)
+                                onNotify(resources.getString(R.string.project_chat_unlinked))
+                            }
+                        },
+                    )
+                    DrawerMenuActionRow(
+                        icon = Icons.Outlined.Delete,
+                        label = stringResource(R.string.chat_history_delete_chat),
+                        destructive = true,
+                        enabled = !member.locked,
+                        supportingText = if (member.locked) stringResource(R.string.chat_locked_cannot_delete) else null,
+                        onClick = {
+                            chatMenuTarget = null
+                            deleteTargetChat = member
+                        },
+                    )
+                }
+            }
+        }
+    }
+
+    // 删除项目确认弹窗（默认仅删项目与路径绑定，不删真实文件；可选同步删除关联对话）
+    deleteTargetProject?.let { target ->
+        val projectChats = chatsByProject[target.projectId].orEmpty()
+        val deletableCount = projectChats.count { !it.locked }
+        var alsoDeleteChats by remember(target.projectId) { mutableStateOf(false) }
+
         KiyoriConfirmDialog(
-            title = stringResource(R.string.agent_workspace_use),
-            message =
-                stringResource(R.string.agent_workspace_hint) +
-                    "\n\n" +
-                    source.title +
-                    "\n" +
-                    source.workspace.orEmpty(),
+            title = stringResource(R.string.project_delete_confirm_title, target.title),
+            message = stringResource(R.string.project_delete_confirm_message),
+            confirmText = stringResource(R.string.delete),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
             busy = busy,
-            onDismiss = { if (!busy) pendingWorkspaceConfirm = null },
+            confirmEnabled = !busy,
+            extraContent = if (deletableCount > 0) {
+                {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(KiyoriUiShapes.extraSmall)
+                            .toggleable(
+                                value = alsoDeleteChats,
+                                enabled = !busy,
+                                role = Role.Checkbox,
+                                onValueChange = { alsoDeleteChats = it },
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Checkbox(checked = alsoDeleteChats, onCheckedChange = null, enabled = !busy)
+                        Text(
+                            text = stringResource(R.string.project_delete_with_chats_option, deletableCount),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                }
+            } else null,
+            onDismiss = { if (!busy) deleteTargetProject = null },
             onConfirm = {
-                launchAction {
-                    val newId = onCreateProjectChat(ProjectChatRequest(project, source.toSummary()))
-                    pendingWorkspaceConfirm = null
-                    val ok = onSelectChat(newId)
-                    if (!ok) inlineError = R.string.chat_selection_failed
+                val id = target.projectId
+                val title = target.title
+                val deleteMembers = alsoDeleteChats
+                deleteTargetProject = null
+                runAction {
+                    onDeleteProject(id, deleteMembers)
+                    expandedProjectIds = expandedProjectIds - id
+                    onNotify(resources.getString(R.string.project_deleted, title))
+                }
+            },
+        )
+    }
+
+    // 删除项目下单个对话确认弹窗
+    deleteTargetChat?.let { member ->
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.chat_history_delete_chat),
+            message = stringResource(R.string.project_delete_chat_confirm, member.title),
+            confirmText = stringResource(R.string.delete),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
+            busy = busy,
+            confirmEnabled = !busy,
+            onDismiss = { if (!busy) deleteTargetChat = null },
+            onConfirm = {
+                val id = member.id
+                deleteTargetChat = null
+                runAction {
+                    onDeleteChat(id)
                 }
             },
         )
     }
 }
 
-private suspend fun com.kiyori.data.agent.AgentProjectRepository.getOrThrow(projectId: String): AgentProject =
-    project(projectId).firstOrNull() ?: throw TaskConflict()
-
 @Composable
 private fun DrawerProjectCard(
     card: ProjectCardSummary,
-    members: List<ProjectChatMember>,
-    defaultWorkspace: ProjectChatMember?,
-    currentChatId: String?,
-    isCurrentProject: Boolean,
+    folders: List<AgentProjectFolder>,
+    chats: List<ProjectChatMember>,
     expanded: Boolean,
+    currentChatId: String?,
     activeStreamingChatIds: Set<String>,
+    planBadgesByChatId: Map<String, ChatPlanBadgeRow>,
     nowMillis: Long,
     busy: Boolean,
     onToggleExpand: () -> Unit,
-    onOpenStudio: () -> Unit,
+    onCreateChat: () -> Unit,
+    onMoreActions: () -> Unit,
+    onOpenFolder: (String) -> Unit,
     onSelectChat: (String) -> Unit,
-    onNewBlankChat: () -> Unit,
-    onNewWorkspaceChat: (() -> Unit)?,
-    onOpenDirectory: (() -> Unit)?,
+    onChatMoreActions: (ProjectChatMember) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
     val tone = remember(card.projectId) { projectToneForId(card.projectId) }
-    val toneColors = tone.resolveColors()
+    val containsCurrent = remember(chats, currentChatId) { currentChatId != null && chats.any { it.id == currentChatId } }
+    val borderColor = if (containsCurrent) {
+        MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+    } else {
+        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = KiyoriUiShapes.card,
-        color = if (isCurrentProject) colors.surface else colors.surfaceContainerLow,
-        border =
-            BorderStroke(
-                width = if (isCurrentProject) 1.dp else 0.5.dp,
-                color = if (isCurrentProject) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant.copy(alpha = 0.7f),
-            ),
+        color = kiyoriSurfaceColors().card,
+        border = BorderStroke(1.dp, borderColor),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // 项目头部行
+            // 卡片头：清晰层级 + 极简 2 个动作（新建对话 + 更多）
             Row(
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable(onClick = onToggleExpand)
-                        .padding(start = 12.dp, end = 6.dp, top = 11.dp, bottom = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onToggleExpand)
+                    .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 KiyoriSemanticIconBadge(
-                    imageVector = if (card.archived) Icons.Outlined.Archive else Icons.Outlined.FolderOpen,
+                    imageVector = if (expanded) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
                     tone = tone,
                     contentDescription = null,
-                    containerSize = 36.dp,
-                    iconSize = 19.dp,
-                    shape = KiyoriUiShapes.control,
+                    containerSize = 34.dp,
+                    iconSize = 18.dp,
                 )
-                Column(
-                    modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        Text(
-                            text = card.title,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = colors.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f, fill = false),
-                        )
-                        if (card.review > 0) {
-                            KiyoriStatusBadge(
-                                label = stringResource(R.string.agent_center_review) + " ${card.review}",
-                                containerColor = colors.primaryContainer,
-                                contentColor = colors.onPrimaryContainer,
-                                leadingIcon = Icons.Outlined.RateReview,
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
-                        text =
-                            buildString {
-                                append(stringResource(R.string.agent_center_counts, card.chats, card.pending))
-                                if (card.materials > 0) {
-                                    append(" · ")
-                                    append(stringResource(R.string.history_project_materials_short, card.materials))
-                                }
-                            },
-                        style = MaterialTheme.typography.labelSmall,
-                        color = colors.onSurfaceVariant,
+                        text = card.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (defaultWorkspace?.workspace != null) {
-                        val folderName = remember(defaultWorkspace.workspace) {
-                            File(defaultWorkspace.workspace).name.ifBlank { defaultWorkspace.workspace }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Outlined.Code,
-                                contentDescription = null,
-                                tint = toneColors.icon,
-                                modifier = Modifier.size(12.dp),
-                            )
-                            Text(
-                                text = folderName,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = toneColors.icon,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                    }
+                    Text(
+                        text = stringResource(R.string.project_card_meta, folders.size, chats.size),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                FilledTonalIconButton(
+                    onClick = onCreateChat,
+                    enabled = !busy,
+                    modifier = Modifier.size(34.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Add,
+                        contentDescription = stringResource(R.string.project_new_chat_in_project, card.title),
+                        modifier = Modifier.size(18.dp),
+                    )
                 }
                 IconButton(
-                    onClick = onOpenStudio,
+                    onClick = onMoreActions,
+                    enabled = !busy,
                     modifier = Modifier.size(36.dp),
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = stringResource(R.string.history_open_project_studio),
-                        tint = colors.onSurfaceVariant,
+                        imageVector = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.project_more_actions, card.title),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
                 Icon(
                     imageVector = if (expanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
                     contentDescription = null,
-                    tint = colors.onSurfaceVariant,
-                    modifier = Modifier.padding(end = 6.dp).size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(end = 6.dp)
+                        .size(18.dp),
                 )
             }
 
@@ -755,550 +814,852 @@ private fun DrawerProjectCard(
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
             ) {
-                Column(
-                    modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    HorizontalDivider(color = colors.outlineVariant.copy(alpha = 0.5f))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
 
-                    if (card.instructions.isNotBlank()) {
+                    // 项目说明（可选）
+                    if (card.description.isNotBlank()) {
                         Text(
-                            text = card.instructions,
+                            text = card.description,
                             style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(vertical = 2.dp),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                         )
                     }
 
-                    // 项目内对话树
-                    if (members.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.agent_chat_needed),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = colors.onSurfaceVariant,
-                            modifier = Modifier.padding(vertical = 4.dp),
-                        )
+                    // 绑定的文件夹绝对路径列表
+                    if (folders.isNotEmpty()) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp),
+                        ) {
+                            folders.forEach { folder ->
+                                ProjectFolderPathPill(
+                                    path = folder.path,
+                                    onClick = { onOpenFolder(folder.path) },
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(
+                        modifier = Modifier.padding(horizontal = 12.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.35f),
+                    )
+
+                    // 项目下对话列表
+                    if (chats.isEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable(enabled = !busy, onClick = onCreateChat)
+                                .padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Add,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(16.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.project_empty_chats_cta),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Medium,
+                            )
+                        }
                     } else {
-                        members.take(6).forEach { member ->
-                            val selected = member.id == currentChatId
-                            val streaming = member.id in activeStreamingChatIds
-                            Surface(
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clip(KiyoriUiShapes.small)
-                                        .clickable(enabled = !busy) { onSelectChat(member.id) },
-                                shape = KiyoriUiShapes.small,
-                                color = if (selected) colors.secondaryContainer else colors.surfaceContainer,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                        ) {
+                            chats.forEach { member ->
+                                ProjectDrawerChatRow(
+                                    member = member,
+                                    selected = member.id == currentChatId,
+                                    streaming = member.id in activeStreamingChatIds,
+                                    planBadge = planBadgesByChatId[member.id],
+                                    nowMillis = nowMillis,
+                                    onClick = { onSelectChat(member.id) },
+                                    onMore = { onChatMoreActions(member) },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProjectFolderPathPill(
+    path: String,
+    onClick: () -> Unit,
+) {
+    val isLocalDir = remember(path) { isLikelyLocalAndroidDirectory(path) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.extraSmall)
+            .clickable(onClick = onClick),
+        shape = KiyoriUiShapes.extraSmall,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = path,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (isLocalDir) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ContentCopy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                modifier = Modifier.size(13.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ProjectDrawerChatRow(
+    member: ProjectChatMember,
+    selected: Boolean,
+    streaming: Boolean,
+    planBadge: ChatPlanBadgeRow?,
+    nowMillis: Long,
+    onClick: () -> Unit,
+    onMore: () -> Unit,
+) {
+    val relativeTime = remember(member.updatedAt, nowMillis) {
+        if (member.updatedAt <= 0L) ""
+        else formatDrawerRelativeTime(member.updatedAt, nowMillis)
+    }
+    val containerColor = if (selected) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.75f)
+    } else {
+        MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.extraSmall)
+            .clickable(onClick = onClick),
+        shape = KiyoriUiShapes.extraSmall,
+        color = containerColor,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 10.dp, end = 2.dp, top = 7.dp, bottom = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (streaming) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Outlined.ChatBubbleOutline,
+                    contentDescription = null,
+                    tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        text = member.title,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false),
+                    )
+                    if (member.locked) {
+                        Icon(
+                            imageVector = Icons.Outlined.Lock,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (relativeTime.isNotEmpty()) {
+                        Text(
+                            text = relativeTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                    if (!member.workspace.isNullOrBlank()) {
+                        val envKind = workspaceEnvironmentKind(member.workspaceEnv)
+                        Icon(
+                            imageVector = envKind.icon(),
+                            contentDescription = envKind.label(),
+                            tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
+                            modifier = Modifier.size(12.dp),
+                        )
+                    }
+                    if (planBadge != null && planBadge.totalTasks > 0) {
+                        val badgeColors = when {
+                            planBadge.blockedCount > 0 -> KiyoriSemanticTone.RED.resolveColors()
+                            planBadge.doneTasks >= planBadge.totalTasks -> KiyoriSemanticTone.GREEN.resolveColors()
+                            planBadge.inProgressCount > 0 -> KiyoriSemanticTone.BLUE.resolveColors()
+                            else -> KiyoriSemanticTone.PURPLE.resolveColors()
+                        }
+                        Surface(shape = KiyoriUiShapes.extraSmall, color = badgeColors.container) {
+                            Text(
+                                text = "${planBadge.doneTasks}/${planBadge.totalTasks}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = badgeColors.icon,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            IconButton(
+                onClick = onMore,
+                modifier = Modifier.size(32.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.MoreVert,
+                    contentDescription = stringResource(R.string.chat_history_more_actions, member.title),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+    }
+}
+
+private sealed interface ProjectEditorMode {
+    data class Create(
+        val linkCurrentChatId: String?,
+        val suggestedPath: String?,
+    ) : ProjectEditorMode
+
+    data class Edit(
+        val projectId: String,
+        val initialTitle: String,
+        val initialPaths: List<String>,
+        val initialDescription: String,
+    ) : ProjectEditorMode
+}
+
+/**
+ * 新建 / 编辑项目底部抽屉：
+ * 要求绑定至少一个文件夹绝对路径，支持可视化目录浏览与手动输入任意绝对路径。
+ */
+@Composable
+private fun ProjectEditorSheet(
+    mode: ProjectEditorMode,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSubmit: (title: String, paths: List<String>, description: String, linkCurrentChat: Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    val initialTitle = when (mode) {
+        is ProjectEditorMode.Create -> ""
+        is ProjectEditorMode.Edit -> mode.initialTitle
+    }
+    val initialDescription = when (mode) {
+        is ProjectEditorMode.Create -> ""
+        is ProjectEditorMode.Edit -> mode.initialDescription
+    }
+    val initialPaths = when (mode) {
+        is ProjectEditorMode.Create -> listOfNotNull(mode.suggestedPath?.let(::normalizeProjectFolderPath))
+        is ProjectEditorMode.Edit -> mode.initialPaths
+    }
+
+    var title by rememberSaveable(mode) { mutableStateOf(initialTitle) }
+    var description by rememberSaveable(mode) { mutableStateOf(initialDescription) }
+    val folderPaths = remember(mode) { mutableStateListOf<String>().apply { addAll(initialPaths) } }
+    var pathDraft by rememberSaveable(mode) { mutableStateOf("") }
+    var pathError by remember { mutableStateOf<String?>(null) }
+    var linkCurrent by rememberSaveable(mode) {
+        mutableStateOf(mode is ProjectEditorMode.Create && mode.linkCurrentChatId != null)
+    }
+    var showFolderBrowser by remember { mutableStateOf(false) }
+
+    fun tryAddPath(raw: String): Boolean {
+        val normalized = normalizeProjectFolderPath(raw)
+        if (normalized == null) {
+            pathError = resources.getString(R.string.project_path_invalid_hint)
+            return false
+        }
+        if (normalized in folderPaths) {
+            pathError = resources.getString(R.string.project_path_duplicate_hint)
+            return false
+        }
+        if (folderPaths.size >= PROJECT_MAX_FOLDERS) {
+            pathError = resources.getString(R.string.project_path_limit_hint, PROJECT_MAX_FOLDERS)
+            return false
+        }
+        folderPaths.add(normalized)
+        pathDraft = ""
+        pathError = null
+        return true
+    }
+
+    // 提交时若路径输入框里还有未点击「添加」的合法路径，自动合并加入，减少一次点击摩擦。
+    val effectivePaths = remember(folderPaths.toList(), pathDraft) {
+        val pending = normalizeProjectFolderPath(pathDraft)
+        if (pending != null && pending !in folderPaths && folderPaths.size < PROJECT_MAX_FOLDERS) {
+            folderPaths + pending
+        } else {
+            folderPaths.toList()
+        }
+    }
+    val canSubmit = !busy && title.trim().isNotEmpty() && effectivePaths.isNotEmpty()
+
+    KiyoriModalBottomDrawer(
+        onDismissRequest = { if (!busy) onDismiss() },
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+            title = stringResource(
+                if (mode is ProjectEditorMode.Create) R.string.project_create_action
+                else R.string.project_edit_action
+            ),
+            onClose = { if (!busy) dismissDrawer() },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.project_editor_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                KiyoriOutlinedTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= PROJECT_TITLE_LIMIT) title = it },
+                    label = { Text(stringResource(R.string.project_name_label)) },
+                    placeholder = { Text(stringResource(R.string.project_name_placeholder)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // 文件夹绝对路径管理区
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.project_folders_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        TextButton(
+                            onClick = { showFolderBrowser = true },
+                            enabled = !busy && folderPaths.size < PROJECT_MAX_FOLDERS,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                        ) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.project_browse_folder))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KiyoriOutlinedTextField(
+                            value = pathDraft,
+                            onValueChange = {
+                                pathDraft = it
+                                pathError = null
+                            },
+                            placeholder = { Text(stringResource(R.string.project_path_placeholder)) },
+                            singleLine = true,
+                            isError = pathError != null,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalButton(
+                            onClick = { tryAddPath(pathDraft) },
+                            enabled = !busy && pathDraft.trim().isNotEmpty(),
+                            shape = KiyoriUiShapes.control,
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                        ) {
+                            Text(stringResource(R.string.project_add_path_action))
+                        }
+                    }
+
+                    if (pathError != null) {
+                        Text(
+                            text = pathError!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    } else if (folderPaths.isEmpty()) {
+                        Text(
+                            text = stringResource(R.string.project_folders_required_hint),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+
+                    if (folderPaths.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            folderPaths.forEachIndexed { index, path ->
+                                Surface(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = KiyoriUiShapes.extraSmall,
+                                    color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                    border = BorderStroke(
+                                        1.dp,
+                                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                                    ),
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.ChatBubbleOutline,
-                                        contentDescription = null,
-                                        tint = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
-                                        modifier = Modifier.size(15.dp),
-                                    )
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Outlined.Folder,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = path,
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f),
+                                        )
+                                        IconButton(
+                                            onClick = { folderPaths.removeAt(index) },
+                                            enabled = !busy,
+                                            modifier = Modifier.size(30.dp),
                                         ) {
-                                            Text(
-                                                text = member.title,
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                                                color = if (selected) colors.onSecondaryContainer else colors.onSurface,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                                modifier = Modifier.weight(1f, fill = false),
-                                            )
-                                            if (streaming) {
-                                                CircularProgressIndicator(
-                                                    modifier = Modifier.size(10.dp),
-                                                    strokeWidth = 1.5.dp,
-                                                    color = colors.primary,
-                                                )
-                                            }
-                                        }
-                                        val workspaceTag =
-                                            member.workspace?.let { File(it).name.ifBlank { it } }
-                                        val metaText =
-                                            listOfNotNull(
-                                                if (member.updatedAt > 0) {
-                                                    historyEpochRelativeTimeLabel(member.updatedAt, nowMillis)
-                                                } else null,
-                                                workspaceTag,
-                                            ).joinToString(" · ")
-                                        if (metaText.isNotEmpty()) {
-                                            Text(
-                                                text = metaText,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color =
-                                                    if (selected) colors.onSecondaryContainer.copy(alpha = 0.78f)
-                                                    else colors.onSurfaceVariant,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
+                                            Icon(
+                                                imageVector = Icons.Outlined.Close,
+                                                contentDescription = stringResource(R.string.project_remove_path),
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp),
                                             )
                                         }
                                     }
                                 }
                             }
                         }
-                        if (members.size > 6) {
-                            TextButton(
-                                onClick = onOpenStudio,
-                                contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.history_project_more_chats, members.size - 6),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                    }
-
-                    // 项目快捷操作条
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        if (!card.archived) {
-                            FilledTonalButton(
-                                onClick = onNewBlankChat,
-                                enabled = !busy,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
-                                modifier = Modifier.heightIn(min = 34.dp),
-                            ) {
-                                Icon(Icons.Outlined.Add, null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.new_conversation),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                            if (onNewWorkspaceChat != null) {
-                                TextButton(
-                                    onClick = onNewWorkspaceChat,
-                                    enabled = !busy,
-                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 34.dp),
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.history_new_workspace_chat_short),
-                                        style = MaterialTheme.typography.labelMedium,
-                                    )
-                                }
-                            }
-                        }
-                        if (onOpenDirectory != null) {
-                            TextButton(
-                                onClick = onOpenDirectory,
-                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                                modifier = Modifier.heightIn(min = 34.dp),
-                            ) {
-                                Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(15.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text(
-                                    text = stringResource(R.string.history_open_files_short),
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                            }
-                        }
-                        TextButton(
-                            onClick = onOpenStudio,
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                            modifier = Modifier.heightIn(min = 34.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.history_open_project_studio),
-                                style = MaterialTheme.typography.labelMedium,
-                            )
-                        }
                     }
                 }
-            }
-        }
-    }
-}
 
-@Composable
-private fun DrawerTaskQueueList(
-    tasks: List<TaskItem>,
-    onOpenTask: (TaskItem) -> Unit,
-    onOpenHub: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = MaterialTheme.colorScheme
-    LazyColumn(
-        modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        if (tasks.isEmpty()) {
-            item(key = "drawer-tasks-empty") {
-                KiyoriStateMessage(
-                    title = stringResource(R.string.agent_no_project_tasks),
-                    description = stringResource(R.string.agent_task_intro),
-                    icon = Icons.AutoMirrored.Outlined.Assignment,
-                    action = {
-                        FilledTonalButton(onClick = onOpenHub) {
-                            Text(stringResource(R.string.history_open_project_hub))
-                        }
-                    },
+                KiyoriOutlinedTextField(
+                    value = description,
+                    onValueChange = { if (it.length <= PROJECT_DESCRIPTION_LIMIT) description = it },
+                    label = { Text(stringResource(R.string.project_description_optional)) },
+                    placeholder = { Text(stringResource(R.string.project_description_placeholder)) },
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
                 )
-            }
-        } else {
-            items(tasks, key = { it.task.id }) { item ->
-                val task = item.task
-                val isReview = task.phase == TaskPhase.REVIEW
-                val accepted = task.plan.steps.count { it.acceptedRun != null }
-                val total = task.plan.steps.size.coerceAtLeast(1)
-                Surface(
-                    onClick = { onOpenTask(item) },
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = KiyoriUiShapes.card,
-                    color = if (isReview) colors.primaryContainer.copy(alpha = 0.35f) else colors.surfaceContainerLow,
-                    border =
-                        BorderStroke(
-                            width = if (isReview) 1.dp else 0.5.dp,
-                            color = if (isReview) colors.primary.copy(alpha = 0.45f) else colors.outlineVariant.copy(alpha = 0.7f),
-                        ),
-                ) {
-                    Column(
-                        modifier = Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
+
+                if (mode is ProjectEditorMode.Create && mode.linkCurrentChatId != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(KiyoriUiShapes.extraSmall)
+                            .toggleable(
+                                value = linkCurrent,
+                                enabled = !busy,
+                                role = Role.Checkbox,
+                                onValueChange = { linkCurrent = it },
+                            )
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            KiyoriStatusBadge(
-                                label = stringResource(task.drawerStatusText()),
-                                containerColor =
-                                    when (task.phase) {
-                                        TaskPhase.REVIEW, TaskPhase.RUNNING -> colors.primaryContainer
-                                        TaskPhase.BLOCKED, TaskPhase.UNKNOWN -> colors.errorContainer
-                                        else -> colors.secondaryContainer
-                                    },
-                                contentColor =
-                                    when (task.phase) {
-                                        TaskPhase.REVIEW, TaskPhase.RUNNING -> colors.onPrimaryContainer
-                                        TaskPhase.BLOCKED, TaskPhase.UNKNOWN -> colors.onErrorContainer
-                                        else -> colors.onSecondaryContainer
-                                    },
-                            )
-                            Spacer(modifier = Modifier.weight(1f))
-                            Text(
-                                text = "$accepted / ${task.plan.steps.size}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = colors.onSurfaceVariant,
-                            )
-                        }
+                        Checkbox(checked = linkCurrent, onCheckedChange = null, enabled = !busy)
                         Text(
-                            text = task.plan.goal,
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        LinearProgressIndicator(
-                            progress = { accepted.toFloat() / total },
-                            modifier = Modifier.fillMaxWidth().height(4.dp).clip(KiyoriUiShapes.extraSmall),
-                        )
-                        Text(
-                            text =
-                                listOfNotNull(
-                                    item.projectTitle ?: stringResource(R.string.agent_center_unbound),
-                                    item.chatTitle,
-                                ).joinToString(" · "),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = colors.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
+                            text = stringResource(R.string.history_create_project_link_current),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
-            }
-        }
-    }
-}
 
-/** 抽屉内快速新建项目底部抽屉，支持可选将当前对话同步归入该项目。 */
-@Composable
-private fun QuickCreateProjectDialog(
-    canLinkCurrentChat: Boolean,
-    busy: Boolean,
-    onDismiss: () -> Unit,
-    onCreate: (title: String, instructions: String, linkCurrent: Boolean) -> Unit,
-) {
-    var title by rememberSaveable { mutableStateOf("") }
-    var instructions by rememberSaveable { mutableStateOf("") }
-    var linkCurrent by rememberSaveable { mutableStateOf(canLinkCurrentChat) }
-    val valid = title.isNotBlank() && title.length <= 80 && instructions.length <= 1600
-
-    KiyoriModalBottomDrawer(
-        onDismissRequest = onDismiss,
-        confirmDismiss = { !busy },
-    ) { dismissDrawer ->
-        KiyoriDrawerScaffold(
-            title = stringResource(R.string.history_new_project_short),
-            onClose = dismissDrawer,
-            scrollableContent = false,
-            footer = {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
-                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    TextButton(onClick = dismissDrawer, enabled = !busy) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                    ) {
                         Text(stringResource(R.string.cancel))
                     }
                     Button(
-                        onClick = { onCreate(title, instructions, linkCurrent && canLinkCurrentChat) },
-                        enabled = valid && !busy,
-                    ) {
-                        Text(stringResource(R.string.create))
-                    }
-                }
-            },
-        ) {
-            Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 20.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                KiyoriOutlinedTextField(
-                    value = title,
-                    onValueChange = { if (it.length <= 80) title = it },
-                    label = { Text(stringResource(R.string.agent_project_title)) },
-                    singleLine = true,
-                    enabled = !busy,
-                    supportingText = { Text("${title.length} / 80") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                KiyoriOutlinedTextField(
-                    value = instructions,
-                    onValueChange = { if (it.length <= 1600) instructions = it },
-                    label = { Text(stringResource(R.string.agent_project_instructions)) },
-                    minLines = 2,
-                    maxLines = 5,
-                    enabled = !busy,
-                    supportingText = { Text("${instructions.length} / 1600") },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                if (canLinkCurrentChat) {
-                    Surface(
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .clip(KiyoriUiShapes.control)
-                                .toggleable(
-                                    value = linkCurrent,
-                                    enabled = !busy,
-                                    role = Role.Checkbox,
-                                    onValueChange = { linkCurrent = it },
-                                ),
-                        shape = KiyoriUiShapes.control,
-                        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        ) {
-                            Checkbox(checked = linkCurrent, onCheckedChange = null, enabled = !busy)
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(R.string.history_link_current_chat_on_create),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                Text(
-                                    text = stringResource(R.string.history_link_current_chat_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
+                        onClick = {
+                            if (pathDraft.trim().isNotEmpty() && normalizeProjectFolderPath(pathDraft) == null) {
+                                pathError = resources.getString(R.string.project_path_invalid_hint)
+                                return@Button
                             }
-                        }
+                            onSubmit(title.trim(), effectivePaths, description.trim(), linkCurrent)
+                        },
+                        enabled = canSubmit,
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text(
+                            stringResource(
+                                if (mode is ProjectEditorMode.Create) R.string.create
+                                else R.string.save
+                            )
+                        )
                     }
                 }
-                Text(
-                    text = stringResource(R.string.agent_project_privacy),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+            }
+        }
+    }
+
+    if (showFolderBrowser) {
+        Dialog(
+            onDismissRequest = { showFolderBrowser = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                FileBrowser(
+                    initialPath = folderPaths.lastOrNull()
+                        ?.takeIf { isLikelyLocalAndroidDirectory(it) }
+                        ?: context.filesDir.absolutePath,
+                    onBindWorkspace = { selectedPath, _ ->
+                        tryAddPath(selectedPath)
+                        showFolderBrowser = false
+                    },
+                    onCancel = { showFolderBrowser = false },
                 )
-                if (busy) {
-                    LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                }
             }
         }
     }
 }
 
-/** 从日常对话管理菜单直接把某条对话归入项目。 */
+/**
+ * 将对话归入项目 / 切换所属项目 / 移出项目的底部抽屉。
+ */
 @Composable
 internal fun AssignChatToProjectSheet(
     chatId: String,
     chatTitle: String,
-    repository: AgentTaskRepository,
+    currentProjectId: String?,
+    currentChatWorkspace: String?,
+    repository: ConversationWorkspaceRepository,
     onDismiss: () -> Unit,
-    onLinked: (projectTitle: String) -> Unit,
+    onAssigned: (String) -> Unit,
+    onUnlinked: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val activeProjects by
-        remember(repository) {
-            repository.projects
-                .observe()
-                .catch { AgentTaskController.reportFailure("assign project list", it) }
-        }.collectAsState(initial = emptyList())
-    val selectable = remember(activeProjects) { activeProjects.filterNot { it.archived } }
+    val resources = LocalResources.current
     var busy by remember { mutableStateOf(false) }
-    var errorRes by remember { mutableIntStateOf(0) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var showQuickCreate by remember { mutableStateOf(false) }
+
+    val projects by remember(repository) {
+        repository.projects.observeProjectSummaries("")
+            .catch { KiyoriLogger.e("AssignChatToProjectSheet", "Failed to load projects", it) }
+    }.collectAsState(initial = emptyList())
 
     KiyoriModalBottomDrawer(
-        onDismissRequest = onDismiss,
-        confirmDismiss = { !busy },
+        onDismissRequest = { if (!busy) onDismiss() },
     ) { dismissDrawer ->
         KiyoriDrawerScaffold(
             title = stringResource(R.string.history_assign_to_project),
-            onClose = dismissDrawer,
-            scrollableContent = false,
+            onClose = { if (!busy) dismissDrawer() },
         ) {
             Column(
-                modifier =
-                    Modifier
-                        .weight(1f)
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
                     text = chatTitle,
-                    style = MaterialTheme.typography.titleSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                if (busy) LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
-                if (errorRes != 0) {
-                    Text(
-                        text = stringResource(errorRes),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.error,
-                    )
+                if (error != null) {
+                    HistoryInlineBanner(message = error!!, onDismiss = { error = null })
                 }
-                if (selectable.isEmpty()) {
+
+                if (currentProjectId != null) {
+                    OutlinedButton(
+                        onClick = {
+                            if (busy) return@OutlinedButton
+                            busy = true
+                            scope.launch {
+                                try {
+                                    repository.projects.unlinkChatFromProject(chatId)
+                                    onDismiss()
+                                    onUnlinked()
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    error = e.message ?: resources.getString(R.string.history_project_action_failed)
+                                } finally {
+                                    busy = false
+                                }
+                            }
+                        },
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Icon(Icons.Outlined.LinkOff, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.project_remove_chat_from_project))
+                    }
+                }
+
+                if (projects.isEmpty()) {
                     KiyoriStateMessage(
-                        title = stringResource(R.string.agent_empty_projects),
-                        description = stringResource(R.string.agent_center_empty),
+                        title = stringResource(R.string.history_projects_empty_title),
+                        description = stringResource(R.string.project_empty_hint),
                         icon = Icons.Outlined.FolderOpen,
                     )
                 } else {
-                    selectable.forEach { project ->
+                    projects.forEach { project ->
+                        val isCurrent = project.projectId == currentProjectId
                         val tone = projectToneForId(project.projectId)
                         Surface(
-                            onClick = {
-                                if (busy) return@Surface
-                                busy = true
-                                errorRes = 0
-                                scope.launch {
-                                    try {
-                                        repository.projects.link(chatId, project)
-                                        onLinked(project.title)
-                                        dismissDrawer()
-                                    } catch (cancelled: CancellationException) {
-                                        throw cancelled
-                                    } catch (failure: Exception) {
-                                        AgentTaskController.reportFailure("assign chat project", failure)
-                                        errorRes =
-                                            when (failure) {
-                                                is ProjectBusy -> R.string.agent_project_busy
-                                                is TaskConflict -> R.string.agent_task_conflict
-                                                else -> R.string.agent_task_error
-                                            }
-                                    } finally {
-                                        busy = false
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(KiyoriUiShapes.control)
+                                .clickable(enabled = !busy && !isCurrent) {
+                                    busy = true
+                                    error = null
+                                    scope.launch {
+                                        try {
+                                            repository.projects.assignChatToProject(chatId, project.projectId)
+                                            onDismiss()
+                                            onAssigned(project.title)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            error = e.message ?: resources.getString(R.string.history_project_action_failed)
+                                        } finally {
+                                            busy = false
+                                        }
                                     }
-                                }
-                            },
-                            enabled = !busy,
+                                },
                             shape = KiyoriUiShapes.control,
-                            color = MaterialTheme.colorScheme.surfaceContainerLow,
-                            modifier = Modifier.fillMaxWidth(),
+                            color = if (isCurrent) {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (isCurrent) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            ),
                         ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 KiyoriSemanticIconBadge(
-                                    imageVector = Icons.Outlined.FolderOpen,
+                                    imageVector = Icons.Outlined.Folder,
                                     tone = tone,
                                     contentDescription = null,
-                                    containerSize = 36.dp,
-                                    iconSize = 18.dp,
+                                    containerSize = 32.dp,
+                                    iconSize = 16.dp,
                                 )
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
                                         text = project.title,
                                         style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        color = MaterialTheme.colorScheme.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
-                                    if (project.instructions.isNotBlank()) {
-                                        Text(
-                                            text = project.instructions,
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
+                                    Text(
+                                        text = stringResource(R.string.project_card_meta, project.folderCount, project.chatCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
-                                Icon(
-                                    imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                if (isCurrent) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
                             }
                         }
                     }
                 }
+
+                FilledTonalButton(
+                    onClick = { showQuickCreate = true },
+                    enabled = !busy,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 8.dp),
+                    shape = KiyoriUiShapes.control,
+                ) {
+                    Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(stringResource(R.string.project_create_and_assign))
+                }
             }
         }
     }
+
+    if (showQuickCreate) {
+        ProjectEditorSheet(
+            mode = ProjectEditorMode.Create(
+                linkCurrentChatId = null,
+                suggestedPath = currentChatWorkspace,
+            ),
+            busy = busy,
+            onDismiss = { if (!busy) showQuickCreate = false },
+            onSubmit = { title, paths, description, _ ->
+                busy = true
+                scope.launch {
+                    try {
+                        val created = repository.projects.createProject(
+                            title = title,
+                            folderPaths = paths,
+                            description = description,
+                            linkChatId = chatId,
+                        )
+                        showQuickCreate = false
+                        onDismiss()
+                        onAssigned(created.title)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        error = e.message ?: resources.getString(R.string.history_project_action_failed)
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+        )
+    }
 }
 
-private fun AgentTask.drawerStatusText(): Int =
-    when (phase) {
-        TaskPhase.READY -> R.string.agent_task_ready
-        TaskPhase.RUNNING -> R.string.agent_task_running
-        TaskPhase.STOPPING -> R.string.agent_task_stopping
-        TaskPhase.PAUSED -> R.string.agent_task_paused
-        TaskPhase.REVIEW -> R.string.agent_task_review
-        TaskPhase.COMPLETED -> R.string.agent_task_done
-        TaskPhase.CANCELLED -> R.string.agent_task_cancelled
-        TaskPhase.UNKNOWN -> R.string.agent_task_unknown
-        TaskPhase.BLOCKED -> R.string.agent_task_blocked
-    }
-
-internal fun historyEpochRelativeTimeLabel(epochMillis: Long, nowMillis: Long): String {
-    val diffMinutes = ((nowMillis - epochMillis) / 60_000L).coerceAtLeast(0L)
+private fun formatDrawerRelativeTime(timestampMillis: Long, nowMillis: Long): String {
+    val diffSeconds = ((nowMillis - timestampMillis) / 1000L).coerceAtLeast(0L)
+    val ldt = LocalDateTime.ofInstant(Instant.ofEpochMilli(timestampMillis), ZoneId.systemDefault())
+    val now = LocalDateTime.ofInstant(Instant.ofEpochMilli(nowMillis), ZoneId.systemDefault())
     return when {
-        diffMinutes < 1 -> "刚刚"
-        diffMinutes < 60 -> "${diffMinutes} 分钟前"
-        diffMinutes < 24 * 60 -> "${diffMinutes / 60} 小时前"
-        diffMinutes < 7 * 24 * 60 -> "${diffMinutes / (24 * 60)} 天前"
-        else -> "${diffMinutes / (24 * 60)} 天前"
+        diffSeconds < 60L -> "${ldt.hour.toString().padStart(2, '0')}:${ldt.minute.toString().padStart(2, '0')}"
+        diffSeconds < 3600L -> "${diffSeconds / 60L}m"
+        ldt.toLocalDate() == now.toLocalDate() -> "${ldt.hour.toString().padStart(2, '0')}:${ldt.minute.toString().padStart(2, '0')}"
+        ldt.year == now.year -> "${ldt.monthValue}/${ldt.dayOfMonth}"
+        else -> "${ldt.year}/${ldt.monthValue}/${ldt.dayOfMonth}"
+    }
+}
+
+@Composable
+private fun DrawerMenuActionRow(
+    icon: ImageVector,
+    label: String,
+    tone: KiyoriSemanticTone = KiyoriSemanticTone.BLUE,
+    destructive: Boolean = false,
+    enabled: Boolean = true,
+    supportingText: String? = null,
+    onClick: () -> Unit,
+) {
+    val contentAlpha = if (enabled) 1f else 0.45f
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        KiyoriSemanticIconBadge(
+            imageVector = icon,
+            tone = if (destructive) KiyoriSemanticTone.RED else tone,
+            contentDescription = null,
+            containerSize = 34.dp,
+            iconSize = 18.dp,
+        )
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = (if (destructive) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface)
+                    .copy(alpha = contentAlpha),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (!supportingText.isNullOrBlank()) {
+                Text(
+                    text = supportingText,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = contentAlpha),
+                )
+            }
+        }
     }
 }

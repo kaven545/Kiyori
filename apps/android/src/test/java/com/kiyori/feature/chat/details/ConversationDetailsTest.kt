@@ -72,7 +72,7 @@ class ConversationDetailsTest {
                         onLoadOlderEvents = { older++ },
                         onExport = { exports += it; exports.size == 2 },
                         onAddAnnotation = { notes += it; notes.size == 2 }, onClose = { fail() },
-                        isLoading = loading, loadError = null, onRetryLoading = {}, taskChatId = chat,
+                        isLoading = loading, loadError = null, onRetryLoading = {}, chatId = chat,
                     )
                 }
             }
@@ -88,7 +88,8 @@ class ConversationDetailsTest {
 
     @Test fun previewLocatesLatestAndMessageSearchOpensTheMatchingPageWithoutEditing() {
         mount()
-        compose.onNodeWithText("已加载 3 条消息").performScrollTo().performClick()
+        compose.onNodeWithText("消息").performClick()
+        compose.onNodeWithText("日期已核对，第二份记录多出一条反馈。").performClick()
         compose.onNodeWithText("版本 2 / 2").assertIsDisplayed()
         compose.onNodeWithContentDescription("编辑消息").assertIsEnabled()
         compose.runOnIdle { generating = true }
@@ -132,7 +133,7 @@ class ConversationDetailsTest {
         assertEquals(1, edits)
         compose.runOnIdle { chat = "other" }
         compose.onNodeWithText("我的修订").assertDoesNotExist()
-        compose.onNodeWithText("概览").assertIsSelected()
+        compose.onNodeWithText("工作台").assertIsSelected()
     }
 
     @Test fun timelineOnlyLoadsExpandedPayloadAndRawSearchDoesNotReadTheTranscript() {
@@ -231,5 +232,81 @@ class ConversationDetailsTest {
         assertTrue(excerpt.length < 500)
         assertEquals(excerpt, excerpt.toByteArray().decodeToString())
         assertEquals("", messageExcerpt("", "xyz"))
+    }
+
+    @Test fun workbenchBindsProjectSetsSingleGoalAndManagesAiTasks() {
+        val context = org.robolectric.RuntimeEnvironment.getApplication()
+        val db = androidx.room.Room.inMemoryDatabaseBuilder(context, com.ai.assistance.operit.data.db.AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = com.kiyori.data.agent.ConversationWorkspaceRepository(db)
+            kotlinx.coroutines.runBlocking {
+                db.chatDao().insertChat(
+                    com.ai.assistance.operit.data.model.ChatEntity(
+                        id = "wb-chat",
+                        title = "工作台会话",
+                        createdAt = stamp,
+                        updatedAt = stamp,
+                        workspace = "/root/kiyori",
+                        workspaceEnv = "linux",
+                    )
+                )
+                repo.projects.createProject(
+                    title = "Kiyori",
+                    folderPaths = listOf("/storage/emulated/0/Kiyori", "/root/kiyori"),
+                    linkChatId = "wb-chat",
+                )
+                repo.setGoal("wb-chat", "完成三页签工作台", "方案 A", com.kiyori.data.agent.GoalStatus.ACTIVE)
+                repo.replaceTasks(
+                    "wb-chat",
+                    listOf(
+                        com.kiyori.data.agent.ChatTaskDraft("清理旧页面", com.kiyori.data.agent.ChatTaskStatus.DONE),
+                        com.kiyori.data.agent.ChatTaskDraft("打磨工作台交互", com.kiyori.data.agent.ChatTaskStatus.IN_PROGRESS),
+                    ),
+                )
+            }
+            var openedWorkspace = 0
+            compose.setContent {
+                KiyoriTheme(resolveKiyoriColorScheme(isSystemInDarkTheme())) {
+                    ConversationDetailsScreen(
+                        audit = ConversationAuditEntity("wb-chat", 1, "COMPLETE", 2, 2, "b".repeat(64), 2, stamp, stamp),
+                        events = emptyList(),
+                        messages = history,
+                        storedPayloadBytes = 0,
+                        hasOlderEvents = false,
+                        isLoadingOlderEvents = false,
+                        isGenerating = false,
+                        onEditMessage = { _, _ -> false },
+                        onLoadPayloads = { emptyList() },
+                        onSearchEvents = { _, _ -> ConversationAuditSearchPage(emptyList(), 0, null) },
+                        onLoadOlderEvents = {},
+                        onExport = { true },
+                        onAddAnnotation = { true },
+                        onClose = {},
+                        isLoading = false,
+                        loadError = null,
+                        onRetryLoading = {},
+                        chatId = "wb-chat",
+                        workspaceRepository = repo,
+                        chatTitle = "工作台会话",
+                        onOpenWorkspace = { openedWorkspace++ },
+                    )
+                }
+            }
+            compose.waitUntil(5_000) {
+                compose.onAllNodesWithText("完成三页签工作台").fetchSemanticsNodes().isNotEmpty()
+            }
+            compose.onNodeWithText("工作台").assertIsSelected()
+            compose.onNodeWithText("Kiyori").assertIsDisplayed()
+            compose.onNodeWithText("/storage/emulated/0/Kiyori").assertIsDisplayed()
+            compose.onNodeWithText("Linux").assertIsDisplayed()
+            compose.onNodeWithText("完成三页签工作台").assertIsDisplayed()
+            compose.onNodeWithText("打磨工作台交互").assertIsDisplayed()
+            compose.onNodeWithText("打开").performClick()
+            assertEquals(1, openedWorkspace)
+        } finally {
+            db.close()
+        }
     }
 }

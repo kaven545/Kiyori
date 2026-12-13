@@ -320,6 +320,15 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     val workspaceGuidelines = if (showWorkspace) {
         getWorkspaceGuidelines(context, workspacePath, workspaceEnv, useEnglish, fileSection)
     } else ""
+    val conversationPlanContext = if (!chatId.isNullOrBlank()) {
+        runCatching {
+            val db = com.ai.assistance.operit.data.db.AppDatabase.getDatabase(context)
+            com.kiyori.data.agent.ConversationWorkspaceRepository(db).buildPromptContext(chatId, useEnglish)
+        }.getOrDefault("")
+    } else ""
+    val combinedGuidelines = listOf(workspaceGuidelines, conversationPlanContext)
+        .filter { it.isNotBlank() }
+        .joinToString("\n\n")
     val artifactPolicy = KiyoriArtifactStoragePolicy.prompt(context, useEnglish)
     var prompt = templateToUse
         .replace("ACTIVE_PACKAGES_SECTION", if (enableTools) packagesSection.toString() else "")
@@ -404,7 +413,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
     }
 
     // 最后一次替换只消费模板槽位。外部文件中的占位符不得展开，也不允许重复插入整份规则。
-    prompt = insertWorkspaceSection(prompt, workspaceGuidelines, artifactPolicy)
+    prompt = insertWorkspaceSection(prompt, combinedGuidelines, artifactPolicy)
 
     // Clean up multiple consecutive blank lines (replace 3+ newlines with 2)
     prompt = prompt.replace(Regex("\n{3,}"), "\n\n")

@@ -257,12 +257,30 @@ class ChatViewModel(
     private var inputProcessingStateListenerJob: Job? = null
 
     private lateinit var mainChatCore: ChatServiceCore
-    internal val agentTasks get() = mainChatCore.agentTasks
-    internal suspend fun createProjectChat(request: com.kiyori.data.agent.ProjectChatRequest): String =
+    internal val conversationWorkspace get() = mainChatCore.conversationWorkspace
+    internal suspend fun createProjectChat(projectId: String, switchToNewChat: Boolean = true): String =
         chatHistoryDelegate.createNewChatAndReturnId(
-            inheritGroupFromCurrent = false, setAsCurrentChat = false, project = request.project,
-            projectWorkspace = request.source,
+            inheritGroupFromCurrent = false,
+            setAsCurrentChat = switchToNewChat,
+            projectId = projectId,
         )
+
+    /**
+     * 删除项目；若 deleteChats == true，经由标准聊天删除链逐一移除未锁定对话，确保当前会话与流状态一致。
+     * 绝不触碰磁盘真实文件夹。
+     */
+    internal suspend fun deleteProject(projectId: String, deleteChats: Boolean): Boolean = viewModelScope.async {
+        if (deleteChats) {
+            val members = conversationWorkspace.projects.observeAllProjectChats().first()[projectId].orEmpty()
+            for (member in members) {
+                if (!member.locked) {
+                    deleteChatHistoryAwait(member.id)
+                }
+            }
+        }
+        conversationWorkspace.projects.deleteProject(projectId = projectId, deleteChats = false)
+        true
+    }.await()
 
     // 切换会话会使旧 detailsChatId 的 Composable 离开组合，选择操作必须由 ViewModel 持有。
     internal suspend fun openProjectChat(chatId: String): Boolean = viewModelScope.async {

@@ -127,7 +127,7 @@ import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
 private enum class ConversationDetailsTab {
-    OVERVIEW, CONVERSATION, TASKS, AUDIT,
+    WORKBENCH, CONVERSATION, AUDIT,
 }
 
 private enum class AuditCategoryFilter(val labelRes: Int) {
@@ -159,25 +159,19 @@ fun ConversationDetailsScreen(
     onRetryLoading: () -> Unit,
     modifier: Modifier = Modifier,
     systemBackEnabled: Boolean = true,
-    taskChatId: String? = null,
-    taskController: com.kiyori.platform.services.core.AgentTaskController? = null,
-    createProjectChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
-    switchProjectChat: (suspend (String) -> Boolean)? = null,
+    chatId: String? = null,
+    workspaceRepository: com.kiyori.data.agent.ConversationWorkspaceRepository? = null,
     chatTitle: String? = null,
     onOpenWorkspace: (() -> Unit)? = null,
-) = key(taskChatId ?: audit?.chatId) {
+    onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)? = null,
+) = key(chatId ?: audit?.chatId) {
     // 备注、消息草稿、搜索、导出弹窗和未完成的读操作必须随所属对话一并离开组合。
-    // 旧索引与新语义键分离。控制器消失时不保留一个不可达的选中页。
-    val tabs = ConversationDetailsTab.entries.filter { it != ConversationDetailsTab.TASKS || taskController != null }
-    var selectedKey by rememberSaveable(taskChatId) { mutableStateOf(ConversationDetailsTab.OVERVIEW.name) }
-    val selected = tabs.firstOrNull { it.name == selectedKey } ?: ConversationDetailsTab.OVERVIEW
+    val tabs = ConversationDetailsTab.entries
+    var selectedKey by rememberSaveable(chatId) { mutableStateOf(ConversationDetailsTab.WORKBENCH.name) }
+    val selected = tabs.firstOrNull { it.name == selectedKey } ?: ConversationDetailsTab.WORKBENCH
     LaunchedEffect(selected) { if (selectedKey != selected.name) selectedKey = selected.name }
-    var raw by rememberSaveable(taskChatId) { mutableStateOf(false) }
-    var auditInfo by rememberSaveable(taskChatId) { mutableStateOf(false) }
-    var openProject by rememberSaveable(taskChatId) { mutableStateOf(false) }
-    LaunchedEffect(taskController, createProjectChat, switchProjectChat) {
-        if (taskController == null || createProjectChat == null || switchProjectChat == null) openProject = false
-    }
+    var raw by rememberSaveable(chatId) { mutableStateOf(false) }
+    var auditInfo by rememberSaveable(chatId) { mutableStateOf(false) }
     var annotationDiscard by remember { mutableStateOf(false) }
     var showAnnotationDialog by rememberSaveable { mutableStateOf(false) }
     var showExportDialog by rememberSaveable { mutableStateOf(false) }
@@ -213,42 +207,16 @@ fun ConversationDetailsScreen(
             showExportDialog -> showExportDialog = false
             showAnnotationDialog -> closeNote()
             auditInfo -> auditInfo = false
-            openProject -> openProject = false
             else -> onClose()
         }
     }
 
-    val canBrowseProjects = taskController != null && createProjectChat != null && switchProjectChat != null
-    var linkedProjectId by rememberSaveable { mutableStateOf<String?>(null) }
-    var createTask by rememberSaveable { mutableStateOf(false) }
     var latestMessage by rememberSaveable { mutableStateOf(false) }
-    val showProject: (String?) -> Unit = {
-        // 从任务详情返回时沿用项目内的浏览位置。主动重新进入时则以会话的最新关联为准，
-        // 不能恢复上次退出前的项目选择器，或把已解除关联的项目当成当前项目。
-        tabState.removeState("PROJECT")
-        linkedProjectId = it
-        openProject = true
-    }
     val auditWritable = audit != null && !isLoading && loadError == null
 
     KiyoriSettingsTheme {
         val surfaces = kiyoriSurfaceColors()
         Surface(modifier = modifier.fillMaxSize(), color = surfaces.groupedPage) {
-            // 项目浏览是一层独立子页面，不能让两套“概览 / 任务”页签同时出现。
-            if (openProject && taskController != null && createProjectChat != null && switchProjectChat != null) {
-                tabState.SaveableStateProvider("PROJECT") {
-                    EmbeddedProjects(
-                        taskChatId,
-                        taskController,
-                        systemBackEnabled,
-                        createProjectChat,
-                        switchProjectChat,
-                        onClose,
-                        linkedProjectId,
-                    ) { openProject = false }
-                }
-                return@Surface
-            }
             Column(
                 modifier = Modifier.fillMaxSize().imePadding(),
             ) {
@@ -353,51 +321,16 @@ fun ConversationDetailsScreen(
                     val childBack = systemBackEnabled && !showAnnotationDialog && !showExportDialog && !auditInfo
                     tabState.SaveableStateProvider(stateKey) {
                         when (selected) {
-                            ConversationDetailsTab.OVERVIEW ->
-                                ConversationOverview(
-                                    chatId = taskChatId,
-                                    controller = taskController,
+                            ConversationDetailsTab.WORKBENCH ->
+                                ConversationWorkbench(
+                                    chatId = chatId ?: audit?.chatId,
+                                    repository = workspaceRepository,
                                     messages = messages,
                                     model = providerModel,
                                     audit = audit,
-                                    storedPayloadBytes = storedPayloadBytes,
-                                    generating = isGenerating,
-                                    loading = isLoading,
-                                    error = loadError,
-                                    retry = onRetryLoading,
-                                    openProject = showProject.takeIf { canBrowseProjects },
-                                    openTasks = {
-                                        createTask = it
-                                        selectedKey = ConversationDetailsTab.TASKS.name
-                                    },
-                                    openMessages = {
-                                        latestMessage = true
-                                        selectedKey = ConversationDetailsTab.CONVERSATION.name
-                                    },
-                                    openAudit = {
-                                        raw = false
-                                        selectedKey = ConversationDetailsTab.AUDIT.name
-                                    },
                                     onOpenWorkspace = onOpenWorkspace,
-                                    onAnnotate =
-                                        if (auditWritable) ({
-                                            annotationFailed = false
-                                            showAnnotationDialog = true
-                                        }) else null,
-                                    onExport = if (auditWritable) ({ showExportDialog = true }) else null,
+                                    onUnbindWorkspace = onUnbindWorkspace,
                                 )
-                            ConversationDetailsTab.TASKS ->
-                                taskController?.let {
-                                    AgentTaskPanel(
-                                        chatId = taskChatId,
-                                        controller = it,
-                                        onConversation = onClose,
-                                        systemBackEnabled = childBack,
-                                        onShowProject = showProject.takeIf { canBrowseProjects },
-                                        startCreation = createTask,
-                                        creationHandled = { createTask = false },
-                                    )
-                                }
                             ConversationDetailsTab.CONVERSATION ->
                                 AuditConversation(
                                     messages = messages,
@@ -1608,8 +1541,7 @@ internal fun AuditTextEditor(
 @Composable
 private fun tabLabel(tab: ConversationDetailsTab): String =
     when (tab) {
-        ConversationDetailsTab.OVERVIEW -> stringResource(R.string.agent_overview)
-        ConversationDetailsTab.TASKS -> stringResource(R.string.agent_task_tab)
+        ConversationDetailsTab.WORKBENCH -> stringResource(R.string.workbench_tab_label)
         ConversationDetailsTab.CONVERSATION -> stringResource(R.string.settings_total_messages)
         ConversationDetailsTab.AUDIT -> stringResource(R.string.agent_audit)
     }

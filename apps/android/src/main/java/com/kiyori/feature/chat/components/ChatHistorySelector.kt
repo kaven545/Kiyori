@@ -837,34 +837,29 @@ internal fun ChatHistorySelector(
         onQuickScrollInteractionChange: (Boolean) -> Unit = {},
         activePrompt: ActivePrompt,
         onShowToast: ((String) -> Unit)? = null,
-        projectRepository: com.kiyori.data.agent.AgentTaskRepository? = null,
-        onCreateProjectChat: (suspend (com.kiyori.data.agent.ProjectChatRequest) -> String)? = null,
-        onOpenProjectCenter: (() -> Unit)? = null,
-        onOpenProjectDetails: ((String) -> Unit)? = null,
-        onOpenTaskDetails: ((taskId: String, chatId: String, projectId: String?) -> Unit)? = null,
+        workspaceRepository: com.kiyori.data.agent.ConversationWorkspaceRepository? = null,
+        onCreateProjectChat: (suspend (projectId: String) -> String)? = null,
+        onDeleteProject: (suspend (projectId: String, deleteChats: Boolean) -> Boolean)? = null,
 ) {
     var drawerMode by rememberLocal("chat_history_drawer_mode", HistoryDrawerMode.CHATS.name)
     val activeDrawerMode =
-        if (projectRepository == null) HistoryDrawerMode.CHATS
+        if (workspaceRepository == null) HistoryDrawerMode.CHATS
         else runCatching { HistoryDrawerMode.valueOf(drawerMode) }.getOrDefault(HistoryDrawerMode.CHATS)
     var chatToAssignProject by remember { mutableStateOf<ChatHistory?>(null) }
 
-    val projectLinksList by
-        remember(projectRepository) {
-            projectRepository?.projects?.chatProjectLinks() ?: flowOf(emptyList())
-        }.collectAsState(initial = emptyList())
-    val projectLinksByChatId = remember(projectLinksList) { projectLinksList.associateBy { it.chatId } }
+    val projectLinksByChatId by
+        remember(workspaceRepository) {
+            workspaceRepository?.projects?.observeChatProjectLinks() ?: flowOf(emptyMap())
+        }.collectAsState(initial = emptyMap())
 
-    val taskBadgesList by
-        remember(projectRepository) {
-            projectRepository?.projects?.chatTaskBadges() ?: flowOf(emptyList())
-        }.collectAsState(initial = emptyList())
-    val taskBadgesByChatId = remember(taskBadgesList) { taskBadgesList.associateBy { it.chatId } }
-    val pendingReviewTotal = remember(taskBadgesList) { taskBadgesList.sumOf { it.reviewCount } }
+    val planBadgesByChatId by
+        remember(workspaceRepository) {
+            workspaceRepository?.observePlanBadges() ?: flowOf(emptyMap())
+        }.collectAsState(initial = emptyMap())
 
     val activeProjectCards by
-        remember(projectRepository) {
-            projectRepository?.projects?.projectCards("", false) ?: flowOf(emptyList())
+        remember(workspaceRepository) {
+            workspaceRepository?.projects?.observeProjectSummaries("") ?: flowOf(emptyList())
         }.collectAsState(initial = emptyList())
     var chatToEdit by remember { mutableStateOf<ChatHistory?>(null) }
     var chatToDelete by remember { mutableStateOf<ChatHistory?>(null) }
@@ -1530,36 +1525,23 @@ internal fun ChatHistorySelector(
                         tone = KiyoriSemanticTone.PINK, enabled = enabled,
                         onClick = { runAndClose { openDetails(actionTargetChat.id) } }
                     )
-                    if (projectRepository != null) {
+                    if (workspaceRepository != null) {
                         val linked = projectLinksByChatId[resolvedTargetChat.id]
-                        val hasOpenTask = (taskBadgesByChatId[resolvedTargetChat.id]?.openCount ?: 0) > 0
-                        if (linked != null && onOpenProjectDetails != null) {
-                            HistoryActionRow(
-                                icon = Icons.Outlined.Folder,
-                                label = stringResource(R.string.history_open_linked_project, linked.projectTitle),
-                                tone = projectToneForId(linked.projectId),
-                                enabled = enabled,
-                                onClick = {
-                                    runAndClose {
-                                        onBack?.invoke()
-                                        onOpenProjectDetails(linked.projectId)
-                                    }
+                        HistoryActionRow(
+                            icon = if (linked != null) Icons.Outlined.Folder else Icons.Outlined.CreateNewFolder,
+                            label = if (linked != null) {
+                                stringResource(R.string.history_change_project, linked.projectTitle)
+                            } else {
+                                stringResource(R.string.history_assign_to_project)
+                            },
+                            tone = if (linked != null) projectToneForId(linked.projectId) else KiyoriSemanticTone.CYAN,
+                            enabled = enabled,
+                            onClick = {
+                                runAndClose {
+                                    chatToAssignProject = latestHistoriesById[actionTargetChat.id]
                                 }
-                            )
-                        } else if (linked == null) {
-                            HistoryActionRow(
-                                icon = Icons.Outlined.CreateNewFolder,
-                                label = stringResource(R.string.history_assign_to_project),
-                                tone = KiyoriSemanticTone.CYAN,
-                                enabled = enabled && !hasOpenTask,
-                                supportingText = if (hasOpenTask) stringResource(R.string.agent_project_busy) else null,
-                                onClick = {
-                                    runAndClose {
-                                        chatToAssignProject = latestHistoriesById[actionTargetChat.id]
-                                    }
-                                }
-                            )
-                        }
+                            }
+                        )
                     }
                     HorizontalDivider(Modifier.padding(horizontal = 20.dp, vertical = 2.dp),
                         color = MaterialTheme.colorScheme.outlineVariant)
@@ -2257,15 +2239,21 @@ internal fun ChatHistorySelector(
         }
     }
 
-    if (chatToAssignProject != null && projectRepository != null) {
+    if (chatToAssignProject != null && workspaceRepository != null) {
         val target = chatToAssignProject!!
+        val currentLink = projectLinksByChatId[target.id]
         AssignChatToProjectSheet(
             chatId = target.id,
             chatTitle = target.title,
-            repository = projectRepository,
+            currentProjectId = currentLink?.projectId,
+            currentChatWorkspace = target.workspace,
+            repository = workspaceRepository,
             onDismiss = { chatToAssignProject = null },
-            onLinked = { projectTitle ->
+            onAssigned = { projectTitle ->
                 notifyMessage(observableResources.getString(R.string.history_assigned_to_project, projectTitle))
+            },
+            onUnlinked = {
+                notifyMessage(observableResources.getString(R.string.project_chat_unlinked))
             },
         )
     }
@@ -2347,11 +2335,10 @@ internal fun ChatHistorySelector(
             }
         }
 
-        if (projectRepository != null) {
+        if (workspaceRepository != null) {
             HistoryDrawerModeSwitcher(
                 mode = activeDrawerMode,
                 projectCount = activeProjectCards.size,
-                pendingReviewCount = pendingReviewTotal,
                 onModeChange = { drawerMode = it.name },
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
             )
@@ -2377,25 +2364,28 @@ internal fun ChatHistorySelector(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        if (activeDrawerMode == HistoryDrawerMode.PROJECTS && projectRepository != null) {
+        if (activeDrawerMode == HistoryDrawerMode.PROJECTS && workspaceRepository != null) {
+            val currentWorkspacePath = remember(chatHistories, currentId) {
+                currentId?.let { id -> chatHistories.firstOrNull { it.id == id }?.workspace }
+            }
             ChatHistoryProjectsPane(
-                repository = projectRepository,
+                repository = workspaceRepository,
                 currentChatId = currentId,
+                currentChatWorkspace = currentWorkspacePath,
                 currentChatBoundToProject = currentId != null && projectLinksByChatId.containsKey(currentId),
                 activeStreamingChatIds = activeStreamingChatIds,
+                planBadgesByChatId = planBadgesByChatId,
                 nowMillis = nowMillis,
                 searchQuery = searchQuery,
                 onSelectChat = onSelectChat,
                 onCreateProjectChat = onCreateProjectChat ?: { throw IllegalStateException("Project chat creation unavailable") },
-                onOpenProjectCenter = { onOpenProjectCenter?.invoke() },
-                onOpenProjectDetails = { onOpenProjectDetails?.invoke(it) },
-                onOpenTaskDetails = { taskId, chatId, projectId ->
-                    onOpenTaskDetails?.invoke(taskId, chatId, projectId)
+                onDeleteChat = onDeleteChat,
+                onDeleteProject = onDeleteProject ?: { id, deleteChats ->
+                    workspaceRepository.projects.deleteProject(id, deleteChats)
+                    true
                 },
                 onCloseDrawer = { onBack?.invoke() },
-                onNotify = { title ->
-                    notifyMessage(observableResources.getString(R.string.history_project_created, title))
-                },
+                onNotify = notifyMessage,
                 modifier = Modifier.weight(1f),
             )
             return@Column
@@ -2987,7 +2977,7 @@ internal fun ChatHistorySelector(
                                                         }
                                                     }
                                                     val linkedProject = projectLinksByChatId[item.history.id]
-                                                    val taskBadge = taskBadgesByChatId[item.history.id]
+                                                    val planBadge = planBadgesByChatId[item.history.id]
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -3014,8 +3004,9 @@ internal fun ChatHistorySelector(
                                                             modifier = Modifier.weight(1f, fill = false)
                                                         )
                                                         if (!item.history.workspace.isNullOrBlank()) {
+                                                            val envKind = workspaceEnvironmentKind(item.history.workspaceEnv)
                                                             Icon(
-                                                                imageVector = Icons.Outlined.Folder,
+                                                                imageVector = envKind.icon(),
                                                                 contentDescription = null,
                                                                 tint = MaterialTheme.colorScheme.primary.copy(alpha = 0.8f),
                                                                 modifier = Modifier.size(12.dp)
@@ -3039,22 +3030,25 @@ internal fun ChatHistorySelector(
                                                                 )
                                                             }
                                                         }
-                                                        if (taskBadge != null && taskBadge.openCount > 0) {
+                                                        if (planBadge != null && (planBadge.totalTasks > 0 || planBadge.hasGoal)) {
+                                                            val bTone = when {
+                                                                planBadge.blockedCount > 0 -> KiyoriSemanticTone.RED
+                                                                planBadge.totalTasks > 0 && planBadge.doneTasks >= planBadge.totalTasks -> KiyoriSemanticTone.GREEN
+                                                                planBadge.inProgressCount > 0 -> KiyoriSemanticTone.BLUE
+                                                                else -> KiyoriSemanticTone.PURPLE
+                                                            }.resolveColors()
                                                             Surface(
                                                                 shape = KiyoriUiShapes.extraSmall,
-                                                                color =
-                                                                    if (taskBadge.reviewCount > 0) MaterialTheme.colorScheme.primaryContainer
-                                                                    else MaterialTheme.colorScheme.tertiaryContainer,
+                                                                color = bTone.container,
                                                             ) {
                                                                 Text(
-                                                                    text =
-                                                                        if (taskBadge.reviewCount > 0) stringResource(R.string.agent_center_review)
-                                                                        else if (taskBadge.runningCount > 0) stringResource(R.string.agent_task_running)
-                                                                        else stringResource(R.string.agent_task_tab),
+                                                                    text = if (planBadge.totalTasks > 0) {
+                                                                        "${planBadge.doneTasks}/${planBadge.totalTasks}"
+                                                                    } else {
+                                                                        stringResource(R.string.plan_goal_badge)
+                                                                    },
                                                                     style = MaterialTheme.typography.labelSmall,
-                                                                    color =
-                                                                        if (taskBadge.reviewCount > 0) MaterialTheme.colorScheme.onPrimaryContainer
-                                                                        else MaterialTheme.colorScheme.onTertiaryContainer,
+                                                                    color = bTone.icon,
                                                                     maxLines = 1,
                                                                     modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
                                                                 )

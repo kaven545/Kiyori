@@ -48,6 +48,23 @@ object SystemToolPrompts {
                 parametersStructured = listOf(ToolParameterSchema(name = "environment", type = "string", description = "Optional android or linux; resolve only that environment", required = false))
             ),
             ToolPrompt(
+                name = "manage_conversation_plan",
+                description = "Manage the current conversation's single Goal and AI-planned task checklist (similar to Codex Goal + live step list). Use this for multi-step work to break the goal into ordered tasks and keep statuses updated in real time.",
+                parametersStructured = listOf(
+                    ToolParameterSchema(name = "mode", type = "string", description = "Optional: replace (default, replaces full task list), append, update_status (update one task by 1-based index or title), or get (read current project/goal/tasks)", required = false),
+                    ToolParameterSchema(name = "goal", type = "string", description = "Optional: set or update the single conversation goal title", required = false),
+                    ToolParameterSchema(name = "goal_details", type = "string", description = "Optional: concise supplementary notes or acceptance details for the goal", required = false),
+                    ToolParameterSchema(name = "goal_status", type = "string", description = "Optional: active | completed | paused", required = false),
+                    ToolParameterSchema(name = "clear_goal", type = "boolean", description = "Optional: true to clear the current goal", required = false),
+                    ToolParameterSchema(name = "tasks", type = "string", description = "Optional JSON array of ordered task objects: [{\"title\":\"...\",\"status\":\"pending|in_progress|done|blocked|skipped\",\"note\":\"...\"}]", required = false),
+                    ToolParameterSchema(name = "index", type = "integer", description = "For mode=update_status: 1-based task index", required = false),
+                    ToolParameterSchema(name = "title", type = "string", description = "For mode=update_status: matching task title when index is omitted", required = false),
+                    ToolParameterSchema(name = "status", type = "string", description = "For mode=update_status: pending | in_progress | done | blocked | skipped", required = false),
+                    ToolParameterSchema(name = "note", type = "string", description = "For mode=update_status: optional short progress note", required = false),
+                    ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "Optional: true to clear all tasks in this conversation", required = false)
+                )
+            ),
+            ToolPrompt(
                 name = "sleep",
                 description = "Demonstration tool that pauses briefly.",
                 parametersStructured = listOf(
@@ -76,6 +93,23 @@ object SystemToolPrompts {
                 name = "get_artifact_paths",
                 description = "读取当前 Android 与本地 Ubuntu 产物绝对根目录，不创建文件。请使用任务子目录；明确目标与已绑定工作区优先。返回对应环境的工作区或当前默认值，linuxIsLocal 表示当前终端是否本地，mounts 是配置的共享存储绑定，inlineTextChars 为返回预算；绑定仍受 Android 权限约束。远端 SSH/MCP 需使用独立路径。",
                 parametersStructured = listOf(ToolParameterSchema(name = "environment", type = "string", description = "Optional android or linux; resolve only that environment", required = false))
+            ),
+            ToolPrompt(
+                name = "manage_conversation_plan",
+                description = "管理当前对话的唯一目标（Goal）与由 AI 自主规划的任务清单。推进多步骤需求时，应主动将目标拆解为有序任务并实时更新状态，让用户在顶部进度条和工作台直观看到进展。",
+                parametersStructured = listOf(
+                    ToolParameterSchema(name = "mode", type = "string", description = "可选：replace（默认，整体替换有序任务列表）| append（追加任务）| update_status（按 1-based index 或 title 更新单项状态）| get（查看当前项目、目标与任务）", required = false),
+                    ToolParameterSchema(name = "goal", type = "string", description = "可选：设置或更新当前对话唯一的 Goal 标题", required = false),
+                    ToolParameterSchema(name = "goal_details", type = "string", description = "可选：目标补充说明", required = false),
+                    ToolParameterSchema(name = "goal_status", type = "string", description = "可选：active | completed | paused", required = false),
+                    ToolParameterSchema(name = "clear_goal", type = "boolean", description = "可选：传 true 清空当前目标", required = false),
+                    ToolParameterSchema(name = "tasks", type = "string", description = "可选：JSON 数组，形如 [{\"title\":\"...\",\"status\":\"pending|in_progress|done|blocked|skipped\",\"note\":\"...\"}]", required = false),
+                    ToolParameterSchema(name = "index", type = "integer", description = "mode=update_status 时使用：1-based 任务序号", required = false),
+                    ToolParameterSchema(name = "title", type = "string", description = "mode=update_status 时使用：匹配的任务标题", required = false),
+                    ToolParameterSchema(name = "status", type = "string", description = "mode=update_status 时使用：pending | in_progress | done | blocked | skipped", required = false),
+                    ToolParameterSchema(name = "note", type = "string", description = "mode=update_status 时使用：可选的简短进度备注", required = false),
+                    ToolParameterSchema(name = "clear_tasks", type = "boolean", description = "可选：传 true 清空当前对话所有任务", required = false)
+                )
             ),
             ToolPrompt(
                 name = "sleep",
@@ -722,11 +756,6 @@ object SystemToolPrompts {
         }
     }
 
-    // 复用内部注册表的唯一原生参数定义。仅明确授权的任务会声明它，普通聊天目录保持不变。
-    internal fun taskCalculator(useEnglish: Boolean): ToolPrompt =
-        (if (useEnglish) internalToolCategoriesEn else internalToolCategoriesCn)
-            .asSequence().flatMap { it.tools }.single { it.name == "calculate" }
-
     fun getManageableToolPrompts(
         useEnglish: Boolean,
         toolOrder: List<String> = emptyList()
@@ -737,10 +766,7 @@ object SystemToolPrompts {
             listOf(basicToolsCn, fileSystemToolsCn, httpToolsCn, memoryToolsCn)
         }
 
-        val calculator = taskCalculator(useEnglish)
-        val result = (baseCategories + SystemToolPromptCategory(
-            categoryName = if (useEnglish) "Bounded tasks" else "有界任务", tools = listOf(calculator),
-        ))
+        val result = baseCategories
             .flatMap { category ->
                 category.tools.map { tool ->
                     ManageableToolPrompt(

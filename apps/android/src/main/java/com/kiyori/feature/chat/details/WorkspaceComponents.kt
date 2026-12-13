@@ -29,16 +29,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.Cancel
 import androidx.compose.material.icons.outlined.Check
-import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ErrorOutline
-import androidx.compose.material.icons.outlined.PauseCircle
-import androidx.compose.material.icons.outlined.PlayCircle
-import androidx.compose.material.icons.outlined.RateReview
-import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -46,7 +40,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryScrollableTabRow
 import androidx.compose.material3.PrimaryTabRow
@@ -84,8 +77,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
-import com.kiyori.data.agent.AgentTask
-import com.kiyori.data.agent.TaskPhase
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
@@ -93,7 +84,7 @@ import com.kiyori.design.theme.resolveColors
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriSearchField
 import com.kiyori.ui.components.KiyoriSemanticIconBadge
-import com.kiyori.ui.components.KiyoriStatusBadge
+import com.kiyori.ui.components.KiyoriStateMessage
 import java.text.DateFormat
 import java.util.Date
 import kotlinx.coroutines.delay
@@ -721,168 +712,12 @@ internal fun WorkspaceRow(
 }
 
 @Composable
-internal fun TaskStatus(task: AgentTask) {
-    val colors = MaterialTheme.colorScheme
-    val (image, container, foreground) =
-        when (task.phase) {
-            TaskPhase.UNKNOWN, TaskPhase.BLOCKED ->
-                Triple(Icons.Outlined.ErrorOutline, colors.errorContainer, colors.onErrorContainer)
-            TaskPhase.REVIEW ->
-                Triple(Icons.Outlined.RateReview, colors.primaryContainer, colors.onPrimaryContainer)
-            TaskPhase.COMPLETED -> {
-                val green = KiyoriSemanticTone.GREEN.resolveColors()
-                Triple(Icons.Outlined.CheckCircle, green.container, green.icon)
-            }
-            TaskPhase.CANCELLED ->
-                Triple(Icons.Outlined.Cancel, colors.surfaceContainerHighest, colors.onSurfaceVariant)
-            TaskPhase.PAUSED, TaskPhase.STOPPING ->
-                Triple(Icons.Outlined.PauseCircle, colors.surfaceContainerHighest, colors.onSurfaceVariant)
-            TaskPhase.READY ->
-                Triple(Icons.Outlined.Schedule, colors.secondaryContainer, colors.onSecondaryContainer)
-            TaskPhase.RUNNING ->
-                Triple(Icons.Outlined.PlayCircle, colors.primaryContainer, colors.onPrimaryContainer)
-        }
-    KiyoriStatusBadge(
-        label = stringResource(task.statusText()),
-        containerColor = container,
-        contentColor = foreground,
-        leadingIcon = image,
+internal fun ResetResults(reset: () -> Unit) {
+    KiyoriStateMessage(
+        title = stringResource(R.string.library_no_results),
+        icon = Icons.Outlined.Search,
+        action = { TextButton(onClick = reset) { Text(stringResource(R.string.agent_see_all)) } },
     )
-}
-
-@Composable
-internal fun TaskProgress(task: AgentTask) {
-    val steps = task.plan.steps
-    val accepted = steps.count { it.acceptedRun != null }
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.agent_center_progress, accepted, steps.size),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            if (steps.isNotEmpty()) {
-                val pct = (accepted * 100) / steps.size
-                Text(
-                    text = "$pct%",
-                    style = MaterialTheme.typography.labelMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-            }
-        }
-        if (steps.isNotEmpty()) {
-            LinearProgressIndicator(
-                progress = { accepted.toFloat() / steps.size },
-                modifier = Modifier.fillMaxWidth().height(6.dp).clip(KiyoriUiShapes.extraSmall),
-                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun WorkspaceTaskRow(
-    task: AgentTask,
-    owner: String,
-    prominent: Boolean = false,
-    expanded: Boolean? = null,
-    open: () -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val plan = task.plan
-    val step = plan.next
-    val preview =
-        when {
-            task.terminal -> null
-            !task.running && task.phase != TaskPhase.REVIEW && plan.exhausted ->
-                stringResource(if (plan.policy == null) R.string.agent_task_exhausted else R.string.agent_auto_exhausted)
-            !task.running && task.phase != TaskPhase.REVIEW && task.needsReconciliation ->
-                stringResource(R.string.agent_task_resume_hint)
-            else -> step?.text
-        }
-    val containerColor =
-        when {
-            prominent && task.phase == TaskPhase.REVIEW -> colors.primaryContainer.copy(alpha = 0.28f)
-            prominent -> colors.surface
-            else -> colors.surface
-        }
-    val borderColor =
-        when {
-            prominent -> colors.primary.copy(alpha = 0.48f)
-            else -> colors.outlineVariant.copy(alpha = 0.65f)
-        }
-    Surface(
-        onClick = open,
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = KiyoriUiShapes.card,
-        color = containerColor,
-        border = BorderStroke(if (prominent) 1.dp else 0.5.dp, borderColor),
-    ) {
-        Column(
-            modifier = Modifier.fillMaxWidth().padding(15.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Box(Modifier.weight(1f)) { TaskStatus(task) }
-                if (expanded != null) {
-                    AuditExpansionIcon(expanded)
-                } else {
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Outlined.KeyboardArrowRight,
-                        contentDescription = null,
-                        modifier = Modifier.size(20.dp),
-                        tint = colors.onSurfaceVariant,
-                    )
-                }
-            }
-            Text(
-                text = plan.goal,
-                style = if (prominent) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 3,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!preview.isNullOrBlank() && preview != plan.goal) {
-                Text(
-                    text = preview,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = colors.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (!task.terminal) {
-                TaskProgress(task)
-            } else {
-                WorkspaceMeta(
-                    stringResource(
-                        R.string.agent_center_progress,
-                        plan.steps.count { it.acceptedRun != null },
-                        plan.steps.size,
-                    ),
-                )
-            }
-            val metaLine = listOf(owner, workspaceTime(task.updatedAt)).filter(String::isNotBlank).joinToString(" · ")
-            if (metaLine.isNotBlank()) {
-                Text(
-                    text = metaLine,
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
-    }
 }
 
 @Composable

@@ -4,7 +4,6 @@ import android.content.Context
 import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.StringResultData
 import com.ai.assistance.operit.data.model.AITool
-import com.kiyori.runtime.chat.AgentTaskRun
 import com.ai.assistance.operit.data.model.ConversationAuditCompletenessStatus
 import com.ai.assistance.operit.data.model.ToolInvocation
 import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
@@ -826,7 +825,6 @@ object ToolExecutionManager {
         callerCardId: String? = null,
         mediaInputs: com.kiyori.runtime.api.chat.llmprovider.ModelMediaInputCapabilities? = null,
         subtaskExecution: SubtaskExecutionState? = null,
-        taskRun: AgentTaskRun? = null,
     ): List<ToolResult> = coroutineScope {
         // 只读审查连代理解析、包激活与扩展拦截都不能进入。
         if (subtaskExecution?.reviewOnly == true) {
@@ -834,17 +832,6 @@ object ToolExecutionManager {
             throw IllegalStateException(subtaskExecution.stopMessage())
         }
         val normalizedInvocations = normalizeProviderInvocations(invocations)
-        // 在登记、插件 Hook 和包激活之前收窄整个批次，拒绝混入的代理、委派、重复调用或越权参数。
-        if (taskRun?.autonomous == true) {
-            taskRun.verifyBoundary()
-            val invocation = normalizedInvocations.singleOrNull()
-            if (invocations.size != 1 || invocation == null || !taskRun.permits(invocation.tool) ||
-                invocation.providerResponseId.isNullOrBlank() || taskRun.progress.value.calls != 0
-            ) {
-                taskRun.stop(AgentTaskRun.Stop.SCOPE)
-                throw IllegalStateException("Tool outside approved task scope")
-            }
-        }
         val auditedChatId = callerChatId?.takeIf { chatId -> chatId.isNotBlank() }
         val conversationAuditRepository =
             auditedChatId?.let { ConversationAuditRepository.from(context) }
@@ -921,8 +908,7 @@ object ToolExecutionManager {
         val authorizationReceipts = mutableMapOf<Int, ToolInvocationLedgerEntity>()
         val settledIndices = mutableSetOf<Int>()
         for ((index, invocation) in normalizedInvocations.withIndex()) {
-            val receipt = prepareToolLedgerRegistration(invocation, providerExecutionRepository, taskRun) ?: continue
-            taskRun?.registeredOperation(receipt.operationId)
+            val receipt = prepareToolLedgerRegistration(invocation, providerExecutionRepository) ?: continue
             authorizationReceipts[index] = receipt
             val observed = requireNotNull(providerExecutionRepository).coordinateToolInvocation(receipt, Action.INSPECT)
             if (observed.decision !in setOf(Decision.AWAIT_AUTHORIZATION, Decision.AUTHORIZED, Decision.REUSE)) {
@@ -931,7 +917,6 @@ object ToolExecutionManager {
             }
         }
         suspend fun recordAuthorization(index: Int, granted: Boolean) {
-            if (!granted) taskRun?.stop(AgentTaskRun.Stop.PERMISSION)
             val receipt = authorizationReceipts[index] ?: return
             authorizationReceipts[index] = requireNotNull(providerExecutionRepository).coordinateToolInvocation(
                 receipt, if (granted) Action.APPROVE else Action.DENY,
@@ -1019,22 +1004,11 @@ object ToolExecutionManager {
         // 3. Hook 拦截与权限检查
         val permittedInvocations = mutableListOf<IndexedValue<ToolInvocation>>()
         for ((index, invocation) in roleCardPermittedInvocations) {
-            if (taskRun?.progress?.value?.stop != null) {
-                recordAuthorization(index, false)
-                val stopped = ToolResult(invocation.tool.name, false, StringResultData(""), "Task stopped before authorization")
-                publication.complete(index, providerResultForInvocation(stopped, invocation))
-                continue
-            }
             toolHandler.notifyToolCallRequested(invocation.tool)
             val interceptionTool = resolveToolTarget(invocation.tool).tool
             when (val interception = toolHandler.checkToolInterception(interceptionTool)) {
                 AIToolHookDecision.Allow -> {
-                    taskRun?.checkingPermission(true)
-                    val (hasPermission, errorResult) = try {
-                        checkToolPermission(toolHandler, invocation, toolExposureMode)
-                    } finally {
-                        taskRun?.checkingPermission(false)
-                    }
+                    val (hasPermission, errorResult) = checkToolPermission(toolHandler, invocation, toolExposureMode)
                     recordAuthorization(index, hasPermission)
                     if (hasPermission) {
                         permittedInvocations.add(IndexedValue(index, invocation))
@@ -1093,16 +1067,13 @@ object ToolExecutionManager {
         }
 
         suspend fun executeAdmitted(index: Int, invocation: ToolInvocation): ToolResult {
-            taskRun?.verifyBoundary()
             var executed = false
             // 证据槽与真实执行分开：账本复用、参数拒绝和预算拒绝均不消耗工具次数。
             subtaskRecordedIndices.add(index)
             suspend fun execute() = executeTool(invocation, toolHandler, packageManager, collector, toolRuntimeContext,
                 providerExecutionRepository, authorizationReceipts[index], conversationAuditRepository, callerChatId,
                 admitExecution = {
-                    if (taskRun != null && (!taskRun.permits(invocation.tool) || !taskRun.admitTool())) {
-                        ToolResult(invocation.tool.name, false, StringResultData(""), "Task stopped before execution")
-                    } else if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
+                    if (subtaskExecution != null && !subtaskExecution.tryStartTool()) {
                         ToolResult(invocation.tool.name, false, StringResultData(""), subtaskExecution.stopMessage())
                     } else { executed = true; null }
                 })
@@ -1147,9 +1118,7 @@ object ToolExecutionManager {
         // 等待所有并行任务完成
         parallelJobs.awaitAll()
 
-        publication.results().also { results ->
-            if (results.any { !it.success }) taskRun?.stop(AgentTaskRun.Stop.TOOL_ERROR)
-        }
+        publication.results()
     }
 
     /**
@@ -1412,17 +1381,12 @@ object ToolExecutionManager {
     private suspend fun prepareToolLedgerRegistration(
         invocation: ToolInvocation,
         repository: ProviderExecutionRepository?,
-        taskRun: AgentTaskRun?,
     ): ToolInvocationLedgerEntity? {
         val remoteResponseId = invocation.providerResponseId?.takeIf { it.isNotBlank() } ?: return null
         requireNotNull(repository) { "Provider execution repository is required for provider-native tool calls" }
         val provider = requireNotNull(invocation.providerName?.takeIf { it.isNotBlank() })
         val callId = requireNotNull(invocation.providerCallId?.takeIf { it.isNotBlank() })
         val execution = requireNotNull(repository.getExecutionByRemoteResponse(provider, remoteResponseId))
-        if (taskRun?.ownsExecution(execution.localExecutionId) == false) {
-            taskRun.stop(AgentTaskRun.Stop.SCOPE)
-            throw IllegalStateException("Task does not own this provider execution")
-        }
         val arguments = canonicalToolArguments(invocation)
         val now = System.currentTimeMillis()
         return repository.registerToolInvocation(ToolInvocationLedgerEntity(

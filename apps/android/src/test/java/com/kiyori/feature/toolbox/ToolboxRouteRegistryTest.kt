@@ -25,8 +25,8 @@ class ToolboxRouteRegistryTest {
         val context = mock<Context>()
         whenever(context.getString(any())).thenReturn("工具")
         val ids = ScreenRouteRegistry.toolboxEntries(context).map { it.entryId }
-        assertEquals(20, ids.size)
-        assertEquals(1, ids.count { it == "main.projects" })
+        assertEquals(19, ids.size)
+        assertFalse(ids.contains("main.projects"))
         assertTrue(ids.contains("toolbox.image_editor"))
         assertTrue(ids.contains("toolbox.auto_glm_tool"))
         listOf(

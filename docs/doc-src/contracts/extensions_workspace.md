@@ -258,7 +258,7 @@ ReportLab 创建与水印共用字体注册：默认 CID `STSong-Light`，显式
 - Android/Windows 导出先写独立临时产物，完成后发布唯一文件名且不替换已有文件；取消前未发布内容清理，已发布文件保留。表单校验来自当前值，Android versionCode 为正 Int，进度和完成回调在主线程发布；聊天所属导出随聊天切换或组件释放取消。HTML 打包器固定所选目录和入口，读取失败中止导出，复制期间支持取消并在清理完成前防止新任务重入。
 - `WorkspaceDownloadDispatcher` 接收 typed 网络或 inline 请求，Browser adapter 委托同一 BrowserDownloadManager，不增加格式或 transport 所有者。
 - `WorkspaceRuleFileReader` 经有字节上限的 `read_file_binary` 查找根 AGENT.md/AGENTS.md，
-  按环境核对来源。读取条件、上限和引用语义见[任务恢复与工作区引用](ai_execution.md#任务恢复与工作区引用)。
+  按环境核对来源。读取条件、上限和引用语义见[工作区规则引用](ai_execution.md#工作区规则引用)。
 - `WorkspaceChangeTracker`、`DepthLimitedFileObserver`、`GitIgnoreFilter`、`WorkspaceAttachmentProcessor` 持有观察、过滤和附件格式化，UI 只保留展示与备份编排。
 
 ## 内置脚本与市场

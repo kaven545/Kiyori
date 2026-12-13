@@ -7,6 +7,17 @@ import com.kiyori.runtime.tools.builtin.ToolGetter
 import kotlinx.coroutines.flow.flow
 
 internal fun ToolRegistrationContext.registerSettingsAndAiTools() {
+    handler.registerSuspendTool(
+            name = com.kiyori.runtime.tools.builtin.standard.ConversationPlanTools.TOOL_NAME,
+            descriptionGenerator = { tool ->
+                val mode = tool.parameters.find { it.name == "mode" }?.value?.ifBlank { "replace" } ?: "replace"
+                "Update current conversation goal and task plan ($mode)"
+            },
+            executor = { tool ->
+                com.kiyori.runtime.tools.builtin.standard.ConversationPlanTools.execute(context, tool)
+            }
+    )
+
     handler.registerTool(
             name = "read_environment_variable",
             descriptionGenerator = { tool ->

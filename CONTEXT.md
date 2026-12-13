@@ -58,8 +58,7 @@ Kotlin/Jetpack Compose，保留 Android 已用的 Rust/JNI；不要求继续迁�
 | 网页打包 | `toolbox.html_packager` 进入同 APK `:webtoapp`；WebToApp 持有项目、预览、签名和 Android 导出，AI 工作区通过非导出构建服务共用同一打包器，Windows 保留既有 owner；独立 shell 模板不包含 Kiyori 宿主 | [网页打包](docs/doc-src/contracts/webtoapp_packaging.md) |
 | 独立番剧 | `AnimeRepository` 持有规则、追番、历史与下载关联；来源解析、播放和下载委托原浏览器/播放器/下载 owner，同步凭据独立加密且不进入备份 | [番剧](docs/doc-src/contracts/kazumi_anime.md) |
 | AI 执行 | `ModelCapabilityResolver` / `ModelRequestCompiler`；执行仓库与工具账本分别持有恢复状态和副作用身份；`ToolResultPublication` 在原始账本提交后发布有界结果 | [AI 请求与执行](docs/doc-src/contracts/ai_execution.md) |
-| 对话任务 | `AgentTaskRepository` 保存计划、累计额度与执行引用，主聊天服务按专属回执推进。默认协作，显式有界执行仅自动核对指定算式，不能增加工具权限 | [对话任务](docs/doc-src/contracts/ai_execution.md#对话任务) |
-| 协作项目 | `AgentProjectRepository` 持有项目偏好、归档状态与显式会话关联。任务保留创建时项目身份，聊天、工作区和文件仍由原模块管理 | [协作项目](docs/doc-src/contracts/ai_execution.md#协作项目) |
+| 对话项目与计划 | `ConversationWorkspaceRepository`（`AgentProjectRepository`）持有项目多文件夹绝对路径绑定、对话归属、每对话唯一目标与 AI 经 `manage_conversation_plan` 维护的任务清单；工作区仍归 `ChatEntity` | [对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划) |
 | 对话审计 | `ConversationAuditRepository` 持有不可变事件、修订、加密 payload 与 seal | [完整审计](docs/doc-src/dev-core/AI_CONVERSATION_AUDIT.md) |
 | 扩展 | PackageManager、ToolPkgManager、SkillManager、MCPManager 各自管理所属 registry 与生命周期 | [扩展与工作区](docs/doc-src/contracts/extensions_workspace.md) |
 | 手机操作 | 同 APK 主进程 `KiyoriAccessibilityService` 由系统管理，`UIHierarchyManager` 投影连接；节点/视觉动作、事件与 PhoneAgent 完成证据共用该执行入口，旧支持 APK 仅做停用迁移提示 | [无障碍与手机操作](docs/doc-src/contracts/accessibility_automation.md) |
@@ -77,20 +76,16 @@ GitHub 默认使用 Kiyori 公开 Client ID 的设备验证码授权，普通用
 等待任务与验证码展示状态由 `GitHubAuthPreferences` 在进程内持有，离开弹窗/设置或切换浏览器不取消；
 明确取消、改用其他登录方式或退出会停止等待，不跨进程恢复。账号凭据与代际仍归同一 owner，身份验证后整体提交。
 
-「项目」中心与对话详情共用项目、任务和审计仓库。关联已有对话保留原历史与工作区，选择来源或保存计划不切换会话、不运行任务。
-对话详情按聊天 ID 隔离概览、消息、任务与审计。任务保存校验对话、角色、工作区和项目版本，执行与验收是独立动作。
-资料对照只证明指定版本和行段内的逐字引用。缺侧是选段内待确认的结果，结论由人审核。
-重新确认版本和范围沿用原任务预算，修改问题或模型会撤回两侧定位。
-默认逐步协作。有界会话仅在当前前台对话内核对定位并起草，不能自动验收报告或写文件。
-另存 Markdown 需要单独确认。任务与项目共享保存记录，回读摘要成功前保留待核对状态。
+AI 对话历史抽屉提供「对话 / 项目」双模式：`对话`展示全部对话（含未绑定与已绑定项目的对话）；`项目`由 `ConversationWorkspaceRepository` 持有，每个项目绑定 1..N 个文件夹绝对路径并支持新建、编辑、删除（绝不删磁盘真实文件）以及项目内新建或删除对话。
+工作区（Android / Linux / 远程）继续由 `ChatEntity` 绑定在单个对话上；每个对话至多绑定 1 个目标（Goal）与 0..N 个由 AI 经 `manage_conversation_plan` 工具自主拆解维护的任务（Tasks），主聊天页顶栏下方展示实时进度条胶囊。
+顶栏最右侧图标只绑定当前对话，以三页签「工作台 / 消息 / 审计」统一承载当前对话的项目、工作区、目标、任务、消息修订与审计诊断；旧的独立项目中心、资料对照与手工审批流已移除。
 
-Room 30 的任务搜索目标与检查点同一行更新，由任务仓库维护。恢复旧备份先验证迁移副本，
-降级须使用升级前兼容备份。详见[协作项目](docs/doc-src/contracts/ai_execution.md#协作项目)。
+Room 31 新增 `agent_project_folders`、`chat_goals`、`chat_tasks` 并通过 `MIGRATION_30_31` 保留历史项目及回填有效工作区目录；恢复旧备份先验证迁移副本，降级须使用升级前兼容备份。详见[对话项目、目标与任务规划](docs/doc-src/contracts/ai_execution.md#对话项目目标与任务规划)。
 
 ## 高频不变量
 
 工具箱入口显示“文档、音乐”，初始常用仅有这两项；已有自定义常用与分组保留。
-AI 抽屉在“AI 助手”下方默认仅显示“记忆库”；协作项目收敛至 AI 对话历史抽屉的双模式切换（“对话 / 项目”），“项目”仍保留 `main.projects` 与 `native.projects` 工具箱入口及兼容路由，工具箱长按可按需固定回 AI 抽屉，快捷项长按移除、排序或配色。
+AI 抽屉在“AI 助手”下方默认仅显示“记忆库”；项目空间收敛至 AI 对话历史抽屉的「项目」模式，不再在工具箱保留多余的独立项目页入口；快捷项长按移除、排序或配色。
 快捷 ID 与顺序归同一 ToolboxPreferences，独立于常用和分组；颜色共用，停用工具保留配置，显式移除不补回。
 全局工具箱设置管理布局、颜色与文本/语音转换；语音唤醒仍属于 AI 助手。
 手机自动化统一任务与设置，聊天脚本 `automatic_ui_base:run_task` 和工具箱共用同一 PhoneAgent、

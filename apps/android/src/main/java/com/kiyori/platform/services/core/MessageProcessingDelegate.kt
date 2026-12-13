@@ -1690,9 +1690,7 @@ class MessageProcessingDelegate(
             startTimeMs = loadRoleInfoStartTime,
             details = "chatId=${state.activeChatId}, roleCardId=${state.roleCardId}, roleName=${state.currentRoleName}"
         )
-        val isolated = state.turnOptions.taskRun?.isolatedInput != null
         state.calculateNextWindowSize = window@{
-            if (isolated) return@window null
             runCatching {
                 AIMessageManager.calculateStableContextWindow(
                     enhancedAiService = service,
@@ -1718,7 +1716,7 @@ class MessageProcessingDelegate(
         }
 
         val loadChatHistoryStartTime = messageTimingNow()
-        state.chatHistory = if (isolated) emptyList() else historyWithoutCurrentGroupInput(
+        state.chatHistory = historyWithoutCurrentGroupInput(
             getRuntimeChatHistory(state.activeChatId),
             if (state.isGroupOrchestrationTurn && (state.userMessageAdded || state.persistedGroupInput != null)) {
                 state.userMessage
@@ -1731,16 +1729,13 @@ class MessageProcessingDelegate(
         )
 
         state.effectiveMaxTokens = state.maxTokens
-        val effectiveEnableSummary = !isolated && state.enableSummary && state.effectivePersistTurn
+        val effectiveEnableSummary = state.enableSummary && state.effectivePersistTurn
         state.effectiveTokenUsageThreshold =
             if (effectiveEnableSummary) state.tokenUsageThreshold else Double.MAX_VALUE
         state.effectiveOnTokenLimitExceeded =
             if (effectiveEnableSummary) {
                 suspend {
-                    // 任务暂停在当前检查点，避免自动续写另起一个脱离任务预算与取消身份的回合。
-                    if (state.turnOptions.taskRun != null) {
-                        state.turnOptions.taskRun.stop(com.kiyori.runtime.chat.AgentTaskRun.Stop.CONTEXT)
-                    } else onTokenLimitExceeded(
+                    onTokenLimitExceeded(
                         state.activeChatId,
                         state.roleCardId,
                         state.isGroupOrchestrationTurn,
@@ -1877,19 +1872,13 @@ class MessageProcessingDelegate(
     ) {
         val prepareResponseStreamStartTime = messageTimingNow()
         val aiMessageTimestamp = ChatMessageTimestampAllocator.next()
-        state.turnOptions.taskRun?.let { run ->
-            check(state.effectivePersistTurn && !state.isWaifuModeEnabled)
-            val receipt = checkNotNull(state.chatRuntime.activeReceipt)
-            check(receipt.turnId == state.turnId && receipt.chatId == state.activeChatId)
-            run.beforeProvider(receipt, aiMessageTimestamp)
-        }
         val providerRequestContext =
             if (state.effectivePersistTurn) {
                 ProviderRequestContext.create(
                     chatId = state.activeChatId,
                     messageTimestamp = aiMessageTimestamp,
                     variantIndex = 0,
-                ).copy(taskRun = state.turnOptions.taskRun)
+                )
             } else {
                 null
             }
@@ -1905,7 +1894,7 @@ class MessageProcessingDelegate(
                 workspaceEnv = state.workspaceEnv,
                 promptFunctionType = state.promptFunctionType,
                 enableThinking = state.enableThinking,
-                enableMemoryAutoUpdate = state.enableMemoryAutoUpdate && state.turnOptions.taskRun?.isolatedInput == null,
+                enableMemoryAutoUpdate = state.enableMemoryAutoUpdate,
                 maxTokens = state.effectiveMaxTokens,
                 tokenUsageThreshold = state.effectiveTokenUsageThreshold,
                 onNonFatalError = { error ->
@@ -2065,7 +2054,7 @@ class MessageProcessingDelegate(
             val autoReadBuffer = StringBuilder()
             var isFirstAutoReadSegment = true
             val autoReadStream =
-                if (!state.isWaifuModeEnabled && state.turnOptions.taskRun?.isolatedInput == null) {
+                if (!state.isWaifuModeEnabled) {
                     WaifuMessageProcessor.streamTtsText(state.sharedCharStream)
                 } else {
                     null

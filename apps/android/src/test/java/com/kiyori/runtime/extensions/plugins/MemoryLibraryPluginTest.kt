@@ -28,11 +28,8 @@ class MemoryLibraryPluginTest {
         val shortcuts = aiDrawerShortcutTools(catalog, defaultAiDrawerShortcuts)
         assertEquals(listOf(MemoryLibraryPlugin.TOOLBOX_ENTRY_ID), shortcuts.map { it.id })
         assertEquals(route, shortcuts.single().entry?.routeId)
-        val projectsTool = catalog.single { it.id == "main.projects" }
-        assertEquals("native.projects", projectsTool.entry?.routeId)
-        assertEquals(1, model.navigationEntries.count { it.routeId == "native.projects" })
-        assertEquals(com.kiyori.feature.toolbox.ToolboxCategory.AI, projectsTool.category)
-        assertTrue(projectsTool.matches("项目与任务"))
+        assertTrue(catalog.none { it.id == "main.projects" })
+        assertEquals(0, model.navigationEntries.count { it.routeId == "native.projects" })
         assertEquals(Screen.MemoryBase, ScreenRouteRegistry.buildScreen(route, emptyMap()))
     }
 

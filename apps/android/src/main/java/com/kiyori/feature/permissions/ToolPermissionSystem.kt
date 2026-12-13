@@ -66,6 +66,11 @@ class ToolPermissionSystem private constructor(private val context: Context) {
         
         // Default permission setting
         private val DEFAULT_MASTER_SWITCH = PermissionLevel.ASK.name
+
+        // 仅读写当前对话自身计划元数据的内置工具：未显式覆盖时默认放行，仍遵守显式 ASK/FORBID 规则。
+        private val DEFAULT_ALLOW_INTERNAL_TOOLS = setOf(
+            "manage_conversation_plan",
+        )
         
         @Volatile
         private var INSTANCE: ToolPermissionSystem? = null
@@ -194,7 +199,14 @@ class ToolPermissionSystem private constructor(private val context: Context) {
     }
     
     private fun effectivePermission(preferences: Preferences, toolName: String): PermissionLevel {
-        val value = preferences[toolPermissionKey(toolName)] ?: preferences[MASTER_SWITCH] ?: DEFAULT_MASTER_SWITCH
+        val explicit = preferences[toolPermissionKey(toolName)]
+        if (explicit != null) {
+            return PermissionLevel.fromString(explicit)
+        }
+        if (toolName in DEFAULT_ALLOW_INTERNAL_TOOLS) {
+            return PermissionLevel.ALLOW
+        }
+        val value = preferences[MASTER_SWITCH] ?: DEFAULT_MASTER_SWITCH
         return PermissionLevel.fromString(value)
     }
 

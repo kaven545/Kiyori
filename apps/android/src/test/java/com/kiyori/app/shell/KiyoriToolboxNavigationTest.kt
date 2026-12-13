@@ -3,7 +3,6 @@ package com.kiyori.app.shell
 import com.kiyori.app.ai.navigation.AppRouterState
 import com.kiyori.app.ai.navigation.RouteEntry
 import com.kiyori.app.ai.navigation.RouteEntrySource
-import com.kiyori.app.leaveProjectToolboxStack
 import com.kiyori.app.popKiyoriToolboxRoute
 import com.kiyori.capability.settings.navigation.KiyoriSettingsRoute
 import org.junit.Assert.*
@@ -60,21 +59,6 @@ class KiyoriToolboxNavigationTest {
         val ai = home.openToolbox(true).setToolboxSearching(true).showSoftwareHomePage(SoftwareHomePage.AI_HOME)
         assertFalse(ai.toolboxSearching)
         assertFalse(ai.toolboxReturnToAi)
-    }
-
-    @Test fun `opening a project chat drops only the matching temporary toolbox subtree`() {
-        val root = RouteEntry(routeId = "native.ai_chat")
-        val router = AppRouterState(root)
-        val child = router.navigate("prior")
-        val tool = router.navigate("native.projects", source = RouteEntrySource.KIYORI_TOOLBOX)
-        router.navigate("native.project_details")
-        val task = router.navigate("native.task_details")
-        leaveProjectToolboxStack(router, null)
-        leaveProjectToolboxStack(router, child.instanceId)
-        assertEquals(task, router.currentEntry)
-        leaveProjectToolboxStack(router, tool.instanceId)
-        assertEquals(listOf(root, child), router.backStack)
-        assertEquals(child, router.currentEntry)
     }
 
     @Test fun `tool root returns to toolbox without discarding prior AI child stack`() {

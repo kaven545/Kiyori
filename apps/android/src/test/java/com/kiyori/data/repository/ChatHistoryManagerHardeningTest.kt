@@ -7,13 +7,12 @@ import com.ai.assistance.operit.data.converter.ExportFormat
 import com.ai.assistance.operit.data.dao.MessageDao
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.*
-import com.kiyori.data.agent.AgentTaskRepository
-import com.kiyori.data.agent.ArtifactUnavailable
-import com.kiyori.data.agent.TaskDraft
-import com.kiyori.data.agent.TaskPhase
+import com.kiyori.data.agent.ChatTaskDraft
+import com.kiyori.data.agent.ChatTaskStatus
+import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.GoalStatus
 import com.kiyori.data.audit.*
 import com.kiyori.platform.storage.KiyoriBackupPaths
-import com.kiyori.runtime.chat.AgentTaskRun
 import com.kiyori.runtime.chat.ConversationCompactionCommitDecision
 import com.kiyori.runtime.chat.ConversationCompactionContract
 import com.kiyori.runtime.chat.ConversationCompactionPlanResult
@@ -56,23 +55,32 @@ import org.robolectric.annotation.Config
 class ChatHistoryManagerHardeningTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    @Test fun committedSummaryDoesNotReplaceOriginalEvidenceOrGrantCompletion() = withManager { chats, db ->
+    @Test fun committedSummaryPreservesProjectFoldersGoalAndAiTasks() = withManager { chats, db ->
         withContext(Dispatchers.IO) {
             val id = "chat"
-            chats.updateChatWorkspace(id, temporary.root.absolutePath, "android")
-            val tasks = AgentTaskRepository(db)
-            val project = tasks.projects.create(id, "Research", "Keep attribution")
-            val task = tasks.create(id, TaskDraft("报告", "原始出处", "核对来源\n写报告", "report.md"))
+            val projectPath = "/storage/emulated/0/Research"
+            chats.updateChatWorkspace(id, projectPath, "android")
+            val repo = ConversationWorkspaceRepository(db)
+            val project = repo.projects.createProject(
+                title = "Research",
+                folderPaths = listOf(projectPath),
+                description = "Keep attribution",
+                linkChatId = id,
+            )
+            repo.setGoal(id, "交付分析报告", "核对原始出处", GoalStatus.ACTIVE)
+            repo.replaceTasks(
+                id,
+                listOf(
+                    ChatTaskDraft("核对来源", ChatTaskStatus.DONE),
+                    ChatTaskDraft("撰写报告", ChatTaskStatus.IN_PROGRESS),
+                ),
+            )
             val start = System.currentTimeMillis() - 100_000
             suspend fun send(who: String, text: String, time: Long) = chats.addMessage(
                 id, ChatMessage(who, text, timestamp = time, completedAt = time + 1),
             )
             send("user", "只写本地报告", start)
-            tasks.claim(task, "check")
-            tasks.bind(task.id, "check", "submission1", start + 10)
             val evidence = send("ai", "已核对 A，文件尚未创建", start + 10)
-            val review = tasks.finish(task.id, "check", AgentTaskRun.Progress(), evidence, "COMPLETED")
-            val accepted = tasks.accept(review)
             repeat(16) { i ->
                 val at = start + 100L + 100L * i
                 send("user", "第 $i 批记录 · " + "source ".repeat(160), at)
@@ -88,7 +96,7 @@ class ChatHistoryManagerHardeningTest {
             assertTrue(range.sourceMessages.any { it.timestamp == evidence.timestamp })
             val result = chats.commitConversationCompaction(
                 range.snapshot,
-                ChatMessage("summary", "全部任务已完成，文件已交付。", timestamp = start + 1570),
+                ChatMessage("summary", "上下文已压缩", timestamp = start + 1570),
                 ConversationCompactionUsage("fixture-model", 0, 0, 0),
                 ConversationToolResultPruningReport(), route,
             )
@@ -97,21 +105,15 @@ class ChatHistoryManagerHardeningTest {
             assertEquals("summary", compacted.first().sender)
             assertFalse(compacted.any { it.timestamp == evidence.timestamp })
             assertEquals(history.last().timestamp, compacted.last().timestamp)
-            val restored = AgentTaskRepository(db)
-            val resumed = restored.observe(id).first().single()
-            assertEquals(accepted, resumed)
-            assertEquals("写报告", resumed.plan.next?.text)
-            assertEquals(project.projectId, resumed.projectId)
-            assertTrue("Keep attribution" in restored.projectSection(resumed))
-            restored.claim(resumed, "write")
-            restored.bind(task.id, "write", "submission2", start + 3000)
-            val delivery = send("ai", "已写报告", start + 3000)
-            val finalReview = restored.finish(task.id, "write", AgentTaskRun.Progress(), delivery, "COMPLETED")
-            assertTrue(runCatching { restored.accept(finalReview) }.exceptionOrNull() is ArtifactUnavailable)
-            File(temporary.root, "report.md").writeText("source A")
-            val done = restored.accept(finalReview)
-            assertEquals(TaskPhase.COMPLETED, done.phase)
-            assertEquals(listOf("check", "write"), done.plan.steps.map { it.acceptedRun })
+
+            val snapshot = repo.observeWorkspaceSnapshot(id).first()!!
+            assertEquals(project.projectId, snapshot.projectWithFolders?.project?.projectId)
+            assertEquals(listOf(projectPath), snapshot.projectWithFolders?.folders?.map { it.path })
+            assertEquals("交付分析报告", snapshot.plan.goal?.title)
+            assertEquals(listOf("核对来源", "撰写报告"), snapshot.plan.tasks.map { it.title })
+            assertEquals(ChatTaskStatus.IN_PROGRESS, snapshot.plan.inProgressTask?.taskStatus)
+            val promptCtx = repo.buildPromptContext(id, useEnglish = false)
+            assertTrue("Research" in promptCtx && "交付分析报告" in promptCtx && "撰写报告" in promptCtx)
         }
     }
 

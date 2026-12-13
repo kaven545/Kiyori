@@ -1,0 +1,1536 @@
+package com.kiyori.feature.chat.details
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.Block
+import androidx.compose.material.icons.outlined.Check
+import androidx.compose.material.icons.outlined.CheckCircle
+import androidx.compose.material.icons.outlined.Checklist
+import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CloudQueue
+import androidx.compose.material.icons.outlined.ContentCopy
+import androidx.compose.material.icons.outlined.CreateNewFolder
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.DeleteSweep
+import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ErrorOutline
+import androidx.compose.material.icons.outlined.Flag
+import androidx.compose.material.icons.outlined.Folder
+import androidx.compose.material.icons.outlined.FolderOpen
+import androidx.compose.material.icons.outlined.LinkOff
+import androidx.compose.material.icons.outlined.MoreVert
+import androidx.compose.material.icons.outlined.PauseCircle
+import androidx.compose.material.icons.outlined.Pending
+import androidx.compose.material.icons.outlined.PhoneAndroid
+import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.RadioButtonUnchecked
+import androidx.compose.material.icons.outlined.Terminal
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.model.ChatMessage
+import com.ai.assistance.operit.data.model.ConversationAuditEntity
+import com.ai.assistance.operit.ui.features.chat.webview.workspace.FileBrowser
+import com.kiyori.data.agent.AgentProjectFolder
+import com.kiyori.data.agent.ChatGoal
+import com.kiyori.data.agent.ChatPlanSnapshot
+import com.kiyori.data.agent.ChatTask
+import com.kiyori.data.agent.ChatTaskStatus
+import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.ConversationWorkspaceSnapshot
+import com.kiyori.data.agent.GOAL_DETAILS_LIMIT
+import com.kiyori.data.agent.GOAL_TITLE_LIMIT
+import com.kiyori.data.agent.GoalStatus
+import com.kiyori.data.agent.PROJECT_DESCRIPTION_LIMIT
+import com.kiyori.data.agent.PROJECT_MAX_FOLDERS
+import com.kiyori.data.agent.PROJECT_TITLE_LIMIT
+import com.kiyori.data.agent.PlanAuthor
+import com.kiyori.data.agent.TASK_NOTE_LIMIT
+import com.kiyori.data.agent.TASK_TITLE_LIMIT
+import com.kiyori.data.agent.normalizeProjectFolderPath
+import com.kiyori.design.theme.KiyoriSemanticTone
+import com.kiyori.design.theme.KiyoriUiShapes
+import com.kiyori.design.theme.kiyoriSurfaceColors
+import com.kiyori.design.theme.resolveColors
+import com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory
+import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.ui.components.KiyoriConfirmDialog
+import com.kiyori.ui.components.KiyoriDrawerScaffold
+import com.kiyori.ui.components.KiyoriModalBottomDrawer
+import com.kiyori.ui.components.KiyoriOutlinedTextField
+import com.kiyori.ui.components.KiyoriSemanticIconBadge
+import com.kiyori.ui.components.KiyoriStatusBadge
+import java.io.File
+import kotlin.coroutines.cancellation.CancellationException
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+
+/**
+ * 顶栏最右侧「当前对话工作台」首页（方案 A）：
+ * 严格绑定当前对话，将「项目 · 工作区 · 目标（Goal） · 任务（AI 规划）」凝聚为 3 张洁净的现代卡片。
+ */
+@Composable
+internal fun ConversationWorkbench(
+    chatId: String?,
+    repository: ConversationWorkspaceRepository?,
+    messages: List<ChatMessage>,
+    model: String?,
+    audit: ConversationAuditEntity?,
+    onOpenWorkspace: (() -> Unit)?,
+    onUnbindWorkspace: (suspend (workspace: String, env: String?) -> Unit)?,
+) {
+    val scope = rememberCoroutineScope()
+    val resources = LocalResources.current
+    val clipboard = LocalClipboardManager.current
+    val openDirectory = LocalOpenProjectDirectory.current
+
+    var actionError by remember(chatId) { mutableStateOf<String?>(null) }
+    var busy by remember(chatId) { mutableStateOf(false) }
+
+    var showProjectPicker by remember(chatId) { mutableStateOf(false) }
+    var showGoalEditor by remember(chatId) { mutableStateOf(false) }
+    var editingTask by remember(chatId) { mutableStateOf<ChatTask?>(null) }
+    var showAddTaskSheet by remember(chatId) { mutableStateOf(false) }
+    var confirmClearGoal by remember(chatId) { mutableStateOf(false) }
+    var confirmUnbindWorkspace by remember(chatId) { mutableStateOf<Pair<String, String?>?>(null) }
+
+    val snapshot by remember(chatId, repository) {
+        if (chatId.isNullOrBlank() || repository == null) flowOf(null)
+        else repository.observeWorkspaceSnapshot(chatId).catch {
+            KiyoriLogger.e("ConversationWorkbench", "Failed to observe workspace snapshot", it)
+            actionError = resources.getString(R.string.workbench_load_failed)
+        }
+    }.collectAsState(initial = null)
+
+    fun runMutation(block: suspend () -> Unit) {
+        if (busy) return
+        busy = true
+        actionError = null
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                KiyoriLogger.e("ConversationWorkbench", "Workbench mutation failed", e)
+                actionError = e.message?.takeIf { it.isNotBlank() }
+                    ?: resources.getString(R.string.history_project_action_failed)
+            } finally {
+                busy = false
+            }
+        }
+    }
+
+    val totalMessages = remember(messages) { messages.count { it.sender == "user" || it.sender == "ai" } }
+    val totalTokens = remember(messages) {
+        messages.sumOf { it.inputTokens.toLong() + it.outputTokens.toLong() }
+    }
+
+    WorkspaceOverview(
+        main = {
+            if (actionError != null) {
+                WorkspaceProblem(actionError!!, R.string.close) { actionError = null }
+            }
+
+            // 卡片 1：项目与工作区（当前对话的上下文归属）
+            ContextBindingCard(
+                snapshot = snapshot,
+                canEditProject = !chatId.isNullOrBlank() && repository != null,
+                busy = busy,
+                onPickProject = { showProjectPicker = true },
+                onUnlinkProject = {
+                    val cid = chatId ?: return@ContextBindingCard
+                    val repo = repository ?: return@ContextBindingCard
+                    runMutation { repo.projects.unlinkChatFromProject(cid) }
+                },
+                onOpenFolder = { path ->
+                    val localDir = File(path)
+                    if (openDirectory != null && localDir.isAbsolute && localDir.exists() && localDir.isDirectory) {
+                        openDirectory(path)
+                    } else {
+                        clipboard.setText(AnnotatedString(path))
+                    }
+                },
+                onOpenWorkspace = onOpenWorkspace,
+                onRequestUnbindWorkspace = { ws, env ->
+                    confirmUnbindWorkspace = ws to env
+                },
+                canUnbindWorkspace = onUnbindWorkspace != null,
+            )
+
+            // 卡片 2：目标（Goal）—— 每个对话至多 1 个，参考 Codex Goal
+            GoalCard(
+                goal = snapshot?.plan?.goal,
+                editable = !chatId.isNullOrBlank() && repository != null,
+                busy = busy,
+                onEditGoal = { showGoalEditor = true },
+                onToggleComplete = { goal ->
+                    val cid = chatId ?: return@GoalCard
+                    val repo = repository ?: return@GoalCard
+                    val next = if (goal.goalStatus == GoalStatus.COMPLETED) GoalStatus.ACTIVE else GoalStatus.COMPLETED
+                    runMutation { repo.updateGoalStatus(cid, next, PlanAuthor.USER) }
+                },
+                onClearGoal = { confirmClearGoal = true },
+            )
+        },
+        related = {
+            // 卡片 3：任务规划（Tasks）—— 只绑定当前对话，由 AI 自主拆解与动态更新
+            TasksPlanCard(
+                plan = snapshot?.plan ?: ChatPlanSnapshot(chatId.orEmpty()),
+                editable = !chatId.isNullOrBlank() && repository != null,
+                busy = busy,
+                onAddTask = { showAddTaskSheet = true },
+                onCycleStatus = { task ->
+                    val repo = repository ?: return@TasksPlanCard
+                    val next = when (task.taskStatus) {
+                        ChatTaskStatus.PENDING -> ChatTaskStatus.IN_PROGRESS
+                        ChatTaskStatus.IN_PROGRESS -> ChatTaskStatus.DONE
+                        ChatTaskStatus.DONE -> ChatTaskStatus.PENDING
+                        ChatTaskStatus.BLOCKED -> ChatTaskStatus.IN_PROGRESS
+                        ChatTaskStatus.SKIPPED -> ChatTaskStatus.PENDING
+                    }
+                    runMutation { repo.updateTask(task.taskId, status = next) }
+                },
+                onEditTask = { editingTask = it },
+                onDeleteTask = { task ->
+                    val repo = repository ?: return@TasksPlanCard
+                    runMutation { repo.deleteTask(task.taskId) }
+                },
+                onClearFinished = {
+                    val cid = chatId ?: return@TasksPlanCard
+                    val repo = repository ?: return@TasksPlanCard
+                    runMutation { repo.clearFinishedTasks(cid) }
+                },
+            )
+
+            // 底部安静的一行会话元信息尾注（消息 · Token · 模型），绝不堆叠花哨大卡
+            val footerParts = buildList {
+                if (totalMessages > 0) add(stringResource(R.string.workbench_meta_messages, totalMessages))
+                if (totalTokens > 0L) add(stringResource(R.string.workbench_meta_tokens, formatCompactNumber(totalTokens)))
+                if (!model.isNullOrBlank()) add(model)
+                if (audit != null && audit.eventCount > 0) add(stringResource(R.string.workbench_meta_audit_events, audit.eventCount))
+            }
+            if (footerParts.isNotEmpty()) {
+                Text(
+                    text = footerParts.joinToString(" · "),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        },
+    )
+
+    // 选择/切换/新建项目底部抽屉
+    if (showProjectPicker && !chatId.isNullOrBlank() && repository != null) {
+        WorkbenchProjectPickerSheet(
+            chatId = chatId,
+            currentProjectId = snapshot?.projectWithFolders?.project?.projectId,
+            currentWorkspace = snapshot?.workspace,
+            repository = repository,
+            onDismiss = { showProjectPicker = false },
+        )
+    }
+
+    // 设定 / 编辑目标（Goal）底部抽屉
+    if (showGoalEditor && !chatId.isNullOrBlank() && repository != null) {
+        GoalEditorSheet(
+            existing = snapshot?.plan?.goal,
+            busy = busy,
+            onDismiss = { if (!busy) showGoalEditor = false },
+            onSave = { title, details, status ->
+                runMutation {
+                    repository.setGoal(
+                        chatId = chatId,
+                        title = title,
+                        details = details,
+                        status = status,
+                        author = PlanAuthor.USER,
+                    )
+                    showGoalEditor = false
+                }
+            },
+        )
+    }
+
+    // 添加任务底部抽屉
+    if (showAddTaskSheet && !chatId.isNullOrBlank() && repository != null) {
+        TaskItemEditorSheet(
+            existing = null,
+            busy = busy,
+            onDismiss = { if (!busy) showAddTaskSheet = false },
+            onSave = { title, note, status ->
+                runMutation {
+                    repository.addTask(
+                        chatId = chatId,
+                        title = title,
+                        note = note,
+                        status = status,
+                        author = PlanAuthor.USER,
+                    )
+                    showAddTaskSheet = false
+                }
+            },
+            onDelete = null,
+        )
+    }
+
+    // 编辑单个任务底部抽屉
+    editingTask?.let { task ->
+        if (repository != null) {
+            TaskItemEditorSheet(
+                existing = task,
+                busy = busy,
+                onDismiss = { if (!busy) editingTask = null },
+                onSave = { title, note, status ->
+                    runMutation {
+                        repository.updateTask(
+                            taskId = task.taskId,
+                            title = title,
+                            note = note,
+                            status = status,
+                        )
+                        editingTask = null
+                    }
+                },
+                onDelete = {
+                    runMutation {
+                        repository.deleteTask(task.taskId)
+                        editingTask = null
+                    }
+                },
+            )
+        }
+    }
+
+    if (confirmClearGoal && !chatId.isNullOrBlank() && repository != null) {
+        KiyoriConfirmDialog(
+            title = stringResource(R.string.workbench_goal_clear_title),
+            message = stringResource(R.string.workbench_goal_clear_message),
+            confirmText = stringResource(R.string.workbench_clear_action),
+            dismissText = stringResource(R.string.cancel),
+            destructive = true,
+            onDismiss = { confirmClearGoal = false },
+            onConfirm = {
+                confirmClearGoal = false
+                runMutation { repository.clearGoal(chatId) }
+            },
+        )
+    }
+
+    confirmUnbindWorkspace?.let { (ws, env) ->
+        if (onUnbindWorkspace != null) {
+            KiyoriConfirmDialog(
+                title = stringResource(R.string.workbench_workspace_unbind_title),
+                message = stringResource(R.string.workbench_workspace_unbind_message, ws),
+                confirmText = stringResource(R.string.workbench_unbind_action),
+                dismissText = stringResource(R.string.cancel),
+                onDismiss = { confirmUnbindWorkspace = null },
+                onConfirm = {
+                    confirmUnbindWorkspace = null
+                    runMutation { onUnbindWorkspace(ws, env) }
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun ContextBindingCard(
+    snapshot: ConversationWorkspaceSnapshot?,
+    canEditProject: Boolean,
+    busy: Boolean,
+    onPickProject: () -> Unit,
+    onUnlinkProject: () -> Unit,
+    onOpenFolder: (String) -> Unit,
+    onOpenWorkspace: (() -> Unit)?,
+    onRequestUnbindWorkspace: (String, String?) -> Unit,
+    canUnbindWorkspace: Boolean,
+) {
+    val projectWithFolders = snapshot?.projectWithFolders
+    val workspacePath = snapshot?.workspace?.takeIf { it.isNotBlank() }
+    val workspaceEnv = snapshot?.workspaceEnv
+
+    WorkspaceSectionCard {
+        // 第一段：所属项目（可绑定 1..N 个文件夹绝对路径）
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = if (projectWithFolders != null) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
+                tone = projectWithFolders?.let { detailsProjectTone(it.project.projectId) } ?: KiyoriSemanticTone.BLUE,
+                contentDescription = null,
+                containerSize = 38.dp,
+                iconSize = 20.dp,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = stringResource(R.string.workbench_project_label),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = projectWithFolders?.project?.title ?: stringResource(R.string.workbench_project_unbound),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (canEditProject) {
+                if (projectWithFolders != null) {
+                    TextButton(
+                        onClick = onPickProject,
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.workbench_switch_action))
+                    }
+                    IconButton(
+                        onClick = onUnlinkProject,
+                        enabled = !busy,
+                        modifier = Modifier.size(34.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LinkOff,
+                            contentDescription = stringResource(R.string.project_remove_chat_from_project),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onPickProject,
+                        enabled = !busy,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.workbench_bind_project_action))
+                    }
+                }
+            }
+        }
+
+        // 展示项目绑定的所有文件夹绝对路径
+        if (projectWithFolders != null && projectWithFolders.folders.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                projectWithFolders.folders.forEach { folder ->
+                    WorkbenchPathRow(folder = folder, onClick = { onOpenFolder(folder.path) })
+                }
+            }
+        }
+
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f))
+
+        // 第二段：当前对话绑定的运行工作区（Android / Linux / 远程）
+        val envNormalized = workspaceEnv?.trim().orEmpty()
+        val envIcon = when {
+            envNormalized.equals("linux", ignoreCase = true) -> Icons.Outlined.Terminal
+            envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) -> Icons.Outlined.CloudQueue
+            else -> Icons.Outlined.PhoneAndroid
+        }
+        val envLabel = when {
+            envNormalized.equals("linux", ignoreCase = true) -> stringResource(R.string.workspace_env_linux)
+            envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) ->
+                stringResource(R.string.workspace_env_remote)
+            else -> stringResource(R.string.workspace_env_android)
+        }
+        val envTone = when {
+            workspacePath == null -> KiyoriSemanticTone.CYAN
+            envNormalized.equals("linux", ignoreCase = true) -> KiyoriSemanticTone.ORANGE
+            envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) -> KiyoriSemanticTone.PURPLE
+            else -> KiyoriSemanticTone.GREEN
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = envIcon,
+                tone = envTone,
+                contentDescription = null,
+                containerSize = 38.dp,
+                iconSize = 20.dp,
+            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.workbench_workspace_label),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (workspacePath != null) {
+                        val c = envTone.resolveColors()
+                        KiyoriStatusBadge(
+                            label = envLabel,
+                            containerColor = c.container,
+                            contentColor = c.icon,
+                        )
+                    }
+                }
+                Text(
+                    text = workspacePath ?: stringResource(R.string.workspace_not_bound),
+                    style = if (workspacePath != null) {
+                        MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace)
+                    } else {
+                        MaterialTheme.typography.titleSmall
+                    },
+                    color = if (workspacePath != null) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (onOpenWorkspace != null) {
+                if (workspacePath != null) {
+                    TextButton(
+                        onClick = onOpenWorkspace,
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.workbench_open_action))
+                    }
+                    if (canUnbindWorkspace) {
+                        IconButton(
+                            onClick = { onRequestUnbindWorkspace(workspacePath, workspaceEnv) },
+                            enabled = !busy,
+                            modifier = Modifier.size(34.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.LinkOff,
+                                contentDescription = stringResource(R.string.workbench_unbind_action),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onOpenWorkspace,
+                        enabled = !busy,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.workbench_bind_workspace_action))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchPathRow(
+    folder: AgentProjectFolder,
+    onClick: () -> Unit,
+) {
+    val isLocalDir = remember(folder.path) {
+        val f = File(folder.path)
+        f.isAbsolute && f.exists() && f.isDirectory
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.extraSmall)
+            .clickable(onClick = onClick),
+        shape = KiyoriUiShapes.extraSmall,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Folder,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+            Text(
+                text = folder.path,
+                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(
+                imageVector = if (isLocalDir) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ContentCopy,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(14.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun GoalCard(
+    goal: ChatGoal?,
+    editable: Boolean,
+    busy: Boolean,
+    onEditGoal: () -> Unit,
+    onToggleComplete: (ChatGoal) -> Unit,
+    onClearGoal: () -> Unit,
+) {
+    val statusTone = when (goal?.goalStatus) {
+        GoalStatus.COMPLETED -> KiyoriSemanticTone.GREEN
+        GoalStatus.PAUSED -> KiyoriSemanticTone.ORANGE
+        GoalStatus.ACTIVE -> KiyoriSemanticTone.PURPLE
+        null -> KiyoriSemanticTone.PURPLE
+    }
+
+    WorkspaceSectionCard(accentBorder = goal != null && goal.goalStatus == GoalStatus.ACTIVE) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Outlined.Flag,
+                tone = statusTone,
+                contentDescription = null,
+                containerSize = 34.dp,
+                iconSize = 18.dp,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.workbench_goal_section),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    if (goal != null) {
+                        val c = statusTone.resolveColors()
+                        KiyoriStatusBadge(
+                            label = stringResource(
+                                when (goal.goalStatus) {
+                                    GoalStatus.ACTIVE -> R.string.goal_status_active
+                                    GoalStatus.COMPLETED -> R.string.goal_status_completed
+                                    GoalStatus.PAUSED -> R.string.goal_status_paused
+                                }
+                            ),
+                            containerColor = c.container,
+                            contentColor = c.icon,
+                        )
+                    }
+                }
+            }
+            if (editable) {
+                if (goal == null) {
+                    FilledTonalButton(
+                        onClick = onEditGoal,
+                        enabled = !busy,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(stringResource(R.string.workbench_set_goal_action))
+                    }
+                } else {
+                    IconButton(onClick = onEditGoal, enabled = !busy, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Edit,
+                            contentDescription = stringResource(R.string.workbench_edit_goal_action),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = { onToggleComplete(goal) }, enabled = !busy, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = if (goal.goalStatus == GoalStatus.COMPLETED) Icons.Outlined.PlayArrow else Icons.Outlined.CheckCircle,
+                            contentDescription = stringResource(
+                                if (goal.goalStatus == GoalStatus.COMPLETED) R.string.workbench_goal_reopen
+                                else R.string.workbench_goal_mark_done
+                            ),
+                            tint = if (goal.goalStatus == GoalStatus.COMPLETED) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                KiyoriSemanticTone.GREEN.resolveColors().icon
+                            },
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    IconButton(onClick = onClearGoal, enabled = !busy, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.Close,
+                            contentDescription = stringResource(R.string.workbench_clear_action),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        if (goal == null) {
+            Text(
+                text = stringResource(R.string.workbench_goal_empty_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        } else {
+            Text(
+                text = goal.title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (goal.details.isNotBlank()) {
+                Text(
+                    text = goal.details,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TasksPlanCard(
+    plan: ChatPlanSnapshot,
+    editable: Boolean,
+    busy: Boolean,
+    onAddTask: () -> Unit,
+    onCycleStatus: (ChatTask) -> Unit,
+    onEditTask: (ChatTask) -> Unit,
+    onDeleteTask: (ChatTask) -> Unit,
+    onClearFinished: () -> Unit,
+) {
+    val hasFinished = plan.resolvedTasks > 0
+    val progressTone = when {
+        plan.blockedCount > 0 -> KiyoriSemanticTone.RED
+        plan.allTasksFinished -> KiyoriSemanticTone.GREEN
+        else -> KiyoriSemanticTone.BLUE
+    }
+
+    WorkspaceSectionCard {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            KiyoriSemanticIconBadge(
+                imageVector = Icons.Outlined.Checklist,
+                tone = progressTone,
+                contentDescription = null,
+                containerSize = 34.dp,
+                iconSize = 18.dp,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.workbench_tasks_section),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                if (plan.totalTasks > 0) {
+                    Text(
+                        text = stringResource(R.string.workbench_tasks_progress, plan.resolvedTasks, plan.totalTasks),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (editable) {
+                if (hasFinished) {
+                    IconButton(onClick = onClearFinished, enabled = !busy, modifier = Modifier.size(34.dp)) {
+                        Icon(
+                            imageVector = Icons.Outlined.DeleteSweep,
+                            contentDescription = stringResource(R.string.workbench_tasks_clear_done),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
+                FilledTonalButton(
+                    onClick = onAddTask,
+                    enabled = !busy,
+                    shape = KiyoriUiShapes.control,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                ) {
+                    Icon(Icons.Outlined.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(stringResource(R.string.workbench_add_task_action))
+                }
+            }
+        }
+
+        if (plan.totalTasks > 0) {
+            LinearProgressIndicator(
+                progress = { plan.progressFraction },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(CircleShape),
+                color = progressTone.resolveColors().icon,
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                plan.tasks.forEach { task ->
+                    WorkbenchTaskRow(
+                        task = task,
+                        enabled = editable && !busy,
+                        onCycleStatus = { onCycleStatus(task) },
+                        onEdit = { onEditTask(task) },
+                    )
+                }
+            }
+        } else {
+            Text(
+                text = stringResource(R.string.workbench_tasks_empty_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun WorkbenchTaskRow(
+    task: ChatTask,
+    enabled: Boolean,
+    onCycleStatus: () -> Unit,
+    onEdit: () -> Unit,
+) {
+    val status = task.taskStatus
+    val isFinished = status == ChatTaskStatus.DONE || status == ChatTaskStatus.SKIPPED
+    val isInProgress = status == ChatTaskStatus.IN_PROGRESS
+    val statusIcon = when (status) {
+        ChatTaskStatus.DONE -> Icons.Outlined.CheckCircle
+        ChatTaskStatus.IN_PROGRESS -> Icons.Outlined.Pending
+        ChatTaskStatus.BLOCKED -> Icons.Outlined.ErrorOutline
+        ChatTaskStatus.SKIPPED -> Icons.Outlined.Block
+        ChatTaskStatus.PENDING -> Icons.Outlined.RadioButtonUnchecked
+    }
+    val statusColor = when (status) {
+        ChatTaskStatus.DONE -> KiyoriSemanticTone.GREEN.resolveColors().icon
+        ChatTaskStatus.IN_PROGRESS -> KiyoriSemanticTone.BLUE.resolveColors().icon
+        ChatTaskStatus.BLOCKED -> KiyoriSemanticTone.RED.resolveColors().icon
+        ChatTaskStatus.SKIPPED -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+        ChatTaskStatus.PENDING -> MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(KiyoriUiShapes.control)
+            .clickable(enabled = enabled, onClick = onEdit),
+        shape = KiyoriUiShapes.control,
+        color = if (isInProgress) {
+            KiyoriSemanticTone.BLUE.resolveColors().container.copy(alpha = 0.45f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = if (isInProgress) {
+            BorderStroke(1.dp, KiyoriSemanticTone.BLUE.resolveColors().icon.copy(alpha = 0.35f))
+        } else null,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            IconButton(
+                onClick = onCycleStatus,
+                enabled = enabled,
+                modifier = Modifier.size(34.dp),
+            ) {
+                Icon(
+                    imageVector = statusIcon,
+                    contentDescription = stringResource(status.labelRes()),
+                    tint = statusColor,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(top = 6.dp),
+                verticalArrangement = Arrangement.spacedBy(3.dp),
+            ) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = if (isInProgress) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isFinished) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (isFinished) TextDecoration.LineThrough else TextDecoration.None,
+                )
+                if (task.note.isNotBlank()) {
+                    Text(
+                        text = task.note,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        text = stringResource(status.labelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = statusColor,
+                        fontWeight = FontWeight.Medium,
+                    )
+                    if (task.author == PlanAuthor.AI) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.AutoAwesome,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(11.dp),
+                            )
+                            Text(
+                                text = stringResource(R.string.workbench_planned_by_ai),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            Icon(
+                imageVector = Icons.Outlined.MoreVert,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f),
+                modifier = Modifier
+                    .padding(top = 8.dp)
+                    .size(16.dp),
+            )
+        }
+    }
+}
+
+private fun ChatTaskStatus.labelRes(): Int = when (this) {
+    ChatTaskStatus.PENDING -> R.string.task_status_pending
+    ChatTaskStatus.IN_PROGRESS -> R.string.task_status_in_progress
+    ChatTaskStatus.DONE -> R.string.task_status_done
+    ChatTaskStatus.BLOCKED -> R.string.task_status_blocked
+    ChatTaskStatus.SKIPPED -> R.string.task_status_skipped
+}
+
+@Composable
+private fun GoalEditorSheet(
+    existing: ChatGoal?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (title: String, details: String, status: GoalStatus) -> Unit,
+) {
+    var title by rememberSaveable(existing?.chatId) { mutableStateOf(existing?.title.orEmpty()) }
+    var details by rememberSaveable(existing?.chatId) { mutableStateOf(existing?.details.orEmpty()) }
+    var status by rememberSaveable(existing?.chatId) { mutableStateOf(existing?.goalStatus ?: GoalStatus.ACTIVE) }
+
+    KiyoriModalBottomDrawer(
+        onDismissRequest = { if (!busy) onDismiss() },
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+            title = stringResource(
+                if (existing == null) R.string.workbench_set_goal_action
+                else R.string.workbench_edit_goal_action
+            ),
+            onClose = { if (!busy) dismissDrawer() },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.workbench_goal_editor_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                KiyoriOutlinedTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= GOAL_TITLE_LIMIT) title = it },
+                    label = { Text(stringResource(R.string.workbench_goal_title_label)) },
+                    placeholder = { Text(stringResource(R.string.workbench_goal_title_placeholder)) },
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 3,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                KiyoriOutlinedTextField(
+                    value = details,
+                    onValueChange = { if (it.length <= GOAL_DETAILS_LIMIT) details = it },
+                    label = { Text(stringResource(R.string.workbench_goal_details_label)) },
+                    minLines = 2,
+                    maxLines = 5,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (existing != null) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        GoalStatus.entries.forEach { option ->
+                            FilterChip(
+                                selected = status == option,
+                                onClick = { status = option },
+                                enabled = !busy,
+                                label = {
+                                    Text(
+                                        stringResource(
+                                            when (option) {
+                                                GoalStatus.ACTIVE -> R.string.goal_status_active
+                                                GoalStatus.COMPLETED -> R.string.goal_status_completed
+                                                GoalStatus.PAUSED -> R.string.goal_status_paused
+                                            }
+                                        )
+                                    )
+                                },
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Button(
+                        onClick = { onSave(title.trim(), details.trim(), status) },
+                        enabled = !busy && title.trim().isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TaskItemEditorSheet(
+    existing: ChatTask?,
+    busy: Boolean,
+    onDismiss: () -> Unit,
+    onSave: (title: String, note: String, status: ChatTaskStatus) -> Unit,
+    onDelete: (() -> Unit)?,
+) {
+    var title by rememberSaveable(existing?.taskId) { mutableStateOf(existing?.title.orEmpty()) }
+    var note by rememberSaveable(existing?.taskId) { mutableStateOf(existing?.note.orEmpty()) }
+    var status by rememberSaveable(existing?.taskId) { mutableStateOf(existing?.taskStatus ?: ChatTaskStatus.PENDING) }
+
+    KiyoriModalBottomDrawer(
+        onDismissRequest = { if (!busy) onDismiss() },
+    ) { dismissDrawer ->
+        KiyoriDrawerScaffold(
+            title = stringResource(
+                if (existing == null) R.string.workbench_add_task_action
+                else R.string.workbench_edit_task_title
+            ),
+            onClose = { if (!busy) dismissDrawer() },
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                KiyoriOutlinedTextField(
+                    value = title,
+                    onValueChange = { if (it.length <= TASK_TITLE_LIMIT) title = it },
+                    label = { Text(stringResource(R.string.workbench_task_title_label)) },
+                    singleLine = true,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                KiyoriOutlinedTextField(
+                    value = note,
+                    onValueChange = { if (it.length <= TASK_NOTE_LIMIT) note = it },
+                    label = { Text(stringResource(R.string.workbench_task_note_label)) },
+                    minLines = 2,
+                    maxLines = 4,
+                    enabled = !busy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    ChatTaskStatus.entries.forEach { option ->
+                        FilterChip(
+                            selected = status == option,
+                            onClick = { status = option },
+                            enabled = !busy,
+                            label = { Text(stringResource(option.labelRes())) },
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    if (onDelete != null) {
+                        IconButton(
+                            onClick = onDelete,
+                            enabled = !busy,
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = stringResource(R.string.delete),
+                                tint = MaterialTheme.colorScheme.error,
+                            )
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        enabled = !busy,
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text(stringResource(R.string.cancel))
+                    }
+                    Button(
+                        onClick = { onSave(title.trim(), note.trim(), status) },
+                        enabled = !busy && title.trim().isNotEmpty(),
+                        modifier = Modifier.weight(1f),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * 工作台内绑定的项目选择器（支持选择已有项目或直接新建项目并绑定 1..N 个绝对路径）。
+ */
+@Composable
+private fun WorkbenchProjectPickerSheet(
+    chatId: String,
+    currentProjectId: String?,
+    currentWorkspace: String?,
+    repository: ConversationWorkspaceRepository,
+    onDismiss: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val resources = LocalResources.current
+    var busy by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var creating by remember { mutableStateOf(false) }
+
+    val projects by remember(repository) {
+        repository.projects.observeProjectSummaries("")
+            .catch { KiyoriLogger.e("WorkbenchProjectPicker", "Failed to load projects", it) }
+    }.collectAsState(initial = emptyList())
+
+    if (!creating) {
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { if (!busy) onDismiss() },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = stringResource(R.string.workbench_bind_project_action),
+                onClose = { if (!busy) dismissDrawer() },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    if (error != null) {
+                        WorkspaceProblem(error!!, R.string.close) { error = null }
+                    }
+
+                    projects.forEach { project ->
+                        val selected = project.projectId == currentProjectId
+                        val tone = detailsProjectTone(project.projectId)
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(KiyoriUiShapes.control)
+                                .clickable(enabled = !busy && !selected) {
+                                    busy = true
+                                    scope.launch {
+                                        try {
+                                            repository.projects.assignChatToProject(chatId, project.projectId)
+                                            onDismiss()
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            error = e.message ?: resources.getString(R.string.history_project_action_failed)
+                                        } finally {
+                                            busy = false
+                                        }
+                                    }
+                                },
+                            shape = KiyoriUiShapes.control,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = Icons.Outlined.Folder,
+                                    tone = tone,
+                                    contentDescription = null,
+                                    containerSize = 32.dp,
+                                    iconSize = 16.dp,
+                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = project.title,
+                                        style = MaterialTheme.typography.titleSmall,
+                                        fontWeight = FontWeight.Medium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.project_card_meta, project.folderCount, project.chatCount),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                if (selected) {
+                                    Icon(
+                                        imageVector = Icons.Outlined.Check,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    FilledTonalButton(
+                        onClick = { creating = true },
+                        enabled = !busy,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 10.dp),
+                        shape = KiyoriUiShapes.control,
+                    ) {
+                        Icon(Icons.Outlined.CreateNewFolder, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(stringResource(R.string.project_create_and_assign))
+                    }
+                }
+            }
+        }
+    } else {
+        var title by rememberSaveable { mutableStateOf("") }
+        var description by rememberSaveable { mutableStateOf("") }
+        val paths = remember {
+            mutableStateListOf<String>().apply {
+                currentWorkspace?.let(::normalizeProjectFolderPath)?.let(::add)
+            }
+        }
+        var pathDraft by rememberSaveable { mutableStateOf("") }
+        var pathError by remember { mutableStateOf<String?>(null) }
+        var showBrowser by remember { mutableStateOf(false) }
+
+        fun addDraft(raw: String) {
+            val normalized = normalizeProjectFolderPath(raw)
+            if (normalized == null) {
+                pathError = resources.getString(R.string.project_path_invalid_hint)
+            } else if (normalized in paths) {
+                pathError = resources.getString(R.string.project_path_duplicate_hint)
+            } else if (paths.size >= PROJECT_MAX_FOLDERS) {
+                pathError = resources.getString(R.string.project_path_limit_hint, PROJECT_MAX_FOLDERS)
+            } else {
+                paths.add(normalized)
+                pathDraft = ""
+                pathError = null
+            }
+        }
+
+        val effectivePaths = remember(paths.toList(), pathDraft) {
+            val pending = normalizeProjectFolderPath(pathDraft)
+            if (pending != null && pending !in paths && paths.size < PROJECT_MAX_FOLDERS) paths + pending
+            else paths.toList()
+        }
+
+        KiyoriModalBottomDrawer(
+            onDismissRequest = { if (!busy) creating = false },
+        ) { dismissDrawer ->
+            KiyoriDrawerScaffold(
+                title = stringResource(R.string.project_create_action),
+                onClose = { if (!busy) dismissDrawer() },
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.project_editor_subtitle),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    KiyoriOutlinedTextField(
+                        value = title,
+                        onValueChange = { if (it.length <= PROJECT_TITLE_LIMIT) title = it },
+                        label = { Text(stringResource(R.string.project_name_label)) },
+                        singleLine = true,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.project_folders_label),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        TextButton(onClick = { showBrowser = true }, enabled = !busy) {
+                            Icon(Icons.Outlined.FolderOpen, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(stringResource(R.string.project_browse_folder))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        KiyoriOutlinedTextField(
+                            value = pathDraft,
+                            onValueChange = {
+                                pathDraft = it
+                                pathError = null
+                            },
+                            placeholder = { Text(stringResource(R.string.project_path_placeholder)) },
+                            singleLine = true,
+                            isError = pathError != null,
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                        )
+                        FilledTonalButton(
+                            onClick = { addDraft(pathDraft) },
+                            enabled = !busy && pathDraft.trim().isNotEmpty(),
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Text(stringResource(R.string.project_add_path_action))
+                        }
+                    }
+                    if (pathError != null) {
+                        Text(pathError!!, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.error)
+                    }
+                    paths.forEachIndexed { idx, p ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = KiyoriUiShapes.extraSmall,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(start = 10.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = p,
+                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                    modifier = Modifier.weight(1f),
+                                )
+                                IconButton(onClick = { paths.removeAt(idx) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Outlined.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    KiyoriOutlinedTextField(
+                        value = description,
+                        onValueChange = { if (it.length <= PROJECT_DESCRIPTION_LIMIT) description = it },
+                        label = { Text(stringResource(R.string.project_description_optional)) },
+                        minLines = 2,
+                        maxLines = 3,
+                        enabled = !busy,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = { creating = false },
+                            enabled = !busy,
+                            modifier = Modifier.weight(1f),
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Text(stringResource(R.string.cancel))
+                        }
+                        Button(
+                            onClick = {
+                                if (pathDraft.trim().isNotEmpty() && normalizeProjectFolderPath(pathDraft) == null) {
+                                    pathError = resources.getString(R.string.project_path_invalid_hint)
+                                    return@Button
+                                }
+                                busy = true
+                                scope.launch {
+                                    try {
+                                        repository.projects.createProject(
+                                            title = title.trim(),
+                                            folderPaths = effectivePaths,
+                                            description = description.trim(),
+                                            linkChatId = chatId,
+                                        )
+                                        onDismiss()
+                                    } catch (e: CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        error = e.message ?: resources.getString(R.string.history_project_action_failed)
+                                        creating = false
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = !busy && title.trim().isNotEmpty() && effectivePaths.isNotEmpty(),
+                            modifier = Modifier.weight(1f),
+                            shape = KiyoriUiShapes.control,
+                        ) {
+                            Text(stringResource(R.string.create))
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showBrowser) {
+            Dialog(
+                onDismissRequest = { showBrowser = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
+                    FileBrowser(
+                        initialPath = context.filesDir.absolutePath,
+                        onBindWorkspace = { selectedPath, _ ->
+                            addDraft(selectedPath)
+                            showBrowser = false
+                        },
+                        onCancel = { showBrowser = false },
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun formatCompactNumber(value: Long): String = when {
+    value >= 1_000_000L -> String.format(java.util.Locale.US, "%.1fM", value / 1_000_000.0)
+    value >= 1_000L -> String.format(java.util.Locale.US, "%.1fK", value / 1_000.0)
+    else -> value.toString()
+}

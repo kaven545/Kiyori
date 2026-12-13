@@ -2616,10 +2616,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
         characterCardName: String? = null,
         characterGroupId: String? = null,
         setAsCurrentChat: Boolean = true,
-        project: com.kiyori.data.agent.AgentProject? = null,
-        projectWorkspace: com.kiyori.data.agent.ProjectChatSummary? = null,
+        projectId: String? = null,
     ): ChatHistory {
-        require(projectWorkspace == null || project != null)
         val dateTime = LocalDateTime.now()
         val formattedTime =
             "${dateTime.hour}:${
@@ -2642,8 +2640,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 inputTokens = 0,
                 outputTokens = 0,
                 group = finalGroup,
-                workspace = projectWorkspace?.workspace,
-                workspaceEnv = projectWorkspace?.workspaceEnv,
+                workspace = null,
+                workspaceEnv = null,
                 characterCardName = characterCardName, // 使用传入的角色卡名称，如果为null则不绑定
                 characterGroupId = characterGroupId // 绑定群组角色卡ID（可选）
             )
@@ -2664,11 +2662,10 @@ class ChatHistoryManager private constructor(private val context: Context) {
                         .toEpochMilli(),
             )
         ) {
-            val projects = project?.let { com.kiyori.data.agent.AgentProjectRepository(database) }
-            if (projectWorkspace != null) checkNotNull(projects).confirmWorkspace(checkNotNull(project), projectWorkspace)
+            val projects = projectId?.let { com.kiyori.data.agent.AgentProjectRepository(database) }
             chatDao.insertChat(chatEntity)
-            // 与创建和审计同事务。项目已归档或已编辑时不留下空的游离会话。
-            if (project != null) checkNotNull(projects).link(newHistory.id, project)
+            // 与创建和审计同事务，确保项目归属不会留下游离会话。
+            if (projectId != null) checkNotNull(projects).linkInTransaction(newHistory.id, projectId)
         }
 
         // 设置为当前聊天
@@ -2756,13 +2753,11 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 throw IllegalArgumentException(context.getString(R.string.workspace_rename_name_exists))
             }
 
-            // 与任务领取共用 Room 写事务，避免核对绑定后、发出请求前目录被重命名。
             database.withTransaction {
                 val current = chatDao.getChatById(chatId)
-                val active = database.agentTaskDao().active(chatId)
-                check(current?.workspace == workspacePath && current.workspaceEnv == chat.workspaceEnv &&
-                    active?.phase !in setOf("RUNNING", "STOPPING")
-                ) { context.getString(R.string.workspace_binding_changed) }
+                check(current?.workspace == workspacePath && current.workspaceEnv == chat.workspaceEnv) {
+                    context.getString(R.string.workspace_binding_changed)
+                }
                 if (targetDir != sourceDir && !sourceDir.renameTo(targetDir)) {
                     throw IOException(context.getString(R.string.workspace_rename_failed))
                 }

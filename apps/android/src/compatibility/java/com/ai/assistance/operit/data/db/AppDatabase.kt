@@ -28,12 +28,13 @@ import com.ai.assistance.operit.data.model.MessageVariantEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEntity
 import com.ai.assistance.operit.data.model.ProviderExecutionEventEntity
 import com.ai.assistance.operit.data.model.ToolInvocationLedgerEntity
-import com.kiyori.data.agent.AgentTaskDao
-import com.kiyori.data.agent.AgentTaskRow
 import com.kiyori.data.agent.AgentProject
 import com.kiyori.data.agent.AgentProjectChat
 import com.kiyori.data.agent.AgentProjectDao
-import com.kiyori.data.agent.ProjectMaterial
+import com.kiyori.data.agent.AgentProjectFolder
+import com.kiyori.data.agent.ChatGoal
+import com.kiyori.data.agent.ChatTask
+import com.kiyori.data.agent.ConversationPlanDao
 
 /** 应用数据库，包含聊天表和消息表 */
 @Database(
@@ -52,10 +53,11 @@ import com.kiyori.data.agent.ProjectMaterial
         ConversationMessageRevisionEntity::class,
         ConversationMessageProjectionEntity::class,
         ConversationAuditSealEntity::class,
-        AgentTaskRow::class,
         AgentProject::class,
+        AgentProjectFolder::class,
         AgentProjectChat::class,
-        ProjectMaterial::class,
+        ChatGoal::class,
+        ChatTask::class,
     ],
     version = AppDatabase.CURRENT_SCHEMA_VERSION,
     exportSchema = false
@@ -80,8 +82,8 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun conversationAuditDao(): ConversationAuditDao
 
-    abstract fun agentTaskDao(): AgentTaskDao
     abstract fun agentProjectDao(): AgentProjectDao
+    abstract fun conversationPlanDao(): ConversationPlanDao
 
     companion object {
         @Volatile
@@ -709,6 +711,132 @@ abstract class AppDatabase : RoomDatabase() {
                 }
             }
 
+        internal val MIGRATION_30_31 = object : Migration(30, 31) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 清理旧的审批流任务表与资料引用表，切换为项目多路径 + 对话目标/AI规划任务模型。
+                db.execSQL("DROP TABLE IF EXISTS `agent_project_materials`")
+                db.execSQL("DROP TABLE IF EXISTS `agent_tasks`")
+
+                // 1. 重建 agent_projects（去掉 archived / revision / workspaceSource，新增 createdAt / description）
+                db.execSQL(
+                    """CREATE TABLE `agent_projects_v31` (
+                        `projectId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `description` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`projectId`)
+                    )"""
+                )
+                db.execSQL(
+                    """INSERT INTO `agent_projects_v31` (`projectId`, `title`, `description`, `createdAt`, `updatedAt`)
+                       SELECT `projectId`, `title`, `instructions`, `updatedAt`, `updatedAt` FROM `agent_projects`"""
+                )
+
+                // 2. 重建 agent_project_chats（projectId 外键升级为 ON DELETE CASCADE，支持安全删除项目）
+                db.execSQL(
+                    """CREATE TABLE `agent_project_chats_v31` (
+                        `chatId` TEXT NOT NULL,
+                        `projectId` TEXT NOT NULL,
+                        PRIMARY KEY(`chatId`),
+                        FOREIGN KEY(`projectId`) REFERENCES `agent_projects`(`projectId`) ON UPDATE NO ACTION ON DELETE CASCADE,
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL(
+                    """INSERT INTO `agent_project_chats_v31` (`chatId`, `projectId`)
+                       SELECT l.`chatId`, l.`projectId`
+                       FROM `agent_project_chats` l
+                       JOIN `agent_projects_v31` p ON p.`projectId` = l.`projectId`
+                       JOIN `chats` c ON c.`id` = l.`chatId`"""
+                )
+
+                // 先收集旧项目关联对话里已有的有效工作区路径，稍后回填到 agent_project_folders
+                val backfilledFolders = mutableListOf<Triple<String, String, Long>>()
+                db.query(
+                    """SELECT l.`projectId`, c.`workspace`, p.`updatedAt`
+                       FROM `agent_project_chats_v31` l
+                       JOIN `chats` c ON c.`id` = l.`chatId`
+                       JOIN `agent_projects_v31` p ON p.`projectId` = l.`projectId`
+                       WHERE c.`workspace` IS NOT NULL AND c.`workspace` <> ''
+                       ORDER BY l.`projectId` ASC, c.`updatedAt` DESC"""
+                ).use { cursor ->
+                    val seen = hashSetOf<Pair<String, String>>()
+                    while (cursor.moveToNext()) {
+                        val projectId = cursor.getString(0)
+                        val normalized = com.kiyori.data.agent.normalizeProjectFolderPath(cursor.getString(1))
+                        val ts = cursor.getLong(2)
+                        if (normalized != null && seen.add(projectId to normalized)) {
+                            backfilledFolders.add(Triple(projectId, normalized, ts))
+                        }
+                    }
+                }
+
+                db.execSQL("DROP TABLE `agent_project_chats`")
+                db.execSQL("DROP TABLE `agent_projects`")
+                db.execSQL("ALTER TABLE `agent_projects_v31` RENAME TO `agent_projects`")
+                db.execSQL("ALTER TABLE `agent_project_chats_v31` RENAME TO `agent_project_chats`")
+                db.execSQL("CREATE INDEX `index_agent_projects_updatedAt_projectId` ON `agent_projects` (`updatedAt` DESC, `projectId` ASC)")
+                db.execSQL("CREATE INDEX `index_agent_project_chats_projectId` ON `agent_project_chats` (`projectId`)")
+
+                // 3. 新建 agent_project_folders（项目绑定 1..N 个文件夹绝对路径）
+                db.execSQL(
+                    """CREATE TABLE `agent_project_folders` (
+                        `projectId` TEXT NOT NULL,
+                        `path` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`projectId`, `path`),
+                        FOREIGN KEY(`projectId`) REFERENCES `agent_projects`(`projectId`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL("CREATE INDEX `index_agent_project_folders_projectId_sortOrder` ON `agent_project_folders` (`projectId`, `sortOrder`)")
+                val orderByProject = hashMapOf<String, Int>()
+                for ((projectId, path, ts) in backfilledFolders) {
+                    val sortOrder = orderByProject.getOrDefault(projectId, 0)
+                    orderByProject[projectId] = sortOrder + 1
+                    db.execSQL(
+                        "INSERT OR IGNORE INTO `agent_project_folders` (`projectId`, `path`, `sortOrder`, `createdAt`) VALUES (?, ?, ?, ?)",
+                        arrayOf<Any>(projectId, path, sortOrder, ts),
+                    )
+                }
+
+                // 4. 新建 chat_goals（每个对话至多 1 个 Goal）
+                db.execSQL(
+                    """CREATE TABLE `chat_goals` (
+                        `chatId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `details` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `updatedBy` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`chatId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+
+                // 5. 新建 chat_tasks（每个对话 0..N 个由 AI 规划的任务）
+                db.execSQL(
+                    """CREATE TABLE `chat_tasks` (
+                        `taskId` TEXT NOT NULL,
+                        `chatId` TEXT NOT NULL,
+                        `title` TEXT NOT NULL,
+                        `note` TEXT NOT NULL,
+                        `status` TEXT NOT NULL,
+                        `sortOrder` INTEGER NOT NULL,
+                        `createdBy` TEXT NOT NULL,
+                        `createdAt` INTEGER NOT NULL,
+                        `updatedAt` INTEGER NOT NULL,
+                        PRIMARY KEY(`taskId`),
+                        FOREIGN KEY(`chatId`) REFERENCES `chats`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+                    )"""
+                )
+                db.execSQL("CREATE INDEX `index_chat_tasks_chatId_sortOrder` ON `chat_tasks` (`chatId`, `sortOrder`)")
+                db.execSQL("CREATE INDEX `index_chat_tasks_chatId_status` ON `chat_tasks` (`chatId`, `status`)")
+            }
+        }
+
         internal val MIGRATION_29_30 = object : Migration(29, 30) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE agent_tasks ADD COLUMN searchGoal TEXT")
@@ -876,7 +1004,7 @@ abstract class AppDatabase : RoomDatabase() {
             }
 
         // Room 和备份预检共用版本。两处分别写数字会导致新建库无法从同版本备份恢复。
-        const val CURRENT_SCHEMA_VERSION: Int = 30
+        const val CURRENT_SCHEMA_VERSION: Int = 31
 
         internal val ALL_MIGRATIONS: Array<Migration> = arrayOf(
             MIGRATION_1_2,
@@ -907,7 +1035,8 @@ abstract class AppDatabase : RoomDatabase() {
             MIGRATION_26_27,
             MIGRATION_27_28,
             MIGRATION_28_29,
-            MIGRATION_29_30
+            MIGRATION_29_30,
+            MIGRATION_30_31
         )
 
         /**
@@ -934,17 +1063,13 @@ abstract class AppDatabase : RoomDatabase() {
                 // Verify core domain tables are queryable after migration.
                 db.query("SELECT COUNT(*) FROM `chats`").use { it.moveToFirst() }
                 db.query("SELECT COUNT(*) FROM `messages`").use { it.moveToFirst() }
-                // 同版文件即使保留了 Room 身份记录也可能丢表，替换正式库前验证任务及关联。
-                db.query("SELECT taskId, checkpoint, projectId, searchGoal FROM agent_tasks LIMIT 0").use { it.moveToFirst() }
-                db.query("SELECT projectId, revision, workspaceSource FROM agent_projects LIMIT 0").use { it.moveToFirst() }
+                // 同版文件即使保留了 Room 身份记录也可能丢表，替换正式库前验证项目、路径、目标与任务表。
+                db.query("SELECT projectId, title, description, createdAt, updatedAt FROM agent_projects LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT projectId, path, sortOrder, createdAt FROM agent_project_folders LIMIT 0").use { it.moveToFirst() }
                 db.query("SELECT chatId, projectId FROM agent_project_chats LIMIT 0").use { it.moveToFirst() }
-                db.query("SELECT chatId, projectId, workspace, environment, relativePath, digest, observedAt FROM agent_project_materials LIMIT 0")
-                    .use { it.moveToFirst() }
-                db.query("""SELECT 1 FROM agent_project_materials m JOIN agent_project_chats l
-                    ON l.chatId = m.chatId WHERE l.projectId <> m.projectId LIMIT 1""").use {
-                    require(!it.moveToFirst()) { "Backup contains an invalid project material owner" }
-                }
-                for (table in listOf("agent_tasks", "agent_project_chats", "agent_project_materials")) {
+                db.query("SELECT chatId, title, details, status, updatedBy, createdAt, updatedAt FROM chat_goals LIMIT 0").use { it.moveToFirst() }
+                db.query("SELECT taskId, chatId, title, note, status, sortOrder, createdBy, createdAt, updatedAt FROM chat_tasks LIMIT 0").use { it.moveToFirst() }
+                for (table in listOf("agent_project_folders", "agent_project_chats", "chat_goals", "chat_tasks")) {
                     db.query("PRAGMA foreign_key_check($table)").use { cursor ->
                         require(!cursor.moveToFirst()) { "Backup contains an invalid reference in $table" }
                     }

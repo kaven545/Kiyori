@@ -206,15 +206,6 @@ internal fun popKiyoriToolboxRoute(
     return returnPoint.second
 }
 
-/** 用户明确从项目打开对话时，临时的工具箱子栈不能随原 AI 一级入口一起被缓存。普通返回仍逐层弹出。 */
-internal fun leaveProjectToolboxStack(router: AppRouterState, toolboxInstanceId: String?) {
-    if (toolboxInstanceId == null) return
-    val index = router.backStack.indexOfFirst {
-        it.instanceId == toolboxInstanceId && it.source == RouteEntrySource.KIYORI_TOOLBOX
-    }
-    if (index > 0) router.restoreStack(router.backStack.take(index))
-}
-
 /** 设置页面属于一次会话；结束或替换会话时同步释放，不能成为后台 AI 栈的根。 */
 internal fun removeInactiveKiyoriSettingsRoutes(
     routerState: AppRouterState,
@@ -1193,17 +1184,7 @@ fun KiyoriApp(
                         navController = navController,
                         showFpsCounter = showFpsCounter,
                         enableNavigationAnimation = enableNavigationAnimation,
-                        onScreenChange = { screen ->
-                            if (screen == Screen.AiChat && (currentScreen is Screen.ProjectDetails || currentScreen is Screen.TaskDetails)) {
-                                leaveProjectToolboxStack(routerState, toolboxRouteReturn?.first)
-                                toolboxRouteReturn = null
-                                saveCurrentAiPrimaryStack()
-                                // 打开已选择的对话，不恢复上次停在聊天之上的子页面，也不新建第二个聊天路由。
-                                isNavigatingBack = false
-                                routerState.resetTo(aiChatDrawerEntry.toAiPrimaryRouteEntry(RouteEntrySource.DEFAULT))
-                                updateShellState(shellState.showSoftwareHomePage(SoftwareHomePage.AI_HOME))
-                            } else navigateTo(screen)
-                        },
+                        onScreenChange = { screen -> navigateTo(screen) },
                         onOpenNavigation = {
                             updateShellState(
                                 shellState

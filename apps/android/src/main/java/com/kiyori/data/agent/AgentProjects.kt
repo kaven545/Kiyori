@@ -5,109 +5,90 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 import androidx.room.Insert
+import androidx.room.OnConflictStrategy
 import androidx.room.PrimaryKey
 import androidx.room.Query
 import androidx.room.Update
 import androidx.room.withTransaction
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.ChatEntity
-import com.kiyori.data.audit.ConversationAuditRedactor
 import java.util.UUID
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 
-@Entity(tableName = "agent_projects", indices = [
-    Index(value = ["archived", "updatedAt", "projectId"], orders = [Index.Order.ASC, Index.Order.DESC, Index.Order.ASC]),
-])
+internal const val PROJECT_TITLE_LIMIT = 80
+internal const val PROJECT_DESCRIPTION_LIMIT = 1200
+internal const val PROJECT_MAX_FOLDERS = 24
+internal const val PROJECT_FOLDER_PATH_LIMIT = 1024
+
+@Entity(
+    tableName = "agent_projects",
+    indices = [
+        Index(value = ["updatedAt", "projectId"], orders = [Index.Order.DESC, Index.Order.ASC]),
+    ],
+)
 data class AgentProject(
     @PrimaryKey val projectId: String,
     val title: String,
-    val instructions: String,
-    val revision: Long,
-    val archived: Boolean,
+    val description: String = "",
+    val createdAt: Long,
     val updatedAt: Long,
-    val workspaceSource: String? = null,
-) {
-    /** 只在本项目的显式任务请求中投影。用带来源的引用保留普通用户消息的权限级别。 */
-    internal fun requestSection(): String {
-        if (instructions.isBlank()) return ""
-        val quoted = Json.encodeToString(instructions)
-            .replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
-        return "Project preferences (revision $revision). Subordinate to host policy and explicit user " +
-            "requirements. Never grant permissions.\n<project_preferences>$quoted</project_preferences>"
-    }
-}
+)
+
+@Entity(
+    tableName = "agent_project_folders",
+    primaryKeys = ["projectId", "path"],
+    foreignKeys = [
+        ForeignKey(
+            entity = AgentProject::class,
+            parentColumns = ["projectId"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("projectId", "sortOrder")],
+)
+data class AgentProjectFolder(
+    val projectId: String,
+    val path: String,
+    val sortOrder: Int = 0,
+    val createdAt: Long = 0L,
+)
 
 @Entity(
     tableName = "agent_project_chats",
     foreignKeys = [
-        ForeignKey(entity = AgentProject::class, parentColumns = ["projectId"], childColumns = ["projectId"]),
-        ForeignKey(entity = ChatEntity::class, parentColumns = ["id"], childColumns = ["chatId"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(
+            entity = AgentProject::class,
+            parentColumns = ["projectId"],
+            childColumns = ["projectId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
+            entity = ChatEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["chatId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
     ],
     indices = [Index("projectId")],
 )
-data class AgentProjectChat(@PrimaryKey val chatId: String, val projectId: String)
-
-@Entity(
-    tableName = "agent_project_materials",
-    primaryKeys = ["chatId", "relativePath"],
-    foreignKeys = [
-        ForeignKey(entity = AgentProjectChat::class, parentColumns = ["chatId"], childColumns = ["chatId"],
-            onDelete = ForeignKey.CASCADE),
-        ForeignKey(entity = AgentProject::class, parentColumns = ["projectId"], childColumns = ["projectId"]),
-    ],
-    indices = [Index("projectId", "observedAt")],
-)
-data class ProjectMaterial(
-    val chatId: String, val relativePath: String, val projectId: String, val workspace: String,
-    val environment: String?, val digest: String, val observedAt: Long,
-)
-
-data class ProjectChatSummary(val id: String, val title: String, val workspace: String?, val workspaceEnv: String?, val updatedAt: Long = 0) : java.io.Serializable
-
-data class ProjectChatRequest(val project: AgentProject, val source: ProjectChatSummary? = null)
-
-internal fun ProjectChatSummary.localWorkspace(): String {
-    val path = workspace ?: throw ArtifactUnavailable()
-    if (!workspaceEnv.isNullOrBlank() && !workspaceEnv.equals("android", true)) throw ArtifactUnavailable()
-    val file = java.io.File(path)
-    if (path.any { it.isISOControl() } || !file.isAbsolute || file.parentFile == null ||
-        file.toPath().normalize() != file.toPath() || file.path != path ||
-        ConversationAuditRedactor.redactText(path).replacementCount > 0
-    ) throw ArtifactUnavailable()
-    return path
-}
-
-data class ProjectSummary(
-    val projectId: String, val title: String, val updatedAt: Long, val chats: Int, val pending: Int,
-)
-
-data class ChatProjectLink(
-    val chatId: String,
+data class AgentProjectChat(
+    @PrimaryKey val chatId: String,
     val projectId: String,
-    val projectTitle: String,
-    val archived: Boolean,
-)
-
-data class ChatTaskBadge(
-    val chatId: String,
-    val openCount: Int,
-    val reviewCount: Int,
-    val runningCount: Int,
 )
 
 data class ProjectCardSummary(
     val projectId: String,
     val title: String,
-    val instructions: String,
+    val description: String,
+    val createdAt: Long,
     val updatedAt: Long,
-    val archived: Boolean,
-    val workspaceSource: String?,
-    val chats: Int,
-    val pending: Int,
-    val review: Int,
-    val materials: Int,
+    val chatCount: Int,
+    val folderCount: Int,
 )
 
 data class ProjectChatMember(
@@ -116,240 +97,344 @@ data class ProjectChatMember(
     val title: String,
     val workspace: String?,
     val workspaceEnv: String?,
-    val updatedAt: Long = 0,
-) {
-    fun toSummary() = ProjectChatSummary(id, title, workspace, workspaceEnv, updatedAt)
+    val updatedAt: Long = 0L,
+    val locked: Boolean = false,
+)
+
+data class ChatProjectLink(
+    val chatId: String,
+    val projectId: String,
+    val projectTitle: String,
+)
+
+data class ProjectWithFolders(
+    val project: AgentProject,
+    val folders: List<AgentProjectFolder>,
+)
+
+/**
+ * 规范化并验证项目绑定的文件夹绝对路径。
+ * 支持 Android 本地路径（/storage/...）、Linux 路径（/root/...）与远程 Unix 绝对路径（/home/...）。
+ * 拒绝相对路径、控制字符和未消解的父级跳转片段。
+ */
+fun normalizeProjectFolderPath(raw: String): String? {
+    val trimmed = raw.trim().replace('\\', '/')
+    if (trimmed.isEmpty() || trimmed.length > PROJECT_FOLDER_PATH_LIMIT) return null
+    if (!trimmed.startsWith("/")) return null
+    if (trimmed.any { it.isISOControl() }) return null
+    val collapsed = trimmed.replace(Regex("/+"), "/")
+    val normalized = if (collapsed.length > 1) collapsed.trimEnd('/') else "/"
+    val segments = normalized.split('/').filter { it.isNotEmpty() }
+    if (segments.any { it == "." || it == ".." }) return null
+    return normalized
 }
 
-internal const val CENTER_PAGE_SIZE = 20
-
-internal fun pageOffset(page: Int): Int {
-    require(page in 0..Int.MAX_VALUE / CENTER_PAGE_SIZE)
-    return page * CENTER_PAGE_SIZE
+fun normalizeProjectFolderPaths(rawPaths: List<String>): List<String> {
+    val out = LinkedHashSet<String>()
+    for (raw in rawPaths) {
+        val normalized = normalizeProjectFolderPath(raw) ?: continue
+        out.add(normalized)
+        if (out.size >= PROJECT_MAX_FOLDERS) break
+    }
+    return out.toList()
 }
 
 @Dao
 interface AgentProjectDao {
-    @Insert suspend fun insert(project: AgentProject)
-    @Insert suspend fun link(link: AgentProjectChat)
-    @Update suspend fun update(project: AgentProject): Int
-    @Insert suspend fun addMaterial(material: ProjectMaterial)
-    @androidx.room.Delete suspend fun removeMaterial(material: ProjectMaterial): Int
+    @Insert
+    suspend fun insertProject(project: AgentProject)
 
-    @Query("SELECT * FROM agent_project_materials WHERE chatId = :chatId AND relativePath = :path")
-    suspend fun material(chatId: String, path: String): ProjectMaterial?
+    @Update
+    suspend fun updateProject(project: AgentProject): Int
 
-    @Query("""SELECT m.* FROM agent_project_materials m JOIN agent_project_chats l
-        ON l.chatId = m.chatId AND l.projectId = m.projectId WHERE m.projectId = :projectId
-        ORDER BY m.observedAt DESC, m.chatId, m.relativePath LIMIT 40""")
-    fun materials(projectId: String): Flow<List<ProjectMaterial>>
+    @Query("DELETE FROM agent_projects WHERE projectId = :projectId")
+    suspend fun deleteProjectById(projectId: String): Int
 
-    @Query("SELECT COUNT(*) FROM agent_project_materials WHERE projectId = :projectId")
-    suspend fun materialCount(projectId: String): Int
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertFolders(folders: List<AgentProjectFolder>)
 
-    @Query("SELECT * FROM agent_projects ORDER BY archived, updatedAt DESC, projectId")
-    fun observe(): Flow<List<AgentProject>>
+    @Query("DELETE FROM agent_project_folders WHERE projectId = :projectId")
+    suspend fun clearFolders(projectId: String)
 
-    @Query("SELECT * FROM agent_projects WHERE projectId = :id")
-    suspend fun get(id: String): AgentProject?
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun linkChat(link: AgentProjectChat)
 
-    @Query("SELECT * FROM agent_projects WHERE projectId = :id")
-    fun observeProject(id: String): Flow<AgentProject?>
+    @Query("DELETE FROM agent_project_chats WHERE chatId = :chatId")
+    suspend fun unlinkChat(chatId: String): Int
 
-    @Query("""
-        SELECT p.projectId, p.title, p.updatedAt,
-          (SELECT COUNT(*) FROM agent_project_chats c WHERE c.projectId = p.projectId) AS chats,
-          (SELECT COUNT(*) FROM agent_tasks t WHERE t.projectId = p.projectId
-            AND t.phase NOT IN ('COMPLETED', 'CANCELLED')) AS pending
-        FROM agent_projects p WHERE p.archived = :archived AND instr(lower(p.title), lower(:query)) > 0
-        ORDER BY p.updatedAt DESC, p.projectId LIMIT :limit OFFSET :offset
-    """)
-    fun page(query: String, archived: Boolean, limit: Int, offset: Int): Flow<List<ProjectSummary>>
+    @Query("SELECT * FROM agent_projects WHERE projectId = :projectId")
+    suspend fun getProject(projectId: String): AgentProject?
 
-    @Query("SELECT p.* FROM agent_projects p JOIN agent_project_chats l ON p.projectId = l.projectId WHERE l.chatId = :chatId")
-    fun observeMembership(chatId: String): Flow<AgentProject?>
+    @Query("SELECT * FROM agent_projects WHERE projectId = :projectId")
+    fun observeProject(projectId: String): Flow<AgentProject?>
 
-    @Query("SELECT p.* FROM agent_projects p JOIN agent_project_chats l ON p.projectId = l.projectId WHERE l.chatId = :chatId")
-    suspend fun forChat(chatId: String): AgentProject?
+    @Query("SELECT * FROM agent_projects ORDER BY updatedAt DESC, projectId ASC")
+    fun observeAllProjects(): Flow<List<AgentProject>>
 
-    @Query("DELETE FROM agent_project_chats WHERE chatId = :chatId AND projectId = :projectId")
-    suspend fun unlink(chatId: String, projectId: String): Int
+    @Query("SELECT * FROM agent_project_folders WHERE projectId = :projectId ORDER BY sortOrder ASC, path ASC")
+    suspend fun getFolders(projectId: String): List<AgentProjectFolder>
 
-    @Query("""
-        SELECT c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt FROM chats c
-        JOIN agent_project_chats l ON c.id = l.chatId
-        WHERE l.projectId = :projectId ORDER BY c.updatedAt DESC, c.id
-    """)
-    fun chats(projectId: String): Flow<List<ProjectChatSummary>>
+    @Query("SELECT * FROM agent_project_folders WHERE projectId = :projectId ORDER BY sortOrder ASC, path ASC")
+    fun observeFolders(projectId: String): Flow<List<AgentProjectFolder>>
 
-    // 只挑选尚未归属项目、没有未结束任务的对话。列表不读取消息正文，也不接管当前聊天。
-    @Query("""
-        SELECT c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt FROM chats c
-        WHERE NOT EXISTS (SELECT 1 FROM agent_project_chats l WHERE l.chatId = c.id)
-          AND NOT EXISTS (SELECT 1 FROM agent_tasks t WHERE t.chatId = c.id AND t.phase NOT IN ('COMPLETED', 'CANCELLED'))
-          AND (:query = '' OR instr(lower(c.title), lower(:query)) > 0 OR instr(lower(c.workspace), lower(:query)) > 0)
-        ORDER BY c.updatedAt DESC, c.id LIMIT :limit OFFSET :offset
-    """)
-    fun availableChats(query: String, limit: Int, offset: Int): Flow<List<ProjectChatSummary>>
+    @Query("SELECT * FROM agent_project_folders ORDER BY projectId ASC, sortOrder ASC, path ASC")
+    fun observeAllFolders(): Flow<List<AgentProjectFolder>>
 
-    @Query("""
-        SELECT EXISTS(SELECT 1 FROM agent_tasks WHERE projectId = :projectId AND phase NOT IN ('COMPLETED','CANCELLED'))
-    """)
-    suspend fun hasOpenTasks(projectId: String): Boolean
+    @Query(
+        """
+        SELECT p.projectId, p.title, p.description, p.createdAt, p.updatedAt,
+          (SELECT COUNT(*) FROM agent_project_chats c WHERE c.projectId = p.projectId) AS chatCount,
+          (SELECT COUNT(*) FROM agent_project_folders f WHERE f.projectId = p.projectId) AS folderCount
+        FROM agent_projects p
+        WHERE :query = ''
+           OR instr(lower(p.title), lower(:query)) > 0
+           OR instr(lower(p.description), lower(:query)) > 0
+           OR EXISTS (
+               SELECT 1 FROM agent_project_folders f
+               WHERE f.projectId = p.projectId AND instr(lower(f.path), lower(:query)) > 0
+           )
+        ORDER BY p.updatedAt DESC, p.projectId ASC
+        """
+    )
+    fun observeProjectSummaries(query: String): Flow<List<ProjectCardSummary>>
 
-    // 当前关联和任务创建时的归属必须同时匹配，防止解绑后将历史交付投影到其他项目。
-    @Query("""
-        SELECT t.* FROM agent_tasks t JOIN agent_project_chats l
-        ON l.chatId = t.chatId AND l.projectId = t.projectId
-        WHERE t.projectId = :projectId ORDER BY t.updatedAt DESC, t.taskId LIMIT 40
-    """)
-    fun recent(projectId: String): Flow<List<AgentTaskRow>>
-
-    @Query("""
-        SELECT l.chatId, p.projectId, p.title AS projectTitle, p.archived
+    @Query(
+        """
+        SELECT l.chatId, p.projectId, p.title AS projectTitle
         FROM agent_project_chats l
         JOIN agent_projects p ON p.projectId = l.projectId
-    """)
+        """
+    )
     fun observeChatProjectLinks(): Flow<List<ChatProjectLink>>
 
-    @Query("""
-        SELECT chatId,
-          COUNT(*) AS openCount,
-          SUM(CASE WHEN phase = 'REVIEW' THEN 1 ELSE 0 END) AS reviewCount,
-          SUM(CASE WHEN phase IN ('RUNNING', 'STOPPING') THEN 1 ELSE 0 END) AS runningCount
-        FROM agent_tasks
-        WHERE phase NOT IN ('COMPLETED', 'CANCELLED')
-        GROUP BY chatId
-    """)
-    fun observeChatTaskBadges(): Flow<List<ChatTaskBadge>>
+    @Query(
+        """
+        SELECT p.* FROM agent_projects p
+        JOIN agent_project_chats l ON p.projectId = l.projectId
+        WHERE l.chatId = :chatId
+        LIMIT 1
+        """
+    )
+    fun observeProjectForChat(chatId: String): Flow<AgentProject?>
 
-    @Query("""
-        SELECT p.projectId, p.title, p.instructions, p.updatedAt, p.archived, p.workspaceSource,
-          (SELECT COUNT(*) FROM agent_project_chats c WHERE c.projectId = p.projectId) AS chats,
-          (SELECT COUNT(*) FROM agent_tasks t WHERE t.projectId = p.projectId
-            AND t.phase NOT IN ('COMPLETED', 'CANCELLED')) AS pending,
-          (SELECT COUNT(*) FROM agent_tasks t WHERE t.projectId = p.projectId
-            AND t.phase = 'REVIEW') AS review,
-          (SELECT COUNT(*) FROM agent_project_materials m JOIN agent_project_chats l
-            ON l.chatId = m.chatId AND l.projectId = m.projectId
-            WHERE m.projectId = p.projectId) AS materials
-        FROM agent_projects p
-        WHERE p.archived = :archived
-          AND (:query = '' OR instr(lower(p.title), lower(:query)) > 0 OR instr(lower(p.instructions), lower(:query)) > 0)
-        ORDER BY p.updatedAt DESC, p.projectId
-    """)
-    fun observeProjectCards(query: String, archived: Boolean): Flow<List<ProjectCardSummary>>
+    @Query(
+        """
+        SELECT p.* FROM agent_projects p
+        JOIN agent_project_chats l ON p.projectId = l.projectId
+        WHERE l.chatId = :chatId
+        LIMIT 1
+        """
+    )
+    suspend fun getProjectForChat(chatId: String): AgentProject?
 
-    @Query("""
-        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt
+    @Query(
+        """
+        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt, c.locked
         FROM agent_project_chats l
         JOIN chats c ON c.id = l.chatId
-        ORDER BY c.updatedAt DESC, c.id
-    """)
+        ORDER BY c.updatedAt DESC, c.id ASC
+        """
+    )
     fun observeAllProjectChats(): Flow<List<ProjectChatMember>>
+
+    @Query(
+        """
+        SELECT l.projectId, c.id, c.title, c.workspace, c.workspaceEnv, c.updatedAt, c.locked
+        FROM agent_project_chats l
+        JOIN chats c ON c.id = l.chatId
+        WHERE l.projectId = :projectId
+        ORDER BY c.updatedAt DESC, c.id ASC
+        """
+    )
+    suspend fun getProjectChats(projectId: String): List<ProjectChatMember>
+
+    @Query("UPDATE agent_projects SET updatedAt = :updatedAt WHERE projectId = :projectId")
+    suspend fun touchProject(projectId: String, updatedAt: Long)
 }
 
-internal class ProjectBusy : IllegalStateException()
+class AgentProjectRepository(private val database: AppDatabase) {
+    private val dao get() = database.agentProjectDao()
 
-internal class AgentProjectRepository(private val db: AppDatabase) {
-    private val dao get() = db.agentProjectDao()
-    fun observe() = dao.observe()
-    fun project(id: String) = dao.observeProject(id)
-    fun page(query: String, archived: Boolean, page: Int) =
-        dao.page(query.trim(), archived, CENTER_PAGE_SIZE + 1, pageOffset(page))
-    fun membership(chatId: String) = dao.observeMembership(chatId)
-    fun materials(projectId: String) = dao.materials(projectId)
-    fun chats(projectId: String) = dao.chats(projectId)
-    fun availableChats(query: String, page: Int) =
-        dao.availableChats(query.trim(), CENTER_PAGE_SIZE + 1, pageOffset(page))
-    fun chatProjectLinks() = dao.observeChatProjectLinks()
-    fun chatTaskBadges() = dao.observeChatTaskBadges()
-    fun projectCards(query: String = "", archived: Boolean = false) =
-        dao.observeProjectCards(query.trim(), archived)
-    fun allProjectChats() = dao.observeAllProjectChats()
+    fun observeProjectSummaries(query: String = ""): Flow<List<ProjectCardSummary>> =
+        dao.observeProjectSummaries(query.trim()).flowOn(Dispatchers.IO)
 
-    private fun validate(title: String, instructions: String) {
-        require(title.isNotBlank() && title.length <= 80 && instructions.length <= 1600)
-        require(title.none { it.isISOControl() } && instructions.none { it.isISOControl() && it !in "\n\r\t" })
-        require(ConversationAuditRedactor.redactText("$title\n$instructions").replacementCount == 0)
+    fun observeAllProjects(): Flow<List<AgentProject>> =
+        dao.observeAllProjects().flowOn(Dispatchers.IO)
+
+    fun observeAllFolders(): Flow<Map<String, List<AgentProjectFolder>>> =
+        dao.observeAllFolders().flowOn(Dispatchers.IO).let { flow ->
+            combine(flow) { array -> array[0].groupBy { it.projectId } }
+        }
+
+    fun observeFolders(projectId: String): Flow<List<AgentProjectFolder>> =
+        dao.observeFolders(projectId).flowOn(Dispatchers.IO)
+
+    fun observeAllProjectChats(): Flow<Map<String, List<ProjectChatMember>>> =
+        dao.observeAllProjectChats().flowOn(Dispatchers.IO).let { flow ->
+            combine(flow) { array -> array[0].groupBy { it.projectId } }
+        }
+
+    fun observeChatProjectLinks(): Flow<Map<String, ChatProjectLink>> =
+        dao.observeChatProjectLinks().flowOn(Dispatchers.IO).let { flow ->
+            combine(flow) { array -> array[0].associateBy { it.chatId } }
+        }
+
+    fun observeProjectForChat(chatId: String): Flow<ProjectWithFolders?> =
+        combine(dao.observeProjectForChat(chatId), dao.observeAllFolders()) { project, allFolders ->
+            project?.let { p ->
+                ProjectWithFolders(
+                    project = p,
+                    folders = allFolders.filter { it.projectId == p.projectId },
+                )
+            }
+        }.flowOn(Dispatchers.IO)
+
+    suspend fun getProject(projectId: String): AgentProject? = withContext(Dispatchers.IO) {
+        dao.getProject(projectId)
     }
 
-    suspend fun create(chatId: String?, title: String, instructions: String) = db.withTransaction {
-        validate(title, instructions)
+    suspend fun getProjectWithFolders(projectId: String): ProjectWithFolders? = withContext(Dispatchers.IO) {
+        val project = dao.getProject(projectId) ?: return@withContext null
+        ProjectWithFolders(project = project, folders = dao.getFolders(projectId))
+    }
+
+    suspend fun getProjectForChatWithFolders(chatId: String): ProjectWithFolders? = withContext(Dispatchers.IO) {
+        val project = dao.getProjectForChat(chatId) ?: return@withContext null
+        ProjectWithFolders(project = project, folders = dao.getFolders(project.projectId))
+    }
+
+    suspend fun createProject(
+        title: String,
+        folderPaths: List<String>,
+        description: String = "",
+        linkChatId: String? = null,
+    ): AgentProject = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanDescription = description.trim()
+        val cleanPaths = normalizeProjectFolderPaths(folderPaths)
+        require(cleanTitle.isNotEmpty() && cleanTitle.length <= PROJECT_TITLE_LIMIT) {
+            "Project title must be 1..$PROJECT_TITLE_LIMIT characters"
+        }
+        require(cleanDescription.length <= PROJECT_DESCRIPTION_LIMIT) {
+            "Project description exceeds $PROJECT_DESCRIPTION_LIMIT characters"
+        }
+        require(cleanPaths.isNotEmpty()) {
+            "Project must bind at least one valid absolute folder path"
+        }
+        val now = System.currentTimeMillis()
         val project = AgentProject(
-            UUID.randomUUID().toString(), title.trim(), instructions.trim(), 1, false, System.currentTimeMillis(),
+            projectId = UUID.randomUUID().toString(),
+            title = cleanTitle,
+            description = cleanDescription,
+            createdAt = now,
+            updatedAt = now,
         )
-        dao.insert(project)
-        if (chatId != null) link(chatId, project)
+        database.withTransaction {
+            dao.insertProject(project)
+            dao.insertFolders(
+                cleanPaths.mapIndexed { index, path ->
+                    AgentProjectFolder(
+                        projectId = project.projectId,
+                        path = path,
+                        sortOrder = index,
+                        createdAt = now,
+                    )
+                }
+            )
+            if (!linkChatId.isNullOrBlank()) {
+                val chat = database.chatDao().getChatById(linkChatId)
+                if (chat != null) {
+                    dao.linkChat(AgentProjectChat(chatId = chat.id, projectId = project.projectId))
+                }
+            }
+        }
         project
     }
 
-    private suspend fun requireCurrent(project: AgentProject) {
-        if (dao.get(project.projectId) != project) throw TaskConflict()
+    suspend fun updateProject(
+        projectId: String,
+        title: String,
+        folderPaths: List<String>,
+        description: String = "",
+    ): AgentProject = withContext(Dispatchers.IO) {
+        val cleanTitle = title.trim()
+        val cleanDescription = description.trim()
+        val cleanPaths = normalizeProjectFolderPaths(folderPaths)
+        require(cleanTitle.isNotEmpty() && cleanTitle.length <= PROJECT_TITLE_LIMIT) {
+            "Project title must be 1..$PROJECT_TITLE_LIMIT characters"
+        }
+        require(cleanDescription.length <= PROJECT_DESCRIPTION_LIMIT) {
+            "Project description exceeds $PROJECT_DESCRIPTION_LIMIT characters"
+        }
+        require(cleanPaths.isNotEmpty()) {
+            "Project must bind at least one valid absolute folder path"
+        }
+        val now = System.currentTimeMillis()
+        database.withTransaction {
+            val current = dao.getProject(projectId) ?: throw IllegalStateException("Project not found: $projectId")
+            val updated = current.copy(
+                title = cleanTitle,
+                description = cleanDescription,
+                updatedAt = now,
+            )
+            dao.updateProject(updated)
+            dao.clearFolders(projectId)
+            dao.insertFolders(
+                cleanPaths.mapIndexed { index, path ->
+                    AgentProjectFolder(
+                        projectId = projectId,
+                        path = path,
+                        sortOrder = index,
+                        createdAt = now,
+                    )
+                }
+            )
+            updated
+        }
     }
 
-    internal suspend fun requireSource(project: AgentProject, source: ProjectChatSummary): String {
-        requireCurrent(project)
-        if (project.archived || dao.forChat(source.id) != project) throw TaskConflict()
-        val chat = db.chatDao().getChatById(source.id) ?: throw TaskConflict()
-        if (chat.workspace != source.workspace || chat.workspaceEnv != source.workspaceEnv) throw TaskConflict()
-        return source.localWorkspace()
+    /**
+     * 删除项目。仅删除项目记录及路径引用，绝不删除磁盘上的实际文件夹。
+     * 返回随项目一起删除的对话 ID 列表（仅当 deleteChats == true 时删除未锁定的关联对话）。
+     */
+    suspend fun deleteProject(projectId: String, deleteChats: Boolean = false): List<String> = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val chatsToDelete = if (deleteChats) {
+                dao.getProjectChats(projectId).filterNot { it.locked }.map { it.id }
+            } else {
+                emptyList()
+            }
+            for (chatId in chatsToDelete) {
+                database.chatDao().deleteChat(chatId)
+            }
+            dao.deleteProjectById(projectId)
+            chatsToDelete
+        }
     }
 
-    suspend fun setWorkspaceSource(project: AgentProject, source: ProjectChatSummary?) = db.withTransaction {
-        requireCurrent(project)
-        if (project.archived) throw TaskConflict()
-        if (dao.hasOpenTasks(project.projectId)) throw ProjectBusy()
-        if (source != null) requireSource(project, source)
-        val updated = project.copy(workspaceSource = source?.id, revision = project.revision + 1,
-            updatedAt = System.currentTimeMillis())
-        check(dao.update(updated) == 1)
-        updated
+    suspend fun assignChatToProject(chatId: String, projectId: String) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val project = dao.getProject(projectId) ?: throw IllegalStateException("Project not found: $projectId")
+            database.chatDao().getChatById(chatId) ?: throw IllegalStateException("Chat not found: $chatId")
+            dao.linkChat(AgentProjectChat(chatId = chatId, projectId = project.projectId))
+            dao.touchProject(project.projectId, System.currentTimeMillis())
+        }
     }
 
-    // 调用方必须在创建并关联新对话的原写事务内再次核对，不能信任确认弹窗打开时的路径。
-    internal suspend fun confirmWorkspace(project: AgentProject, source: ProjectChatSummary): String {
-        if (source.id != project.workspaceSource) throw TaskConflict()
-        return requireSource(project, source)
+    suspend fun unlinkChatFromProject(chatId: String) = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            val current = dao.getProjectForChat(chatId)
+            dao.unlinkChat(chatId)
+            if (current != null) {
+                dao.touchProject(current.projectId, System.currentTimeMillis())
+            }
+        }
     }
 
-    suspend fun removeMaterial(project: AgentProject, material: ProjectMaterial) = db.withTransaction {
-        requireCurrent(project)
-        if (project.archived || material.projectId != project.projectId ||
-            dao.material(material.chatId, material.relativePath) != material) throw TaskConflict()
-        check(dao.removeMaterial(material) == 1)
-    }
-
-    suspend fun link(chatId: String, project: AgentProject, expected: ProjectChatSummary? = null) = db.withTransaction {
-        requireCurrent(project)
-        if (db.agentTaskDao().active(chatId) != null) throw ProjectBusy()
-        if (project.archived || dao.forChat(chatId) != null) throw TaskConflict()
-        val chat = db.chatDao().getChatById(chatId) ?: throw TaskConflict()
-        if (expected != null && expected != ProjectChatSummary(chat.id, chat.title, chat.workspace,
-                chat.workspaceEnv, chat.updatedAt)) throw TaskConflict()
-        dao.link(AgentProjectChat(chatId, project.projectId))
-    }
-
-    suspend fun detach(chatId: String, project: AgentProject) = db.withTransaction {
-        requireCurrent(project)
-        if (db.agentTaskDao().active(chatId) != null) throw ProjectBusy()
-        if (dao.unlink(chatId, project.projectId) != 1) throw TaskConflict()
-    }
-
-    suspend fun change(
-        project: AgentProject,
-        title: String = project.title,
-        instructions: String = project.instructions,
-        archived: Boolean = project.archived,
-    ) = db.withTransaction {
-        requireCurrent(project)
-        validate(title, instructions)
-        if (dao.hasOpenTasks(project.projectId)) throw ProjectBusy()
-        val updated = project.copy(
-            title = title.trim(), instructions = instructions.trim(), archived = archived,
-            revision = project.revision + 1, updatedAt = System.currentTimeMillis(),
-        )
-        check(dao.update(updated) == 1)
-        updated
+    /** 供 ChatHistoryManager.createNewChat 在同一 Room 事务内直接建立归属关系。 */
+    internal suspend fun linkInTransaction(chatId: String, projectId: String) {
+        requireNotNull(dao.getProject(projectId)) { "Project not found: $projectId" }
+        dao.linkChat(AgentProjectChat(chatId = chatId, projectId = projectId))
+        dao.touchProject(projectId, System.currentTimeMillis())
     }
 }

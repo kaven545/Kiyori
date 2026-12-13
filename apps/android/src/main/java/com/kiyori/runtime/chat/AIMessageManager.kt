@@ -447,8 +447,7 @@ object AIMessageManager {
             )
 
             val matchPluginStartTime = messageTimingNow()
-            // 消息接管插件没有逐次调用预算或任务回执接口。显式任务使用可核验的原生发送链。
-            val pluginExecution = if (providerRequestContext?.taskRun != null) null else MessageProcessingPluginRegistry.createExecutionIfMatched(
+            val pluginExecution = MessageProcessingPluginRegistry.createExecutionIfMatched(
                 params = MessageProcessingHookParams(
                     context = context,
                     enhancedAIService = enhancedAiService,
