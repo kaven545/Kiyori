@@ -45,4 +45,33 @@ class WorkspaceConfigReaderTest {
             root.toFile().deleteRecursively()
         }
     }
+
+    @Test fun kiyoriConfigTakesPrecedenceOverLegacyOperitAndDetectsStaticWebEntry() {
+        val root = Files.createTempDirectory("workspace-kiyori-config").toFile()
+        try {
+            assertFalse(WorkspaceConfigReader.hasStaticWebEntry(root.path))
+            val absentDetailed = WorkspaceConfigReader.readConfigDetailed(root.path)
+            assertFalse(absentDetailed.hasExplicitConfig)
+
+            root.resolve("index.html").writeText("<html></html>")
+            assertTrue(WorkspaceConfigReader.hasStaticWebEntry(root.path))
+
+            root.resolve(".operit").mkdir()
+            root.resolve(".operit/config.json").writeText("""{"projectType":"legacy","server":{"enabled":false}}""")
+            val legacyRead = WorkspaceConfigReader.readConfigDetailed(root.path)
+            assertTrue(legacyRead.hasExplicitConfig)
+            assertTrue(legacyRead.usedLegacyOperitPath)
+            assertEquals("legacy", legacyRead.config.projectType)
+
+            root.resolve(".kiyori").mkdir()
+            root.resolve(".kiyori/config.json").writeText("""{"projectType":"kiyori-app","server":{"enabled":true}}""")
+            val kiyoriRead = WorkspaceConfigReader.readConfigDetailed(root.path)
+            assertTrue(kiyoriRead.hasExplicitConfig)
+            assertFalse(kiyoriRead.usedLegacyOperitPath)
+            assertEquals("kiyori-app", kiyoriRead.config.projectType)
+            assertTrue(kiyoriRead.config.server.enabled)
+        } finally {
+            root.deleteRecursively()
+        }
+    }
 }

@@ -1501,7 +1501,7 @@
     <string name="function_desc_video_recognition">Digunakan untuk pengenalan dan analisis konten video, dapat menggunakan parameter intent untuk pemahaman mendalam (seperti pemahaman ekstraksi frame/deskripsi adegan/ringkasan percakapan) saat memanggil alat read_file untuk membaca video. Disarankan menggunakan model multimodal yang mendukung input video/gambar.</string>
 
     <string name="workspace_project_blank_title">Ruang Kerja Kosong</string>
-    <string name="workspace_project_blank_description">Ini adalah ruang kerja kosong yang hanya berisi struktur direktori dasar. Anda dapat mengedit .operit/config.json untuk mengonfigurasi tipe proyek, server, dan perintah, misalnya: server.enabled, preview.type, commands, dll.</string>
+    <string name="workspace_project_blank_description">Ini adalah ruang kerja kosong yang hanya berisi struktur direktori dasar. Anda dapat mengedit .kiyori/config.json untuk mengonfigurasi tipe proyek, server, dan perintah, misalnya: server.enabled, preview.type, commands, dll.</string>
     <string name="workspace_project_web_title">Proyek Web</string>
     <string name="workspace_project_web_description">Pengembangan web HTML/CSS/JavaScript, server lokal diaktifkan</string>
     <string name="workspace_project_node_title">Proyek Node.js</string>
@@ -1632,7 +1632,7 @@
     <string name="workspace_close_preview">Tutup Pratinjau</string>
     <string name="workspace_project_suffix">Proyek</string>
     <string name="workspace_click_buttons_below">Klik tombol di bawah untuk menjalankan perintah</string>
-    <string name="workspace_no_commands_configured">Belum ada perintah yang dikonfigurasi\n\nTambahkan konfigurasi tombol perintah di .operit/config.json</string>
+    <string name="workspace_no_commands_configured">Belum ada perintah yang dikonfigurasi\n\nTambahkan konfigurasi tombol perintah di .kiyori/config.json</string>
     <string name="workspace_path_label">Jalur Ruang Kerja</string>
     <string name="workspace_rename_action">Ganti Nama Ruang Kerja</string>
     <string name="workspace_rename_title">Ganti Nama Ruang Kerja</string>
@@ -5676,7 +5676,7 @@
     <string name="workspace_command_requires_local_terminal">Ruang kerja ini memakai penyimpanan lokal Android dan tidak dapat dijalankan melalui terminal SSH. Terapkan koneksi lokal di pengaturan terminal lalu coba lagi.</string>
     <string name="workspace_pdf_page">Halaman PDF %1$d</string>
     <string name="workspace_pdf_page_failed">Halaman %1$d tidak dapat dirender. Buka kembali berkas untuk mencoba lagi.</string>
-    <string name="workspace_config_load_failed">Konfigurasi ruang kerja tidak valid atau tidak tersedia. Periksa .operit/config.json dan izin direktori, lalu muat ulang.</string>
+    <string name="workspace_config_load_failed">Konfigurasi ruang kerja tidak valid atau tidak tersedia. Periksa .kiyori/config.json dan izin direktori, lalu muat ulang.</string>
     <string name="workspace_command_environment_changed">Koneksi berkas dan terminal berubah atau tidak cocok. Periksa koneksi dan muat ulang konfigurasi ruang kerja sebelum menjalankan perintah.</string>
     <string name="workspace_open_files">Buka berkas</string>
     <string name="workspace_config_reload">Muat ulang konfigurasi</string>

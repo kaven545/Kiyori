@@ -1493,7 +1493,7 @@
     <string name="workspace_close_preview">Tutup pratonton</string>
     <string name="workspace_project_suffix">Projek</string>
     <string name="workspace_click_buttons_below">Klik butang di bawah untuk melaksanakan arahan</string>
-    <string name="workspace_no_commands_configured">Tiada arahan yang dikonfigurasi buat masa ini\n\nAnda boleh menambah konfigurasi butang arahan dalam .operit/config.json</string>
+    <string name="workspace_no_commands_configured">Tiada arahan yang dikonfigurasi buat masa ini\n\nAnda boleh menambah konfigurasi butang arahan dalam .kiyori/config.json</string>
     <string name="workspace_path_label">Laluan ruang kerja</string>
     <string name="workspace_rename_action">Namakan semula ruang kerja</string>
     <string name="workspace_rename_title">Namakan semula ruang kerja</string>
@@ -1547,7 +1547,7 @@
     <string name="chat_prefill_check_file">Tolong lihat fail ini</string>
 
     <string name="workspace_project_blank_title">Ruang kerja kosong</string>
-    <string name="workspace_project_blank_description">Ini adalah ruang kerja kosong yang hanya mengandungi struktur direktori asas. Anda boleh mengedit .operit/config.json untuk mengkonfigurasi jenis projek, pelayan dan arahan, contohnya: server.enabled, preview.type, commands, dll.</string>
+    <string name="workspace_project_blank_description">Ini adalah ruang kerja kosong yang hanya mengandungi struktur direktori asas. Anda boleh mengedit .kiyori/config.json untuk mengkonfigurasi jenis projek, pelayan dan arahan, contohnya: server.enabled, preview.type, commands, dll.</string>
     <string name="workspace_project_web_title">Projek Web</string>
     <string name="workspace_project_web_description">Pembangunan halaman web HTML/CSS/JavaScript, pelayan tempatan telah diaktifkan</string>
     <string name="workspace_project_node_title">Projek Node.js</string>
@@ -5671,7 +5671,7 @@
     <string name="workspace_command_requires_local_terminal">Ruang kerja ini menggunakan storan tempatan Android dan tidak boleh dijalankan melalui terminal SSH. Terapkan sambungan tempatan dalam tetapan terminal dan cuba lagi.</string>
     <string name="workspace_pdf_page">Halaman PDF %1$d</string>
     <string name="workspace_pdf_page_failed">Halaman %1$d tidak dapat dipaparkan. Buka semula fail untuk mencuba lagi.</string>
-    <string name="workspace_config_load_failed">Konfigurasi ruang kerja tidak sah atau tidak tersedia. Semak .operit/config.json dan kebenaran direktori, kemudian muat semula.</string>
+    <string name="workspace_config_load_failed">Konfigurasi ruang kerja tidak sah atau tidak tersedia. Semak .kiyori/config.json dan kebenaran direktori, kemudian muat semula.</string>
     <string name="workspace_command_environment_changed">Sambungan fail dan terminal berubah atau tidak sepadan. Semak sambungan dan muat semula konfigurasi ruang kerja sebelum menjalankan arahan.</string>
     <string name="workspace_open_files">Buka fail</string>
     <string name="workspace_config_reload">Muat semula konfigurasi</string>

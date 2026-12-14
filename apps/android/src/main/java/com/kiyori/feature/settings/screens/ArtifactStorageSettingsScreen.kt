@@ -28,6 +28,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.data.preferences.FileManagerPreferences
 import com.kiyori.app.ai.components.LocalSetScreenSoftInputMode
 import com.kiyori.app.ai.components.LocalSetUseScreenImePadding
 import com.kiyori.app.ai.shell.KiyoriSettingsGroupSection
@@ -98,8 +99,21 @@ fun ArtifactStorageSettingsScreen(onBackPressed: () -> Unit) {
         scope.launch {
             try {
                 val saved = KiyoriArtifactStoragePolicy.Roots(androidValidation.getOrThrow(), linuxValidation.getOrThrow())
-                // commit 已开始后应完成持久化，不能因导航中途留下半次操作。
-                withContext(NonCancellable + Dispatchers.IO) { KiyoriArtifactStoragePolicy.setRoots(context, saved.android, saved.linux) }
+                // commit 已开始后应完成持久化，不能因导航中途留下半次操作；同时与文件管理器默认工作目录双向同步，确保单一事实源。
+                withContext(NonCancellable + Dispatchers.IO) {
+                    KiyoriArtifactStoragePolicy.setRoots(context, saved.android, saved.linux)
+                    runCatching {
+                        val fmAndroid = if (saved.android == defaults.android) "" else saved.android
+                        FileManagerPreferences.getInstance(context).update { current ->
+                            current.copy(
+                                defaultWorkspacePath = fmAndroid,
+                                linuxWorkspacePath = saved.linux,
+                            )
+                        }
+                    }.onFailure { syncError ->
+                        AppLogger.w("ArtifactStorageSettings", "Failed to sync FileManagerPreferences default workspace: ${syncError.message}")
+                    }
+                }
                 savedAndroid = saved.android
                 savedLinux = saved.linux
                 androidRoot = saved.android

@@ -10,7 +10,7 @@
 1	private const val FORMAT_VERSION = 1
 1	"operit_raw_snapshot_"
 8	"__type"
-5	".operit/config.json"
+3	".operit/config.json"
 1	"OPERIT_MARKET_COMPAT_VERSION"
 18	"app_database"
 24	com.operit.

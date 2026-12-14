@@ -552,11 +552,13 @@ class ChatViewModel(
             }.distinctUntilChanged().collectLatest { target ->
                 if (target != null) {
                     try {
-                        prepareWorkspaceServerForCurrentChat(target.first)
-                        if (currentChatId.value == target.first) refreshWebView()
-                    } catch (cancelled: CancellationException) { throw cancelled }
-                    catch (error: Exception) {
-                        if (currentChatId.value == target.first) uiStateDelegate.showErrorMessage(context.getString(R.string.chat_update_workspace_server_failed, error.message.orEmpty()))
+                        val started = prepareWorkspaceServerForCurrentChat(target.first)
+                        if (started && currentChatId.value == target.first) refreshWebView()
+                    } catch (cancelled: CancellationException) {
+                        throw cancelled
+                    } catch (error: Exception) {
+                        // 面板内部已呈现精准诊断与重试入口，避免重复全局弹窗干扰。
+                        AppLogger.w(TAG, "Background workspace server sync skipped: ${error.message}")
                     }
                 }
             }
@@ -2378,7 +2380,7 @@ class ChatViewModel(
         _attachmentPanelState.value = isExpanded
     }
 
-    // WebView控制方法
+    // WebView控制方法：即刻切换面板，绝不在全屏遮罩下阻塞等待本地预览服务或远程文件系统。
     fun toggleWebView() {
         if (_panelMode.value == ChatPanelMode.WORKSPACE) {
             workspaceOpenJob?.cancel()
@@ -2387,39 +2389,17 @@ class ChatViewModel(
             return
         }
 
-        if (_isWorkspacePreparing.value) {
-            AppLogger.d(TAG, "工作区正在准备中，忽略重复打开请求")
-            return
-        }
-
         workspaceOpenJob?.cancel()
         val openingPanelGeneration = panelGeneration
         workspaceOpenJob = viewModelScope.launch {
-            _isWorkspacePreparing.value = true
             try {
                 val chatId = awaitWorkspaceChatId()
-                if (chatId != null) {
-                    try {
-                        prepareWorkspaceServerForCurrentChat(chatId)
-                    } catch (cancelled: CancellationException) {
-                        throw cancelled
-                    } catch (error: Exception) {
-                        uiStateDelegate.showErrorMessage(context.getString(R.string.workspace_config_load_failed))
-                        AppLogger.w(TAG, "Workspace preview preparation failed: ${error.javaClass.simpleName}")
-                    }
-                } else {
-                    AppLogger.w(TAG, "打开工作区时未获取到聊天ID，将直接显示工作区页面")
-                }
-
                 currentCoroutineContext().ensureActive()
                 if (panelGeneration != openingPanelGeneration || (chatId != null && currentChatId.value != chatId)) return@launch
                 setPanelMode(ChatPanelMode.WORKSPACE)
             } catch (e: CancellationException) {
                 AppLogger.d(TAG, "工作区打开流程已取消")
                 throw e
-            } catch (e: IOException) {
-                AppLogger.e(TAG, "Failed to start workspace web server", e)
-                showErrorMessage(context.getString(R.string.chat_start_workspace_server_failed))
             } catch (e: Exception) {
                 AppLogger.e(TAG, "打开工作区失败", e)
                 uiStateDelegate.showErrorMessage(
@@ -2446,18 +2426,97 @@ class ChatViewModel(
     }
 
     internal suspend fun loadWorkspaceConfiguration(workspacePath: String, workspaceEnv: String?): LoadedWorkspaceConfiguration = withContext(Dispatchers.IO) {
-        if (workspaceEnv.isNullOrBlank()) return@withContext LoadedWorkspaceConfiguration(WorkspaceConfigReader.readConfig(workspacePath))
+        val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
+        if (normalizedEnv == null) {
+            val root = File(workspacePath)
+            if (!root.exists() || !root.isDirectory) {
+                throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
+                    "工作目录不存在或无访问权限：$workspacePath"
+                )
+            }
+            val detailed = WorkspaceConfigReader.readConfigDetailed(workspacePath)
+            return@withContext LoadedWorkspaceConfiguration(
+                config = detailed.config,
+                environment = null,
+                hasExplicitConfig = detailed.hasExplicitConfig,
+                hasStaticWebEntry = WorkspaceConfigReader.hasStaticWebEntry(workspacePath),
+                configPath = detailed.configPath,
+                usedLegacyOperitConfig = detailed.usedLegacyOperitPath,
+            )
+        }
         // 书签工作区沿用已有文件管理合同；不将虚拟路径交给 Android File。
-        if (workspaceEnv.startsWith("repo:", ignoreCase = true)) return@withContext LoadedWorkspaceConfiguration(WorkspaceConfig(), environment = workspaceEnv)
-        require(workspaceEnv.equals("linux", ignoreCase = true)) { "Unsupported workspace environment" }
+        if (normalizedEnv.startsWith("repo:", ignoreCase = true)) {
+            return@withContext LoadedWorkspaceConfiguration(WorkspaceConfig(), environment = normalizedEnv)
+        }
+        if (normalizedEnv.equals("ssh", ignoreCase = true)) {
+            val sshProvider = SSHFileConnectionManager.getInstance(context).getFileSystemProvider()
+                ?: throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
+                    "远程 SSH 尚未连接。请先在终端页面建立 SSH 连接后再加载该目录。"
+                )
+            return@withContext loadRemoteWorkspaceConfiguration(workspacePath, normalizedEnv, sshProvider)
+        }
+        if (!normalizedEnv.equals("linux", ignoreCase = true)) {
+            throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
+                "暂不支持的工作区环境：$normalizedEnv"
+            )
+        }
         val provider = currentLinuxWorkspaceFileSystem()
-        val configDirectory = "${workspacePath.trimEnd('/')}/.operit"
-        val rootEntries = provider.listDirectory(workspacePath) ?: throw IOException("Unable to read workspace directory")
-        if (rootEntries.none { it.name == ".operit" }) return@withContext LoadedWorkspaceConfiguration(WorkspaceConfigReader.defaultWebConfig(), provider, workspaceEnv)
-        val configEntries = provider.listDirectory(configDirectory) ?: throw IOException("Unable to read workspace config directory")
-        if (configEntries.none { it.name == "config.json" }) return@withContext LoadedWorkspaceConfiguration(WorkspaceConfigReader.defaultWebConfig(), provider, workspaceEnv)
-        val content = provider.readFile("$configDirectory/config.json") ?: throw IOException("Unable to read workspace config")
-        LoadedWorkspaceConfiguration(WorkspaceConfigReader.parseConfig(content), provider, workspaceEnv)
+        loadRemoteWorkspaceConfiguration(workspacePath, normalizedEnv, provider)
+    }
+
+    private suspend fun loadRemoteWorkspaceConfiguration(
+        workspacePath: String,
+        environment: String,
+        provider: FileSystemProvider,
+    ): LoadedWorkspaceConfiguration {
+        return try {
+            kotlinx.coroutines.withTimeout(5_000L) {
+                val rootEntries = provider.listDirectory(workspacePath)
+                    ?: throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
+                        if (environment == "ssh") "无法访问远程目录：$workspacePath（请确认 SSH 连接与目录权限）"
+                        else "无法读取 Linux 目录：$workspacePath（请确认终端环境已初始化且目录存在）"
+                    )
+                val hasWebIndex = rootEntries.any {
+                    !it.isDirectory && (it.name.equals("index.html", ignoreCase = true) || it.name.equals("index.htm", ignoreCase = true))
+                }
+                val candidates = listOf(
+                    WorkspaceConfigReader.KIYORI_CONFIG_DIR to false,
+                    WorkspaceConfigReader.LEGACY_CONFIG_DIR to true,
+                )
+                for ((dirName, isLegacy) in candidates) {
+                    if (rootEntries.none { it.name == dirName }) continue
+                    val configDirectory = "${workspacePath.trimEnd('/')}/$dirName"
+                    val configEntries = provider.listDirectory(configDirectory)
+                        ?: throw IOException("Unable to read workspace config directory")
+                    if (configEntries.none { it.name == WorkspaceConfigReader.CONFIG_FILE_NAME }) continue
+                    val configFilePath = "$configDirectory/${WorkspaceConfigReader.CONFIG_FILE_NAME}"
+                    val content = provider.readFile(configFilePath)
+                        ?: throw IOException("Unable to read workspace config")
+                    return@withTimeout LoadedWorkspaceConfiguration(
+                        config = WorkspaceConfigReader.parseConfig(content),
+                        fileSystem = provider,
+                        environment = environment,
+                        hasExplicitConfig = true,
+                        hasStaticWebEntry = hasWebIndex,
+                        configPath = configFilePath,
+                        usedLegacyOperitConfig = isLegacy,
+                    )
+                }
+                LoadedWorkspaceConfiguration(
+                    config = WorkspaceConfigReader.defaultWebConfig(),
+                    fileSystem = provider,
+                    environment = environment,
+                    hasExplicitConfig = false,
+                    hasStaticWebEntry = hasWebIndex,
+                )
+            }
+        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
+            throw com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException(
+                if (environment == "ssh") "读取远程 SSH 目录超时（5 秒），请检查网络连接后重试。"
+                else "读取 Linux 终端目录超时（5 秒），请先打开终端确认环境已就绪后重试。",
+                timeout,
+            )
+        }
     }
 
     private fun currentLinuxWorkspaceFileSystem(): FileSystemProvider =
@@ -2466,35 +2525,46 @@ class ChatViewModel(
 
     private suspend fun verifyWorkspaceCommandEnvironment(workspaceEnv: String?, expectedFileSystem: FileSystemProvider?) {
         withContext(Dispatchers.IO) {
-            if (workspaceEnv.isNullOrBlank()) return@withContext
-            check(workspaceEnv.equals("linux", ignoreCase = true) && expectedFileSystem != null &&
-                currentLinuxWorkspaceFileSystem() === expectedFileSystem &&
-                TerminalManager.getInstance(context).getFileSystemProvider() === expectedFileSystem) {
+            val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
+            if (normalizedEnv == null) return@withContext
+            check((normalizedEnv.equals("linux", ignoreCase = true) || normalizedEnv.equals("ssh", ignoreCase = true)) &&
+                expectedFileSystem != null &&
+                currentLinuxWorkspaceFileSystem() === expectedFileSystem) {
                 context.getString(R.string.workspace_command_environment_changed)
             }
         }
     }
 
-    private suspend fun prepareWorkspaceServer(workspacePath: String, workspaceEnv: String?, expectedChatId: String?): Boolean {
+    private suspend fun prepareWorkspaceServer(
+        workspacePath: String,
+        workspaceEnv: String?,
+        expectedChatId: String?,
+        forceStartIfEnabled: Boolean = false,
+    ): Boolean {
         return withContext(Dispatchers.IO) {
             val webServer = LocalWebServer.getInstance(context, LocalWebServer.ServerType.WORKSPACE)
-            val serverEnabled = try {
-                loadWorkspaceConfiguration(workspacePath, workspaceEnv).config.server.enabled
+            val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
+            val loaded = try {
+                loadWorkspaceConfiguration(workspacePath, normalizedEnv)
             } catch (error: Exception) {
                 webServer.stop()
                 throw error
             }
             val latestChat = chatHistories.value.find { it.id == expectedChatId }
-            if (currentChatId.value != expectedChatId || latestChat?.workspace != workspacePath || latestChat.workspaceEnv != workspaceEnv) return@withContext false
+            val latestNormalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(latestChat?.workspaceEnv)
+            if (currentChatId.value != expectedChatId || latestChat?.workspace != workspacePath || latestNormalizedEnv != normalizedEnv) {
+                return@withContext false
+            }
 
-            if (!serverEnabled) {
+            val shouldStart = if (forceStartIfEnabled) loaded.config.server.enabled else loaded.shouldAutoStartPreviewServer
+            if (!shouldStart) {
                 if (webServer.isRunning()) {
                     webServer.stop()
                 }
                 false
             } else {
                 try {
-                    webServer.updateChatWorkspace(workspacePath, workspaceEnv)
+                    webServer.updateChatWorkspace(workspacePath, normalizedEnv)
                     if (!webServer.isRunning()) webServer.start()
                 } catch (error: Exception) {
                     webServer.stop()
@@ -2505,32 +2575,41 @@ class ChatViewModel(
         }
     }
 
-    private suspend fun prepareWorkspaceServerForCurrentChat(chatId: String?): Unit = workspaceServerMutex.withLock {
+    private suspend fun prepareWorkspaceServerForCurrentChat(
+        chatId: String?,
+        forceStartIfEnabled: Boolean = false,
+    ): Boolean = workspaceServerMutex.withLock {
         withContext(Dispatchers.IO) {
-            if (currentChatId.value != chatId) return@withContext
+            if (currentChatId.value != chatId) return@withContext false
             val chat = chatHistories.value.find { it.id == chatId }
             val workspacePath = chat?.workspace
             if (workspacePath == null) {
                 LocalWebServer.getInstance(context, LocalWebServer.ServerType.WORKSPACE).stop()
+                false
             } else {
-                prepareWorkspaceServer(workspacePath, chat.workspaceEnv, chatId)
+                prepareWorkspaceServer(workspacePath, chat.workspaceEnv, chatId, forceStartIfEnabled)
             }
         }
     }
 
 
     // 更新当前聊天ID的Web服务器工作空间
-    fun updateWebServerForCurrentChat(chatId: String) {
+    fun updateWebServerForCurrentChat(chatId: String, forceStartIfEnabled: Boolean = false) {
         viewModelScope.launch {
             try {
-                prepareWorkspaceServerForCurrentChat(chatId)
+                val started = prepareWorkspaceServerForCurrentChat(chatId, forceStartIfEnabled)
+                if (started && currentChatId.value == chatId) {
+                    refreshWebView()
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (e: Exception) {
                 AppLogger.e(TAG, "更新Web服务器工作空间失败", e)
-                uiStateDelegate.showErrorMessage(
-                    context.getString(R.string.chat_update_workspace_server_failed, e.message ?: "")
-                )
+                if (forceStartIfEnabled) {
+                    uiStateDelegate.showErrorMessage(
+                        context.getString(R.string.chat_update_workspace_server_failed, e.message ?: "")
+                    )
+                }
             }
         }
     }
@@ -2761,10 +2840,11 @@ class ChatViewModel(
         chatHistoryDelegate.updateChatCharacterBinding(chatId, characterCardName, characterGroupId)
     }
 
-    /** 更新指定聊天的标题 */
+    /** 更新指定聊天的活动工作目录与运行环境（统一规范化 Android 环境为 null）。 */
     suspend fun bindChatToWorkspace(chatId: String, workspace: String, workspaceEnv: String? = null) {
+        val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
         // 1. Persist the change
-        chatHistoryDelegate.bindChatToWorkspace(chatId, workspace, workspaceEnv)
+        chatHistoryDelegate.bindChatToWorkspace(chatId, workspace, normalizedEnv)
 
         // 持久化成功后，现有观察器按当前聊天协调预览；页面离开不取消已完成的绑定。
     }

@@ -440,7 +440,7 @@ AVAILABLE_TOOLS_SECTION""".trimIndent()
       useEnglish: Boolean,
       workspaceRuleFileSection: String,
   ): String {
-      val envLabel = workspaceEnv?.trim().orEmpty().ifBlank { "android" }
+      val envLabel = com.kiyori.platform.storage.WorkspaceEnvironment.toToolEnvironment(workspaceEnv, workspacePath)
       val shouldShowEnv = envLabel.isNotBlank()
       val externalStoragePath = Environment.getExternalStorageDirectory().absolutePath
       val appFilesPath = context.filesDir.absolutePath

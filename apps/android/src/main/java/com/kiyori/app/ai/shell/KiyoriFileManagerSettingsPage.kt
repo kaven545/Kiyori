@@ -66,7 +66,7 @@ internal const val KIYORI_FILE_MANAGER_SETTINGS_PAGE_TITLE = "文件管理器"
 /** 状态使用稳定枚举，调整显示文案不会改变操作分派或丢失恢复中的面板。 */
 internal enum class FileSettingsPanel(val title: String) {
     LEFT_PATH("左列启动目录"), RIGHT_PATH("右列启动目录"),
-    ANDROID_WORKSPACE("Android工作区"), LINUX_WORKSPACE("Linux工作区"),
+    ANDROID_WORKSPACE("Android 默认工作目录"), LINUX_WORKSPACE("Linux 默认工作目录"),
     DENSITY("显示密度"), FILENAME_LINES("文件名行数"),
     IMAGE_FILTER("设置过滤图片大小"), DOCUMENT_FILTER("设置过滤文档大小"),
     SORT_MODE("初始排序依据"), SORT_DIRECTION("初始排序方向"), REFRESH("自动刷新间隔"),
@@ -179,14 +179,17 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                     }
                 }
                 item(key = "paths") {
-                    KiyoriSettingsGroupSection("目录与工作区", "启动目录用于新会话；工作区路径只更新入口，不移动文件或更改 AI 绑定。") {
+                    KiyoriSettingsGroupSection(
+                        "目录与默认工作目录",
+                        "启动目录用于文件管理器新会话；默认工作目录与 AI 项目外聊天及产物默认根同步生效（项目内对话始终优先使用项目目录）。",
+                    ) {
                         FileSettingsPathRow("左列启动目录", settings.leftStartPath.ifBlank { "默认打开手机内部存储" }, icon = Icons.Outlined.Folder, iconTone = KiyoriSemanticTone.BLUE) { open(FileSettingsPanel.LEFT_PATH) }
                         KiyoriSettingsDivider()
                         FileSettingsPathRow("右列启动目录", settings.rightStartPath.ifBlank { "默认打开手机内部存储" }, icon = Icons.Outlined.Folder, iconTone = KiyoriSemanticTone.CYAN) { open(FileSettingsPanel.RIGHT_PATH) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("Android 工作区", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
+                        FileSettingsPathRow("Android 默认工作目录", settings.defaultWorkspacePath.ifBlank { android.os.Environment.getExternalStoragePublicDirectory(android.os.Environment.DIRECTORY_DOWNLOADS).resolve("Kiyori/workspace").absolutePath }, icon = Icons.Outlined.Workspaces, iconTone = KiyoriSemanticTone.GREEN) { open(FileSettingsPanel.ANDROID_WORKSPACE) }
                         KiyoriSettingsDivider()
-                        FileSettingsPathRow("Linux 工作区", settings.linuxWorkspacePath, icon = Icons.Outlined.Terminal, iconTone = KiyoriSemanticTone.ORANGE) { open(FileSettingsPanel.LINUX_WORKSPACE) }
+                        FileSettingsPathRow("Linux 默认工作目录", settings.linuxWorkspacePath, icon = Icons.Outlined.Terminal, iconTone = KiyoriSemanticTone.ORANGE) { open(FileSettingsPanel.LINUX_WORKSPACE) }
                     }
                 }
                 item(key = "drawer") {
@@ -253,7 +256,28 @@ internal fun KiyoriFileManagerSettingsPage(onBack: () -> Unit, onOpenPermissions
                             FileSettingsPanel.ANDROID_WORKSPACE -> it.copy(defaultWorkspacePath = path)
                             else -> it.copy(linuxWorkspacePath = path.ifBlank { "/workspace" })
                         } }
-                        complete("路径已保存；启动目录仅对新会话生效，已有文件不移动")
+                        if (current == FileSettingsPanel.ANDROID_WORKSPACE || current == FileSettingsPanel.LINUX_WORKSPACE) {
+                            runCatching {
+                                val currentRoots = com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.roots(context)
+                                val defaults = com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.normalizeRoots(null, null)
+                                val nextAndroid = if (current == FileSettingsPanel.ANDROID_WORKSPACE) {
+                                    path.ifBlank { defaults.android }
+                                } else {
+                                    currentRoots.android
+                                }
+                                val nextLinux = if (current == FileSettingsPanel.LINUX_WORKSPACE) {
+                                    path.ifBlank { defaults.linux }
+                                } else {
+                                    currentRoots.linux
+                                }
+                                com.kiyori.platform.storage.KiyoriArtifactStoragePolicy.setRoots(context, nextAndroid, nextLinux)
+                            }.onFailure { syncError ->
+                                AppLogger.w("FileManagerSettings", "Default workspace saved in FileManager but skipped ArtifactStoragePolicy sync: ${syncError.message}")
+                            }
+                            complete("默认工作目录已保存，并与 AI 项目外默认目录同步")
+                        } else {
+                            complete("路径已保存；启动目录仅对新会话生效，已有文件不移动")
+                        }
                     },
                 )
                 FileSettingsPanel.DENSITY, FileSettingsPanel.FILENAME_LINES, FileSettingsPanel.SORT_MODE,
@@ -411,7 +435,7 @@ private fun FileSettingsPathDialog(panel: FileSettingsPanel, settings: FileManag
     KiyoriAlertDialog(onDismissRequest = onDismiss, title = { Text(panel.title) }, text = {
         Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             val workspace = panel in setOf(FileSettingsPanel.ANDROID_WORKSPACE, FileSettingsPanel.LINUX_WORKSPACE)
-            Text(if (workspace) "留空恢复默认工作区路径；保存后入口立即更新，不会迁移文件，也不改变已打开的位置。" else
+            Text(if (workspace) "留空恢复默认路径；保存后同时更新文件管理器入口与 AI 项目外默认目录，不会迁移已有文件。" else
                 "留空使用手机内部存储。只在下次新建文件会话时生效，不会移动文件。", style = MaterialTheme.typography.bodySmall)
             KiyoriOutlinedTextField(value, { value = it; error = null }, Modifier.fillMaxWidth(), singleLine = false,
                 label = { Text("绝对目录路径") }, placeholder = { Text(if (panel == FileSettingsPanel.LINUX_WORKSPACE) "/workspace" else "/storage/emulated/0/Download") },

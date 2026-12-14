@@ -2679,6 +2679,14 @@ class ChatHistoryManager private constructor(private val context: Context) {
                     .getLastPlanModeEnabled()
             }.getOrDefault(false)
 
+        // 项目下新建对话自动派生项目主目录为当前活动目录与运行环境，消除二次选择。
+        val initialProjectPrimaryFolder = projectId?.let { pid ->
+            database.agentProjectDao().getFolders(pid).firstOrNull()?.path
+        }
+        val initialWorkspaceEnv = initialProjectPrimaryFolder?.let {
+            com.kiyori.platform.storage.WorkspaceEnvironment.inferForPath(it)
+        }
+
         val newHistory =
             ChatHistory(
                 title = "${localizedContext.getString(R.string.new_conversation)} $formattedTime",
@@ -2686,8 +2694,8 @@ class ChatHistoryManager private constructor(private val context: Context) {
                 inputTokens = 0,
                 outputTokens = 0,
                 group = finalGroup,
-                workspace = null,
-                workspaceEnv = null,
+                workspace = initialProjectPrimaryFolder,
+                workspaceEnv = initialWorkspaceEnv,
                 characterCardName = characterCardName, // 使用传入的角色卡名称，如果为null则不绑定
                 characterGroupId = characterGroupId, // 绑定群组角色卡ID（可选）
                 planModeEnabled = inheritedPlanMode,
@@ -2741,8 +2749,18 @@ class ChatHistoryManager private constructor(private val context: Context) {
     suspend fun updateChatWorkspace(chatId: String, workspace: String?, workspaceEnv: String?, expectedWorkspace: String? = null, expectedEnvironment: String? = null) {
         chatMutex(chatId).withLock {
             try {
+                val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
                 // 数据库原子比较打开界面时的绑定，防止覆盖其他入口的新选择或已删除聊天。
-                check(chatDao.updateChatWorkspace(chatId, workspace, workspaceEnv, expectedWorkspace, expectedEnvironment) == 1) {
+                // 兼容历史库中可能残留 "android" 文本记录的情况。
+                val updatedRows = chatDao.updateChatWorkspace(chatId, workspace, normalizedEnv, expectedWorkspace, expectedEnvironment)
+                val finalUpdated = if (updatedRows == 0 && expectedEnvironment != null &&
+                    com.kiyori.platform.storage.WorkspaceEnvironment.isAndroidLocal(expectedEnvironment)
+                ) {
+                    chatDao.updateChatWorkspace(chatId, workspace, normalizedEnv, expectedWorkspace, null)
+                } else {
+                    updatedRows
+                }
+                check(finalUpdated == 1) {
                     context.getString(R.string.workspace_binding_changed)
                 }
             } catch (e: Exception) {

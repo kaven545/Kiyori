@@ -126,20 +126,22 @@ internal class WorkspaceChangesEngine(private val context: Context) {
             )
         }
 
-        val isLinux = workspaceEnv.equals("linux", ignoreCase = true)
-        val isSaf = workspaceEnv?.startsWith("repo:", ignoreCase = true) == true
-        val canProbeGit = !isSaf && (isLinux || File(workspacePath, ".git").exists())
+        val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
+        val isLinux = com.kiyori.platform.storage.WorkspaceEnvironment.isLinux(normalizedEnv)
+        val isRemoteSsh = com.kiyori.platform.storage.WorkspaceEnvironment.isRemoteSsh(normalizedEnv)
+        val isSaf = com.kiyori.platform.storage.WorkspaceEnvironment.isSafBookmark(normalizedEnv, workspacePath)
+        val canProbeGit = !isSaf && (isLinux || isRemoteSsh || File(workspacePath, ".git").exists())
 
         if (canProbeGit) {
-            val gitProbe = runGit(workspacePath, workspaceEnv, "git rev-parse --is-inside-work-tree")
+            val gitProbe = runGit(workspacePath, normalizedEnv, "git rev-parse --is-inside-work-tree")
             if (gitProbe.exitCode == 0 && gitProbe.output.trim().equals("true", ignoreCase = true)) {
-                return@withContext loadGitSnapshot(workspacePath, workspaceEnv, auditPaths)
+                return@withContext loadGitSnapshot(workspacePath, normalizedEnv, auditPaths)
             }
         }
 
         // 非 Git 工作区：自动降级为 WorkspaceBackupManager 快照追踪模式（Android/Linux/SAF 全覆盖）
         val sessionChanges = runCatching {
-            backupManager.previewSessionChanges(workspacePath, workspaceEnv, chatId)
+            backupManager.previewSessionChanges(workspacePath, normalizedEnv, chatId)
         }.onFailure { err ->
             KiyoriLogger.e(TAG, "Failed to load session snapshot changes", err)
         }.getOrDefault(emptyList())
@@ -161,8 +163,8 @@ internal class WorkspaceChangesEngine(private val context: Context) {
         WorkspaceChangesSnapshot(
             mode = ChangesEngineMode.SNAPSHOT,
             workspacePath = workspacePath,
-            workspaceEnv = workspaceEnv,
-            canInitGit = isLinux,
+            workspaceEnv = normalizedEnv,
+            canInitGit = isLinux || isRemoteSsh,
             gitInfo = null,
             files = files,
             auditTouchedPaths = auditPaths,
@@ -287,10 +289,11 @@ internal class WorkspaceChangesEngine(private val context: Context) {
         file: ChangedFileItem,
         newContent: String,
     ): Boolean = withContext(Dispatchers.IO) {
+        val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
         val params = buildList {
             add(ToolParameter("path", file.absolutePath))
             add(ToolParameter("content", newContent))
-            if (!workspaceEnv.isNullOrBlank()) add(ToolParameter("environment", workspaceEnv))
+            if (!normalizedEnv.isNullOrBlank()) add(ToolParameter("environment", normalizedEnv))
         }
         val result = toolHandler.executeTool(AITool("write_file", params))
         result.success
@@ -303,12 +306,13 @@ internal class WorkspaceChangesEngine(private val context: Context) {
         workspaceEnv: String?,
         file: ChangedFileItem,
     ): GitCommandOutcome = withContext(Dispatchers.IO) {
+        val normalizedEnv = com.kiyori.platform.storage.WorkspaceEnvironment.normalize(workspaceEnv)
         when (mode) {
             ChangesEngineMode.GIT -> {
                 if (file.untracked) {
                     val params = buildList {
                         add(ToolParameter("path", file.absolutePath))
-                        if (!workspaceEnv.isNullOrBlank()) add(ToolParameter("environment", workspaceEnv))
+                        if (!normalizedEnv.isNullOrBlank()) add(ToolParameter("environment", normalizedEnv))
                     }
                     val res = toolHandler.executeTool(AITool("delete_file", params))
                     GitCommandOutcome(

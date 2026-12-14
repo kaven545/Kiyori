@@ -305,8 +305,9 @@ class ConversationDetailsTest {
             compose.onNodeWithText("Linux").assertIsDisplayed()
             compose.onNodeWithText("浏览文件").performClick()
             assertEquals(1, openedWorkspace)
-            compose.onNodeWithText("Kiyori").performScrollTo().assertIsDisplayed()
+            compose.onAllNodesWithText("Kiyori")[0].performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("/storage/emulated/0/Kiyori").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("当前焦点").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("完成三页签工作台").performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("打磨工作台交互").performScrollTo().assertIsDisplayed()
         } finally {

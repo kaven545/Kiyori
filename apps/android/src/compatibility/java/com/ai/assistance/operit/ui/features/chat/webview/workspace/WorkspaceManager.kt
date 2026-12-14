@@ -57,6 +57,7 @@ import com.ai.assistance.operit.R
 import com.ai.assistance.operit.core.tools.FileContentData
 import com.ai.assistance.operit.core.workspace.CommandConfig
 import com.ai.assistance.operit.core.workspace.WorkspaceConfig
+import com.ai.assistance.operit.core.workspace.WorkspaceConfigReader
 import com.ai.assistance.operit.data.model.AITool
 import com.ai.assistance.operit.data.model.ChatHistory
 import com.ai.assistance.operit.data.model.ToolParameter
@@ -69,6 +70,8 @@ import com.kiyori.feature.chat.webview.workspace.LoadedWorkspaceConfiguration
 import com.kiyori.feature.chat.webview.workspace.ParentInterceptingWebView
 import com.kiyori.feature.chat.webview.workspace.WorkspaceCommandExecutionState
 import com.kiyori.feature.chat.webview.workspace.WorkspaceImagePreview
+import com.kiyori.platform.storage.WorkspaceEnvironment
+import com.kiyori.platform.storage.WorkspaceEnvironmentUnavailableException
 import com.kiyori.feature.chat.webview.workspace.WorkspacePreviewRefreshBus
 import com.kiyori.feature.chat.webview.workspace.WorkspaceReadOnlyDocumentPreview
 import com.kiyori.feature.chat.webview.workspace.editor.CodeEditor
@@ -212,33 +215,53 @@ fun WorkspaceManager(
     val coroutineScope = rememberCoroutineScope()
     val toolHandler = remember { AIToolHandler.getInstance(context) }
     
-    val isSafEnv = remember(workspaceEnv) { workspaceEnv?.startsWith("repo:", ignoreCase = true) == true }
+    val normalizedWorkspaceEnv = remember(workspaceEnv) { WorkspaceEnvironment.normalize(workspaceEnv) }
+    val isSafEnv = remember(normalizedWorkspaceEnv, workspacePath) {
+        WorkspaceEnvironment.isSafBookmark(normalizedWorkspaceEnv, workspacePath)
+    }
 
-    var loadedConfiguration by remember(workspacePath, workspaceEnv) { mutableStateOf<LoadedWorkspaceConfiguration?>(null) }
+    var loadedConfiguration by remember(workspacePath, normalizedWorkspaceEnv) { mutableStateOf<LoadedWorkspaceConfiguration?>(null) }
     var isConfigLoading by remember { mutableStateOf(true) }
     var configError by remember { mutableStateOf<String?>(null) }
     var configRevision by remember { mutableIntStateOf(0) }
+    var manualPreviewRequested by remember(workspacePath, normalizedWorkspaceEnv) { mutableStateOf(false) }
     val workspaceConfig = loadedConfiguration?.config ?: WorkspaceConfig()
+    val shouldRenderWebPreview = remember(loadedConfiguration, manualPreviewRequested) {
+        val loaded = loadedConfiguration ?: return@remember false
+        loaded.config.preview.type == "browser" && (loaded.shouldAutoStartPreviewServer || manualPreviewRequested)
+    }
 
-    LaunchedEffect(isVisible, workspacePath, workspaceEnv, configRevision) {
+    LaunchedEffect(isVisible, workspacePath, normalizedWorkspaceEnv, configRevision, manualPreviewRequested) {
         if (!isVisible) return@LaunchedEffect
         isConfigLoading = true
         configError = null
         try {
-            loadedConfiguration = actualViewModel.loadWorkspaceConfiguration(workspacePath, workspaceEnv)
-            actualViewModel.updateWebServerForCurrentChat(currentChat.id)
+            val loaded = actualViewModel.loadWorkspaceConfiguration(workspacePath, normalizedWorkspaceEnv)
+            loadedConfiguration = loaded
+            if (loaded.shouldAutoStartPreviewServer || manualPreviewRequested) {
+                actualViewModel.updateWebServerForCurrentChat(currentChat.id, forceStartIfEnabled = manualPreviewRequested)
+            }
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
+        } catch (error: WorkspaceEnvironmentUnavailableException) {
+            loadedConfiguration = null
+            configError = error.message ?: observableResources.getString(R.string.workspace_config_load_failed)
         } catch (error: Exception) {
             loadedConfiguration = null
-            configError = observableResources.getString(R.string.workspace_config_load_failed)
-            actualViewModel.updateWebServerForCurrentChat(currentChat.id)
-        } finally { isConfigLoading = false }
+            val detail = error.message?.takeIf { it.isNotBlank() }
+            configError = if (detail != null && detail.contains("Invalid workspace configuration")) {
+                observableResources.getString(R.string.workspace_config_load_failed)
+            } else {
+                detail ?: observableResources.getString(R.string.workspace_config_load_failed)
+            }
+        } finally {
+            isConfigLoading = false
+        }
     }
 
     fun withWorkspaceEnvParams(base: List<ToolParameter>): List<ToolParameter> {
-        if (workspaceEnv.isNullOrBlank()) return base
-        return base + ToolParameter("environment", workspaceEnv)
+        if (normalizedWorkspaceEnv.isNullOrBlank()) return base
+        return base + ToolParameter("environment", normalizedWorkspaceEnv)
     }
 
     // 将 webViewHandler 和 webView 实例提升到 remember 中，使其在重组中保持稳定
@@ -338,7 +361,7 @@ fun WorkspaceManager(
     }
     var filePreviewStates by remember(workspacePath, workspaceEnv) { mutableStateOf(mapOf<String, Boolean>()) }
     val isBrowserPreviewVisible =
-        isVisible && !isConfigLoading && configError == null && loadedConfiguration != null && editorState.currentFileIndex == -1 && workspaceConfig.preview.type == "browser"
+        isVisible && !isConfigLoading && configError == null && loadedConfiguration != null && editorState.currentFileIndex == -1 && shouldRenderWebPreview
     val isCommandPreviewVisible =
         isVisible && !isConfigLoading && configError == null && loadedConfiguration != null &&
             editorState.currentFileIndex == -1 &&
@@ -504,7 +527,7 @@ fun WorkspaceManager(
                     true
                 }
                 if (saved) {
-                    if (fileInfo.path == File(workspacePath, ".operit/config.json").path) configRevision++
+                    if (WorkspaceConfigReader.isWorkspaceConfigFile(workspacePath, fileInfo.path)) configRevision++
                     if (fileInfo.isHtml && filePreviewStates[fileInfo.path] == true) actualViewModel.refreshWebView()
                     if (closeAfterSave) {
                         editorState.close(fileInfo.path)
@@ -703,15 +726,113 @@ fun WorkspaceManager(
             ) {
                 when {
                     editorState.currentFileIndex == -1 && (isConfigLoading || configError != null) -> {
-                        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                        Column(
+                            Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(24.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center) {
-                            if (isConfigLoading) CircularProgressIndicator()
-                            else {
-                                Text(configError.orEmpty(), color = MaterialTheme.colorScheme.error, textAlign = TextAlign.Center)
-                                Spacer(Modifier.height(16.dp))
-                                TextButton(onClick = { configRevision++ }) { Text(stringResource(R.string.workspace_config_reload)) }
-                                TextButton(onClick = { showFileManager = true }) { Text(stringResource(R.string.workspace_open_files)) }
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            if (isConfigLoading) {
+                                CircularProgressIndicator(modifier = Modifier.size(32.dp), strokeWidth = 2.8.dp)
+                                Spacer(Modifier.height(12.dp))
+                                Text(
+                                    text = "正在读取目录信息…",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            } else {
+                                Surface(
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.55f),
+                                    modifier = Modifier.widthIn(max = 460.dp).fillMaxWidth(),
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(20.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.ErrorOutline,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.error,
+                                            modifier = Modifier.size(28.dp),
+                                        )
+                                        Text(
+                                            text = "目录暂不可用",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = configError.orEmpty(),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            FilledTonalButton(onClick = { configRevision++ }) {
+                                                Text(stringResource(R.string.workspace_config_reload))
+                                            }
+                                            OutlinedButton(onClick = { showFileManager = true }) {
+                                                Text(stringResource(R.string.workspace_open_files))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    // 普通目录（非静态 Web 项目且未显式配置 preview.server）：直接展示文件浏览，不浪费时间启动 18093 本地服务
+                    editorState.currentFileIndex == -1 && workspaceConfig.preview.type == "browser" && !shouldRenderWebPreview -> {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.FolderOpen,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = "文件浏览模式 · 跳过本地 Web 预览服务",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (!isSafEnv && workspacePreviewUrl.isNotBlank()) {
+                                        TextButton(
+                                            onClick = { manualPreviewRequested = true },
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp),
+                                        ) {
+                                            Text("启动预览", style = MaterialTheme.typography.labelMedium)
+                                        }
+                                    }
+                                }
+                            }
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+                            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                                FileBrowser(
+                                    initialPath = workspacePath,
+                                    environment = normalizedWorkspaceEnv,
+                                    onCancel = {},
+                                    isManageMode = true,
+                                    onFileOpen = { fileInfo -> openFile(fileInfo) },
+                                )
                             }
                         }
                     }
@@ -722,8 +843,8 @@ fun WorkspaceManager(
                             TextButton(onClick = { showFileManager = true }) { Text(stringResource(R.string.workspace_open_files)) }
                         }
                     }
-                    // 显示WebView预览（仅当preview类型为browser时）
-                    editorState.currentFileIndex == -1 && workspaceConfig.preview.type == "browser" -> {
+                    // 显示WebView预览（仅当存在静态 Web 入口、显式配置启用服务或用户主动点击启动预览时）
+                    editorState.currentFileIndex == -1 && shouldRenderWebPreview -> {
                         key(workspacePath, workspaceEnv) {
                             AndroidView(
                                     factory = { androidContext ->
@@ -1009,7 +1130,7 @@ fun WorkspaceManager(
                     Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
                         FileBrowser(
                             initialPath = workspacePath,
-                            environment = workspaceEnv,
+                            environment = normalizedWorkspaceEnv,
                             onCancel = dismissDrawer,
                             isManageMode = true,
                             onFileOpen = { fileInfo ->
@@ -1027,7 +1148,7 @@ fun WorkspaceManager(
             ExpandableFabMenu(
                 isExpanded = isVisible && isFabMenuExpanded,
                 onToggle = { isFabMenuExpanded = !isFabMenuExpanded },
-                exportEnabled = workspaceConfig.export.enabled && workspaceEnv.isNullOrBlank(),
+                exportEnabled = workspaceConfig.export.enabled && normalizedWorkspaceEnv.isNullOrBlank(),
                 canUndo = activeEditor != null && editorInteraction.canUndo,
                 canRedo = activeEditor != null && editorInteraction.canRedo,
                 onExportClick = {

@@ -111,6 +111,9 @@ import com.kiyori.design.theme.KiyoriUiShapes
 import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+import com.kiyori.platform.storage.WorkspaceEnvironment
+import com.kiyori.platform.storage.WorkspaceEnvironmentKind
 import com.kiyori.ui.components.KiyoriAlertDialog
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
@@ -154,6 +157,11 @@ internal fun ConversationChangesTab(
 
     val workspacePath = workspaceSnapshot?.workspace
     val workspaceEnv = workspaceSnapshot?.workspaceEnv
+    val projectFolders = workspaceSnapshot?.projectWithFolders?.folders.orEmpty()
+    val defaultAndroidRoot = remember(context) {
+        runCatching { KiyoriArtifactStoragePolicy.root(context, "android") }
+            .getOrDefault("/storage/emulated/0/Download/Kiyori/workspace")
+    }
 
     var refreshTick by remember(chatId, workspacePath, workspaceEnv) { mutableIntStateOf(0) }
     var loading by remember(chatId, workspacePath, workspaceEnv) { mutableStateOf(true) }
@@ -252,12 +260,29 @@ internal fun ConversationChangesTab(
                 }
             }
 
-            // 卡片 1：运行环境与 Git 仓库状态卡
+            // 卡片 1：运行环境与 Git 仓库状态卡（多目录项目支持直接切换检视目录）
             EnvironmentAndGitCard(
                 snapshot = current,
+                projectFolders = projectFolders.map { it.path },
                 busy = loading || actionBusy,
                 onRefresh = { refreshTick++ },
                 onOpenWorkspace = onOpenWorkspace,
+                onSwitchProjectFolder = if (onSwitchWorkspace != null) {
+                    { folderPath ->
+                        scope.launch {
+                            actionBusy = true
+                            try {
+                                onSwitchWorkspace(folderPath, WorkspaceEnvironment.inferForPath(folderPath))
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                statusBanner = false to (e.message ?: "切换目录失败")
+                            } finally {
+                                actionBusy = false
+                            }
+                        }
+                    }
+                } else null,
                 onOpenBranches = { showBranchSheet = true },
                 onOpenWorktrees = { showWorktreeSheet = true },
                 onOpenCommit = { showCommitSheet = true },
@@ -281,16 +306,45 @@ internal fun ConversationChangesTab(
                 WorkspaceSectionCard {
                     KiyoriStateMessage(
                         title = stringResource(R.string.changes_unbound_title),
-                        description = stringResource(R.string.changes_unbound_desc),
+                        description = "项目外对话默认使用 $defaultAndroidRoot，也可直接查看默认目录变更或选择其他目录。",
                         icon = Icons.Outlined.FolderOpen,
                     )
-                    if (onOpenWorkspace != null) {
-                        Button(
-                            onClick = onOpenWorkspace,
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = KiyoriUiShapes.control,
-                        ) {
-                            Text(stringResource(R.string.workbench_bind_workspace_action))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (onSwitchWorkspace != null) {
+                            FilledTonalButton(
+                                onClick = {
+                                    scope.launch {
+                                        actionBusy = true
+                                        try {
+                                            onSwitchWorkspace(defaultAndroidRoot, null)
+                                        } catch (e: CancellationException) {
+                                            throw e
+                                        } catch (e: Exception) {
+                                            statusBanner = false to (e.message ?: "打开默认目录失败")
+                                        } finally {
+                                            actionBusy = false
+                                        }
+                                    }
+                                },
+                                enabled = !actionBusy,
+                                modifier = Modifier.weight(1f),
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Text("查看默认目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                        if (onOpenWorkspace != null) {
+                            OutlinedButton(
+                                onClick = onOpenWorkspace,
+                                enabled = !actionBusy,
+                                modifier = Modifier.weight(1f),
+                                shape = KiyoriUiShapes.control,
+                            ) {
+                                Text("选择其他目录", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
                     }
                 }
@@ -541,9 +595,11 @@ internal fun ConversationChangesTab(
 @Composable
 private fun EnvironmentAndGitCard(
     snapshot: WorkspaceChangesSnapshot?,
+    projectFolders: List<String> = emptyList(),
     busy: Boolean,
     onRefresh: () -> Unit,
     onOpenWorkspace: (() -> Unit)?,
+    onSwitchProjectFolder: ((String) -> Unit)? = null,
     onOpenBranches: () -> Unit,
     onOpenWorktrees: () -> Unit,
     onOpenCommit: () -> Unit,
@@ -551,31 +607,71 @@ private fun EnvironmentAndGitCard(
     onPush: () -> Unit,
     onInitGit: () -> Unit,
 ) {
-    val envKind = remember(snapshot?.workspaceEnv) {
-        val raw = snapshot?.workspaceEnv?.trim().orEmpty()
-        when {
-            raw.isEmpty() || raw.equals("android", ignoreCase = true) -> 0
-            raw.equals("linux", ignoreCase = true) -> 1
-            else -> 2
-        }
+    val envKind = remember(snapshot?.workspacePath, snapshot?.workspaceEnv) {
+        WorkspaceEnvironment.classify(snapshot?.workspacePath, snapshot?.workspaceEnv)
     }
     val envIcon = when (envKind) {
-        1 -> Icons.Outlined.Terminal
-        2 -> Icons.Outlined.CloudQueue
-        else -> Icons.Outlined.PhoneAndroid
+        WorkspaceEnvironmentKind.LINUX -> Icons.Outlined.Terminal
+        WorkspaceEnvironmentKind.REMOTE_SSH, WorkspaceEnvironmentKind.SAF_BOOKMARK -> Icons.Outlined.CloudQueue
+        WorkspaceEnvironmentKind.ANDROID_LOCAL -> Icons.Outlined.PhoneAndroid
     }
     val envLabel = when (envKind) {
-        1 -> stringResource(R.string.workspace_env_linux)
-        2 -> snapshot?.workspaceEnv?.removePrefix("repo:").orEmpty().ifBlank { stringResource(R.string.workspace_env_remote) }
-        else -> stringResource(R.string.workspace_env_android)
+        WorkspaceEnvironmentKind.LINUX -> stringResource(R.string.workspace_env_linux)
+        WorkspaceEnvironmentKind.REMOTE_SSH -> "远程 SSH"
+        WorkspaceEnvironmentKind.SAF_BOOKMARK -> snapshot?.workspaceEnv?.removePrefix("repo:").orEmpty().ifBlank { "SAF 书签" }
+        WorkspaceEnvironmentKind.ANDROID_LOCAL -> stringResource(R.string.workspace_env_android)
     }
     val envTone = when (envKind) {
-        1 -> KiyoriSemanticTone.PURPLE
-        2 -> KiyoriSemanticTone.CYAN
-        else -> KiyoriSemanticTone.GREEN
+        WorkspaceEnvironmentKind.LINUX -> KiyoriSemanticTone.ORANGE
+        WorkspaceEnvironmentKind.REMOTE_SSH -> KiyoriSemanticTone.PURPLE
+        WorkspaceEnvironmentKind.SAF_BOOKMARK -> KiyoriSemanticTone.CYAN
+        WorkspaceEnvironmentKind.ANDROID_LOCAL -> KiyoriSemanticTone.GREEN
     }
 
     WorkspaceSectionCard {
+        if (projectFolders.size > 1 && onSwitchProjectFolder != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                projectFolders.forEach { folder ->
+                    val isCurrent = snapshot?.workspacePath?.trimEnd('/') == folder.trimEnd('/')
+                    val label = folder.trimEnd('/').substringAfterLast('/').ifBlank { folder }
+                    Surface(
+                        onClick = { if (!isCurrent && !busy) onSwitchProjectFolder(folder) },
+                        shape = KiyoriUiShapes.pill,
+                        color = if (isCurrent) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerLow,
+                        border = BorderStroke(
+                            width = if (isCurrent) 1.dp else 0.75.dp,
+                            color = if (isCurrent) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Icon(
+                                imageVector = if (isCurrent) Icons.Outlined.Check else Icons.Outlined.FolderOpen,
+                                contentDescription = null,
+                                tint = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(13.dp),
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
+                                color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,

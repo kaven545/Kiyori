@@ -112,6 +112,9 @@ import com.kiyori.design.theme.kiyoriSurfaceColors
 import com.kiyori.design.theme.resolveColors
 import com.kiyori.integration.ai.navigation.LocalOpenProjectDirectory
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+import com.kiyori.platform.storage.WorkspaceEnvironment
+import com.kiyori.platform.storage.WorkspaceEnvironmentKind
 import com.kiyori.ui.components.KiyoriConfirmDialog
 import com.kiyori.ui.components.KiyoriDrawerScaffold
 import com.kiyori.ui.components.KiyoriModalBottomDrawer
@@ -193,30 +196,57 @@ internal fun ConversationWorkbench(
         messages.sumOf { it.inputTokens.toLong() + it.outputTokens.toLong() }
     }
 
+    val defaultRoots = remember(context) {
+        runCatching { KiyoriArtifactStoragePolicy.roots(context) }
+            .getOrElse {
+                KiyoriArtifactStoragePolicy.Roots(
+                    android = "/storage/emulated/0/Download/Kiyori/workspace",
+                    linux = "/workspace",
+                )
+            }
+    }
+
     WorkspaceOverview(
         main = {
             if (actionError != null) {
                 WorkspaceProblem(actionError!!, R.string.close) { actionError = null }
             }
 
-            // 卡片 1：当前对话工作区（独立大卡，支持环境健康检查、项目目录一键切换、复制路径与只读计划模式开关）
-            WorkspaceBindingCard(
+            // 卡片 1：项目与运行环境一体化工作区卡（合并原割裂的「工作区」与「项目」两张卡：项目管目录、对话管环境、自动联动）
+            ProjectAndEnvironmentCard(
                 snapshot = snapshot,
+                defaultAndroidRoot = defaultRoots.android,
+                defaultLinuxRoot = defaultRoots.linux,
+                canEditProject = !chatId.isNullOrBlank() && repository != null,
                 planModeEnabled = planModeEnabled,
                 canTogglePlanMode = !chatId.isNullOrBlank() && repository != null,
                 busy = busy,
                 copiedFeedback = copiedFeedback,
+                onPickProject = { showProjectPicker = true },
+                onUnlinkProject = {
+                    val cid = chatId ?: return@ProjectAndEnvironmentCard
+                    val repo = repository ?: return@ProjectAndEnvironmentCard
+                    runMutation { repo.projects.unlinkChatFromProject(cid) }
+                },
+                onOpenFolderExternal = { path ->
+                    val localDir = File(path)
+                    if (openDirectory != null && localDir.isAbsolute && localDir.exists() && localDir.isDirectory) {
+                        openDirectory(path)
+                    } else {
+                        clipboard.setText(AnnotatedString(path))
+                        copiedFeedback = true
+                    }
+                },
                 onCopyPath = { path ->
                     clipboard.setText(AnnotatedString(path))
                     copiedFeedback = true
                 },
                 onOpenWorkspace = onOpenWorkspace,
-                onSwitchToFolder = if (onSwitchWorkspace != null) {
-                    { folderPath ->
-                        val inferredEnv = inferWorkbenchWorkspaceEnv(folderPath)
+                onSwitchWorkspace = if (onSwitchWorkspace != null) {
+                    { targetPath, targetEnv ->
                         runMutation {
                             copiedFeedback = false
-                            onSwitchWorkspace(folderPath, inferredEnv)
+                            onSwitchWorkspace(targetPath, WorkspaceEnvironment.normalize(targetEnv))
                         }
                     }
                 } else null,
@@ -225,7 +255,7 @@ internal fun ConversationWorkbench(
                 },
                 canUnbindWorkspace = onUnbindWorkspace != null,
                 onTogglePlanMode = { next ->
-                    val cid = chatId ?: return@WorkspaceBindingCard
+                    val cid = chatId ?: return@ProjectAndEnvironmentCard
                     runMutation {
                         com.kiyori.runtime.extensions.plugins.planmode.NativePlanModePlugin
                             .setPlanModeEnabled(context, cid, next)
@@ -233,28 +263,7 @@ internal fun ConversationWorkbench(
                 },
             )
 
-            // 卡片 2：所属项目（项目与多目录绝对路径管理）
-            ProjectBindingCard(
-                snapshot = snapshot,
-                canEditProject = !chatId.isNullOrBlank() && repository != null,
-                busy = busy,
-                onPickProject = { showProjectPicker = true },
-                onUnlinkProject = {
-                    val cid = chatId ?: return@ProjectBindingCard
-                    val repo = repository ?: return@ProjectBindingCard
-                    runMutation { repo.projects.unlinkChatFromProject(cid) }
-                },
-                onOpenFolder = { path ->
-                    val localDir = File(path)
-                    if (openDirectory != null && localDir.isAbsolute && localDir.exists() && localDir.isDirectory) {
-                        openDirectory(path)
-                    } else {
-                        clipboard.setText(AnnotatedString(path))
-                    }
-                },
-            )
-
-            // 卡片 3：目标（Goal）—— 每个对话至多 1 个，参考 Codex Goal
+            // 卡片 2：目标（Goal）—— 每个对话至多 1 个，参考 Codex Goal
             GoalCard(
                 goal = snapshot?.plan?.goal,
                 allTasksFinished = snapshot?.plan?.allTasksFinished == true,
@@ -449,126 +458,147 @@ internal fun ConversationWorkbench(
     }
 }
 
-private fun inferWorkbenchWorkspaceEnv(path: String): String {
-    val trimmed = path.trim()
-    return when {
-        trimmed.startsWith("repo:", ignoreCase = true) -> "android"
-        trimmed.startsWith("/storage/", ignoreCase = true) ||
-            trimmed.startsWith("/sdcard", ignoreCase = true) ||
-            trimmed.startsWith("/data/", ignoreCase = true) -> "android"
-        else -> "linux"
-    }
-}
-
 @Composable
-private fun WorkspaceBindingCard(
+private fun ProjectAndEnvironmentCard(
     snapshot: ConversationWorkspaceSnapshot?,
+    defaultAndroidRoot: String,
+    defaultLinuxRoot: String,
+    canEditProject: Boolean,
     planModeEnabled: Boolean,
     canTogglePlanMode: Boolean,
     busy: Boolean,
     copiedFeedback: Boolean,
+    onPickProject: () -> Unit,
+    onUnlinkProject: () -> Unit,
+    onOpenFolderExternal: (String) -> Unit,
     onCopyPath: (String) -> Unit,
     onOpenWorkspace: (() -> Unit)?,
-    onSwitchToFolder: ((String) -> Unit)?,
+    onSwitchWorkspace: ((path: String, env: String?) -> Unit)?,
     onRequestUnbindWorkspace: (String, String?) -> Unit,
     canUnbindWorkspace: Boolean,
     onTogglePlanMode: (Boolean) -> Unit,
 ) {
+    val projectWithFolders = snapshot?.projectWithFolders
+    val projectFolders = projectWithFolders?.folders.orEmpty()
     val workspacePath = snapshot?.workspace?.takeIf { it.isNotBlank() }
     val workspaceEnv = snapshot?.workspaceEnv
-    val projectFolders = snapshot?.projectWithFolders?.folders.orEmpty()
-    val envNormalized = workspaceEnv?.trim().orEmpty()
-    val isLinux = envNormalized.equals("linux", ignoreCase = true)
-    val isSaf = workspacePath?.startsWith("repo:", ignoreCase = true) == true
-    val isRemote = envNormalized.isNotEmpty() && !envNormalized.equals("android", ignoreCase = true) && !isLinux
-    val envIcon = when {
-        isLinux -> Icons.Outlined.Terminal
-        isRemote -> Icons.Outlined.CloudQueue
-        else -> Icons.Outlined.PhoneAndroid
+    val envKind = remember(workspacePath, workspaceEnv) {
+        WorkspaceEnvironment.classify(workspacePath, workspaceEnv)
     }
-    val envLabel = when {
-        isLinux -> stringResource(R.string.workspace_env_linux)
-        isRemote -> stringResource(R.string.workspace_env_remote)
-        else -> stringResource(R.string.workspace_env_android)
-    }
-    val envTone = when {
-        workspacePath == null -> KiyoriSemanticTone.CYAN
-        isLinux -> KiyoriSemanticTone.ORANGE
-        isRemote -> KiyoriSemanticTone.PURPLE
-        else -> KiyoriSemanticTone.GREEN
-    }
-    val localReady = remember(workspacePath, isLinux, isSaf, isRemote) {
-        if (workspacePath == null || isLinux || isSaf || isRemote) null
+    val localReady = remember(workspacePath, envKind) {
+        if (workspacePath == null || envKind != WorkspaceEnvironmentKind.ANDROID_LOCAL) null
         else File(workspacePath).let { it.exists() && it.isDirectory }
     }
 
     WorkspaceSectionCard {
+        // ── 第一层：所属项目与目录（项目管目录，项目内对话自动派生主目录） ──
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             KiyoriSemanticIconBadge(
-                imageVector = envIcon,
-                tone = envTone,
+                imageVector = if (projectWithFolders != null) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
+                tone = projectWithFolders?.let { detailsProjectTone(it.project.projectId) } ?: KiyoriSemanticTone.BLUE,
                 contentDescription = null,
                 containerSize = 40.dp,
-                iconSize = 21.dp,
+                iconSize = 20.dp,
             )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Text(
-                        text = stringResource(R.string.workbench_workspace_label),
+                        text = projectWithFolders?.project?.title ?: "项目外对话",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    if (workspacePath != null) {
-                        val c = envTone.resolveColors()
+                    if (localReady != null) {
+                        val healthTone = if (localReady) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
+                        val hc = healthTone.resolveColors()
                         KiyoriStatusBadge(
-                            label = envLabel,
-                            containerColor = c.container,
-                            contentColor = c.icon,
+                            label = stringResource(
+                                if (localReady) R.string.workbench_workspace_status_ready
+                                else R.string.workbench_workspace_status_missing,
+                            ),
+                            containerColor = hc.container,
+                            contentColor = hc.icon,
                         )
-                        if (localReady != null) {
-                            val healthTone = if (localReady) KiyoriSemanticTone.GREEN else KiyoriSemanticTone.RED
-                            val hc = healthTone.resolveColors()
-                            KiyoriStatusBadge(
-                                label = stringResource(
-                                    if (localReady) R.string.workbench_workspace_status_ready
-                                    else R.string.workbench_workspace_status_missing
-                                ),
-                                containerColor = hc.container,
-                                contentColor = hc.icon,
-                            )
-                        }
                     }
                 }
                 Text(
-                    text = workspacePath?.substringAfterLast('/')?.ifBlank { workspacePath }
-                        ?: stringResource(R.string.workspace_not_bound),
+                    text = when {
+                        projectWithFolders != null -> "共 ${projectFolders.size} 个项目目录 · 点击下方目录可切换当前焦点"
+                        workspacePath != null -> "已指定临时目录 · 可一键转为可复用项目"
+                        else -> "默认目录：$defaultAndroidRoot"
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            if (workspacePath == null && onOpenWorkspace != null) {
-                FilledTonalButton(
-                    onClick = onOpenWorkspace,
-                    enabled = !busy,
-                    shape = KiyoriUiShapes.control,
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                ) {
-                    Text(stringResource(R.string.workbench_bind_workspace_action))
+            if (canEditProject) {
+                if (projectWithFolders != null) {
+                    TextButton(
+                        onClick = onPickProject,
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                    ) {
+                        Text(stringResource(R.string.workbench_switch_action))
+                    }
+                    IconButton(
+                        onClick = onUnlinkProject,
+                        enabled = !busy,
+                        modifier = Modifier.size(32.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Outlined.LinkOff,
+                            contentDescription = stringResource(R.string.project_remove_chat_from_project),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                } else {
+                    FilledTonalButton(
+                        onClick = onPickProject,
+                        enabled = !busy,
+                        shape = KiyoriUiShapes.control,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
+                        Text(if (workspacePath != null) "转为项目" else stringResource(R.string.workbench_bind_project_action))
+                    }
                 }
             }
         }
 
-        if (workspacePath != null) {
+        // 目录清单区：有项目显示项目全部目录（标记主目录/当前焦点）；无项目显示临时目录
+        if (projectFolders.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                projectFolders.forEachIndexed { index, folder ->
+                    val isActive = workspacePath != null &&
+                        workspacePath.trimEnd('/') == folder.path.trimEnd('/')
+                    WorkbenchProjectFolderRow(
+                        folder = folder,
+                        projectTitle = projectWithFolders?.project?.title.orEmpty(),
+                        isSingleFolder = projectFolders.size == 1,
+                        isPrimary = index == 0,
+                        isActive = isActive,
+                        enabled = !busy,
+                        onSelectFocus = {
+                            if (!isActive && onSwitchWorkspace != null) {
+                                onSwitchWorkspace(folder.path, WorkspaceEnvironment.inferForPath(folder.path))
+                            }
+                        },
+                        onOpenExternal = { onOpenFolderExternal(folder.path) },
+                    )
+                }
+            }
+        } else if (workspacePath != null) {
             Surface(
                 shape = KiyoriUiShapes.control,
                 color = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -598,7 +628,127 @@ private fun WorkspaceBindingCard(
                     )
                 }
             }
+        }
 
+        // ── 第二层：运行环境选择器（对标 Codex 本地 / 终端 / 远程环境切换） ──
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "运行环境",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                if (workspacePath != null) {
+                    val envBadgeTone = when (envKind) {
+                        WorkspaceEnvironmentKind.LINUX -> KiyoriSemanticTone.ORANGE
+                        WorkspaceEnvironmentKind.REMOTE_SSH -> KiyoriSemanticTone.PURPLE
+                        WorkspaceEnvironmentKind.SAF_BOOKMARK -> KiyoriSemanticTone.CYAN
+                        WorkspaceEnvironmentKind.ANDROID_LOCAL -> KiyoriSemanticTone.GREEN
+                    }
+                    val envBadgeLabel = when (envKind) {
+                        WorkspaceEnvironmentKind.LINUX -> stringResource(R.string.workspace_env_linux)
+                        WorkspaceEnvironmentKind.REMOTE_SSH -> stringResource(R.string.workspace_env_remote)
+                        WorkspaceEnvironmentKind.SAF_BOOKMARK -> "SAF 授权目录"
+                        WorkspaceEnvironmentKind.ANDROID_LOCAL -> stringResource(R.string.workspace_env_android)
+                    }
+                    val c = envBadgeTone.resolveColors()
+                    KiyoriStatusBadge(
+                        label = envBadgeLabel,
+                        containerColor = c.container,
+                        contentColor = c.icon,
+                    )
+                }
+            }
+
+            if (onSwitchWorkspace != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    val envOptions = listOf(
+                        Triple(WorkspaceEnvironmentKind.ANDROID_LOCAL, "Android", Icons.Outlined.PhoneAndroid),
+                        Triple(WorkspaceEnvironmentKind.LINUX, "Linux 终端", Icons.Outlined.Terminal),
+                        Triple(WorkspaceEnvironmentKind.REMOTE_SSH, "远程 SSH", Icons.Outlined.CloudQueue),
+                    )
+                    envOptions.forEach { (kind, label, icon) ->
+                        val selected = envKind == kind && workspacePath != null
+                        val tintColor = when (kind) {
+                            WorkspaceEnvironmentKind.LINUX -> KiyoriSemanticTone.ORANGE.resolveColors().icon
+                            WorkspaceEnvironmentKind.REMOTE_SSH -> KiyoriSemanticTone.PURPLE.resolveColors().icon
+                            else -> KiyoriSemanticTone.GREEN.resolveColors().icon
+                        }
+                        Surface(
+                            onClick = {
+                                if (!busy) {
+                                    val targetEnv = when (kind) {
+                                        WorkspaceEnvironmentKind.ANDROID_LOCAL -> null
+                                        WorkspaceEnvironmentKind.LINUX -> WorkspaceEnvironment.ENV_LINUX
+                                        WorkspaceEnvironmentKind.REMOTE_SSH -> WorkspaceEnvironment.ENV_SSH
+                                        WorkspaceEnvironmentKind.SAF_BOOKMARK -> workspaceEnv
+                                    }
+                                    val targetPath = when {
+                                        workspacePath != null && kind == WorkspaceEnvironmentKind.LINUX -> workspacePath
+                                        workspacePath != null && kind == WorkspaceEnvironmentKind.ANDROID_LOCAL &&
+                                            (workspacePath.startsWith("/storage/") || workspacePath.startsWith("/sdcard") || workspacePath.startsWith("/data/")) -> workspacePath
+                                        workspacePath != null && kind == WorkspaceEnvironmentKind.REMOTE_SSH -> workspacePath
+                                        kind == WorkspaceEnvironmentKind.LINUX -> defaultLinuxRoot
+                                        kind == WorkspaceEnvironmentKind.REMOTE_SSH -> defaultLinuxRoot
+                                        else -> defaultAndroidRoot
+                                    }
+                                    onSwitchWorkspace(targetPath, targetEnv)
+                                }
+                            },
+                            shape = KiyoriUiShapes.control,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerLow
+                            },
+                            border = BorderStroke(
+                                width = if (selected) 1.dp else 0.75.dp,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                                },
+                            ),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 8.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    tint = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else tintColor,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Spacer(Modifier.width(4.dp))
+                                Text(
+                                    text = label,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 文件浏览 / 临时指定目录 / 解绑操作行
             if (onOpenWorkspace != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -615,12 +765,16 @@ private fun WorkspaceBindingCard(
                         Icon(Icons.Outlined.FolderOpen, null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
                         Text(
-                            text = stringResource(R.string.workbench_workspace_browse_files),
+                            text = if (workspacePath != null) {
+                                stringResource(R.string.workbench_workspace_browse_files)
+                            } else {
+                                "选择目录或模板"
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
-                    if (canUnbindWorkspace) {
+                    if (workspacePath != null && canUnbindWorkspace) {
                         OutlinedButton(
                             onClick = { onRequestUnbindWorkspace(workspacePath, workspaceEnv) },
                             enabled = !busy,
@@ -636,65 +790,7 @@ private fun WorkspaceBindingCard(
             }
         }
 
-        // 当前项目目录快捷切换条
-        if (projectFolders.isNotEmpty() && onSwitchToFolder != null) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = stringResource(R.string.workbench_workspace_quick_switch),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    projectFolders.forEach { folder ->
-                        val isCurrent = workspacePath != null &&
-                            workspacePath.trimEnd('/') == folder.path.trimEnd('/')
-                        val folderLabel = folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
-                        Surface(
-                            onClick = { if (!isCurrent && !busy) onSwitchToFolder(folder.path) },
-                            shape = KiyoriUiShapes.pill,
-                            color = if (isCurrent) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.surfaceContainerLow
-                            },
-                            border = BorderStroke(
-                                width = if (isCurrent) 1.dp else 0.75.dp,
-                                color = if (isCurrent) {
-                                    MaterialTheme.colorScheme.primary
-                                } else {
-                                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.65f)
-                                },
-                            ),
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                            ) {
-                                Icon(
-                                    imageVector = if (isCurrent) Icons.Outlined.Check else Icons.Outlined.SwapHoriz,
-                                    contentDescription = null,
-                                    tint = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(14.dp),
-                                )
-                                Text(
-                                    text = folderLabel,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = if (isCurrent) FontWeight.SemiBold else FontWeight.Medium,
-                                    color = if (isCurrent) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
+        // ── 第三层：计划模式开关 ──
         if (canTogglePlanMode) {
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
             Row(
@@ -739,132 +835,100 @@ private fun WorkspaceBindingCard(
 }
 
 @Composable
-private fun ProjectBindingCard(
-    snapshot: ConversationWorkspaceSnapshot?,
-    canEditProject: Boolean,
-    busy: Boolean,
-    onPickProject: () -> Unit,
-    onUnlinkProject: () -> Unit,
-    onOpenFolder: (String) -> Unit,
-) {
-    val projectWithFolders = snapshot?.projectWithFolders
-
-    WorkspaceSectionCard {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            KiyoriSemanticIconBadge(
-                imageVector = if (projectWithFolders != null) Icons.Outlined.FolderOpen else Icons.Outlined.Folder,
-                tone = projectWithFolders?.let { detailsProjectTone(it.project.projectId) } ?: KiyoriSemanticTone.BLUE,
-                contentDescription = null,
-                containerSize = 38.dp,
-                iconSize = 20.dp,
-            )
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.workbench_project_label),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    text = projectWithFolders?.project?.title ?: stringResource(R.string.workbench_project_unbound),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (canEditProject) {
-                if (projectWithFolders != null) {
-                    TextButton(
-                        onClick = onPickProject,
-                        enabled = !busy,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                    ) {
-                        Text(stringResource(R.string.workbench_switch_action))
-                    }
-                    IconButton(
-                        onClick = onUnlinkProject,
-                        enabled = !busy,
-                        modifier = Modifier.size(34.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.LinkOff,
-                            contentDescription = stringResource(R.string.project_remove_chat_from_project),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                } else {
-                    FilledTonalButton(
-                        onClick = onPickProject,
-                        enabled = !busy,
-                        shape = KiyoriUiShapes.control,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                    ) {
-                        Text(stringResource(R.string.workbench_bind_project_action))
-                    }
-                }
-            }
-        }
-
-        if (projectWithFolders != null && projectWithFolders.folders.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                projectWithFolders.folders.forEach { folder ->
-                    WorkbenchPathRow(folder = folder, onClick = { onOpenFolder(folder.path) })
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun WorkbenchPathRow(
+private fun WorkbenchProjectFolderRow(
     folder: AgentProjectFolder,
-    onClick: () -> Unit,
+    projectTitle: String,
+    isSingleFolder: Boolean,
+    isPrimary: Boolean,
+    isActive: Boolean,
+    enabled: Boolean,
+    onSelectFocus: () -> Unit,
+    onOpenExternal: () -> Unit,
 ) {
     val isLocalDir = remember(folder.path) {
         val f = File(folder.path)
         f.isAbsolute && f.exists() && f.isDirectory
     }
+    val shortName = remember(folder.path) {
+        folder.path.trimEnd('/').substringAfterLast('/').ifBlank { folder.path }
+    }
+    val showShortNameHeader = !(isSingleFolder && shortName.equals(projectTitle.trim(), ignoreCase = true))
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(KiyoriUiShapes.extraSmall)
-            .clickable(onClick = onClick),
-        shape = KiyoriUiShapes.extraSmall,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        onClick = onSelectFocus,
+        enabled = enabled,
+        shape = KiyoriUiShapes.control,
+        color = if (isActive) {
+            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.6f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = BorderStroke(
+            width = if (isActive) 1.dp else 0.75.dp,
+            color = if (isActive) {
+                MaterialTheme.colorScheme.primary.copy(alpha = 0.75f)
+            } else {
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            },
+        ),
+        modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 10.dp, vertical = 7.dp),
+                .padding(start = 10.dp, end = 4.dp, top = 7.dp, bottom = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.Folder,
+                imageVector = if (isActive) Icons.Outlined.CheckCircle else Icons.Outlined.Folder,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
+                tint = if (isActive) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(16.dp),
             )
-            Text(
-                text = folder.path,
-                style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Icon(
-                imageVector = if (isLocalDir) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ContentCopy,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(14.dp),
-            )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                if (showShortNameHeader || isActive || isPrimary) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (showShortNameHeader) {
+                            Text(
+                                text = shortName,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Medium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                        if (isActive) {
+                            val c = KiyoriSemanticTone.BLUE.resolveColors()
+                            KiyoriStatusBadge(label = "当前焦点", containerColor = c.container, contentColor = c.icon)
+                        } else if (isPrimary) {
+                            val c = KiyoriSemanticTone.GREEN.resolveColors()
+                            KiyoriStatusBadge(label = "主目录", containerColor = c.container, contentColor = c.icon)
+                        }
+                    }
+                }
+                Text(
+                    text = folder.path,
+                    style = MaterialTheme.typography.labelSmall.copy(fontFamily = FontFamily.Monospace),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onOpenExternal,
+                modifier = Modifier.size(30.dp),
+            ) {
+                Icon(
+                    imageVector = if (isLocalDir) Icons.AutoMirrored.Outlined.OpenInNew else Icons.Outlined.ContentCopy,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(15.dp),
+                )
+            }
         }
     }
 }

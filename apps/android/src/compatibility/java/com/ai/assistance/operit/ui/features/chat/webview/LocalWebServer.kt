@@ -207,17 +207,20 @@ private constructor(
 
     fun updateChatWorkspace(newWorkspacePath: String, newWorkspaceEnv: String?) {
         synchronized(serverLock) {
-            if (newWorkspaceEnv.isNullOrBlank()) {
+            val normalizedEnv = newWorkspaceEnv?.trim()?.takeUnless {
+                it.isEmpty() || it.equals("android", ignoreCase = true)
+            }
+            if (normalizedEnv == null) {
                 check(File(newWorkspacePath).isDirectory) { "Workspace directory is unavailable" }
             }
             val current = workspaceLocation
-            val token = if (current.path == newWorkspacePath && current.environment == newWorkspaceEnv) {
+            val token = if (current.path == newWorkspacePath && current.environment == normalizedEnv) {
                 current.sessionToken
             } else {
                 // 切换工作区时必须轮换预览会话租约，使旧页面与旧预览句柄立即失效。
                 WorkspaceServerSecurity.generateSessionToken()
             }
-            workspaceLocation = WorkspaceLocation(newWorkspacePath, newWorkspaceEnv, token)
+            workspaceLocation = WorkspaceLocation(newWorkspacePath, normalizedEnv, token)
         }
     }
 

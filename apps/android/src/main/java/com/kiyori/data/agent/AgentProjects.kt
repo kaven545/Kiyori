@@ -12,6 +12,7 @@ import androidx.room.Update
 import androidx.room.withTransaction
 import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.model.ChatEntity
+import com.kiyori.platform.storage.WorkspaceEnvironment
 import java.util.UUID
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -266,6 +267,17 @@ class AgentProjectRepository(private val database: AppDatabase) {
     fun observeAllProjects(): Flow<List<AgentProject>> =
         dao.observeAllProjects().flowOn(Dispatchers.IO)
 
+    fun observeProjectsWithFolders(): Flow<List<ProjectWithFolders>> =
+        combine(dao.observeAllProjects(), dao.observeAllFolders()) { projects, folders ->
+            val byProject = folders.groupBy { it.projectId }
+            projects.map { project ->
+                ProjectWithFolders(
+                    project = project,
+                    folders = byProject[project.projectId].orEmpty(),
+                )
+            }
+        }.flowOn(Dispatchers.IO)
+
     fun observeAllFolders(): Flow<Map<String, List<AgentProjectFolder>>> =
         dao.observeAllFolders().flowOn(Dispatchers.IO).let { flow ->
             combine(flow) { array -> array[0].groupBy { it.projectId } }
@@ -417,21 +429,58 @@ class AgentProjectRepository(private val database: AppDatabase) {
         }
     }
 
-    suspend fun assignChatToProject(chatId: String, projectId: String) = withContext(Dispatchers.IO) {
+    suspend fun assignChatToProject(
+        chatId: String,
+        projectId: String,
+        syncWorkspaceToPrimary: Boolean = true,
+    ) = withContext(Dispatchers.IO) {
         database.withTransaction {
             val project = dao.getProject(projectId) ?: throw IllegalStateException("Project not found: $projectId")
-            database.chatDao().getChatById(chatId) ?: throw IllegalStateException("Chat not found: $chatId")
+            val chat = database.chatDao().getChatById(chatId) ?: throw IllegalStateException("Chat not found: $chatId")
             dao.linkChat(AgentProjectChat(chatId = chatId, projectId = project.projectId))
             dao.touchProject(project.projectId, System.currentTimeMillis())
+            if (syncWorkspaceToPrimary) {
+                val folders = dao.getFolders(project.projectId)
+                val primaryPath = folders.firstOrNull()?.path
+                if (!primaryPath.isNullOrBlank()) {
+                    val alreadyInProject = folders.any { it.path == chat.workspace }
+                    if (!alreadyInProject) {
+                        val inferredEnv = WorkspaceEnvironment.inferForPath(primaryPath)
+                        database.chatDao().updateChatWorkspace(
+                            chatId = chatId,
+                            workspace = primaryPath,
+                            workspaceEnv = inferredEnv,
+                            expectedWorkspace = chat.workspace,
+                            expectedEnvironment = chat.workspaceEnv,
+                        )
+                    }
+                }
+            }
         }
     }
 
-    suspend fun unlinkChatFromProject(chatId: String) = withContext(Dispatchers.IO) {
+    suspend fun unlinkChatFromProject(
+        chatId: String,
+        clearProjectWorkspace: Boolean = false,
+    ) = withContext(Dispatchers.IO) {
         database.withTransaction {
             val current = dao.getProjectForChat(chatId)
+            val currentFolders = current?.let { dao.getFolders(it.projectId).map { folder -> folder.path }.toSet() }.orEmpty()
             dao.unlinkChat(chatId)
             if (current != null) {
                 dao.touchProject(current.projectId, System.currentTimeMillis())
+                if (clearProjectWorkspace) {
+                    val chat = database.chatDao().getChatById(chatId)
+                    if (chat != null && chat.workspace in currentFolders) {
+                        database.chatDao().updateChatWorkspace(
+                            chatId = chatId,
+                            workspace = null,
+                            workspaceEnv = null,
+                            expectedWorkspace = chat.workspace,
+                            expectedEnvironment = chat.workspaceEnv,
+                        )
+                    }
+                }
             }
         }
     }

@@ -614,10 +614,12 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
      * 日常无项目/无目标/无任务对话返回空串，零额外 Token 消耗。
      */
     suspend fun buildPromptContext(chatId: String, useEnglish: Boolean): String = withContext(Dispatchers.IO) {
+        val chatEntity = database.chatDao().getChatById(chatId)
         val projectWithFolders = projects.getProjectForChatWithFolders(chatId)
         val goal = dao.getGoal(chatId)
         val tasks = dao.getTasks(chatId)
         if (projectWithFolders == null && goal == null && tasks.isEmpty()) return@withContext ""
+        val activeWorkspace = chatEntity?.workspace?.takeIf { it.isNotBlank() }
         buildString {
             appendLine(if (useEnglish) "CONVERSATION PROJECT & PLAN CONTEXT:" else "当前对话项目与计划上下文：")
             if (projectWithFolders != null) {
@@ -632,10 +634,15 @@ class ConversationWorkspaceRepository(private val database: AppDatabase) {
                 if (projectWithFolders.folders.isNotEmpty()) {
                     appendLine(
                         if (useEnglish) "- Project folder absolute paths:"
-                        else "- 项目绑定的文件夹绝对路径："
+                        else "- 项目绑定的目录绝对路径："
                     )
-                    projectWithFolders.folders.forEach { folder ->
-                        appendLine("  - `${folder.path}`")
+                    projectWithFolders.folders.forEachIndexed { index, folder ->
+                        val tags = buildList {
+                            if (index == 0) add(if (useEnglish) "primary" else "主目录")
+                            if (folder.path == activeWorkspace) add(if (useEnglish) "active" else "当前焦点")
+                        }
+                        val suffix = if (tags.isEmpty()) "" else " (${tags.joinToString(", ")})"
+                        appendLine("  - `${folder.path}`$suffix")
                     }
                 }
             }

@@ -1820,7 +1820,7 @@
     <string name="chat_speak_message_failed">Error al leer el mensaje: %1$s</string>
     <string name="chat_prefill_check_file">Ayúdame a revisar este archivo</string>
     <string name="workspace_project_blank_title">Espacio de trabajo en blanco</string>
-    <string name="workspace_project_blank_description">Este es un espacio de trabajo en blanco que solo contiene la estructura básica de directorios. Puede editar .operit/config.json para configurar el tipo de proyecto, servidor y comandos, por ejemplo: server.enabled, preview.type, commands, etc.</string>
+    <string name="workspace_project_blank_description">Este es un espacio de trabajo en blanco que solo contiene la estructura básica de directorios. Puede editar .kiyori/config.json para configurar el tipo de proyecto, servidor y comandos, por ejemplo: server.enabled, preview.type, commands, etc.</string>
     <string name="workspace_project_web_title">Proyecto Web</string>
     <string name="workspace_project_web_description">Desarrollo web con HTML/CSS/JavaScript, servidor local habilitado</string>
     <string name="workspace_project_node_title">Proyecto Node.js</string>
@@ -1847,7 +1847,7 @@
     <string name="workspace_close_preview">Cerrar vista previa</string>
     <string name="workspace_project_suffix">Proyecto</string>
     <string name="workspace_click_buttons_below">Haga clic en los botones de abajo para ejecutar comandos</string>
-    <string name="workspace_no_commands_configured">No hay comandos configurados\n\nPuede agregar botones de comando en .operit/config.json</string>
+    <string name="workspace_no_commands_configured">No hay comandos configurados\n\nPuede agregar botones de comando en .kiyori/config.json</string>
     <string name="workspace_path_label">Ruta del espacio de trabajo</string>
     <string name="workspace_rename_action">Renombrar espacio de trabajo</string>
     <string name="workspace_rename_title">Renombrar espacio de trabajo</string>
@@ -5783,7 +5783,7 @@
     <string name="workspace_command_requires_local_terminal">Este espacio usa almacenamiento local de Android y no puede ejecutarse por SSH. Aplica una conexión local en los ajustes del terminal y reintenta.</string>
     <string name="workspace_pdf_page">Página PDF %1$d</string>
     <string name="workspace_pdf_page_failed">No se pudo renderizar la página %1$d. Vuelve a abrir el archivo para reintentar.</string>
-    <string name="workspace_config_load_failed">La configuración no es válida o no está disponible. Revisa .operit/config.json y los permisos de la carpeta; después recarga.</string>
+    <string name="workspace_config_load_failed">La configuración no es válida o no está disponible. Revisa .kiyori/config.json y los permisos de la carpeta; después recarga.</string>
     <string name="workspace_command_environment_changed">Las conexiones de archivos y terminal cambiaron o no coinciden. Revísalas y recarga la configuración antes de ejecutar el comando.</string>
     <string name="workspace_open_files">Abrir archivos</string>
     <string name="workspace_config_reload">Recargar configuración</string>

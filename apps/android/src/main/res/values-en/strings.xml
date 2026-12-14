@@ -2007,7 +2007,7 @@
 
     <!-- Workspace Project Types (Project templates) -->
     <string name="workspace_project_blank_title">Blank Workspace</string>
-    <string name="workspace_project_blank_description">This is a blank workspace with only basic directory structure. You can edit .operit/config.json to configure project type, server, and commands, such as: server.enabled, preview.type, commands, etc.</string>
+    <string name="workspace_project_blank_description">This is a blank workspace with only basic directory structure. You can edit .kiyori/config.json to configure project type, server, and commands, such as: server.enabled, preview.type, commands, etc.</string>
     <string name="workspace_project_web_title">Web Project</string>
     <string name="workspace_project_web_description">HTML/CSS/JavaScript web development with local server enabled</string>
     <string name="workspace_project_node_title">Node.js Project</string>
@@ -2035,7 +2035,7 @@
     <string name="workspace_close_preview">Close Preview</string>
     <string name="workspace_project_suffix">Project</string>
     <string name="workspace_click_buttons_below">Click buttons below to execute commands</string>
-    <string name="workspace_no_commands_configured">No commands configured\n\nYou can add command button configurations in .operit/config.json</string>
+    <string name="workspace_no_commands_configured">No commands configured\n\nYou can add command button configurations in .kiyori/config.json</string>
     <string name="workspace_path_label">Workspace Path</string>
     <string name="workspace_rename_action">Rename Workspace</string>
     <string name="workspace_rename_title">Rename Workspace</string>
@@ -6396,7 +6396,7 @@
     <string name="workspace_command_requires_local_terminal">This workspace uses Android local storage and cannot run through an SSH terminal. Apply a local connection in terminal settings and try again.</string>
     <string name="workspace_pdf_page">PDF page %1$d</string>
     <string name="workspace_pdf_page_failed">Unable to render page %1$d. Reopen the file to try again.</string>
-    <string name="workspace_config_load_failed">Workspace configuration is invalid or unavailable. Check .operit/config.json and directory permissions, then reload.</string>
+    <string name="workspace_config_load_failed">Workspace configuration is invalid or unavailable. Check .kiyori/config.json and directory permissions, then reload.</string>
     <string name="workspace_command_environment_changed">The file connection and terminal connection changed or do not match. Check the connection and reload the workspace configuration before running the command.</string>
     <string name="workspace_open_files">Open files</string>
     <string name="workspace_config_reload">Reload configuration</string>

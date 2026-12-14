@@ -334,4 +334,66 @@ class NativePlanModeAndChangesTest {
         assertEquals(1, breakdown.toolEntries.first().callCount)
         assertTrue(breakdown.toolEntries.any { it.label == "web_search" })
     }
+
+    @Test
+    fun workspaceEnvironmentNormalizesAndroidAndInfersPathsCorrectly() {
+        assertEquals(null, com.kiyori.platform.storage.WorkspaceEnvironment.normalize(null))
+        assertEquals(null, com.kiyori.platform.storage.WorkspaceEnvironment.normalize(""))
+        assertEquals(null, com.kiyori.platform.storage.WorkspaceEnvironment.normalize("android"))
+        assertEquals(null, com.kiyori.platform.storage.WorkspaceEnvironment.normalize("ANDROID"))
+        assertEquals("linux", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("Linux"))
+        assertEquals("ssh", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("remote"))
+        assertEquals("repo:docs", com.kiyori.platform.storage.WorkspaceEnvironment.normalize("repo:docs"))
+
+        assertEquals(
+            null,
+            com.kiyori.platform.storage.WorkspaceEnvironment.inferForPath("/storage/emulated/0/Download/Kiyori/workspace/demo"),
+        )
+        assertEquals(
+            "linux",
+            com.kiyori.platform.storage.WorkspaceEnvironment.inferForPath("/workspace/my-app"),
+        )
+        assertEquals(
+            "repo:work",
+            com.kiyori.platform.storage.WorkspaceEnvironment.inferForPath("repo:work/subdir"),
+        )
+    }
+
+    @Test
+    fun assignChatToProjectAutoDerivesPrimaryWorkspaceWithoutOverwritingSameProjectFocus() {
+        val context = RuntimeEnvironment.getApplication()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            runBlocking {
+                val repo = ConversationWorkspaceRepository(db)
+                val now = 1_788_160_000_000L
+                db.chatDao().insertChat(ChatEntity(id = "p-chat-1", title = "项目自动派生测试", createdAt = now, updatedAt = now))
+                val project = repo.projects.createProject(
+                    title = "Kiyori 多目录项目",
+                    folderPaths = listOf("/storage/emulated/0/Download/Kiyori/workspace/app", "/workspace/backend"),
+                )
+                repo.projects.assignChatToProject("p-chat-1", project.projectId)
+                val afterAssign = db.chatDao().getChatById("p-chat-1")!!
+                assertEquals("/storage/emulated/0/Download/Kiyori/workspace/app", afterAssign.workspace)
+                assertEquals(null, afterAssign.workspaceEnv)
+
+                // 手动切换到同项目的第二个目录后，再次关联同一项目不覆盖当前焦点目录
+                db.chatDao().updateChatWorkspace(
+                    chatId = "p-chat-1",
+                    workspace = "/workspace/backend",
+                    workspaceEnv = "linux",
+                    expectedWorkspace = afterAssign.workspace,
+                    expectedEnvironment = afterAssign.workspaceEnv,
+                )
+                repo.projects.assignChatToProject("p-chat-1", project.projectId)
+                val afterReassign = db.chatDao().getChatById("p-chat-1")!!
+                assertEquals("/workspace/backend", afterReassign.workspace)
+                assertEquals("linux", afterReassign.workspaceEnv)
+            }
+        } finally {
+            db.close()
+        }
+    }
 }

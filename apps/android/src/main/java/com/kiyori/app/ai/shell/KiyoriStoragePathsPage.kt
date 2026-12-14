@@ -79,9 +79,12 @@ internal fun KiyoriStoragePathsPage(
     var savingAutomaticFiles by remember { mutableStateOf(false) }
     var automaticFilesError by remember { mutableStateOf<String?>(null) }
 
-    val androidWorkspaceDisplay = settings.defaultWorkspacePath.ifBlank { defaults.android }
-    val androidArtifactDisplay = artifactInputs.android.ifBlank { defaults.android }
-    val linuxArtifactDisplay = artifactInputs.linux.ifBlank { defaults.linux }
+    val androidWorkspaceDisplay = artifactInputs.android.ifBlank {
+        settings.defaultWorkspacePath.ifBlank { defaults.android }
+    }
+    val linuxWorkspaceDisplay = artifactInputs.linux.ifBlank {
+        settings.linuxWorkspacePath.ifBlank { defaults.linux }
+    }
     val packageLogPath = remember { KiyoriPaths.packageLogsPath().absolutePath }
     val roomDbBackupPath = remember { KiyoriPaths.roomDbPath().absolutePath }
 
@@ -127,27 +130,27 @@ internal fun KiyoriStoragePathsPage(
                 }
                 item(key = "storage_workspaces") {
                     KiyoriSettingsGroupSection(
-                        title = "工作区",
-                        description = "用于文件管理入口；不会自动更改已有 AI 对话的工作区绑定。",
+                        title = "默认工作目录（项目外对话 & AI 产物）",
+                        description = "项目内对话始终优先使用项目目录；项目外对话、新建模板、AI 默认产物与文件管理器工作区入口统一共用以下目录。",
                     ) {
                         StoragePathRow(
-                            title = "Android 工作区",
+                            title = "Android 默认工作目录",
                             path = androidWorkspaceDisplay,
                             icon = Icons.Outlined.Workspaces,
                             iconTone = KiyoriSemanticTone.PURPLE,
-                            badge = if (settings.defaultWorkspacePath.isBlank()) "默认" else "自定义",
-                            onCopy = { copyPath("Android 工作区路径", androidWorkspaceDisplay) },
-                            onClick = { onNavigate(KiyoriSettingsRoute.FILE_MANAGER) },
+                            badge = if (androidWorkspaceDisplay == defaults.android) "默认" else "自定义",
+                            onCopy = { copyPath("Android 默认工作目录", androidWorkspaceDisplay) },
+                            onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
                         )
                         KiyoriSettingsDivider()
                         StoragePathRow(
-                            title = "Linux 工作区",
-                            path = settings.linuxWorkspacePath,
+                            title = "Linux 默认工作目录",
+                            path = linuxWorkspaceDisplay,
                             icon = Icons.Outlined.Terminal,
                             iconTone = KiyoriSemanticTone.GREEN,
-                            badge = if (settings.linuxWorkspacePath == "/workspace") "默认" else "自定义",
-                            onCopy = { copyPath("Linux 工作区路径", settings.linuxWorkspacePath) },
-                            onClick = { onNavigate(KiyoriSettingsRoute.FILE_MANAGER) },
+                            badge = if (linuxWorkspaceDisplay == defaults.linux) "默认" else "自定义",
+                            onCopy = { copyPath("Linux 默认工作目录", linuxWorkspaceDisplay) },
+                            onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
                         )
                     }
                 }
@@ -260,32 +263,6 @@ internal fun KiyoriStoragePathsPage(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                    }
-                }
-                item(key = "storage_artifacts") {
-                    KiyoriSettingsGroupSection(
-                        title = "AI 与工具生成文件",
-                        description = "显式输出目标和调用所属对话的工作区优先；默认值不重定向读写、删除或第三方远端文件。",
-                    ) {
-                        StoragePathRow(
-                            title = "Android 默认产物目录",
-                            path = androidArtifactDisplay,
-                            icon = Icons.Outlined.AutoAwesome,
-                            iconTone = KiyoriSemanticTone.PURPLE,
-                            badge = if (artifactInputs.android.isBlank()) "默认" else "自定义",
-                            onCopy = { copyPath("Android 默认产物目录", androidArtifactDisplay) },
-                            onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
-                        )
-                        KiyoriSettingsDivider()
-                        StoragePathRow(
-                            title = "Linux 默认产物目录",
-                            path = linuxArtifactDisplay,
-                            icon = Icons.Outlined.Code,
-                            iconTone = KiyoriSemanticTone.CYAN,
-                            badge = if (artifactInputs.linux.isBlank()) "默认" else "自定义",
-                            onCopy = { copyPath("Linux 默认产物目录", linuxArtifactDisplay) },
-                            onClick = { onNavigate(KiyoriSettingsRoute.ARTIFACT_STORAGE) },
-                        )
                     }
                 }
                 item(key = "storage_rules") {

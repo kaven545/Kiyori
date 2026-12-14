@@ -74,6 +74,8 @@ import com.kiyori.feature.chat.webview.createAndGetDefaultWorkspace
 import com.kiyori.feature.chat.webview.createWorkspaceFromTemplate
 import com.kiyori.feature.chat.webview.getWorkspacePath
 import com.kiyori.platform.logging.KiyoriLogger
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.runtime.extensions.toolpkg.PackageManager
 import com.kiyori.runtime.tools.AIToolHandler
 import com.kiyori.ui.components.KiyoriAlertDialog
@@ -97,24 +99,8 @@ private data class BrowserLaunchTarget(
     val environment: String?,
 )
 
-private fun inferEnvironmentForProjectFolder(path: String): String? {
-    val file = File(path)
-    if (file.isAbsolute && file.exists() && file.isDirectory) return null
-    val normalized = path.trim()
-    return if (
-        normalized.startsWith("/root") ||
-        normalized.startsWith("/home") ||
-        normalized.startsWith("/tmp") ||
-        normalized.startsWith("/opt") ||
-        normalized.startsWith("/var") ||
-        normalized.startsWith("/srv") ||
-        normalized.startsWith("/usr")
-    ) {
-        "linux"
-    } else {
-        null
-    }
-}
+private fun inferEnvironmentForProjectFolder(path: String): String? =
+    WorkspaceEnvironment.inferForPath(path)
 
 /**
  * 现代化工作区配置页：
@@ -132,6 +118,13 @@ fun WorkspaceSetup(
     val context = LocalContext.current
     val localizedResources = LocalResources.current
     val existingWorkspace = remember(chatId) { File(getWorkspacePath(context, chatId)) }
+    val defaultVisibleRoot = remember(context) {
+        runCatching { KiyoriArtifactStoragePolicy.androidAbsoluteRoot(context) }
+            .getOrElse { File(context.filesDir, "workspace") }
+    }
+    val defaultLinuxRoot = remember(context) {
+        runCatching { KiyoriArtifactStoragePolicy.root(context, "linux") }.getOrDefault("/workspace")
+    }
 
     var browserTarget by remember(chatId) { mutableStateOf<BrowserLaunchTarget?>(null) }
     var showTemplateSheet by remember(chatId) { mutableStateOf(false) }
@@ -170,11 +163,8 @@ fun WorkspaceSetup(
                 throw error
             } catch (error: Exception) {
                 KiyoriLogger.e("WorkspaceSetup", "Failed to create workspace", error)
-                errorMessage = if (existingWorkspace.exists()) {
-                    localizedResources.getString(R.string.workspace_existing_preserved)
-                } else {
-                    localizedResources.getString(R.string.workspace_template_import_failed)
-                }
+                errorMessage = error.message?.takeIf { it.isNotBlank() }
+                    ?: localizedResources.getString(R.string.workspace_template_import_failed)
             } finally {
                 busyMessage = null
             }
@@ -386,6 +376,23 @@ fun WorkspaceSetup(
                     // 区块 2：按运行环境选择已有目录
                     SetupSectionCard(title = stringResource(R.string.workspace_setup_existing_section)) {
                         SetupEntryRow(
+                            icon = Icons.Outlined.Workspaces,
+                            tone = KiyoriSemanticTone.GREEN,
+                            title = "打开默认工作目录（Android）",
+                            description = defaultVisibleRoot.absolutePath,
+                            enabled = !isBusy,
+                            onClick = {
+                                val startDir = defaultVisibleRoot.takeIf { it.isDirectory || it.mkdirs() }
+                                    ?.absolutePath
+                                    ?: Environment.getExternalStorageDirectory().absolutePath
+                                browserTarget = BrowserLaunchTarget(startDir, null)
+                            },
+                        )
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                            modifier = Modifier.padding(horizontal = 14.dp),
+                        )
+                        SetupEntryRow(
                             icon = Icons.Outlined.PhoneAndroid,
                             tone = KiyoriSemanticTone.BLUE,
                             title = stringResource(R.string.workspace_setup_android_title),
@@ -395,7 +402,7 @@ fun WorkspaceSetup(
                                 val defaultAndroid = Environment.getExternalStorageDirectory()
                                     ?.takeIf { it.exists() && it.isDirectory }
                                     ?.absolutePath
-                                    ?: context.filesDir.absolutePath
+                                    ?: defaultVisibleRoot.absolutePath
                                 browserTarget = BrowserLaunchTarget(defaultAndroid, null)
                             },
                         )
@@ -407,10 +414,10 @@ fun WorkspaceSetup(
                             icon = Icons.Outlined.Terminal,
                             tone = KiyoriSemanticTone.PURPLE,
                             title = stringResource(R.string.workspace_setup_linux_title),
-                            description = stringResource(R.string.workspace_setup_linux_desc),
+                            description = "默认目录 $defaultLinuxRoot · 浏览终端文件系统",
                             enabled = !isBusy,
                             onClick = {
-                                browserTarget = BrowserLaunchTarget("/", "linux")
+                                browserTarget = BrowserLaunchTarget(defaultLinuxRoot, "linux")
                             },
                         )
                         HorizontalDivider(
@@ -424,10 +431,10 @@ fun WorkspaceSetup(
                             description = stringResource(R.string.workspace_setup_saf_desc),
                             enabled = !isBusy,
                             onClick = {
-                                browserTarget = BrowserLaunchTarget(
-                                    File(context.filesDir, "workspace").absolutePath,
-                                    null,
-                                )
+                                val startDir = defaultVisibleRoot.takeIf { it.isDirectory || it.mkdirs() }
+                                    ?.absolutePath
+                                    ?: Environment.getExternalStorageDirectory().absolutePath
+                                browserTarget = BrowserLaunchTarget(startDir, null)
                             },
                         )
                         HorizontalDivider(
@@ -447,7 +454,7 @@ fun WorkspaceSetup(
                         )
                     }
 
-                    // 区块 3：创建新工作区（或重新绑定本对话已有默认目录）
+                    // 区块 3：从模板创建可见目录（落盘于默认工作目录，文件管理器立即可见）
                     SetupSectionCard(title = stringResource(R.string.workspace_setup_create_section)) {
                         if (existingWorkspace.isDirectory) {
                             SetupEntryRow(
@@ -467,7 +474,7 @@ fun WorkspaceSetup(
                             icon = Icons.Outlined.CreateNewFolder,
                             tone = KiyoriSemanticTone.ORANGE,
                             title = stringResource(R.string.create_default_workspace),
-                            description = stringResource(R.string.workspace_setup_template_sheet_subtitle),
+                            description = "创建在 ${defaultVisibleRoot.absolutePath} 下，写入 .kiyori/config.json",
                             enabled = !isBusy,
                             onClick = {
                                 errorMessage = null

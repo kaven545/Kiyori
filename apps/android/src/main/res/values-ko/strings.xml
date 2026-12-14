@@ -1487,7 +1487,7 @@
     <string name="chat_speak_message_failed">메시지 말하기 실패: %1$s</string>
     <string name="chat_prefill_check_file">이 파일을 살펴보세요.</string>
     <string name="workspace_project_blank_title">빈 작업 공간</string>
-    <string name="workspace_project_blank_description">기본 디렉터리 구조만 있는 빈 작업 공간입니다. .operit/config.json을 편집해 프로젝트 유형, 서버, 명령을 설정할 수 있습니다. 예: server.enabled, preview.type, commands 등.</string>
+    <string name="workspace_project_blank_description">기본 디렉터리 구조만 있는 빈 작업 공간입니다. .kiyori/config.json을 편집해 프로젝트 유형, 서버, 명령을 설정할 수 있습니다. 예: server.enabled, preview.type, commands 등.</string>
     <string name="workspace_project_web_title">웹 프로젝트</string>
     <string name="workspace_project_web_description">로컬 서버가 활성화된 HTML/CSS/JavaScript 웹 개발</string>
     <string name="workspace_project_node_title">Node.js 프로젝트</string>
@@ -1513,7 +1513,7 @@
     <string name="workspace_close_preview">미리보기 닫기</string>
     <string name="workspace_project_suffix">프로젝트</string>
     <string name="workspace_click_buttons_below">명령을 실행하려면 아래 버튼을 클릭하세요.</string>
-    <string name="workspace_no_commands_configured">구성된 명령 없음\n\n.operit/config.json에 명령 버튼 구성을 추가할 수 있습니다.</string>
+    <string name="workspace_no_commands_configured">구성된 명령 없음\n\n.kiyori/config.json에 명령 버튼 구성을 추가할 수 있습니다.</string>
     <string name="workspace_path_label">작업 공간 경로</string>
     <string name="workspace_rename_action">작업 공간 이름 바꾸기</string>
     <string name="workspace_rename_title">작업 공간 이름 바꾸기</string>
@@ -5528,7 +5528,7 @@
     <string name="workspace_command_requires_local_terminal">이 작업 공간은 Android 로컬 저장소를 사용하므로 SSH 터미널에서 실행할 수 없습니다. 터미널 설정에서 로컬 연결을 적용한 후 다시 시도하세요.</string>
     <string name="workspace_pdf_page">PDF %1$d페이지</string>
     <string name="workspace_pdf_page_failed">%1$d페이지를 렌더링하지 못했습니다. 파일을 다시 열어 재시도하세요.</string>
-    <string name="workspace_config_load_failed">작업 공간 설정이 유효하지 않거나 사용할 수 없습니다. .operit/config.json과 폴더 권한을 확인한 후 다시 불러오세요.</string>
+    <string name="workspace_config_load_failed">작업 공간 설정이 유효하지 않거나 사용할 수 없습니다. .kiyori/config.json과 폴더 권한을 확인한 후 다시 불러오세요.</string>
     <string name="workspace_command_environment_changed">파일 연결과 터미널 연결이 변경되었거나 일치하지 않습니다. 연결을 확인하고 작업 공간 설정을 다시 불러온 후 명령을 실행하세요.</string>
     <string name="workspace_open_files">파일 열기</string>
     <string name="workspace_config_reload">설정 다시 불러오기</string>

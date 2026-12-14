@@ -39,6 +39,7 @@ import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.ai.assistance.operit.data.db.AppDatabase
 import com.ai.assistance.operit.data.preferences.*
 import com.ai.assistance.operit.data.preferences.FileManagerHomeShortcut
 import com.ai.assistance.operit.data.preferences.FileManagerPreferences
@@ -48,7 +49,11 @@ import com.ai.assistance.operit.data.preferences.homeLayout
 import com.ai.assistance.operit.data.preferences.withHomeItemColor
 import com.ai.assistance.operit.data.preferences.withHomeLayout
 import com.kiyori.capability.files.FileManagerCategory
+import com.kiyori.data.agent.ConversationWorkspaceRepository
+import com.kiyori.data.agent.ProjectWithFolders
 import com.kiyori.data.preferences.*
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
+import com.kiyori.platform.storage.WorkspaceEnvironment
 import com.kiyori.design.theme.KiyoriSemanticTone
 import com.kiyori.design.theme.KiyoriSettingsHomeIconPalette
 import com.kiyori.design.theme.KiyoriSettingsTheme
@@ -131,9 +136,23 @@ internal fun KiyoriFileManagementPage(
             awaitCancellation()
         }
     }
-    val workspace = kiyoriDefaultWorkspacePath(settings.defaultWorkspacePath, "$root/Download/Kiyori/workspace")
-    val storage = remember(root, workspace, settings.linuxWorkspacePath) {
-        kiyoriFileStorageRowItems(root, workspace, settings.linuxWorkspacePath)
+    val workspaceRepo = remember(context) {
+        runCatching { ConversationWorkspaceRepository(AppDatabase.getDatabase(context)) }.getOrNull()
+    }
+    val aiProjects by remember(workspaceRepo) {
+        workspaceRepo?.projects?.observeProjectsWithFolders() ?: kotlinx.coroutines.flow.flowOf(emptyList())
+    }.collectAsState(initial = emptyList())
+    var pickingProjectFolders by remember { mutableStateOf<ProjectWithFolders?>(null) }
+    val unifiedDefaultRoots = remember(context, settings.defaultWorkspacePath, settings.linuxWorkspacePath) {
+        runCatching { KiyoriArtifactStoragePolicy.roots(context) }.getOrNull()
+    }
+    val workspace = kiyoriDefaultWorkspacePath(
+        settings.defaultWorkspacePath.ifBlank { unifiedDefaultRoots?.android.orEmpty() },
+        "$root/Download/Kiyori/workspace",
+    )
+    val effectiveLinuxWorkspace = settings.linuxWorkspacePath.ifBlank { unifiedDefaultRoots?.linux ?: "/workspace" }
+    val storage = remember(root, workspace, effectiveLinuxWorkspace) {
+        kiyoriFileStorageRowItems(root, workspace, effectiveLinuxWorkspace)
     }
     // 旧首页和侧栏共享开关；首次迁移保留已隐藏项目，之后首页布局由同一偏好库的独立分组配置持有。
     val homeSettings = settings.withMigratedFileHomeStorage(storage)
@@ -322,6 +341,26 @@ internal fun KiyoriFileManagementPage(
                                     enabled = !opening,
                                     listLayout = true,
                                 )
+                            }
+                            if (aiProjects.isNotEmpty()) {
+                                item("ai_projects") {
+                                    FileHomeAiProjectsSection(
+                                        projects = aiProjects,
+                                        enabled = !opening,
+                                        onOpenProject = { project ->
+                                            val folders = project.folders
+                                            if (folders.size == 1) {
+                                                val target = folders.first().path
+                                                onOpenFileManagerLocation(
+                                                    target,
+                                                    WorkspaceEnvironment.inferForPath(target),
+                                                )
+                                            } else if (folders.size > 1) {
+                                                pickingProjectFolders = project
+                                            }
+                                        },
+                                    )
+                                }
                             }
                             manager?.categoryCatalog?.error?.let { message ->
                                 item("error") {
@@ -572,6 +611,96 @@ internal fun KiyoriFileManagementPage(
                 },
                 dismissButton = { TextButton({ removingShortcut = null }) { Text("取消") } },
             )
+        }
+        pickingProjectFolders?.let { project ->
+            KiyoriModalBottomDrawer(
+                onDismissRequest = { pickingProjectFolders = null },
+            ) { dismiss ->
+                KiyoriDrawerScaffold(
+                    title = project.project.title,
+                    onClose = dismiss,
+                    compact = true,
+                    showScrollHandle = project.folders.size > 4,
+                ) {
+                    Text(
+                        text = "选择要打开的项目目录（共 ${project.folders.size} 个）",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    project.folders.forEachIndexed { index, folder ->
+                        val env = WorkspaceEnvironment.inferForPath(folder.path)
+                        val isLinux = WorkspaceEnvironment.isLinux(env)
+                        Surface(
+                            onClick = {
+                                dismiss()
+                                onOpenFileManagerLocation(folder.path, env)
+                            },
+                            shape = KiyoriUiShapes.card,
+                            color = MaterialTheme.colorScheme.surfaceContainerLow,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                KiyoriSemanticIconBadge(
+                                    imageVector = if (isLinux) Icons.Outlined.Terminal else Icons.Outlined.FolderOpen,
+                                    tone = if (isLinux) KiyoriSemanticTone.ORANGE else KiyoriSemanticTone.BLUE,
+                                    contentDescription = null,
+                                    containerSize = 34.dp,
+                                    iconSize = 18.dp,
+                                )
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = folder.path.substringAfterLast('/').ifBlank { folder.path },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        if (index == 0) {
+                                            Surface(
+                                                shape = KiyoriUiShapes.pill,
+                                                color = MaterialTheme.colorScheme.primaryContainer,
+                                            ) {
+                                                Text(
+                                                    text = "主目录",
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp),
+                                                )
+                                            }
+                                        }
+                                    }
+                                    Text(
+                                        text = folder.path,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
         }
         error?.let { message -> KiyoriAlertDialog(onDismissRequest = { error = null }, title = { Text("无法打开") },
             text = { Text(message) }, confirmButton = { TextButton({ error = null }) { Text("知道了") } }) }
@@ -842,4 +971,108 @@ internal fun FileHomeEntryIcon(
         toneIsAuthoritative = entry.id == KiyoriFileStorageKind.RECYCLE_BIN.name,
         colorsOverride = customColors,
     )
+}
+
+@Composable
+private fun FileHomeAiProjectsSection(
+    projects: List<ProjectWithFolders>,
+    enabled: Boolean,
+    onOpenProject: (ProjectWithFolders) -> Unit,
+) {
+    KiyoriSettingsGroupCard(Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = "AI 项目",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.semantics { heading() },
+                )
+                Text(
+                    text = "${projects.size} 个项目",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            projects.forEachIndexed { index, project ->
+                val primaryFolder = project.folders.firstOrNull()?.path.orEmpty()
+                val isLinux = primaryFolder.isNotEmpty() &&
+                    WorkspaceEnvironment.isLinux(WorkspaceEnvironment.inferForPath(primaryFolder))
+                val detail = when {
+                    project.folders.size > 1 -> "共 ${project.folders.size} 个目录 · $primaryFolder"
+                    primaryFolder.isNotBlank() -> primaryFolder
+                    else -> "未配置目录"
+                }
+                val tone = when (index % 4) {
+                    0 -> KiyoriSemanticTone.BLUE
+                    1 -> KiyoriSemanticTone.PURPLE
+                    2 -> KiyoriSemanticTone.GREEN
+                    else -> KiyoriSemanticTone.ORANGE
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(KiyoriUiShapes.control)
+                        .clickable(enabled = enabled && project.folders.isNotEmpty()) {
+                            onOpenProject(project)
+                        }
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    KiyoriSemanticIconBadge(
+                        imageVector = if (isLinux) Icons.Outlined.Terminal else Icons.Outlined.FolderSpecial,
+                        tone = tone,
+                        contentDescription = null,
+                        containerSize = 32.dp,
+                        iconSize = 18.dp,
+                    )
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = project.project.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = detail,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+                if (index < projects.lastIndex) {
+                    HorizontalDivider(
+                        modifier = Modifier.padding(start = 48.dp),
+                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f),
+                    )
+                }
+            }
+        }
+    }
 }

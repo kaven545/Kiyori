@@ -2,6 +2,8 @@ package com.kiyori.feature.chat.webview
 
 import android.content.Context
 import com.ai.assistance.operit.R
+import com.ai.assistance.operit.core.workspace.WorkspaceConfigReader
+import com.kiyori.platform.storage.KiyoriArtifactStoragePolicy
 import com.kiyori.platform.util.OperitPaths
 import java.io.File
 import java.io.IOException
@@ -15,13 +17,65 @@ fun createAndGetDefaultWorkspace(context: Context, chatId: String): File {
     return createAndGetDefaultWorkspace(context, chatId, null)
 }
 
-fun createWorkspaceFromTemplate(context: Context, chatId: String, populate: (File) -> Unit): File =
-    com.kiyori.feature.chat.webview.workspace.createWorkspaceDirectorySafely(
-        File(context.filesDir, "workspace"), chatId, populate,
-    )
+/**
+ * 解析新建模板目录的可见根路径：统一归口到用户配置的 Android 默认工作目录
+ *（默认 `/storage/emulated/0/Download/Kiyori/workspace`），不再默认隐藏在应用私有 files 目录。
+ */
+fun resolveDefaultVisibleWorkspaceRoot(context: Context): File =
+    KiyoriArtifactStoragePolicy.androidAbsoluteRoot(context)
 
-fun createAndGetDefaultWorkspace(context: Context, chatId: String, projectType: String?): File {
-    return createWorkspaceFromTemplate(context, chatId) { webContentDir ->
+internal fun sanitizeTemplateDirectoryName(rawName: String, fallbackPrefix: String, chatId: String): String {
+    val cleaned = rawName.trim()
+        .replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "-")
+        .replace(Regex("\\s+"), "-")
+        .replace(Regex("-{2,}"), "-")
+        .trim('-', '.')
+    if (cleaned.isNotEmpty() && cleaned != "." && cleaned != "..") {
+        return cleaned.take(48)
+    }
+    val shortId = chatId.filter { it.isLetterOrDigit() }.take(8).ifEmpty { "project" }
+    return "$fallbackPrefix-$shortId"
+}
+
+private fun pickAvailableDirectoryName(parent: File, baseName: String): String {
+    if (!File(parent, baseName).exists()) return baseName
+    for (index in 2..999) {
+        val candidate = "$baseName-$index"
+        if (!File(parent, candidate).exists()) return candidate
+    }
+    throw IOException("Workspace directory already exists: $baseName")
+}
+
+fun createWorkspaceFromTemplate(
+    context: Context,
+    chatId: String,
+    directoryName: String? = null,
+    parentRoot: File? = null,
+    populate: (File) -> Unit,
+): File {
+    val root = parentRoot ?: resolveDefaultVisibleWorkspaceRoot(context)
+    val baseName = sanitizeTemplateDirectoryName(directoryName.orEmpty(), "project", chatId)
+    val uniqueName = pickAvailableDirectoryName(root, baseName)
+    return com.kiyori.feature.chat.webview.workspace.createWorkspaceDirectorySafely(
+        root, uniqueName, populate,
+    )
+}
+
+fun createAndGetDefaultWorkspace(
+    context: Context,
+    chatId: String,
+    projectType: String?,
+    directoryName: String? = null,
+    parentRoot: File? = null,
+): File {
+    val fallbackPrefix = projectType?.takeIf { it.isNotBlank() } ?: "web"
+    val targetName = directoryName?.takeIf { it.isNotBlank() } ?: "$fallbackPrefix-${chatId.filter { it.isLetterOrDigit() }.take(8).ifEmpty { "workspace" }}"
+    return createWorkspaceFromTemplate(
+        context = context,
+        chatId = chatId,
+        directoryName = targetName,
+        parentRoot = parentRoot,
+    ) { webContentDir ->
         // 根据项目类型复制模板文件并创建配置
         when (projectType) {
             "android" -> {
@@ -799,13 +853,16 @@ private fun copyTemplateFilesRecursive(assetManager: android.content.res.AssetMa
 }
 
 private fun createProjectConfigIfNeeded(context: Context, workspaceDir: File, projectType: ProjectType) {
-    // 创建 .operit 目录和 config.json
-    val operitDir = File(workspaceDir, ".operit")
-    if (!operitDir.exists()) {
-        operitDir.mkdirs()
+    if (WorkspaceConfigReader.hasConfig(workspaceDir.absolutePath)) {
+        return
+    }
+    // 新建模板统一写入 .kiyori/config.json
+    val configDir = File(workspaceDir, WorkspaceConfigReader.KIYORI_CONFIG_DIR)
+    if (!configDir.exists()) {
+        configDir.mkdirs()
     }
 
-    val configFile = File(operitDir, "config.json")
+    val configFile = File(configDir, WorkspaceConfigReader.CONFIG_FILE_NAME)
     if (configFile.exists()) {
         return
     }
